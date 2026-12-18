@@ -278,6 +278,9 @@ export function createInitialState(seed, opts = {}) {
       crises: 0,
       aiJobs: 0,
       victories: 0,
+      cyberBlocked: 0,
+      cyberBreaches: 0,
+      cyberLossKcal: 0,
     },
 
     crisis: defaultCrisisState(),

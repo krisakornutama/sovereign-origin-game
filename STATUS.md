@@ -1,7 +1,7 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-19 (Sprint S4: Cyber Defense Module — WAR-ROOM sub-view, real 5-layer request pipeline, IDS 28-row corpus, Web Crypto lab, HMAC-signed commands + replay guard, futuristic cyan HUD; QA 130/130 — push ขึ้น GitHub แล้ว)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅ · Sprint S4 (cyber defense) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline `2cac90c`; S4 = commit `feat(s4)` ถัดจาก `2cac90c`); **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → M4 store presence → M5 launch
+> อัปเดตล่าสุด: 2026-12-19 (Sprint S5: cyber-defense consequences — attacks that reach the origin now cost dry food, water, relays, containers and battery; hourly deterministic attacks follow the defense posture; `qa:cyber-impact` 19/19, `qa:cyber` 130/130 — push ขึ้น GitHub แล้ว; ก่อนหน้า Sprint S4: Cyber Defense Module — WAR-ROOM sub-view, real 5-layer request pipeline, IDS 28-row corpus, Web Crypto lab, HMAC-signed commands + replay guard, futuristic cyan HUD; QA 130/130 — push ขึ้น GitHub แล้ว)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅ · Sprint S4 (cyber defense) = ✅ · Sprint S5 (cyber consequences) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (S4 = `bb9369f`; S5 = commit `feat(s5)` ถัดจาก `bb9369f`); **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → M4 store presence → M5 launch
 
 ## TL;DR สำหรับ agent คนถัดไป
 
@@ -59,6 +59,13 @@
 1. **S3b:** packaging Windows (installer + icon + version info) → Smoke บนเครื่องสะอาด + SteamPipe; Steamworks live/Cloud หลังปรึกษาทนาย
 2. **M4:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 3. **M5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
+
+## อัปเดต 2026-12-19 — Sprint S5: ผลของ CYBER DEFENSE ต่อเกมจริง
+
+- เพิ่ม `src/cyberImpact.js`: โจมตี 7 แบบ (`sqli/xss/cmdi/traversal/proto/forged/burst`) ประเมินซิงก์ตามกฎไปป์ไลน์จริง; `stepCyberThreat` สุ่มรายชั่วโมงเกมแบบ deterministic (`mix32(worldSeed, clock)`) ด้วยโอกาส 2% (posture 100) ถึง 27% (posture 0); โดนบล็อกไม่เสียหาย/ไม่ alert, ทะลุ → ลงโทษจริง
+- บทลงโทษ: อาหารแห้ง −8% (cap 12,000 kcal) · น้ำในแทงก์ −≤150 L · stress +14 · รีเลย์ FREEZER ปิด 90 นาทีเกม · คอนเทนเนอร์ DB/API ล่ม 60 นาที · คำสั่งปลอมตัดรีเลย์ทุกตัว 45 นาที (ไม่มีตัวเปิด → แบต −5%) · burst แบต −5% + stress +5; alert critical `alert.cyber_breach`
+- ปุ่มในแท็บ (SEND/BURST/SEND SIGNED/TAMPER/REPLAY) ที่คำขอทะลุถึง origin ลงโทษทันที + toast + บรรทัด "ผลต่อเกม" ในผล live-fire; การ์ด posture มีชิป "ทะลุ N" + บรรทัด "กันได้ N · ทะลุ N · เสี่ยง X%/ชม." (tooltip ล่าสุด + ความเสียหายสะสม)
+- ตรวจแล้ว: `npm test` **141/141** (เพิ่ม 18), `npm run check` **262/262**, `npm run sim` PASS เลขเดิมทุกตัว, `npm run qa:cyber-impact` **19/19** (`errors: []`), `npm run qa:cyber` **130/130**, `npm run qa:layout` 18/18 `docOK=true` `errors: []`; ข้อจำกัด: หลัง reload บรรทัด "ผลต่อเกม" ใน live-fire หายไปจนกว่าจะยิงใหม่ (ความเสียหาย/threat log อยู่ครบ)
 
 ## ตัวเลข/การตัดสินใจล่าสุด (Sprint S4)
 

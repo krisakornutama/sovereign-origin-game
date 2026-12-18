@@ -102,11 +102,14 @@ const REQUIRED = [
   'src/saveio.js',
   'src/gamepad.js',
   'src/cyber.js',
+  'src/cyberImpact.js',
   'src/ui/about.js',
   'src/ui/cyber.js',
   'src/ui/sentinel.js',
   'styles/cyber.css',
   'tests/cyber.test.mjs',
+  'tests/cyberImpact.test.mjs',
+  'scripts/qa/run-cyber-impact.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -565,6 +568,20 @@ ok(/warView:\s*'ops'/.test(read('src/state.js')) && /warView !== 'cyber'/.test(r
 ok(cyberSpec.CYBER_DEFENSES.length === 5 && cyberSpec.CYBER_PIPELINE_LAYERS.length === 5 && cyberSpec.IDS_CORPUS.length === 28, 'cyber catalogue: 5 defenses, 5 pipeline layers, 28-request IDS corpus');
 const idsFull = cyberSpec.computeIdsMetrics({ waf: true, canonical: true, param: true, rateLimit: true, hmac: true });
 ok(idsFull.tp === 14 && idsFull.fp === 2 && idsFull.fn === 0 && idsFull.tn === 12, `full-defense IDS metrics are deterministic (TP ${idsFull.tp} / FP ${idsFull.fp} / FN ${idsFull.fn} / TN ${idsFull.tn})`);
+
+// ── S5: cyber defense consequences ──
+console.log('\n[12] cyber-defense game consequences (S5 wiring)');
+const impactSrc = read('src/cyberImpact.js');
+ok(/export function stepCyberThreat/.test(impactSrc) && /export function applyCyberBreach/.test(impactSrc) && /export function applyBenchBreach/.test(impactSrc) && /export function simulateAttack/.test(impactSrc), 'cyberImpact.js exposes hourly attacks, bench breaches and penalties');
+const impactNoComments = impactSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+ok(!/\bdocument\b|\bwindow\b|\blocalStorage\b/.test(impactNoComments), 'cyberImpact.js is Node-safe (no DOM / window / localStorage)');
+ok(/import \{ stepCyberThreat \} from '\.\/cyberImpact\.js'/.test(read('src/simulation.js')) && /stepCyberThreat\(state, seed, events\)/.test(read('src/simulation.js')), 'simulation.js runs stepCyberThreat every minute (hourly roll inside)');
+ok(/import \{ applyBenchBreach \} from '\.\/cyberImpact\.js'/.test(mainSrc) && /function applyBenchImpact/.test(mainSrc) && /applyBenchImpact\(res(?:, [^)]+)?\)/.test(mainSrc) && /applyBenchImpact\(summary, raw\)/.test(mainSrc), 'main.js punishes bench requests that reach the origin (send / burst / signed / tamper)');
+ok(/threat: \{/.test(cyberCore) && /out\.threat\.blocked = clampInt/.test(cyberCore) && /CYBER_THREAT_LOG_MAX/.test(cyberCore), 'cyber.js defaults + hydrates state.cyber.threat');
+ok(/data-b="impactLine"/.test(cyberUiSrc) && /data-b="breachChip"/.test(cyberUiSrc) && /cyberEffectText\(res\.effect\)/.test(cyberUiSrc), 'cyber UI shows the real-impact line, breach chip and effect line');
+ok(/\[data-b="impactLine"\]|cyber\.impact\.line/.test(cyberUiSrc + cyberCss), 'cyber CSS/UI wires the impact line');
+ok(/cyber\.impact\.line/.test(read('src/i18n.js')) && /cyber\.effect\.tamper/.test(read('src/i18n.js')) && /alert\.cyber_breach/.test(read('src/i18n.js')) && /export function cyberEffectText/.test(read('src/i18n.js')), 'i18n has impact, effect and alert copy (TH/EN)');
+ok(/cyberBlocked: 0/.test(read('src/state.js')) && /cyberBreaches: 0/.test(read('src/state.js')), 'stats carry cyberBlocked / cyberBreaches / cyberLossKcal');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

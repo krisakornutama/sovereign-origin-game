@@ -810,3 +810,34 @@
   .crypto-sec-hint { font-size: 9px; }
   .sentinel-hud { font-size: 9.5px; }
 }
+
+/* ── S5: real game impact of the cyber defense ───────────────────── */
+.posture-body { gap: 4px; }
+.impact-line {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid var(--cy-line-soft);
+  background: rgba(56, 189, 248, 0.05);
+  color: var(--cy-dim);
+  font-size: 9.5px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fr-impact {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 4px 7px;
+  border-left: 2px solid var(--cy-crimson);
+  background: rgba(251, 113, 133, 0.1);
+  color: #ffb3bf;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.fr-impact svg { width: 12px; height: 12px; flex-shrink: 0; color: var(--cy-crimson); }
+.posture-card .card-tools { gap: 4px; }
+.posture-card [data-b="breachChip"].is-crimson { box-shadow: 0 0 10px rgba(251, 113, 133, 0.35); }

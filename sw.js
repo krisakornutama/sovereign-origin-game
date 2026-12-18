@@ -21,6 +21,7 @@ const PRECACHE = [
   './src/alerts.js',
   './src/audio.js',
   './src/cyber.js',
+  './src/cyberImpact.js',
   './src/events.js',
   './src/gamepad.js',
   './src/i18n.js',

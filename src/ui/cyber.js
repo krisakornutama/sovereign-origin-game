@@ -2,7 +2,7 @@
 // controls, live-fire attack range, IDS telemetry and the Web Crypto command bench.
 // Every number shown comes from state.cyber / real pipeline verdicts; nothing is faked.
 
-import { t, getLang } from '../i18n.js';
+import { t, getLang, cyberEffectText } from '../i18n.js';
 import { fmtHM } from '../util.js';
 import { icon, esc } from './dom.js';
 import { drawSentinelGrid } from './sentinel.js';
@@ -14,6 +14,7 @@ import {
   presetRaw,
   rateSnapshot,
 } from '../cyber.js';
+import { cyberRisk } from '../cyberImpact.js';
 
 const GRADE_KEY = { A: 'cyber.grade.A', B: 'cyber.grade.B', C: 'cyber.grade.C', D: 'cyber.grade.D', F: 'cyber.grade.F' };
 const VERDICT_KEY = { allowed: 'cyber.verdict.allowed', blocked: 'cyber.verdict.blocked', neutralized: 'cyber.verdict.neutralized' };
@@ -145,6 +146,9 @@ function renderFireResult(res) {
       return `<span class="layer-pill st-${esc(l.status)}" title="${esc(label)} · ${esc(st)}"><i></i>${esc(label)}<b>${esc(st)}</b></span>`;
     })
     .join('<span class="layer-sep">›</span>');
+  const impact = res.breached && res.effect
+    ? `<div class="fr-impact">${icon('shield')}<span>${esc(t('cyber.impact.fire', { effect: cyberEffectText(res.effect) }))}</span></div>`
+    : '';
   const extra = res.burst
     ? t('cyber.fire.burstLine', {
         passed: res.burst.passed,
@@ -164,6 +168,7 @@ function renderFireResult(res) {
       <span class="fr-ms mono">${esc(String(res.elapsedMs ?? 0))} ms</span>
     </div>
     <div class="fr-reason" title="${esc(codeKey)}">${esc(codeKey)}</div>
+    ${impact}
     <div class="fr-extra mono" title="${esc(extra)}">${esc(extra)}</div>
     <div class="fr-chain">${layers}</div>`;
 }
@@ -236,6 +241,7 @@ export function createCyber(container, ctx) {
           <div class="card-tools">
             <span class="chip is-cyan" data-b="activeChip">–</span>
             <span class="chip is-emerald" data-b="postureChip">–</span>
+            <span class="chip" data-b="breachChip">–</span>
           </div>
         </div>
         <div class="card-body posture-body">
@@ -250,6 +256,7 @@ export function createCyber(container, ctx) {
             </div>
           </div>
           <div class="posture-list">${defRows}</div>
+          <div class="impact-line mono" data-b="impactLine">–</div>
         </div>
       </section>
     </div>
@@ -367,6 +374,8 @@ export function createCyber(container, ctx) {
     postureState: $('[data-b="postureState"]'),
     postureChip: $('[data-b="postureChip"]'),
     activeChip: $('[data-b="activeChip"]'),
+    breachChip: $('[data-b="breachChip"]'),
+    impactLine: $('[data-b="impactLine"]'),
     defs: {},
     rateChip: $('[data-b="rateChip"]'),
     fireResult: $('[data-b="fireResult"]'),
@@ -506,6 +515,27 @@ export function createCyber(container, ctx) {
       }
     });
 
+    // ── S5: real game impact of the cyber defense (blocked / breached / risk + last event) ──
+    const th = cyber.threat || { blocked: 0, breaches: 0, log: [], loss: { kcal: 0, waterL: 0, socPct: 0 } };
+    const risk = cyberRisk(def);
+    const riskTxt = String(risk.perHourPct);
+    const lastTh = th.log[0];
+    once('impact', `${lang}|${th.blocked}|${th.breaches}|${riskTxt}|${lastTh ? `${lastTh.atClock}:${lastTh.source}:${lastTh.attackId}:${lastTh.breached}` : 'none'}`, () => {
+      refs.breachChip.textContent = t('cyber.impact.breachChip', { n: th.breaches });
+      refs.breachChip.className = `chip ${th.breaches > 0 ? 'is-crimson is-pulse' : 'is-emerald'}`;
+      refs.impactLine.textContent = t('cyber.impact.line', { blocked: th.blocked, breaches: th.breaches, risk: riskTxt });
+      let tip = t('cyber.impact.none');
+      if (lastTh) {
+        const aName = KIND_KEY[lastTh.attackId] ? t(KIND_KEY[lastTh.attackId]) : lastTh.attackId;
+        const when = fmtHM(lastTh.atClock);
+        tip = lastTh.breached
+          ? t('cyber.impact.lastBreach', { attack: aName, time: when, effect: cyberEffectText(lastTh.effect) })
+          : t('cyber.impact.lastBlocked', { attack: aName, time: when });
+      }
+      tip += ` · ${t('cyber.impact.loss', { kcal: th.loss.kcal, water: th.loss.waterL, soc: th.loss.socPct })}`;
+      refs.impactLine.title = tip;
+    });
+
     // ── sentinel HUD counters + rate window ──
     once('hudScore', `${posture.score}|${lang}`, () => {
       refs.hudScore.textContent = `${posture.score}/100`;
@@ -535,7 +565,7 @@ export function createCyber(container, ctx) {
     const res = cyber.lastResult;
     const resSig = `${lang}|${cyber.seq}|${
       res
-        ? [res.verdict, res.status, res.layer, res.code, res.kind, res.path, res.canonicalPath, res.method, res.elapsedMs, res.burst ? `${res.burst.total}:${res.burst.passed}:${res.burst.blocked}:${res.burst.rateLimited}` : ''].join('~')
+        ? [res.verdict, res.status, res.layer, res.code, res.kind, res.path, res.canonicalPath, res.method, res.elapsedMs, res.burst ? `${res.burst.total}:${res.burst.passed}:${res.burst.blocked}:${res.burst.rateLimited}` : '', res.breached ? `B:${res.effect ? res.effect.type : ''}` : ''].join('~')
         : 'none'
     }`;
     once('fireResult', resSig, () => {

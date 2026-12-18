@@ -854,6 +854,25 @@ const DICT = {
   'cyber.cmd.cache': ['เก็บ {n} รายการ · HMAC {state}', '{n} entries · HMAC {state}'],
   'cyber.cmd.secretNote': ['คีย์ HMAC ของแล็บ derives จาก worldSeed ของเซฟนี้ — เดโม ไม่ใช่คีย์ลับจริง', 'Lab HMAC key derives from this save worldSeed — demo material, never a real secret'],
 
+  'cyber.impact.line': ['กันได้ {blocked} · ทะลุ {breaches} · เสี่ยง {risk}%/ชม.', 'Blocked {blocked} · breached {breaches} · risk {risk}%/hr'],
+  'cyber.impact.breachChip': ['ทะลุ {n}', 'BREACH {n}'],
+  'cyber.impact.none': ['ยังไม่มีการโจมตีจากภายนอก', 'No external attack yet'],
+  'cyber.impact.lastBlocked': ['กันได้ล่าสุด: {attack} · {time}', 'Last blocked: {attack} · {time}'],
+  'cyber.impact.lastBreach': ['ทะลุล่าสุด: {attack} · {time} · {effect}', 'Last breach: {attack} · {time} · {effect}'],
+  'cyber.impact.loss': ['ความเสียหายสะสม — อาหาร {kcal} kcal · น้ำ {water} L · แบต {soc}%', 'Cumulative loss — food {kcal} kcal · water {water} L · battery {soc}%'],
+  'cyber.impact.fire': ['ผลต่อเกม: {effect}', 'Game effect: {effect}'],
+
+  'cyber.effect.tamper': ['อาหารแห้งถูกขโมย {value} kcal', 'dry food stolen: {value} kcal'],
+  'cyber.effect.exfil': ['น้ำในแทงก์รั่วออก {value} L', 'water tank drained: {value} L'],
+  'cyber.effect.spoof': ['ความเครียดผู้ดูแล +{value}', 'operator stress +{value}'],
+  'cyber.effect.relay': ['รีเลย์ {detail} ถูกสั่งปิด {value} นาที', 'relay {detail} forced off for {value} min'],
+  'cyber.effect.service': ['คอนเทนเนอร์ {detail} ล่ม {value} นาที', 'container {detail} down for {value} min'],
+  'cyber.effect.command': ['คำสั่งปลอมสั่งปิดรีเลย์ {detail} ตัว นาน {value} นาที', 'forged command cut {detail} relay(s) for {value} min'],
+  'cyber.effect.flood': ['โหลดถล่ม: แบตเตอรี่ลด {value}% · ความเครียด +{extra}', 'request flood: battery −{value}% · stress +{extra}'],
+
+  'alert.cyber_breach': ['การโจมตีไซเบอร์สำเร็จ ({attack}) — {effect}', 'Cyber attack succeeded ({attack}) — {effect}'],
+  'toast.cyber_breach': ['คำขอทะลุถึงระบบหลังบ้าน! {effect}', 'Request reached the backend! {effect}'],
+
   'toast.cyber_rate_reset': ['รีเซ็ตหน้าต่าง rate limiter แล้ว', 'Rate limiter window reset'],
   'toast.cyber_burst': ['Burst: ผ่าน {pass}/{total} · ถูกจำกัดอัตรา {limited}', 'Burst: {pass}/{total} passed · {limited} rate-limited'],
   'toast.cyber_crypto_unavailable': ['Web Crypto ไม่พร้อมใช้งานในสภาพแวดล้อมนี้', 'Web Crypto is unavailable in this environment'],
@@ -946,6 +965,10 @@ export function alertText(alert, state) {
     return t(key, { rule, metric, value: p.value });
   }
 
+  if (key === 'alert.cyber_breach') {
+    const attack = hasKey(`cyber.kind.${p.kind}`) ? t(`cyber.kind.${p.kind}`) : String(p.kind || '');
+    return t(key, { attack, effect: cyberEffectText(p.effect) });
+  }
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);
     const chName = p.choice && hasKey(`crisis.${p.event}.choice.${p.choice}`) ? t(`crisis.${p.event}.choice.${p.choice}`) : (p.choice || '');
@@ -961,6 +984,28 @@ export function alertText(alert, state) {
     return t(key, { ...p, skill: hasKey(`skill.${p.skill}`) ? t(`skill.${p.skill}`) : p.skill });
   }
   return t(key, p);
+}
+
+/** Localized description of a cyber breach effect record ({ type, value, extra, detail }). */
+const CYBER_EFFECT_KEYS = {
+  tamper: 'cyber.effect.tamper',
+  exfil: 'cyber.effect.exfil',
+  spoof: 'cyber.effect.spoof',
+  relay: 'cyber.effect.relay',
+  service: 'cyber.effect.service',
+  command: 'cyber.effect.command',
+  flood: 'cyber.effect.flood',
+};
+
+export function cyberEffectText(effect) {
+  if (!effect || typeof effect !== 'object') return '';
+  const key = CYBER_EFFECT_KEYS[effect.type];
+  if (!key || !hasKey(key)) return '';
+  return t(key, {
+    value: Number.isFinite(effect.value) ? effect.value : 0,
+    extra: Number.isFinite(effect.extra) ? effect.extra : 0,
+    detail: String(effect.detail == null || effect.detail === '' ? '—' : effect.detail),
+  });
 }
 
 export default DICT;

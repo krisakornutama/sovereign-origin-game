@@ -19,6 +19,9 @@ export const CYBER_CRYPTO = Object.freeze({
   aad: 'sovereign-origin-os/cyber-lab/v1',
 });
 export const CYBER_INCIDENT_MAX = 32;
+export const CYBER_ATTACK_IDS = Object.freeze(['sqli', 'xss', 'cmdi', 'traversal', 'proto', 'forged', 'burst']);
+export const CYBER_EFFECT_TYPES = Object.freeze(['tamper', 'exfil', 'spoof', 'relay', 'service', 'command', 'flood']);
+export const CYBER_THREAT_LOG_MAX = 12;
 export const CYBER_CORPUS = Object.freeze({
   clean: 'GET /api/health HTTP/1.1\nHost: api.sovereign.local',
 });
@@ -203,6 +206,14 @@ export function defaultCyberState() {
     lab: null,
     lastSweep: null,
     seq: 0,
+    threat: {
+      blocked: 0,
+      breaches: 0,
+      lastAttackClock: null,
+      lastBreachClock: null,
+      loss: { kcal: 0, waterL: 0, socPct: 0 },
+      log: [],
+    },
   };
 }
 
@@ -1031,6 +1042,31 @@ export function hydrateCyber(raw) {
   out.lastCommand = sanitizeCommand(raw.lastCommand);
   out.lab = sanitizeLab(raw.lab);
   out.lastSweep = sanitizeSweep(raw.lastSweep);
+  const th = raw.threat && typeof raw.threat === 'object' ? raw.threat : {};
+  out.threat.blocked = clampInt(th.blocked, 0, 1e9, 0);
+  out.threat.breaches = clampInt(th.breaches, 0, 1e9, 0);
+  out.threat.lastAttackClock = Number.isFinite(th.lastAttackClock) && th.lastAttackClock >= 0 ? Math.trunc(th.lastAttackClock) : null;
+  out.threat.lastBreachClock = Number.isFinite(th.lastBreachClock) && th.lastBreachClock >= 0 ? Math.trunc(th.lastBreachClock) : null;
+  const lo = th.loss && typeof th.loss === 'object' ? th.loss : {};
+  for (const k of ['kcal', 'waterL', 'socPct']) out.threat.loss[k] = clampInt(lo[k], 0, 1e9, 0);
+  if (Array.isArray(th.log)) {
+    for (const e of th.log.slice(0, CYBER_THREAT_LOG_MAX)) {
+      if (!e || typeof e !== 'object' || !CYBER_ATTACK_IDS.includes(e.attackId)) continue;
+      const eff = e.effect && typeof e.effect === 'object' && CYBER_EFFECT_TYPES.includes(e.effect.type)
+        ? { type: e.effect.type, value: clampInt(e.effect.value, 0, 1e9, 0), extra: clampInt(e.effect.extra, 0, 1e9, 0), detail: str(e.effect.detail, 16) }
+        : null;
+      out.threat.log.push({
+        atClock: clampInt(e.atClock, 0, 1e9, 0),
+        attackId: e.attackId,
+        kind: CYBER_KINDS.includes(e.kind) ? e.kind : 'clean',
+        breached: !!e.breached,
+        layer: CYBER_RESULT_LAYERS.includes(e.layer) ? e.layer : 'origin',
+        code: CYBER_CODES.includes(e.code) ? e.code : 'ok',
+        source: e.source === 'bench' ? 'bench' : 'auto',
+        effect: eff,
+      });
+    }
+  }
   const maxSeq = out.incidents.reduce((m, i) => Math.max(m, i.seq), 0);
   out.seq = Math.max(clampInt(raw.seq, 0, 1e9, 0), maxSeq);
   return out;

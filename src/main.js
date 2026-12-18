@@ -4,7 +4,7 @@
 import { loadSeed } from './seed.js';
 import { loadRaw, saveState, clearSave } from './store.js';
 import { createInitialState, hydrateState, summarizeRun } from './state.js';
-import { setLang, t, hasKey } from './i18n.js';
+import { setLang, t, hasKey, cyberEffectText } from './i18n.js';
 import {
   stepMinute,
   toggleRelay,
@@ -40,6 +40,7 @@ import {
   storeCryptoResult,
   tamperSignedCommand,
 } from './cyber.js';
+import { applyBenchBreach } from './cyberImpact.js';
 import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine } from './audio.js';
 import {
@@ -465,11 +466,28 @@ async function submitLastSignedCommand() {
     secret: commandSecret(s.meta.worldSeed),
   });
   if (s !== state) return;
+  const impact = applyBenchImpact(res, s.cyber.lastCommand.raw);
   if (shell && res.code === 'auth_replay') shell.toast(t('toast.cyber_replay'), 'info');
   if (shell && res.code === 'auth_stale') shell.toast(t('toast.cyber_stale'), 'warn');
-  audio.play(res.verdict === 'blocked' ? 'warn' : 'click');
+  audio.play(res.verdict === 'blocked' || impact ? 'warn' : 'click');
   dirty = true;
   saveNow();
+}
+
+/**
+ * S5: a bench request that reached the origin applies its real penalty to the game
+ * (dry food, water, stress, relays, containers, battery) and tells the player.
+ */
+function applyBenchImpact(res, raw) {
+  if (!state || !res) return null;
+  const evs = [];
+  const impact = applyBenchBreach(state, res, evs, raw);
+  if (!impact || !impact.ok) return null;
+  res.breached = true;
+  res.effect = impact.effect;
+  if (evs.length) processEvents(evs);
+  if (shell) shell.toast(t('toast.cyber_breach', { effect: cyberEffectText(impact.effect) }), 'warn');
+  return impact;
 }
 
 const actions = {
@@ -827,7 +845,8 @@ const actions = {
       secret: commandSecret(s.meta.worldSeed),
     });
     if (s !== state) return;
-    audio.play(res.verdict === 'blocked' ? 'warn' : res.verdict === 'neutralized' ? 'info' : 'click');
+    const impact = applyBenchImpact(res, raw);
+    audio.play(res.verdict === 'blocked' || impact ? 'warn' : res.verdict === 'neutralized' ? 'info' : 'click');
     dirty = true;
     saveNow();
   },
@@ -841,6 +860,7 @@ const actions = {
       secret: commandSecret(s.meta.worldSeed),
     });
     if (s !== state) return;
+    const impact = applyBenchImpact(summary, raw);
     const limited = summary.burst.rateLimited;
     if (shell) {
       shell.toast(
@@ -848,7 +868,7 @@ const actions = {
         limited > 0 ? 'info' : 'warn'
       );
     }
-    audio.play(limited > 0 ? 'info' : 'warn');
+    audio.play(impact ? 'warn' : limited > 0 ? 'info' : 'warn');
     dirty = true;
     saveNow();
   },
@@ -896,6 +916,7 @@ const actions = {
       secret: commandSecret(s.meta.worldSeed),
     });
     if (s !== state) return;
+    applyBenchImpact(res, raw);
     audio.play('warn');
     if (res.verdict === 'blocked' && shell) shell.toast(t('toast.cyber_tamper', { code: res.code }), 'info');
     dirty = true;

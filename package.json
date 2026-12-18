@@ -19,7 +19,8 @@
     "qa:layout": "node scripts/qa/run-layout.mjs",
     "qa:s1": "node scripts/qa/run-s1.mjs",
     "qa:s2": "node scripts/qa/run-s2.mjs",
-    "qa:cyber": "node scripts/qa/run-cyber.mjs"
+    "qa:cyber": "node scripts/qa/run-cyber.mjs",
+    "qa:cyber-impact": "node scripts/qa/run-cyber-impact.mjs"
   },
   "engines": {
     "node": ">=20"

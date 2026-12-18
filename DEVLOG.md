@@ -2,6 +2,37 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S5: Cyber Defense Consequences (attacks now cost real food, water, relays, containers, battery)
+
+**คิวงาน:** ทำให้ผลของแท็บ CYBER DEFENSE ส่งผลต่อเกมจริง — ปิดแนวป้องกันหรือยิงคำขอที่ทะลุถึง origin ต้องเสียทรัพยากร/ระบบจริง และมีความเสี่ยงโจมตีอัตโนมัติรายชั่วโมงตามคะแนน posture
+
+**Commit:** `feat(s5): link cyber defense outcomes to real game resources and hourly attacks` (ถัดจาก `bb9369f`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/cyberImpact.js` (ใหม่, Node-safe, zero-dep): `CYBER_ATTACKS` 7 แบบ (`sqli→tamper`, `xss→spoof`, `cmdi→relay`, `traversal→exfil`, `proto→service`, `forged→command`, `burst→flood`); `simulateAttack(defenses, id)` ตัดสินซิงก์ด้วยกฎเดียวกับไปป์ไลน์จริง (canonical → WAF → param; HMAC สำหรับคำสั่ง, rate limit สำหรับ burst; WAF ปิดแต่ param เปิด → SQLi ถูก neutralize ไม่ใช่ breach); `attackChancePerHour` = 2% + (1 − score/100) × 25% ต่อชั่วโมงเกม (A 2%/ชม. → F 27%/ชม.) + `cyberRisk()`
+- `applyCyberBreach(state, attack, opts)` ลงโทษจริง: `tamper` ขโมยอาหารแห้ง 8% (ปัดเป็น 10, cap 12,000 kcal) · `exfil` น้ำในแทงก์รั่วสูงสุด 150 L · `spoof` stress +14 (clamp 100) · `relay` สั่งปิดรีเลย์ FREEZER 90 นาทีเกมผ่าน `crisis.effects.relayRestore` (คืนเองเมื่อหมดเวลา) · `service` คอนเทนเนอร์ DB/API ล่ม 60 นาทีผ่าน `containerRestore` · `command` ปิดรีเลย์ทุกตัวที่เปิดอยู่ 45 นาที (ถ้าไม่มีตัวเปิดอยู่ → หันไปดูดแบต 5%) · `flood` แบต −5% + stress +5; ทุกครั้งเพิ่ม `threat.breaches`, `stats.cyberBreaches`, `threat.loss` และ push alert ระดับ critical (`alert.cyber_breach`, source cyber)
+- `stepCyberThreat(state, seed, events)` (เรียกจาก `stepMinute`, สุ่มเฉพาะนาทีที่ `clock % 60 === 0`): สุ่มด้วย `mix32(worldSeed, clock)` แบบ deterministic; ถ้ามีแนวไหนทะลุได้จะเลือกโจมตีแบบนั้นก่อน; โดนบล็อก → `threat.blocked` + `stats.cyberBlocked` (ไม่ push alert, ไม่แตะทรัพยากร) — จึงไม่เปลี่ยนตัวเลข alert/สมดุลเดิม
+- `applyBenchBreach(state, result, events, raw)`: คำขอจากสนามยิงจริง (SEND / BURST / SEND SIGNED / TAMPER / REPLAY) ที่ `verdict === 'allowed'` และเป็นคำร้าย (รวมถึง path `/api/commands` ที่ไม่มี HMAC) จะลงโทษทันที; blocked/neutralized/signed/clean ไม่มีผล — `benchBreachAttack(result, raw)` สแกน raw จริงซ้ำ (เพราะ `processRequest` ตั้ง kind เป็น clean เมื่อผ่านถึง origin)
+- `src/cyber.js`: `CYBER_ATTACK_IDS`, `CYBER_EFFECT_TYPES`, `CYBER_THREAT_LOG_MAX = 12`, `state.cyber.threat` (blocked/breaches/lastAttackClock/lastBreachClock/loss/log) ใน `defaultCyberState` + sanitize ใน `hydrateCyber` (เซฟเก่าได้ threat ว่าง, ค่าเพี้ยนถูก clamp/ทิ้ง)
+- `src/state.js`: `stats.cyberBlocked / cyberBreaches / cyberLossKcal`; `src/simulation.js`: เรียก `stepCyberThreat` หลัง `stepEvents`
+- `src/main.js`: `applyBenchImpact(res, raw)` หลัง `processRequest`/`runBurst` ใน send / burst / signed / tamper → แนบ `res.breached/effect` ให้ `lastResult`, `processEvents` (toast/alert), `toast.cyber_breach`, เสียง warn, `saveNow`
+- `src/ui/cyber.js`: ชิป `breachChip` (ทะลุ N) ในหัวการ์ด posture + บรรทัด `impactLine` ("กันได้ N · ทะลุ N · เสี่ยง X%/ชม." พร้อม tooltip ล่าสุด + ความเสียหายสะสม) + บรรทัด "ผลต่อเกม: …" ในผล live-fire (`.fr-impact`), `cyberRisk`/i18n `cyberEffectText` ใช้ร่วมกับ main/alert
+- `src/i18n.js`: คีย์ TH/EN ใหม่ (`cyber.impact.*`, `cyber.effect.*`, `alert.cyber_breach`, `toast.cyber_breach`) + `cyberEffectText()` + branch `alertText` สำหรับ `alert.cyber_breach`; `styles/cyber.css` เพิ่มสไตล์ `.impact-line`, `.fr-impact`; `sw.js` PRECACHE เพิ่ม `./src/cyberImpact.js` → 44; `package.json` `qa:cyber-impact`; `scripts/check.mjs` REQUIRED + ส่วน `[12]` (262 checks); `tests/cyberImpact.test.mjs` (18); `scripts/qa/run-cyber-impact.mjs` (browser QA 19)
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → **141/141 pass** (เพิ่ม `tests/cyberImpact.test.mjs` 18)
+- `npm run check` → **262/262 passed** `ALL CHECKS PASSED`
+- `npm run sim` → PASS เลขเดิมทุกตัว (idle 5.1d BURNOUT · steward 89.8/90 victory runway 57.0d 0 blackout · farmer 75.6d STARVATION 110,989 kcal · careless 2.5d BURNOUT) — ค่าเริ่มต้นป้องกันครบ การโจมตีอัตโนมัติถูกบล็อกทั้งหมด ไม่กระทบบาลานซ์
+- `npm run qa:cyber-impact` → **19/19 passed**, `errors: []` — WAF+param ปิด → SQLi ผ่าน: อาหารแห้ง 65,999 → 60,719 kcal (−5,280), breach chip/impact line/แถบผลต่อเกม/toast/alert ตรง, WAF+param เปิดกลับ → บล็อกและไม่เสียเพิ่ม; HMAC ปิด → forged command ปิดรีเลย์ทั้ง 3 ตัว + คิว restore 3 รายการ; reload คงอาหาร/breach/threat log/restore; layout 1440×900 + 1280×800 ไม่ล้น/ไม่ clip
+- `npm run qa:cyber` → **130/130 passed** (`errors: []`) — ของเดิม S4 ไม่พัง; `npm run qa:layout` 18/18 `docOK=true`, `errors: []`
+
+**ปัญหาที่พบ:**
+- `processRequest` เขียนทับ `kind` เป็น `clean` เมื่อคำขอผ่านถึง origin ทำให้แยกคำร้ายจากผลลัพธ์ไม่ได้ → `benchBreachAttack(result, raw)` ใช้ raw เดิมสแกนซ้ำด้วย `parseRequest`/`wafScan`/`canonicalizePath`/`sqlMetaHit` (ส่ง raw จากทุกจุดเรียกใน main.js)
+- หลัง reload `lastResult` ไม่เก็บ `breached/effect` (sanitize ใน hydrate) → บรรทัดผลต่อเกมจะกลับมาเมื่อยิงครั้งถัดไป (สถานะ breach/threat log/ทรัพยากรยังอยู่ครบ)
+- forged command ซ้ำตอนไม่มีรีเลย์เปิดอยู่ทำให้ขึ้น "0 ตัว" → fallback ไปดูดแบต 5% + stress +5 แทน
+
+**ต่อไป:** S3b (installer Windows + icon + SteamPipe + Steamworks live/Cloud — ต้องมีทรัพยากรภายนอก) → M4 store assets/Coming Soon → M5 launch; งานเกมที่ทำได้ต่อ: ปรับกราฟิก futuristics แท็บอื่นหรือเพิ่ม store assets
+
 ## 2026-12-19 — Sprint S4: Cyber Defense Module (WAR-ROOM sub-view, real pipeline / IDS / crypto lab / HMAC commands, futuristic cyan HUD)
 
 **คิวงาน:** เพิ่มโมดูลป้องกันไซเบอร์ที่ **ทดสอบได้จริง** ในแท็บ WAR-ROOM (ไม่เพิ่มแท็บใหม่ — คงกฎ Shell 6 แท็บ) พร้อมยกระดับภาพลักษณ์ futuristics ให้เป็นจุดขายบน Steam: กรองคำขอ HTTP จริงผ่าน 5 ชั้นป้องกัน (rate limit → canonical → WAF → parameterization → HMAC), ตรวจ IDS จาก corpus 28 รายการ, ห้องทดลอง Web Crypto จริง และลงนาม/ตรวจคำสั่งด้วย HMAC-SHA256 + replay guard — ทุกค่าผูกกับ `state.cyber` ที่ persist ในเซฟเดิม

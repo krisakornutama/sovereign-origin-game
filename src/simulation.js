@@ -6,6 +6,7 @@
 // are documented here. Real upstream constants come from data/seed/sovereign-origin.seed.json.
 
 import { clearAlert, pushActivity, pushAlert } from './alerts.js';
+import { stepEvents } from './events.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -81,7 +82,11 @@ function stepEnergy(state, seed, wx, events) {
 
   // PV + MPPT
   const solarW = solarRawW(hour, wx.weather, C);
-  const mpptW = solarW * C.mpptEfficiency;
+  let mpptW = solarW * C.mpptEfficiency;
+  // Crisis effect: Battery Thermal "shade" throttles midday charging for a while.
+  const crisisFx = state.crisis && state.crisis.effects;
+  const chargeThrottle = !!(crisisFx && crisisFx.chargeThrottleUntil > state.clockMin);
+  if (chargeThrottle) mpptW *= 0.4;
 
   // Freezer thermostat (hysteresis idleStop..idleStart). Compressor only draws power when cooling.
   const F = state.freezer;
@@ -170,7 +175,8 @@ function stepEnergy(state, seed, wx, events) {
   // Electrical telemetry
   B.voltage = 44 + 8 * (B.soc / 100);
   B.currentA = netW / B.voltage;
-  const eqTemp = 18 + 0.4 * wx.tempC + 4 * (solarW / C.solarPeakW) + 4 * Math.min(1, Math.abs(netW) / 1200) + (E.inverter.manualOverride ? 6 : 0);
+  const battCrisis = state.crisis && state.crisis.active && state.crisis.active.id === 'battery_thermal';
+  const eqTemp = 18 + 0.4 * wx.tempC + 4 * (solarW / C.solarPeakW) + 4 * Math.min(1, Math.abs(netW) / 1200) + (E.inverter.manualOverride ? 6 : 0) + (battCrisis ? 2 : 0);
   B.tempC = clamp(B.tempC + (eqTemp - B.tempC) * 0.012, 5, 70);
 
   E.solarW = solarW;
@@ -230,9 +236,12 @@ function stepEnergy(state, seed, wx, events) {
 function stepFreezer(state, seed, wx, events) {
   const C = seed.constants;
   const F = state.freezer;
-  const ambient = wx.tempC + 1.5;
+  const activeCrisis = state.crisis && state.crisis.active ? state.crisis.active.id : null;
+  const ambient = wx.tempC + 1.5 + (activeCrisis === 'thermal_spike' ? 5 : 0);
   F.ambientC = ambient;
-  const dT = C.freezer.kLossPerMin * (ambient - F.tempC) - (F.cooling ? C.freezer.coolRatePerMin * Math.max(0, F.tempC - C.freezer.coolTowardC) : 0);
+  const coolBoost = !!(state.crisis && state.crisis.effects && state.crisis.effects.coolBoostUntil > state.clockMin);
+  const coolRate = C.freezer.coolRatePerMin * (coolBoost ? 1.6 : 1);
+  const dT = C.freezer.kLossPerMin * (ambient - F.tempC) - (F.cooling ? coolRate * Math.max(0, F.tempC - C.freezer.coolTowardC) : 0);
   F.tempC = clamp(F.tempC + dT, -2, Math.max(ambient, 45));
 
   if (F.tempC > C.freezer.criticalC) {
@@ -640,6 +649,7 @@ export function stepMinute(state, seed) {
   stepOperator(state, seed, hour, events);
   evaluateRules(state, seed, events);
   stepOps(state, seed, events);
+  stepEvents(state, seed, events);
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);
   checkEndConditions(state, seed, events);

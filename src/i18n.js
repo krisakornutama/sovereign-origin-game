@@ -286,20 +286,43 @@ const DICT = {
   'war.cctv.modeDay': ['DAYLIGHT · 30 FPS · H.265', 'DAYLIGHT · 30 FPS · H.265'],
   'war.cctv.modeNight': ['NIGHT VISION · IR 850nm · 30 FPS · H.265', 'NIGHT VISION · IR 850nm · 30 FPS · H.265'],
   'war.cctv.vision': ['VISION AI: {s}', 'VISION AI: {s}'],
+  'war.cctv.modeCrisis.storm_outage': ['ALERT · STORM OUTAGE · LOW LIGHT', 'ALERT · STORM OUTAGE · LOW LIGHT'],
+  'war.cctv.modeCrisis.thermal_spike': ['ALERT · THERMAL SPIKE · HEAT HAZE', 'ALERT · THERMAL SPIKE · HEAT HAZE'],
+  'war.cctv.modeCrisis.service_crash': ['ALERT · SERVICE CRASH · SIGNAL DEGRADED', 'ALERT · SERVICE CRASH · SIGNAL DEGRADED'],
+  'war.cctv.modeCrisis.battery_thermal': ['ALERT · BATTERY THERMAL · OVERHEAT', 'ALERT · BATTERY THERMAL · OVERHEAT'],
+
+  // ── Crisis events ──────────────────────────────────────────────
+  'crisis.storm_outage.name': ['พายุตัดไฟ', 'STORM OUTAGE'],
+  'crisis.storm_outage.desc': ['พายุเข้าและแรงดันไฟตก — เลือกวิธีรับมือก่อนเวลาหมด', 'Storm front is cutting power — choose how to respond before time runs out'],
+  'crisis.storm_outage.choice.shed': ['ตัดโหลดทั้งหมดยกเว้นตู้แช่', 'Shed everything except freezer'],
+  'crisis.storm_outage.choice.override': ['เปิด Manual Override ยืดเวลา', 'Hold Manual Override to stretch runtime'],
+  'crisis.storm_outage.choice.ride': ['ปล่อยให้ไฟดับ', 'Ride the blackout'],
+  'crisis.thermal_spike.name': ['อุณหภูมิพุ่งฉับพลัน', 'THERMAL SPIKE'],
+  'crisis.thermal_spike.desc': ['อากาศร้อนจัดทำให้ตู้แช่และแบตร้อนขึ้น — เร่งระบายความร้อนหรือยอมรับความเสี่ยง', 'Extreme heat is pushing the freezer and battery up — boost cooling or accept the risk'],
+  'crisis.thermal_spike.choice.cool': ['เพิ่มรอบทำความเย็น (120W นาน 3 ชม.)', 'Overdrive cooling (120W for 3h)'],
+  'crisis.thermal_spike.choice.vent': ['ระบายอากาศด้วยมือ', 'Ventilate manually'],
+  'crisis.thermal_spike.choice.accept': ['ยอมรับความเสี่ยง', 'Accept the risk'],
+  'crisis.service_crash.name': ['บริการล่ม', 'SERVICE CRASH'],
+  'crisis.service_crash.desc': ['คอนเทนเนอร์ {container} หยุดทำงาน — เลือกวิธีกู้คืน', 'Container {container} is down — choose a recovery path'],
+  'crisis.service_crash.choice.restart': ['รีสตาร์ตคอนเทนเนอร์ (~45 นาที)', 'Restart the container (~45 min)'],
+  'crisis.service_crash.choice.rollback': ['ย้อนกลับจาก backup (ต้องมี Verified)', 'Restore from backup (needs Verified)'],
+  'crisis.service_crash.choice.manual': ['ซ่อมมือ (~90 นาที ไม่ต้องมี Verified)', 'Manual repair (~90 min, no Verified needed)'],
+  'crisis.battery_thermal.name': ['แบตเตอรี่ร้อนเกิน', 'BATTERY THERMAL ALERT'],
+  'crisis.battery_thermal.desc': ['อุณหภูมิแบตเกิน 42°C — ลดกระแสไฟหรือลดการชาร์จกลางแดด', 'Battery temperature above 42°C — cut current or throttle midday charging'],
+  'crisis.battery_thermal.choice.shed': ['ตัดโหลดเพื่อลดกระแสไฟ', 'Shed load to cut current'],
+  'crisis.battery_thermal.choice.shade': ['ลดการชาร์จกลางแดด', 'Throttle midday charging'],
+  'crisis.battery_thermal.choice.ignore': ['เฝ้าดูต่อ', 'Keep monitoring'],
   'war.fanout.title': ['ALERT FANOUT', 'ALERT FANOUT'],
   'war.fanout.sub': ['EVENT_KEY + COOLDOWN · SENT / SUPPRESSED', 'EVENT_KEY + COOLDOWN · SENT / SUPPRESSED'],
   'war.fanout.empty': ['ยังไม่มี alert ในระบบ', 'No alerts in the fanout log yet'],
   'war.matrix.title': ['DECISION MATRIX', 'DECISION MATRIX'],
-  'war.matrix.sub': ['CRISIS PLAYBOOK · FULL VERSION IN PHASE 2', 'CRISIS PLAYBOOK · FULL VERSION IN PHASE 2'],
-  'war.matrix.shed': ['SHED NON-CRITICAL', 'SHED NON-CRITICAL'],
-  'war.matrix.shedSub': ['Cut AI Node + Lights', 'Cut AI Node + Lights'],
-  'war.matrix.isolate': ['ISOLATE CIRCUIT', 'ISOLATE CIRCUIT'],
-  'war.matrix.isolateSub': ['Trip breaker on fault', 'Trip breaker on fault'],
-  'war.matrix.cool': ['OVERDRIVE COOLING', 'OVERDRIVE COOLING'],
-  'war.matrix.coolSub': ['-2°C boost · 180W extra', '-2°C boost · 180W extra'],
-  'war.matrix.help': ['CALL FOR HELP', 'CALL FOR HELP'],
-  'war.matrix.helpSub': ['Radio network · 30 min', 'Radio network · 30 min'],
-  'war.matrix.note': ['P2: ตัวเลือกเหล่านี้จะมีเวลานับถอยหลังและผลต่อ state จริง', 'P2: these choices gain countdown timers and real state effects'],
+  'war.matrix.sub': ['สถานการณ์ปัจจุบันและทางเลือกตอบโต้', 'Current incident and response options'],
+  'war.matrix.idle': ['ไม่มีวิกฤต — ระบบเฝ้าระวังทำงานอยู่', 'No active incident — monitoring continues'],
+  'war.matrix.note': ['เลือกได้ครั้งเดียว — หมดเวลาจะใช้แผนสำรองอัตโนมัติ', 'One choice per incident — timeout applies the fallback automatically'],
+  'war.matrix.needVerified': ['ต้องมี VERIFIED BACKUP ก่อน (RUN RESTORE DRILL)', 'Needs VERIFIED BACKUP first (RUN RESTORE DRILL)'],
+  'war.crisis.timeLeft': ['เหลือ {m} นาที', '{m} min left'],
+  'war.crisis.queued': ['คิววิกฤต: {n}', 'Crisis queue: {n}'],
+  'war.crisis.resolve': ['RESOLVE', 'RESOLVE'],
   'war.metric.power': ['TIME TO POWER FAILURE', 'TIME TO POWER FAILURE'],
   'war.metric.powerSafe': ['SAFE', 'SAFE'],
   'war.metric.powerBlackout': ['BLACKOUT', 'BLACKOUT'],
@@ -447,6 +470,9 @@ const DICT = {
   'alert.meditated': ['ทำสมาธิ 20 นาที — ความเครียดลดลง 12', 'Meditated 20m — stress down 12'],
   'alert.studied': ['ฝึกทักษะ {skill} +16%', 'Studied {skill} +16%'],
   'activity.studied': ['ฝึกทักษะ {skill} +{pct}% → LV {lv}', 'Studied {skill} +{pct}% → LV {lv}'],
+  'alert.crisis_start': ['วิกฤต: {event} — ต้องตัดสินใจ', 'Crisis: {event} — decision required'],
+  'alert.crisis_resolved': ['จัดการวิกฤต {event} แล้ว — {choice}', 'Crisis resolved: {event} — {choice}'],
+  'alert.crisis_timeout': ['วิกฤต {event} หมดเวลา — ใช้แผนสำรอง: {choice}', 'Crisis {event} timed out — fallback: {choice}'],
 
   // ── End-game modal ─────────────────────────────────────────────
   'defeat.STARVATION': ['อดอาหาร — แคลอรีหมดติดต่อกัน 24 ชม.', 'STARVATION — zero calories for 24 straight hours'],
@@ -471,6 +497,10 @@ const DICT = {
   'modal.confirm.title': ['START A NEW RUN?', 'START A NEW RUN?'],
   'modal.confirm.desc': ['ความคืบหน้าปัจจุบันจะถูกลบออกจากเครื่องนี้ และเริ่มใหม่ที่ Day 1 06:00', 'Current progress will be erased from this device and reset to Day 1, 06:00.'],
   'modal.confirm.btn': ['ERASE & RESTART', 'ERASE & RESTART'],
+  'modal.confirm.override.title': ['เปิด MANUAL OVERRIDE?', 'ENABLE MANUAL OVERRIDE?'],
+  'modal.confirm.override.desc': ['การจ่ายไฟต่อที่ SOC ต่ำกว่า 10% จะทำให้แบตเตอรี่เสื่อมเร็วขึ้น — ต้องการยืนยันก่อนเปิด', 'Holding power below 10% SOC wears the battery faster — confirm before enabling'],
+  'modal.confirm.override.btn': ['ENABLE OVERRIDE', 'ENABLE OVERRIDE'],
+  'life.impaired': ['STRESS > 70% หรือ SLEEP DEBT > 4 ชม. — FOCUS ลดลง และงานซ่อมนานขึ้น 40%', 'Stress > 70% or sleep debt > 4h — focus drops and repair work takes 40% longer'],
 };
 
 export function hasKey(key) {
@@ -544,6 +574,11 @@ export function alertText(alert, state) {
     return t(key, { rule, metric, value: p.value });
   }
 
+  if (p.event) {
+    const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);
+    const chName = p.choice && hasKey(`crisis.${p.event}.choice.${p.choice}`) ? t(`crisis.${p.event}.choice.${p.choice}`) : (p.choice || '');
+    return t(key, { ...p, event: evName, choice: chName });
+  }
   if (p.plot) {
     return t(key, { ...p, plot: plotName(p.plot, state), kcal: fmtNum(p.kcal), kg: fmtNum(p.kg) });
   }

@@ -21,6 +21,7 @@ import {
   waterPlot,
 } from './simulation.js';
 import { setRuleEnabled } from './rules.js';
+import { resolveCrisis } from './events.js';
 import { runRestoreDrill } from './ops.js';
 import { AudioEngine } from './audio.js';
 import { createShell, TABS } from './ui/shell.js';
@@ -56,6 +57,23 @@ let lastCritSound = 0;
 let realMsPerMin = 280;
 let booted = false;
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
+let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
+
+function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
+  if (!shell) return;
+  modalKind = 'confirm';
+  pendingConfirm = { action: confirmAction, args: confirmArgs };
+  shell.openModal({
+    kicker: t('modal.defeat.kicker'),
+    title: t(titleKey),
+    desc: t(descKey),
+    tone: 'critical',
+    actions: [
+      { label: t('modal.btn.cancel'), action: 'close-modal', kind: 'btn-ghost' },
+      { label: t(confirmLabelKey), action: 'confirm-pending', kind: 'btn-primary' },
+    ],
+  });
+}
 
 // ── persistence ────────────────────────────────────────────────────────────────
 function saveNow() {
@@ -277,8 +295,22 @@ const actions = {
     dirty = true;
     saveNow();
   },
-  setOverride() {
+  setOverride(bypassConfirm = false) {
     const on = !state.energy.inverter.manualOverride;
+    if (on && !bypassConfirm) {
+      audio.play('click');
+      openConfirm({
+        titleKey: 'modal.confirm.override.title',
+        descKey: 'modal.confirm.override.desc',
+        confirmLabelKey: 'modal.confirm.override.btn',
+        confirmAction: 'setOverride',
+        confirmArgs: [true],
+      });
+      return;
+    }
+    pendingConfirm = null;
+    modalKind = null;
+    if (shell) shell.closeModal();
     const ev = setManualOverride(state, seed, on);
     audio.play('relay');
     processEvents(ev);
@@ -353,9 +385,17 @@ const actions = {
     dirty = true;
     saveNow();
   },
-  warDecision() {
-    if (shell) shell.toast(t('toast.phase2'), 'info');
+  crisisChoice(id) {
+    const res = resolveCrisis(state, seed, id);
+    if (!res.ok) {
+      if (shell) shell.toast(t('war.matrix.needVerified'), 'warn');
+      audio.play('warn');
+      return;
+    }
     audio.play('click');
+    processEvents(res.events);
+    dirty = true;
+    saveNow();
   },
   goto(tab) {
     setTab(tab);
@@ -378,6 +418,7 @@ const actions = {
   },
   closeModal() {
     if (!shell) return;
+    pendingConfirm = null;
     if (modalKind === 'confirm') {
       // Cancel returns to the end-of-run modal (the run is still over).
       shell.closeModal();
@@ -392,6 +433,14 @@ const actions = {
   },
   confirmNewGame() {
     confirmNewGame();
+  },
+  confirmPending() {
+    const p = pendingConfirm;
+    pendingConfirm = null;
+    modalKind = null;
+    if (shell) shell.closeModal();
+    if (!p) return;
+    if (typeof actions[p.action] === 'function') actions[p.action](...(p.args || []));
   },
   endless() {
     state.endless = true;
@@ -468,8 +517,11 @@ function dispatchClick(action, el) {
     case 'run-drill':
       actions.runDrill();
       break;
-    case 'war-decision':
-      actions.warDecision(el.dataset.id);
+    case 'crisis-choice':
+      actions.crisisChoice(el.dataset.id);
+      break;
+    case 'confirm-pending':
+      actions.confirmPending();
       break;
     case 'new-game':
       actions.newGame();
@@ -555,7 +607,9 @@ function loop(now) {
   const dt = lastFrame ? Math.min(500, now - lastFrame) : 0;
   lastFrame = now;
 
-  if (state.status === 'playing' && state.settings.speed > 0) {
+  // Any open modal (confirm dialogs included) pauses the simulation so timers/countdowns cannot run out.
+  const modalPaused = !!(shell && shell.isModalOpen());
+  if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
     acc += dt * state.settings.speed;
     let steps = 0;
     while (acc >= realMsPerMin && steps < 60) {

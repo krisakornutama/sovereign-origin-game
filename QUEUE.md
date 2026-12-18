@@ -59,13 +59,17 @@
 
 ## เฟส 2 — Crisis & Ops Loop
 
-- [ ] Crisis Event Deck 8 เหตุการณ์ (Storm Outage, Perimeter Breach, Thermal Spike, Sensor Drift, Service Crash, Supply Freeze, Blight Outbreak, Battery Thermal Alert) + เงื่อนไขสุ่มเกิดตามฤดูกาล
-- [ ] `WAR-ROOM`: แบนเนอร์วิกฤต, Vision AI Camera Feed บน Canvas 2D (thermal/night vision + bounding box + radar + ฝน), Alert Fanout (`TELEGRAM`/`LINE`/`DISCORD`), Decision Matrix 2–3 ทางเลือก + Countdown
-- [ ] `ops.js`: Watchdog ทุก 1 ชม.เกม ตรวจ `API`, `DB`, `EMQX`, `VISION AI`; Auto-Backup เวลา `03:00` (ไฟดับ/DB ค้าง = FAILED); `RUN RESTORE DRILL` → บัฟ Verified Backup
-- [ ] `LIFE & OPS` เต็ม: Wellbeing (Stamina/HP, Focus, Stress, Sleep Debt) + `[REST 6H]` `[MEDITATION]` `[STUDY SKILL]`, Skills 4 สาย + XP/เลเวล, container tiles จริง, uptime, backup freshness
-- [ ] ตัวคูณ Stress/Sleep Debt: `Stress > 70` หรือ `Sleep Debt > 4h` → Focus ลด, คูลดาวน์ซ่อมนานขึ้น +40%, คำสั่งสำคัญต้องยืนยันซ้ำ
-- [ ] Fail states ครบ 3 เงื่อนไข + Victory ครบ 90 วัน (`Runway >= 30`, containers ครบ, `HP > 0`) + Endless Mode
-- [ ] Alert dedupe/cooldown แบบ `AlertEvent.event_key` + `sent`/`suppressed`
+> **สถานะ 2026-12-18:** P2.1–P2.6 ลงครบสำหรับ 4 เหตุการณ์หลัก (Storm Outage, Thermal Spike, Service Crash, Battery Thermal Alert) — เหลือ 4 เหตุการณ์ต่อรอบถัดไป (Perimeter Breach, Sensor Drift, Supply Freeze, Blight Outbreak) ยังเป็นข้อมูลใน `CRISIS_EVENTS` แต่ยังไม่ผูกเอฟเฟกต์
+>
+> **แผนที่ลงมือ (ทำแล้ว):** P2.1 `stepEvents`/state.crisis/queue cap 2 → P2.2 Decision Matrix + countdown + timeout fallback → P2.3 เอฟเฟกต์ 4 เหตุการณ์ (relay restore, cool boost, charge throttle, container DOWN/restore) → P2.4 ผลของ stress>70 / sleepDebt>4h ต่อเวลาซ่อม (+40%) + confirm modal ที่หยุดเวลา → P2.5 ต่อ container DOWN เข้า LIFE & OPS / sys health / backup → P2.6 `tests/events.test.mjs` + sim 90 วัน + QA 1440×900
+
+- [ ] Crisis Event Deck 8 เหตุการณ์ — **4/8 เชื่อมแล้ว** (Storm Outage, Thermal Spike, Service Crash, Battery Thermal Alert); เหลือ Perimeter Breach, Sensor Drift, Supply Freeze, Blight Outbreak
+- [x] `WAR-ROOM`: แบนเนอร์วิกฤต, Vision AI Camera Feed บน Canvas 2D (thermal/night vision + bounding box + radar + ฝน + เอฟเฟกต์ตามวิกฤต), Alert Fanout (`TELEGRAM`/`LINE`/`DISCORD`), Decision Matrix 2–3 ทางเลือก + Countdown ต่อเหตุการณ์
+- [x] `ops.js`: Watchdog ทุก 1 ชม.เกม ตรวจ `API`, `DB`, `EMQX`, `VISION AI`; Auto-Backup เวลา `03:00` (ไฟดับ/DB ค้าง = FAILED); `RUN RESTORE DRILL` → บัฟ Verified Backup
+- [x] `LIFE & OPS` เต็ม: Wellbeing (Stamina/HP, Focus, Stress, Sleep Debt) + `[REST 6H]` `[MEDITATION]` `[STUDY SKILL]`, Skills 4 สาย + XP/เลเวล, container tiles จริง, uptime, backup freshness
+- [x] ตัวคูณ Stress/Sleep Debt: `Stress > 70` หรือ `Sleep Debt > 4h` → Focus ลด, เวลาซ่อมนานขึ้น +40%, คำสั่งสำคัญ (Manual Override) ต้องยืนยันซ้ำ
+- [x] Fail states ครบ 3 เงื่อนไข + Victory ครบ 90 วัน (`Runway >= 30`, containers ครบ, `HP > 0`) + Endless Mode
+- [x] Alert dedupe/cooldown แบบ `AlertEvent.event_key` + `sent`/`suppressed`
 
 ## เฟส 3 — AI Node & Soundscape
 
@@ -140,4 +144,5 @@ npm run check   # ตรวจโครงสร้างไฟล์ + tests + 
 | วันที่ | Commit | เฟส | สรุป | ผู้ทำ |
 |---|---|---|---|---|
 | 2026-12-18 | _(initial)_ | scaffold | สร้าง repo ใหม่ `sovereign-origin-game`, วางคิวหลัก/กฎ push ทุกเฟส, AGENTS.md, seed snapshot | DeepSeek V4.1 Flash (opencode) |
-| 2026-12-18 | _(uncommitted)_ | p1-fix | แก้ปัญหา 8 จุด: Activity/Study Log แยกจาก Alert Feed, STUDY lock/cooldown/XP level/skill LV10, กราฟ LOAD smooth + แกน Y, FLOAT/CURTAILED + rule-04, ตาราง CULTIVATION PLOTS + ปุ่ม WATER, AI OFF = 0 GB/RESERVED, Field Manual path, กล้อง DAYLIGHT/NIGHT VISION, ไข่วันนี้จำนวนเต็ม; npm test + check + QA 6 แท็บ 1440×900 ผ่าน (ยังไม่ push) | Freebuff |
+| 2026-12-18 | `aef3f97` | p1-fix | แก้ปัญหา 8 จุด: Activity/Study Log แยกจาก Alert Feed, STUDY lock/cooldown/XP level/skill LV10, กราฟ LOAD smooth + แกน Y, FLOAT/CURTAILED + rule-04, ตาราง CULTIVATION PLOTS + ปุ่ม WATER, AI OFF = 0 GB/RESERVED, Field Manual path, กล้อง DAYLIGHT/NIGHT VISION, ไข่วันนี้จำนวนเต็ม; npm test + check + QA 6 แท็บ 1440×900 ผ่าน (push ขึ้น origin/main แล้ว) | Freebuff |
+| 2026-12-18 | _(uncommitted)_ | p2 | Phase 2 P2.1–P2.6 (4 เหตุการณ์หลัก): crisis engine + queue cap 2 + timeout fallback, WAR-ROOM decision matrix ต่อเหตุการณ์ + countdown, CAM-01 เอฟเฟกต์ตามวิกฤต, Service Crash มี manual repair สำรอง ไม่ล็อก, stress>70/sleepDebt>4h → ซ่อม +40%, confirm modal หยุดเวลา, hydrateState รองรับ crisis/battery.tempC; หลักฐาน: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (crises 69), QA 6 แท็บ 1440×900 ไม่มี console error | Freebuff |

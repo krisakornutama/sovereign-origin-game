@@ -380,8 +380,9 @@ export function drawCctv(canvas, state, nowMs) {
   const t = nowMs / 1000;
   const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
   const weather = state.weather.current;
-  const storm = weather === 'STORM';
-  const rain = weather === 'HEAVY_RAIN' || storm;
+  const crisis = state.crisis && state.crisis.active ? state.crisis.active.id : null;
+  const storm = weather === 'STORM' || crisis === 'storm_outage';
+  const rain = weather === 'HEAVY_RAIN' || storm || crisis === 'thermal_spike';
   const daylight = isDaylightClock(state.clockMin);
 
   // base background (daylight sky vs green night-vision palette)
@@ -641,8 +642,74 @@ export function drawCctv(canvas, state, nowMs) {
   for (let i = 0; i < 70; i++) {
     const x = prand(i * 3.1 + Math.floor(nowMs / 80) * 0.53) * w;
     const y = prand(i * 7.7 + Math.floor(nowMs / 80) * 0.71) * h;
-    ctx.fillStyle = `rgba(170,255,205,${0.03 + prand(i + frameSafe(nowMs)) * 0.06})`;
+    // sensor noise
+  ctx.fillStyle = `rgba(170,255,205,${0.03 + prand(i + frameSafe(nowMs)) * 0.06})`;
     ctx.fillRect(x, y, 1.4, 1.4);
+  }
+
+  if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis);
+}
+
+/** Crisis-specific CAM-01 overlays (Phase 2): driven by the active crisis id. */
+function drawCrisisOverlay(ctx, w, h, t, crisis) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+  if (crisis === 'storm_outage') {
+    // red alert frame + storm lightning flash
+    ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + 0.35 * pulse})`;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.08 + 0.08 * pulse})`;
+    ctx.fillRect(0, 0, w, h);
+    const flash = Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.72 ? 0.28 : 0;
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(220, 240, 255, ${flash})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  } else if (crisis === 'thermal_spike') {
+    // orange heat haze: warm overlay + drifting shimmer bars
+    ctx.fillStyle = `rgba(249, 115, 22, ${0.12 + 0.05 * pulse})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.22)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const y = ((t * 26 + i * h * 0.17) % (h + 20)) - 10;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(w * 0.33, y + 10 * Math.sin(t * 2 + i), w * 0.66, y - 10 * Math.sin(t * 2 + i), w, y + 4 * Math.sin(t + i));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.45 + 0.3 * pulse})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+  } else if (crisis === 'service_crash') {
+    // signal degraded: horizontal glitch bands + dark flicker
+    const bands = 7;
+    for (let i = 0; i < bands; i++) {
+      const seedN = Math.floor(t * 9) + i * 13;
+      const y = prand(seedN) * h;
+      const bh = 2 + prand(seedN + 3) * 14;
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.08 + prand(seedN + 5) * 0.16})`;
+      ctx.fillRect(0, y, w, bh);
+      const shift = (prand(seedN + 7) - 0.5) * 36;
+      ctx.drawImage(ctx.canvas, 0, y * (ctx.canvas.height / h), ctx.canvas.width, bh * (ctx.canvas.height / h), shift, y, w, bh);
+    }
+    if (Math.sin(t * 17) > 0.86) {
+      ctx.fillStyle = 'rgba(2, 6, 12, 0.45)';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + 0.25 * pulse})`;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+  } else if (crisis === 'battery_thermal') {
+    // red overheat pulse + rising heat gradient from the bottom
+    const g = ctx.createLinearGradient(0, h * 0.45, 0, h);
+    g.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    g.addColorStop(1, `rgba(239, 68, 68, ${0.3 + 0.12 * pulse})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${0.6 + 0.35 * pulse})`;
+    ctx.lineWidth = 7;
+    ctx.strokeRect(3.5, 3.5, w - 7, h - 7);
   }
 }
 

@@ -29,6 +29,7 @@ import {
   stepMinute,
   studySkill,
 } from '../src/simulation.js';
+import { resolveCrisis } from '../src/events.js';
 import { runRestoreDrill } from '../src/ops.js';
 import { dayOf, fmtHM, hourOf } from '../src/util.js';
 
@@ -111,10 +112,24 @@ function findNonFinite(state) {
 }
 
 /** A sensible human-like auto-policy (does NOT touch anything privileged). */
+function stewardCrisisChoice(state, active) {
+  if (active.id === 'storm_outage') return 'shed';
+  if (active.id === 'thermal_spike') return 'cool';
+  if (active.id === 'service_crash') return state.ops.restoreDrill.verified ? 'rollback' : 'restart';
+  if (active.id === 'battery_thermal') return 'shade';
+  return null;
+}
+
 function stewardPolicy(state, seed, acc) {
   const E = state.energy;
   const hour = hourOf(state.clockMin);
   const day = dayOf(state.clockMin);
+
+  // 0) Respond to an active crisis immediately
+  if (state.crisis && state.crisis.active) {
+    const pick = stewardCrisisChoice(state, state.crisis.active);
+    if (pick) resolveCrisis(state, seed, pick);
+  }
 
   // 1) Harvest ready beds and immediately replant; recover dead beds
   for (const p of state.farm.plots) {
@@ -264,6 +279,8 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
     feedKg: Number(state.farm.livestock.feedKg.toFixed(1)),
     alerts: state.stats.alertsSent,
     ruleFires: state.stats.ruleFires,
+    crises: state.stats.crises || 0,
+    crisisLog: (state.crisis && state.crisis.log ? state.crisis.log.length : 0),
     hp: Math.round(state.operator.hp),
     stress: Math.round(state.operator.stress),
     xp: state.operator.xp,
@@ -287,6 +304,7 @@ function fmtRow(r) {
     String(r.spoiledKcal).padStart(9),
     String(r.alerts).padStart(5),
     String(r.ruleFires).padStart(5),
+    String(r.crises).padStart(5),
     String(r.hp).padStart(4),
     r.error ? 'ERROR' : r.nan.length ? `NaN(${r.nan.length})` : 'ok',
   ];

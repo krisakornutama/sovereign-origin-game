@@ -2,6 +2,7 @@
 // Field names for seeded entities follow sovereign-origin Prisma models; `game*`/SIM fields
 // are documented in QUEUE.md (Decision Log) and simulation.js.
 
+import { defaultCrisisState, MAX_CRISIS_QUEUE, MAX_CRISIS_LOG, getCrisisEvent, IMPLEMENTED_EVENTS } from './events.js';
 import { normalizeRules } from './rules.js';
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
 import { ensureWeather, getForecast, weatherAt } from './weather.js';
@@ -269,7 +270,10 @@ export function createInitialState(seed, opts = {}) {
       drills: 0,
       daysCompleted: 0,
       readyPlots: 0,
+      crises: 0,
     },
+
+    crisis: defaultCrisisState(),
   };
 
   // Weather schedule + first forecast, without emitting alerts
@@ -301,6 +305,29 @@ export function hydrateState(raw, seed) {
   if (!Array.isArray(raw.activityLog)) raw.activityLog = [];
   if (!Number.isFinite(raw.operator.studyCooldownUntil)) raw.operator.studyCooldownUntil = 0;
   if (!Number.isFinite(raw.energy.curtailedW)) raw.energy.curtailedW = 0;
+  // Battery temperature is part of the Phase 2 thermal-crisis checks; fill it for old saves.
+  if (!raw.energy.battery) raw.energy.battery = {};
+  if (!Number.isFinite(raw.energy.battery.tempC)) raw.energy.battery.tempC = 28.5;
+  if (!Number.isFinite(raw.energy.battery.soc)) raw.energy.battery.soc = 58;
+  if (!Number.isFinite(raw.energy.battery.soh)) raw.energy.battery.soh = 100;
+  if (!raw.energy.inverter) raw.energy.inverter = {};
+  if (!raw.stats) raw.stats = {};
+  // Phase 2 crisis state: fill / validate every new field for saves created before P2.
+  if (!raw.crisis || typeof raw.crisis !== 'object') raw.crisis = defaultCrisisState();
+  const cr = raw.crisis;
+  if (cr.active && (!cr.active.id || !IMPLEMENTED_EVENTS.has(cr.active.id) || !getCrisisEvent(cr.active.id))) cr.active = null;
+  if (cr.active && !Number.isFinite(cr.active.deadlineClock)) cr.active = null;
+  if (!Array.isArray(cr.queue)) cr.queue = [];
+  cr.queue = cr.queue.filter((q) => q && IMPLEMENTED_EVENTS.has(q.id)).slice(0, MAX_CRISIS_QUEUE);
+  if (!cr.cooldowns || typeof cr.cooldowns !== 'object') cr.cooldowns = {};
+  if (!Array.isArray(cr.log)) cr.log = [];
+  if (cr.log.length > MAX_CRISIS_LOG) cr.log.length = MAX_CRISIS_LOG;
+  if (!cr.effects || typeof cr.effects !== 'object') cr.effects = defaultCrisisState().effects;
+  const fxDef = defaultCrisisState().effects;
+  if (!Array.isArray(cr.effects.relayRestore)) cr.effects.relayRestore = [];
+  if (!Array.isArray(cr.effects.containerRestore)) cr.effects.containerRestore = [];
+  if (!Number.isFinite(cr.effects.chargeThrottleUntil)) cr.effects.chargeThrottleUntil = fxDef.chargeThrottleUntil;
+  if (!Number.isFinite(cr.effects.coolBoostUntil)) cr.effects.coolBoostUntil = fxDef.coolBoostUntil;
   // Keep old saves' LEVEL consistent with XP (e.g. XP 880 was stuck at LV 1).
   raw.operator.level = levelForXp(raw.operator.xp);
   if (raw.settings) {

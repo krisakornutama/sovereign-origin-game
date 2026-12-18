@@ -1,6 +1,15 @@
-// src/events.js — Crisis Event Deck (Phase 1 data stub; scheduling + effects land in Phase 2).
-// The 8 events named in the design spec are declared here so Phase 2 can wire them up
-// without re-defining the deck. Pure data + a no-op hook that keeps the tick order stable.
+// src/events.js — Crisis Event Deck + Phase 2 crisis engine.
+// Four core events are wired end-to-end in Phase 2 (Storm Outage, Thermal Spike,
+// Service Crash, Battery Thermal Alert). The other four stay declared for the next round.
+// Pure logic: no DOM, Node-testable. Effects can be inspected in state.crisis.
+
+import { pushAlert } from './alerts.js';
+import { addOperatorXp, clamp, hourOf, mix32, mulberry32, hash32 } from './util.js';
+
+export const MAX_CRISIS_QUEUE = 2;
+export const MAX_CRISIS_LOG = 20;
+export const CRISIS_COOLDOWN_MIN = 1440; // 24 game-hours before the same event can fire again
+export const CRISIS_IMPAIRED_MULT = 1.4; // repair/response timers +40% when impaired
 
 export const CRISIS_EVENTS = [
   {
@@ -8,6 +17,8 @@ export const CRISIS_EVENTS = [
     name: { th: 'พายุตัดไฟ', en: 'Storm Outage' },
     season: ['storm_season', 'monsoon'],
     severity: 'critical',
+    durationMin: 90,
+    defaultChoice: 'ride',
     trigger: { kind: 'weather', weather: 'STORM', chancePerHour: 0.18 },
     choices: [
       { id: 'shed', label: { th: 'ตัดโหลดทั้งหมดยกเว้นตู้แช่', en: 'Shed everything except freezer' } },
@@ -32,10 +43,12 @@ export const CRISIS_EVENTS = [
     name: { th: 'อุณหภูมิพุ่งฉับพลัน', en: 'Thermal Spike' },
     season: ['heat_wave', 'dry_heat'],
     severity: 'critical',
+    durationMin: 90,
+    defaultChoice: 'accept',
     trigger: { kind: 'day', hourFrom: 11, hourTo: 16, tempAboveC: 36, chancePerHour: 0.2 },
     choices: [
       { id: 'cool', label: { th: 'เพิ่มรอบทำความเย็น (120W นาน 3 ชม.)', en: 'Overdrive cooling (120W for 3h)' } },
-      { id: 'storm', label: { th: 'เปิดพายุฝนเทียม/ระบายอากาศ', en: 'Ventilate manually' } },
+      { id: 'vent', label: { th: 'ระบายอากาศด้วยมือ', en: 'Ventilate manually' } },
       { id: 'accept', label: { th: 'ยอมรับความเสี่ยง', en: 'Accept the risk' } },
     ],
   },
@@ -55,11 +68,13 @@ export const CRISIS_EVENTS = [
     name: { th: 'บริการล่ม', en: 'Service Crash' },
     season: ['any'],
     severity: 'critical',
-    trigger: { kind: 'random', chancePerHour: 0.035 },
+    durationMin: 75,
+    defaultChoice: 'manual',
+    trigger: { kind: 'random', chancePerHour: 0.03 },
     choices: [
       { id: 'restart', label: { th: 'รีสตาร์ตคอนเทนเนอร์', en: 'Restart the container' } },
       { id: 'rollback', label: { th: 'ย้อนกลับจาก backup (ต้องมี Verified)', en: 'Restore from backup (needs Verified)' } },
-      { id: 'ignore', label: { th: 'ปล่อยไว้ก่อน', en: 'Leave it down' } },
+      { id: 'manual', label: { th: 'ซ่อมมือ (ใช้เวลานานขึ้น แต่ไม่ต้องมี Verified)', en: 'Manual repair (slower, no Verified needed)' } },
     ],
   },
   {
@@ -91,6 +106,8 @@ export const CRISIS_EVENTS = [
     name: { th: 'แบตเตอรี่ร้อนเกิน', en: 'Battery Thermal Alert' },
     season: ['heat_wave'],
     severity: 'critical',
+    durationMin: 90,
+    defaultChoice: 'ignore',
     trigger: { kind: 'state', batteryTempAboveC: 42, chancePerHour: 0.25 },
     choices: [
       { id: 'shed', label: { th: 'ตัดโหลดเพื่อลดกระแสไฟ', en: 'Shed load to cut current' } },
@@ -100,11 +117,310 @@ export const CRISIS_EVENTS = [
   },
 ];
 
-/** Phase 2 entry point: no-op in Phase 1. Returns an active crisis event or null. */
-export function stepEvents(_state, _seed, _events) {
-  return null;
+/** Events wired for Phase 2 (the rest of the deck is data-only until the next round). */
+export const IMPLEMENTED_EVENTS = new Set(['storm_outage', 'thermal_spike', 'service_crash', 'battery_thermal']);
+
+/** Fresh crisis state (also used by hydrateState for old saves). */
+export function defaultCrisisState() {
+  return {
+    active: null,
+    queue: [],
+    cooldowns: {},
+    log: [],
+    effects: {
+      relayRestore: [],
+      containerRestore: [],
+      chargeThrottleUntil: 0,
+      coolBoostUntil: 0,
+    },
+  };
 }
 
 export function getCrisisEvent(id) {
   return CRISIS_EVENTS.find((e) => e.id === id) || null;
+}
+
+/** Operator impairment: high stress OR sleep debt over 4h slows repair/response work. */
+export function isOperationallyImpaired(state) {
+  const o = state && state.operator;
+  if (!o) return false;
+  return o.stress > 70 || o.sleepDebtH > 4;
+}
+
+function triggerConditionMet(state, ev, clock) {
+  const hour = hourOf(clock);
+  switch (ev.id) {
+    case 'storm_outage':
+      return state.weather.current === 'STORM';
+    case 'thermal_spike':
+      return hour >= 11 && hour <= 16 && state.weather.tempC >= 36;
+    case 'service_crash':
+      return true;
+    case 'battery_thermal':
+      return state.energy.battery.tempC >= 42;
+    default:
+      return false;
+  }
+}
+
+function rollCrisis(state, ev, clock) {
+  const chance = ev.trigger?.chancePerHour ?? 0.05;
+  const s = mix32(state.meta?.worldSeed >>> 0 || 0, mix32(clock, hash32(ev.id)));
+  return mulberry32(s)() < chance;
+}
+
+function pickCrashContainer(state, clock) {
+  const s = mix32(state.meta?.worldSeed >>> 0 || 0, mix32(clock, 0x5e471ce));
+  const apiDown = state.ops.containers.API.status === 'DOWN';
+  const dbDown = state.ops.containers.DB.status === 'DOWN';
+  if (apiDown && !dbDown) return 'DB';
+  if (dbDown && !apiDown) return 'API';
+  return s % 2 === 0 ? 'API' : 'DB';
+}
+
+/** Start a crisis immediately (exported for tests / force hooks). */
+export function startCrisis(state, seed, id, events, queued) {
+  const ev = getCrisisEvent(id);
+  const C = state.crisis || (state.crisis = defaultCrisisState());
+  if (!ev || !IMPLEMENTED_EVENTS.has(id)) return null;
+  const clock = state.clockMin;
+  const meta = queued?.meta || {};
+  if (id === 'service_crash' && !meta.container) meta.container = pickCrashContainer(state, clock);
+  const durationMin = queued?.durationMin || ev.durationMin || 60;
+  C.active = {
+    id,
+    startedClock: clock,
+    deadlineClock: clock + durationMin,
+    defaultChoice: ev.defaultChoice || ev.choices[ev.choices.length - 1].id,
+    severity: ev.severity || 'warn',
+    meta,
+  };
+  C.cooldowns[id] = clock + CRISIS_COOLDOWN_MIN;
+  if (id === 'service_crash' && meta.container) {
+    const c = state.ops.containers[meta.container];
+    if (c && c.status !== 'DOWN') {
+      meta.prevStatus = c.status;
+      c.status = 'DOWN';
+    }
+  }
+  if (events) {
+    pushAlert(state, events, {
+      key: `CRISIS:${id}:${Math.floor(clock / 1440)}`,
+      severity: ev.severity === 'critical' ? 'critical' : 'warn',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.crisis_start',
+      titleParams: { event: id },
+      source: 'crisis',
+      cooldownMin: 0,
+    });
+  }
+  return C.active;
+}
+
+/** Put a crisis in the queue (or start it immediately). Capped by MAX_CRISIS_QUEUE. */
+function enqueueCrisis(state, seed, id, events) {
+  const C = state.crisis || (state.crisis = defaultCrisisState());
+  if (C.active) {
+    if (C.queue.length >= MAX_CRISIS_QUEUE) return false;
+    const entry = { id, meta: {} };
+    if (id === 'service_crash') entry.meta.container = pickCrashContainer(state, state.clockMin);
+    C.queue.push(entry);
+    return true;
+  }
+  return !!startCrisis(state, seed, id, events, null);
+}
+
+function pushRestore(state, key, durationMin) {
+  const r = state.energy.relays[key];
+  if (!r || !r.on) return;
+  const list = state.crisis.effects.relayRestore;
+  if (list.some((e) => e.key === key)) return;
+  list.push({ key, on: true, untilClock: state.clockMin + durationMin });
+  r.on = false;
+}
+
+function scheduleContainerRestore(state, name, durationMin) {
+  const c = state.ops.containers[name];
+  if (!c) return;
+  const list = state.crisis.effects.containerRestore;
+  const existing = list.find((e) => e.name === name);
+  if (existing) {
+    existing.untilClock = Math.max(existing.untilClock, state.clockMin + durationMin);
+    return;
+  }
+  state.crisis.effects.containerRestore.push({ name, status: 'OK', untilClock: state.clockMin + durationMin });
+}
+
+/** Whether a choice can be picked right now (used by the UI and resolveCrisis). */
+export function choiceAvailability(state, active, choiceId) {
+  if (!active) return { ok: false, reason: 'none' };
+  if (active.id === 'service_crash' && choiceId === 'rollback') {
+    const verified = !!(state.ops.restoreDrill && state.ops.restoreDrill.verified);
+    if (!verified) return { ok: false, reason: 'not_verified' };
+  }
+  return { ok: true, reason: null };
+}
+
+function applyChoice(state, seed, ev, active, choice, events) {
+  const clock = state.clockMin;
+  const C = state.crisis;
+  const impaired = isOperationallyImpaired(state);
+  const mul = impaired ? CRISIS_IMPAIRED_MULT : 1;
+
+  if (ev.id === 'storm_outage') {
+    if (choice === 'shed') {
+      for (const key of ['AI_NODE', 'LIGHTS', 'WATER_PUMP']) pushRestore(state, key, 180);
+    } else if (choice === 'override') {
+      state.energy.inverter.manualOverride = true;
+      pushAlert(state, events, {
+        key: `OVERRIDE_ON:${clock}`,
+        severity: 'warn',
+        channel: 'SYSTEM',
+        titleKey: 'alert.override_on',
+        titleParams: { soc: Math.round(state.energy.battery.soc) },
+        source: 'crisis',
+        cooldownMin: 0,
+      });
+    }
+    return;
+  }
+
+  if (ev.id === 'thermal_spike') {
+    if (choice === 'cool') {
+      C.effects.coolBoostUntil = clock + 180;
+    } else if (choice === 'vent') {
+      state.freezer.tempC = clamp(state.freezer.tempC - 2, -2, 45);
+      state.energy.battery.tempC = clamp(state.energy.battery.tempC - 2, 5, 70);
+      state.operator.stamina = clamp(state.operator.stamina - 2, 0, 100);
+    }
+    return;
+  }
+
+  if (ev.id === 'service_crash') {
+    const name = active.meta.container;
+    if (choice === 'rollback') {
+      const c = state.ops.containers[name];
+      if (c) c.status = 'OK';
+      C.effects.containerRestore = C.effects.containerRestore.filter((e) => e.name !== name);
+      addOperatorXp(state, 10, events);
+      return;
+    }
+    const base = choice === 'restart' ? 45 : 90; // manual repair is slower but always available
+    scheduleContainerRestore(state, name, Math.round(base * mul));
+    if (choice === 'restart') {
+      state.operator.stress = clamp(state.operator.stress + 3, 0, 100);
+    } else {
+      state.operator.stamina = clamp(state.operator.stamina - 8, 0, 100);
+      state.operator.stress = clamp(state.operator.stress + 6, 0, 100);
+      state.operator.focus = clamp(state.operator.focus - 2, 5, 100);
+    }
+    return;
+  }
+
+  if (ev.id === 'battery_thermal') {
+    if (choice === 'shed') {
+      for (const key of ['AI_NODE', 'WATER_PUMP', 'LIGHTS']) pushRestore(state, key, 180);
+    } else if (choice === 'shade') {
+      C.effects.chargeThrottleUntil = clock + 240;
+      state.energy.battery.tempC = clamp(state.energy.battery.tempC - 2, 5, 70);
+    }
+  }
+}
+
+/**
+ * Resolve the active crisis with a player choice (or the fallback on timeout).
+ * Returns { ok, choice, events } and never leaves the run locked.
+ */
+export function resolveCrisis(state, seed, choiceId, opts = {}) {
+  const events = [];
+  const C = state && state.crisis;
+  const active = C && C.active;
+  if (!active) return { ok: false, reason: 'none', choice: null, events };
+  const ev = getCrisisEvent(active.id);
+  if (!ev) {
+    C.active = null;
+    return { ok: false, reason: 'unknown', choice: null, events };
+  }
+  const valid = (ev.choices || []).map((c) => c.id);
+  let choice = valid.includes(choiceId) ? choiceId : active.defaultChoice;
+  const avail = choiceAvailability(state, active, choice);
+  if (!avail.ok) {
+    if (!opts.timeout) return { ok: false, reason: avail.reason, choice: null, events };
+    choice = active.defaultChoice;
+    if (!choiceAvailability(state, active, choice).ok) choice = 'manual';
+  }
+  const clock = state.clockMin;
+  applyChoice(state, seed, ev, active, choice, events);
+  C.log.unshift({
+    id: `${active.id}@${active.startedClock}#${choice}`,
+    event: active.id,
+    choice,
+    startedClock: active.startedClock,
+    resolvedClock: clock,
+    timeout: !!opts.timeout,
+    container: active.meta?.container || null,
+  });
+  if (C.log.length > MAX_CRISIS_LOG) C.log.length = MAX_CRISIS_LOG;
+  C.active = null;
+  pushAlert(state, events, {
+    key: `CRISIS_DONE:${active.id}:${clock}`,
+    severity: 'info',
+    channel: 'SYSTEM',
+    titleKey: opts.timeout ? 'alert.crisis_timeout' : 'alert.crisis_resolved',
+    titleParams: { event: active.id, choice },
+    source: 'crisis',
+    cooldownMin: 0,
+  });
+  state.stats.crises = (state.stats.crises || 0) + 1;
+  return { ok: true, choice, events };
+}
+
+/** Per-minute crisis tick: expiry of timed effects, timeout of the active crisis, hourly roll. */
+export function stepEvents(state, seed, events) {
+  const C = state.crisis || (state.crisis = defaultCrisisState());
+  const clock = state.clockMin;
+  const fx = C.effects || (C.effects = defaultCrisisState().effects);
+
+  // 1) expired relay / container restores
+  if (Array.isArray(fx.relayRestore) && fx.relayRestore.length) {
+    fx.relayRestore = fx.relayRestore.filter((e) => {
+      if (e.untilClock > clock) return true;
+      const r = state.energy.relays[e.key];
+      if (r && e.on !== undefined) r.on = !!e.on;
+      return false;
+    });
+  }
+  if (Array.isArray(fx.containerRestore) && fx.containerRestore.length) {
+    fx.containerRestore = fx.containerRestore.filter((e) => {
+      if (e.untilClock > clock) return true;
+      const c = state.ops.containers[e.name];
+      if (c) c.status = e.status || 'OK';
+      return false;
+    });
+  }
+
+  // 2) active crisis timeout → fallback choice
+  if (C.active && clock >= C.active.deadlineClock) {
+    const res = resolveCrisis(state, seed, C.active.defaultChoice, { timeout: true });
+    for (const e of res.events) if (events) events.push(e);
+  }
+
+  // 3) promote the next queued incident when idle
+  if (!C.active && Array.isArray(C.queue) && C.queue.length) {
+    const next = C.queue.shift();
+    startCrisis(state, seed, next.id, events, next);
+  }
+
+  // 4) hourly trigger roll (deterministic; at most one event per hour)
+  if (clock % 60 === 0 && !C.active && C.queue.length < MAX_CRISIS_QUEUE) {
+    for (const ev of CRISIS_EVENTS) {
+      if (!IMPLEMENTED_EVENTS.has(ev.id)) continue;
+      if ((C.cooldowns[ev.id] || 0) > clock) continue;
+      if (!triggerConditionMet(state, ev, clock)) continue;
+      if (!rollCrisis(state, ev, clock)) continue;
+      enqueueCrisis(state, seed, ev.id, events);
+      break;
+    }
+  }
+  return C.active;
 }

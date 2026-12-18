@@ -5,6 +5,7 @@
 import { t, getLang, alertText } from '../i18n.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { CONTAINER_ORDER } from '../ops.js';
+import { isOperationallyImpaired } from '../events.js';
 import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability } from '../simulation.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
 
@@ -52,6 +53,7 @@ export function createLifeOps(container, ctx) {
           <button class="btn btn-cyan btn-sm" data-action="meditate">${icon('activity')}${t('life.act.meditate')}</button>
           <button class="btn btn-amber btn-sm" data-action="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
         </div>
+        <div class="life-hint c-amber hidden" data-b="lifeImpaired">${t('life.impaired')}</div>
         <div class="life-hint" data-b="studyHint">${t('life.wellbeing.hint')}</div>
       </div>
     </section>
@@ -160,6 +162,7 @@ export function createLifeOps(container, ctx) {
     studyBtn: $('[data-b="studyBtn"]'),
     studyBtnLabel: $('[data-b="studyBtnLabel"]'),
     studyHint: $('[data-b="studyHint"]'),
+    lifeImpaired: $('[data-b="lifeImpaired"]'),
     studyLog: $('[data-b="studyLog"]'),
     opsUptime: $('[data-b="opsUptime"]'),
     opsHealth: $('[data-b="opsHealth"]'),
@@ -249,6 +252,9 @@ export function createLifeOps(container, ctx) {
     refs.studyBtnLabel.textContent = studyLabel;
     refs.studyHint.textContent = studyHint;
     refs.studyHint.title = studyHint;
+
+    // Impaired operator (stress > 70 or sleep debt > 4h): repair work takes 40% longer, focus drops.
+    refs.lifeImpaired.classList.toggle('hidden', !isOperationallyImpaired(state));
 
     // ── system ops ──
     for (const c of CONTAINER_ORDER) {

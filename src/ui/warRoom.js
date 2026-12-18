@@ -5,18 +5,26 @@
 import { t, alertText, getLang } from '../i18n.js';
 import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
+import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { drawCctv } from './charts.js';
 import { icon, esc } from './dom.js';
 
 const CRIT_KEYS = ['INVERTER_BLACKOUT', 'FREEZER_CRIT', 'FOOD_CRITICAL', 'BATT_CRITICAL'];
 const WATCH_KEYS = ['FREEZER_WARN', 'FOOD_LOW', 'BATT_LOW', 'BATT_HOT', 'SOIL_DRY', 'TANK_EMPTY', 'FEED_EMPTY', 'BURNOUT_RISK', 'EMQX_WARN'];
-const DECISIONS = [
-  { id: 'shed', icon: 'power', tKey: 'war.matrix.shed', sKey: 'war.matrix.shedSub' },
-  { id: 'isolate', icon: 'lock', tKey: 'war.matrix.isolate', sKey: 'war.matrix.isolateSub' },
-  { id: 'cool', icon: 'snow', tKey: 'war.matrix.cool', sKey: 'war.matrix.coolSub' },
-  { id: 'help', icon: 'radio', tKey: 'war.matrix.help', sKey: 'war.matrix.helpSub' },
-];
+const CHOICE_ICONS = {
+  shed: 'power',
+  override: 'energy',
+  ride: 'play',
+  cool: 'snow',
+  vent: 'activity',
+  accept: 'warn',
+  restart: 'rotate',
+  rollback: 'db',
+  manual: 'wrench',
+  shade: 'sun',
+  ignore: 'clock',
+};
 
 export function createWarRoom(container, ctx) {
   const { seed } = ctx;
@@ -97,19 +105,11 @@ export function createWarRoom(container, ctx) {
               <div class="card-title">${t('war.matrix.title')}</div>
               <div class="card-sub">${t('war.matrix.sub')}</div>
             </div>
-            <div class="card-tools">${icon('shield')}</div>
+            <div class="card-tools"><span class="chip" data-b="dmChip">–</span>${icon('shield')}</div>
           </div>
           <div class="card-body">
-            <div class="dm-grid">
-              ${DECISIONS.map(
-                (d) => `
-              <button class="dm-btn" data-action="war-decision" data-id="${d.id}">
-                <span class="dm-ico">${icon(d.icon)}</span>
-                <span class="dm-text"><span class="dm-t">${t(d.tKey)}</span><span class="dm-s">${t(d.sKey)}</span></span>
-              </button>`
-              ).join('')}
-            </div>
-            <div class="dm-note">${t('war.matrix.note')}</div>
+            <div class="dm-body" data-b="dmBody"></div>
+            <div class="dm-note" data-b="dmNote">${t('war.matrix.note')}</div>
           </div>
         </section>
       </div>
@@ -122,6 +122,9 @@ export function createWarRoom(container, ctx) {
     bannerTitle: $('[data-b="bannerTitle"]'),
     bannerDetail: $('[data-b="bannerDetail"]'),
     bannerClock: $('[data-b="bannerClock"]'),
+    dmChip: $('[data-b="dmChip"]'),
+    dmBody: $('[data-b="dmBody"]'),
+    dmNote: $('[data-b="dmNote"]'),
     camChip: $('[data-b="camChip"]'),
     camChipText: $('[data-b="camChipText"]'),
     cctv: $('[data-b="cctv"]'),
@@ -142,8 +145,29 @@ export function createWarRoom(container, ctx) {
 
   let lastFanSig = '';
   let lastBannerKey = '';
+  let lastMatrixSig = '';
+
+  function crisisDesc(state, ev, active) {
+    const params = { container: (active && active.meta && active.meta.container) || '—' };
+    const k = `crisis.${ev.id}.desc`;
+    return t(k, params);
+  }
 
   function computeBanner(state) {
+    const active = state.crisis && state.crisis.active;
+    if (active) {
+      const ev = getCrisisEvent(active.id);
+      if (ev) {
+        const level = ev.severity === 'critical' ? 'critical' : 'watch';
+        const rem = Math.max(0, Math.ceil(active.deadlineClock - state.clockMin));
+        return {
+          level,
+          title: t(`crisis.${ev.id}.name`),
+          detail: crisisDesc(state, ev, active),
+          clock: t('war.crisis.timeLeft', { m: rem }),
+        };
+      }
+    }
     const inv = state.energy.inverter;
     const runway = computeRunway(state);
     const crit = inv.blackout || CRIT_KEYS.some((k) => isAlertActive(state, k, 360)) || runway < 2;
@@ -160,14 +184,61 @@ export function createWarRoom(container, ctx) {
       }
     }
     if (!detail) detail = t('war.banner.clearDetail');
-    return { level, detail };
-  }
-
-  function updateBanner(state) {
-    const { level, detail } = computeBanner(state);
     const title =
       level === 'critical' ? t('war.banner.critical') : level === 'watch' ? t('war.banner.watch') : t('war.banner.clear');
     const clock = level === 'critical' ? t('war.clock.crisis') : level === 'watch' ? t('war.clock.watch') : t('war.clock.standby');
+    return { level, detail, title, clock };
+  }
+
+  function renderMatrix(state) {
+    const active = state.crisis && state.crisis.active;
+    const queueLen = (state.crisis && state.crisis.queue && state.crisis.queue.length) || 0;
+    const clock = state.clockMin;
+    const rem = active ? Math.max(0, Math.ceil(active.deadlineClock - clock)) : 0;
+    const ev = active ? getCrisisEvent(active.id) : null;
+    const sig = active
+      ? `${getLang()}|${active.id}|${rem}|${(active.meta && active.meta.container) || ''}|${state.ops.restoreDrill.verified ? 1 : 0}|${queueLen}`
+      : `${getLang()}|idle|${queueLen}`;
+    if (sig === lastMatrixSig) return;
+    lastMatrixSig = sig;
+
+    refs.dmNote.textContent = t('war.matrix.note');
+    if (!active || !ev) {
+      refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : 'STANDBY';
+      refs.dmChip.className = `chip ${queueLen ? 'is-amber' : ''}`;
+      refs.dmBody.innerHTML = `<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
+      return;
+    }
+
+    refs.dmChip.textContent = t('war.crisis.timeLeft', { m: rem });
+    refs.dmChip.className = `chip is-${ev.severity === 'critical' ? 'crimson' : 'amber'} is-pulse`;
+    const choices = (ev.choices || [])
+      .map((c) => {
+        const avail = choiceAvailability(state, active, c.id);
+        const unavailable = !avail.ok;
+        const icoName = CHOICE_ICONS[c.id] || 'arrow';
+        const hint = unavailable ? t('war.matrix.needVerified') : '';
+        return `
+          <button class="dm-btn ${unavailable ? 'is-disabled' : ''}" data-action="crisis-choice" data-id="${esc(c.id)}" ${unavailable ? 'disabled' : ''} title="${esc(hint)}${esc(hint ? '' : t('war.crisis.resolve'))}">
+            <span class="dm-ico">${icon(icoName)}</span>
+            <span class="dm-text"><span class="dm-t">${esc(t(`crisis.${ev.id}.choice.${c.id}`))}</span>${unavailable ? `<span class="dm-s">${esc(hint)}</span>` : ''}</span>
+          </button>`;
+      })
+      .join('');
+    refs.dmBody.innerHTML = `
+      <div class="dm-event">
+        <div class="dm-event-name">${esc(t(`crisis.${ev.id}.name`))}</div>
+        <div class="dm-event-desc">${esc(crisisDesc(state, ev, active))}</div>
+      </div>
+      <div class="dm-grid">${choices}</div>`;
+  }
+
+  function updateBanner(state) {
+    const b = computeBanner(state);
+    const level = b.level;
+    const detail = b.detail;
+    const title = b.level && b.title ? b.title : level === 'critical' ? t('war.banner.critical') : level === 'watch' ? t('war.banner.watch') : t('war.banner.clear');
+    const clock = b.level && b.clock ? b.clock : level === 'critical' ? t('war.clock.crisis') : level === 'watch' ? t('war.clock.watch') : t('war.clock.standby');
     const key = `${level}|${detail}|${title}|${clock}|${getLang()}`;
     if (key === lastBannerKey) return;
     lastBannerKey = key;
@@ -224,7 +295,9 @@ export function createWarRoom(container, ctx) {
     refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
     const daylight = isDaylightClock(state.clockMin);
     refs.cctvSub.textContent = t(daylight ? 'war.cctv.subDay' : 'war.cctv.subNight');
-    refs.cctvMode.textContent = t(daylight ? 'war.cctv.modeDay' : 'war.cctv.modeNight');
+    const crisisId = state.crisis && state.crisis.active ? state.crisis.active.id : null;
+    refs.cctvMode.textContent = crisisId ? t(`war.cctv.modeCrisis.${crisisId}`) : t(daylight ? 'war.cctv.modeDay' : 'war.cctv.modeNight');
+    refs.cctvMode.classList.toggle('is-alert', !!crisisId);
     refs.cctvRec.textContent = camOn ? t('war.cctv.rec') : t('war.cctv.noSignal');
     refs.cctvRec.classList.toggle('is-rec', camOn);
     refs.cctvVision.textContent = t('war.cctv.vision', {
@@ -257,7 +330,8 @@ export function createWarRoom(container, ctx) {
     refs.mHealth.className = `mini-value ${ops.sysHealthPct >= 80 ? 'c-emerald' : ops.sysHealthPct >= 55 ? 'c-amber' : 'c-crimson'}`;
     refs.mHealthSub.textContent = t('war.metric.healthSub', { u: ops.uptimePct });
 
-    // ── fanout ──
+    // ── decision matrix + fanout ──
+    renderMatrix(state);
     renderFanout(state);
   }
 

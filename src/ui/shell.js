@@ -44,8 +44,11 @@ export function computeBadges(state) {
     isAlertActive(state, 'FOOD_CRITICAL')
   ) b.farm = 'warn';
 
-  if (inv.blackout || isAlertActive(state, 'FREEZER_CRIT') || run < 2) b.warroom = 'crit';
+  const crisis = state.crisis && state.crisis.active ? state.crisis.active : null;
+  if (crisis && crisis.severity === 'critical') b.warroom = 'crit';
+  else if (inv.blackout || isAlertActive(state, 'FREEZER_CRIT') || run < 2) b.warroom = 'crit';
   else if (
+    crisis ||
     state.weather.current === 'STORM' ||
     state.ops.containers.EMQX.status === 'WARN' ||
     activePrefix(state, 'STORM_START:') ||
@@ -64,6 +67,8 @@ export function computeBadges(state) {
 export function computeMode(state) {
   const inv = state.energy.inverter;
   const run = computeRunway(state);
+  const crisis = state.crisis && state.crisis.active ? state.crisis.active : null;
+  if (crisis && crisis.severity === 'critical') return 'critical';
   if (inv.blackout || isAlertActive(state, 'FREEZER_CRIT') || isAlertActive(state, 'FOOD_CRITICAL') || run < 2) return 'critical';
   if (state.weather.current === 'STORM') return 'storm';
   if (state.energy.battery.soc < 25 || isAlertActive(state, 'BATT_LOW') || isAlertActive(state, 'FREEZER_WARN')) return 'lowbatt';

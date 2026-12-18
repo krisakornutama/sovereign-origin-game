@@ -341,8 +341,9 @@ ok(!/https?:\/\//.test(html.replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g,
 console.log('\n[7] unit tests');
 const testFiles = readdirSync(join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs')).sort().map((f) => `tests/${f}`);
 const testRun = spawnSync(process.execPath, ['--test', ...testFiles], { cwd: ROOT, encoding: 'utf8' });
-const passM = (testRun.stdout || '').match(/ℹ pass (\d+)/);
-const failM = (testRun.stdout || '').match(/ℹ fail (\d+)/);
+// Node's default reporter depends on TTY/version: spec prints "ℹ pass N", TAP prints "# pass N".
+const passM = (testRun.stdout || '').match(/(?:ℹ|#)\s*pass\s+(\d+)/);
+const failM = (testRun.stdout || '').match(/(?:ℹ|#)\s*fail\s+(\d+)/);
 ok(testRun.status === 0, `node --test: ${passM ? passM[1] : '?'} passed, ${failM ? failM[1] : '?'} failed`, testRun.status === 0 ? '' : (testRun.stdout || testRun.stderr || '').split('\n').slice(-12).join(' / '));
 
 // ── 8. Headless balance sanity ────────────────────────────────────────────────
@@ -518,8 +519,8 @@ ok(steamC.toSteamApiName('not_an_achievement') === null && steamC.toSteamApiName
 ok(!desktopRuntimeDeps.includes('steamworks.js') && !desktopDevDeps.includes('steamworks.js'), 'Steamworks SDK is not a declared dependency (opt-in after legal consult)');
 const desktopTestFiles = readdirSync(join(ROOT, 'desktop', 'test')).filter((f) => f.endsWith('.test.cjs')).sort().map((f) => `desktop/test/${f}`);
 const deskTestRun = spawnSync(process.execPath, ['--test', ...desktopTestFiles], { cwd: ROOT, encoding: 'utf8' });
-const dPass = (deskTestRun.stdout || '').match(/ℹ pass (\d+)/);
-const dFail = (deskTestRun.stdout || '').match(/ℹ fail (\d+)/);
+const dPass = (deskTestRun.stdout || '').match(/(?:ℹ|#)\s*pass\s+(\d+)/);
+const dFail = (deskTestRun.stdout || '').match(/(?:ℹ|#)\s*fail\s+(\d+)/);
 ok(deskTestRun.status === 0 && dPass && dFail && Number(dFail[1]) === 0, `desktop node --test: ${dPass ? dPass[1] : '?'} passed, ${dFail ? dFail[1] : '?'} failed`, deskTestRun.status === 0 ? '' : (deskTestRun.stdout || deskTestRun.stderr || '').split('\n').slice(-12).join(' / '));
 
 // ── Summary ───────────────────────────────────────────────────────────────────

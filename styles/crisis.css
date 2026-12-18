@@ -246,3 +246,27 @@ body[data-mode='storm'] #topbar { box-shadow: inset 0 -2px 0 rgba(96, 165, 250, 
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.5);
 }
+
+/* ── Phase 2 crisis log (WAR-ROOM history) ───────────────────────── */
+.crisis-log-card .card-body {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.crisis-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 74px;
+  overflow: auto;
+}
+.crisis-log .log-row b {
+  color: var(--text);
+  font-weight: 700;
+}
+.dm-idle svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.dm-idle { align-items: flex-start; }
+.crisis-log .empty svg { width: 14px; height: 14px; }

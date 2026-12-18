@@ -2,7 +2,7 @@
 // night-vision CCTV bound to live state (CAMERAS relay, blackout, weather), live alert
 // fanout log, time-to-power-failure metrics and the Phase-2 decision-matrix preview.
 
-import { t, alertText, getLang, plotName } from '../i18n.js';
+import { t, alertText, getLang, plotName, hasKey } from '../i18n.js';
 import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
@@ -112,6 +112,19 @@ export function createWarRoom(container, ctx) {
             <div class="dm-note" data-b="dmNote">${t('war.matrix.note')}</div>
           </div>
         </section>
+
+        <section class="card crisis-log-card">
+          <div class="card-head">
+            <div class="card-head-main">
+              <div class="card-title">${t('war.log.title')}</div>
+              <div class="card-sub">${t('war.log.sub')}</div>
+            </div>
+            <div class="card-tools"><span class="chip" data-b="logCount">0</span>${icon('clock')}</div>
+          </div>
+          <div class="card-body">
+            <div class="crisis-log" data-b="crisisLog"></div>
+          </div>
+        </section>
       </div>
     </div>
   `;
@@ -141,11 +154,44 @@ export function createWarRoom(container, ctx) {
     mHealthSub: $('[data-b="mHealthSub"]'),
     fanCount: $('[data-b="fanCount"]'),
     fanList: $('[data-b="fanList"]'),
+    logCount: $('[data-b="logCount"]'),
+    crisisLog: $('[data-b="crisisLog"]'),
   };
 
   let lastFanSig = '';
   let lastBannerKey = '';
   let lastMatrixSig = '';
+  let lastLogSig = '';
+
+  function renderCrisisLog(state) {
+    const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
+    const sig = `${entries.length}|${entries[0] ? entries[0].id : ''}|${getLang()}`;
+    if (sig === lastLogSig) return;
+    lastLogSig = sig;
+    refs.logCount.textContent = String(entries.length);
+    refs.logCount.className = `chip ${entries.length ? 'is-amber' : ''}`;
+    if (!entries.length) {
+      refs.crisisLog.innerHTML = `<div class="empty">${icon('inbox')}<span>${esc(t('war.log.empty'))}</span></div>`;
+      return;
+    }
+    refs.crisisLog.innerHTML = entries
+      .map((e) => {
+        const evName = hasEv(e.event) ? t(`crisis.${e.event}.name`) : String(e.event);
+        const chKey = `crisis.${e.event}.choice.${e.choice}`;
+        const choiceLabel = hasKey(chKey) ? t(chKey) : String(e.choice);
+        const auto = e.timeout ? ` · ${t('war.log.timeout')}` : '';
+        const target = e.container ? ` · ${e.container}` : e.plotId ? ` · ${plotName(e.plotId, state)}` : '';
+        return `<div class="log-row">
+          <span class="log-when">D${dayOf(e.resolvedClock)} ${fmtHM(e.resolvedClock)}</span>
+          <span class="log-text"><b>${esc(evName)}</b> → ${esc(choiceLabel)}${esc(target)}${esc(auto)}</span>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function hasEv(id) {
+    return !!getCrisisEvent(id);
+  }
 
   function crisisDesc(state, ev, active) {
     const meta = (active && active.meta) || {};
@@ -333,9 +379,10 @@ export function createWarRoom(container, ctx) {
     refs.mHealth.className = `mini-value ${ops.sysHealthPct >= 80 ? 'c-emerald' : ops.sysHealthPct >= 55 ? 'c-amber' : 'c-crimson'}`;
     refs.mHealthSub.textContent = t('war.metric.healthSub', { u: ops.uptimePct });
 
-    // ── decision matrix + fanout ──
+    // ── decision matrix + fanout + crisis log ──
     renderMatrix(state);
     renderFanout(state);
+    renderCrisisLog(state);
   }
 
   /** Per-animation-frame hook: procedural CCTV canvas (rain, radar sweep, thermal tracks). */

@@ -485,6 +485,7 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     resolvedClock: clock,
     timeout: !!opts.timeout,
     container: active.meta?.container || null,
+    plotId: active.meta?.plotId || null,
   });
   if (C.log.length > MAX_CRISIS_LOG) C.log.length = MAX_CRISIS_LOG;
   C.active = null;

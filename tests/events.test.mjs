@@ -338,6 +338,11 @@ test('blight outbreak: target bed, compost needs a ready batch, isolate / compos
   assert.equal(p3.status, 'fallow');
   assert.equal(p3.growth, 0);
   assert.equal(state.stats.cropsLost, lostBefore + 1);
+  // log entry keeps the target bed so the WAR-ROOM Crisis Log can name it
+  const lastLog = state.crisis.log[0];
+  assert.equal(lastLog.event, 'blight_outbreak');
+  assert.equal(lastLog.choice, 'burn');
+  assert.equal(lastLog.plotId, p3.id);
 });
 
 test('blight outbreak damages the infected bed over time while active', () => {
@@ -374,4 +379,8 @@ test('every implemented crisis event has TH/EN name, description and choice labe
   assert.ok(hasKey('alert.crisis_timeout'));
   assert.ok(hasKey('war.matrix.needVerified'));
   assert.ok(hasKey('life.impaired'));
+  assert.ok(hasKey('war.log.title'));
+  assert.ok(hasKey('war.log.sub'));
+  assert.ok(hasKey('war.log.empty'));
+  assert.ok(hasKey('war.log.timeout'));
 });

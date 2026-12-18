@@ -7,6 +7,7 @@ import { computeRunway } from '../simulation.js';
 import { alertFeedAlerts } from '../alerts.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
+import { animateNumber } from './motion.js';
 
 const RELAY_KEYS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
 
@@ -251,24 +252,24 @@ export function createCommand(container, ctx) {
 
     // ── KPI: runway ──
     const runway = computeRunway(state);
-    refs.kpiRunwayVal.textContent = `${runway.toFixed(1)}`;
+    animateNumber(refs.kpiRunwayVal, runway, (v) => `${v.toFixed(1)}`);
     setKpiClass(refs.kpiRunway, runway < 7 ? 'is-crimson' : runway < 14 ? 'is-amber' : 'is-emerald');
     refs.kpiRunwaySub.textContent = `${fmtKcalShort(food.kcalDry)} + ${fmtKcalShort(food.kcalFresh)} kcal`;
 
     // ── KPI: battery ──
-    refs.kpiBattVal.textContent = `${Math.round(B.soc)}`;
+    animateNumber(refs.kpiBattVal, B.soc, (v) => `${Math.round(v)}`);
     setKpiClass(refs.kpiBatt, inv.blackout || B.soc < 20 ? 'is-crimson' : B.soc < 35 ? 'is-amber' : E.netW > 20 ? 'is-emerald' : 'is-cyan');
     refs.kpiBattSub.textContent = `${Math.round(E.solarW)}W ☀ · ${Math.round(inv.loadW)}W ⚡ · ${E.netW >= 0 ? '+' : ''}${Math.round(E.netW)}W`;
 
     // ── KPI: freezer ──
-    refs.kpiFreezerVal.textContent = F.tempC.toFixed(1);
+    animateNumber(refs.kpiFreezerVal, F.tempC, (v) => v.toFixed(1));
     setKpiClass(refs.kpiFreezer, F.tempC > F.criticalC ? 'is-crimson' : F.tempC > F.spoilC ? 'is-amber' : F.cooling ? 'is-cyan' : 'is-emerald');
     refs.kpiFreezerSub.textContent = `${F.cooling ? t('common.cooling') : t('common.idle')} · ${Math.round(F.ambientC)}°C`;
 
     // ── KPI: containers ──
     const cs = ops.containers;
     const healthy = ['API', 'DB', 'EMQX', 'VISION'].filter((k) => !['WARN', 'DOWN'].includes(cs[k].status)).length;
-    refs.kpiContVal.textContent = String(healthy);
+    animateNumber(refs.kpiContVal, healthy, (v) => String(Math.round(v)));
     refs.kpiContUnit.textContent = '/4';
     const worstDown = Object.values(cs).some((c) => c.status === 'DOWN');
     const worstWarn = Object.values(cs).some((c) => c.status === 'WARN');

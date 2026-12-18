@@ -46,6 +46,14 @@
   --font-sans: 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, 'Helvetica Neue', Arial, system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', 'Courier New', monospace;
 
+  /* motion — Sprint S9: one timing/easing language for every animation (ms tokens) */
+  --m-fast: 120ms;
+  --m-base: 220ms;
+  --m-slow: 420ms;
+  --m-chart: 620ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
   /* geometry — sharp industrial edges */
   --radius: 2px;
   --radius-sm: 2px;

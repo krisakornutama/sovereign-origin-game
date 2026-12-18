@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S9: Motion System (animation ผูกค่าจริง + reduce-motion ครบเส้นทาง)
+
+**คิวงาน:** ผู้ใช้ขอให้เริ่ม S9 ตาม `docs/steam/GRAPHICS_PLAN.md` — ทำ animation ที่ผูกกับค่าจริงและเคารพ reduce-motion พร้อม QA ใหม่ แล้วอัปเดต QUEUE/DEVLOG ตามกฎ
+
+**Commit:** `feat(s9): motion system with real-value animations` (ถัดจาก `26d93e8`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/ui/motion.js` (ใหม่): `MOTION_MS`, `reducedMotion()` (attr `html[data-reduce-motion="on"]` + `prefers-reduced-motion`), `easeOutCubic()`, `tweenValue()`, `animateNumber(el, value, format, opts)` — tween จากค่าที่แสดงอยู่ไปหาค่าจริง, target เดิม no-op, reduce-motion snap ทันที, เก็บ `data-motion-target/value/state`; Node-safe
+- `styles/tokens.css`: `--m-fast 120ms`, `--m-base 220ms`, `--m-slow 420ms`, `--m-chart 620ms`, `--ease-out`, `--ease-in-out`; `styles/components.css`: `.bar-fill` ใช้ `width var(--m-slow) var(--ease-out)`
+- `src/ui/shell.js`: topbar runway/batt/hp/stress → `animateNumber`; `src/ui/command.js`: KPI runway/batt/freezer/containers → `animateNumber`; `src/ui/cyber.js`: posture score + HUD score → `animateNumber`
+- `src/ui/charts.js`: `drawPowerChart` + `drawSocLoadChart` ทำ draw-in ครั้งแรกที่ canvas ถูกวาดจริง (WeakMap ต่อ canvas, clip `pw * rev.p` ตาม `easeOutCubic` 620ms, scan head เรืองแสง, rAF วาดต่อจนจบ), reduce-motion = วาดเต็มทันที
+- `sw.js` PRECACHE + `./src/ui/motion.js` (48), `package.json` `qa:motion`, `scripts/check.mjs` REQUIRED + ส่วน `[16]` (16 checks), `scripts/qa/run-motion.mjs` (10 checks)
+- เอกสาร: `QUEUE.md` (แถว S9, หัวข้อ Sprint S9, D30, บันทึกส่งมอบ), `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` 155/155 · `npm run check` 316/316 (`ALL CHECKS PASSED`) · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:motion` 10/10 (`errors: []`): tokens บน `:root`; กราฟ ENERGY มีเฟรมกลางแล้วนิ่ง; posture score 100→0 มีค่ากลางแล้วจบที่ 0 (defenses ปิดจริงในเซฟ); topbar STRESS 22%→10% หลัง MEDITATE มีค่ากลาง; reduce-motion: transition ≈ 0, score snap 0→100 ไม่มีเฟรมกลาง, หลัง reload กราฟนิ่งตั้งแต่เฟรมแรก; 1440×900 ไม่ล้น
+- regression: `qa:layout` 18/18 · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 · `qa:s1` 26/26 · `qa:s2` 59/59
+
+**ปัญหาที่พบ:** headless browser รายงาน `prefers-reduced-motion: reduce` เป็นค่าเริ่มต้น ทำให้ QA motion เห็นค่า snap ทันทีทุกครั้ง — แก้โดยจำลอง `no-preference` ผ่าน CDP `Emulation.setEmulatedMedia` (เกมเคารพ OS preference ถูกอยู่แล้ว); `qa:cyber-depth` มี flake เป็นครั้งคราว (SEND/frozen) — rerun ผ่าน 10/10
+
+**ต่อไป:** S10 CAM-01 Layered World ตาม `docs/steam/GRAPHICS_PLAN.md`
+
 ## 2026-12-19 — แผนกราฟิก S9–S13: ทิศทาง "ล้ำ" สำหรับเกมแนว diegetic OS (เอกสารแผนเท่านั้น)
 
 **คิวงาน:** ผู้ใช้ขอให้วางแผนพัฒนากราฟิกให้ล้ำขึ้น และให้เสนอว่าเกมแนวนี้ควรล้ำแบบไหน

@@ -108,6 +108,7 @@ const REQUIRED = [
   'src/ui/cyber.js',
   'src/ui/sentinel.js',
   'src/ui/cyberDepth.js',
+  'src/ui/motion.js',
   'styles/cyber.css',
   'styles/fx.css',
   'tests/cyber.test.mjs',
@@ -116,6 +117,7 @@ const REQUIRED = [
   'tests/incidentZero.test.mjs',
   'scripts/qa/run-incident-zero.mjs',
   'scripts/qa/run-cyber-depth.mjs',
+  'scripts/qa/run-motion.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -638,6 +640,28 @@ ok(/\.cyber-depth/.test(cyberCss) && /\.war-view-cyber \{[^}]*position: relative
 ok(/model\.motion !== false/.test(depthSrc) && /motion: state\.settings\.reduceMotion !== true/.test(depthUi), 'depth animation respects the reduce-motion setting');
 const prec8 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 ok(prec8.includes('./src/ui/cyberDepth.js'), 'sw.js PRECACHE includes ./src/ui/cyberDepth.js');
+
+// ── S9: Motion System ──
+console.log('\n[16] Motion System (S9 value-bound animation + reduce-motion)');
+const motionSrc = read('src/ui/motion.js');
+const motionSpec = await import('../src/ui/motion.js');
+ok(/export function animateNumber/.test(motionSrc) && /export function easeOutCubic/.test(motionSrc) && /export function reducedMotion/.test(motionSrc) && typeof motionSpec.animateNumber === 'function', 'motion.js exports animateNumber / easeOutCubic / reducedMotion');
+ok(motionSpec.easeOutCubic(0) === 0 && Math.abs(motionSpec.easeOutCubic(1) - 1) < 1e-9 && motionSpec.easeOutCubic(0.5) > 0.5 && motionSpec.easeOutCubic(0.5) < 1, 'easeOutCubic is a proper ease-out in [0,1]');
+ok(Math.abs(motionSpec.tweenValue(0, 100, 0)) < 1e-9 && Math.abs(motionSpec.tweenValue(0, 100, 1) - 100) < 1e-9 && motionSpec.tweenValue(0, 100, 0.5) > 50, 'tweenValue interpolates from → to (pure)');
+ok(/dataset\.motionTarget/.test(motionSrc) && /dataset\.motionState/.test(motionSrc) && /dataset\.motionValue/.test(motionSrc), 'animateNumber exposes motion target/value/state for QA against real state');
+ok(/dataset\.reduceMotion === 'on'/.test(motionSrc) && /prefers-reduced-motion: reduce/.test(motionSrc), 'reducedMotion() honours both the in-game setting and the OS preference');
+ok(!/querySelector|getElementById|localStorage/.test(motionSrc), 'motion.js is a small helper (no DOM queries, no storage)');
+const tokSrc = read('styles/tokens.css');
+ok(/--m-fast:\s*120ms/.test(tokSrc) && /--m-base:\s*220ms/.test(tokSrc) && /--m-slow:\s*420ms/.test(tokSrc) && /--ease-out:\s*cubic-bezier/.test(tokSrc), 'tokens.css defines the shared motion tokens (--m-fast/base/slow + --ease-out)');
+ok(/\.bar-fill \{[^}]*transition: width var\(--m-slow\) var\(--ease-out\)/.test(read('styles/components.css')), 'progress bars use the shared motion tokens');
+const shellUi = read('src/ui/shell.js'), cmdUi = read('src/ui/command.js'), cyberUi9 = read('src/ui/cyber.js'), chartsUi = read('src/ui/charts.js');
+ok(/animateNumber\(refs\.runway/.test(shellUi) && /animateNumber\(refs\.batt/.test(shellUi) && /animateNumber\(refs\.hp/.test(shellUi) && /animateNumber\(refs\.stress/.test(shellUi), 'top bar numbers tween toward real runway/battery/HP/stress');
+ok(/animateNumber\(refs\.kpiRunwayVal/.test(cmdUi) && /animateNumber\(refs\.kpiBattVal/.test(cmdUi) && /animateNumber\(refs\.kpiFreezerVal/.test(cmdUi) && /animateNumber\(refs\.kpiContVal/.test(cmdUi), 'COMMAND KPI numbers tween toward real state values');
+ok(/animateNumber\(refs\.postureScore/.test(cyberUi9) && /animateNumber\(refs\.hudScore/.test(cyberUi9), 'CYBER DEFENSE posture + HUD score tween toward the computed posture');
+ok(/import \{ easeOutCubic, reducedMotion \} from '\.\/motion\.js'/.test(chartsUi) && /function revealFor\(canvas\)/.test(chartsUi) && /pw \* rev\.p/.test(chartsUi) && /scheduleReveal\(canvas/.test(chartsUi) && /drawRevealHead\(ctx/.test(chartsUi), 'charts.js draw-in reveal clips the series and schedules frames until done');
+ok((chartsUi.match(/ctx\.rect\(padL, padT, pw \* rev\.p, ph\)/g) || []).length === 2 && (chartsUi.match(/if \(!rev\.done\) scheduleReveal/g) || []).length === 2, 'both 24h charts (COMMAND + ENERGY) share the reveal behavior');
+const prec9 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec9.includes('./src/ui/motion.js'), 'sw.js PRECACHE includes ./src/ui/motion.js');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

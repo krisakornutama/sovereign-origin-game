@@ -22,7 +22,8 @@
     "qa:cyber": "node scripts/qa/run-cyber.mjs",
     "qa:cyber-impact": "node scripts/qa/run-cyber-impact.mjs",
     "qa:incident": "node scripts/qa/run-incident-zero.mjs",
-    "qa:cyber-depth": "node scripts/qa/run-cyber-depth.mjs"
+    "qa:cyber-depth": "node scripts/qa/run-cyber-depth.mjs",
+    "qa:motion": "node scripts/qa/run-motion.mjs"
   },
   "engines": {
     "node": ">=20"

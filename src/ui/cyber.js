@@ -7,6 +7,7 @@ import { fmtHM } from '../util.js';
 import { icon, esc } from './dom.js';
 import { drawSentinelGrid } from './sentinel.js';
 import { drawCyberDepth } from './cyberDepth.js';
+import { animateNumber } from './motion.js';
 import {
   CYBER_DEFENSES,
   CYBER_PRESET_IDS,
@@ -539,7 +540,7 @@ export function createCyber(container, ctx) {
     once('posture', `${lang}|${defSig}|${posture.score}`, () => {
       refs.postureGrade.textContent = posture.grade;
       refs.postureGrade.className = `posture-grade is-${tone}`;
-      refs.postureScore.textContent = String(posture.score);
+      animateNumber(refs.postureScore, posture.score, (v) => String(Math.round(v)));
       refs.postureBar.style.width = `${posture.score}%`;
       refs.postureBar.className = `bar-fill is-${tone}`;
       refs.postureState.textContent = t('cyber.posture.active', { active: posture.active, total: posture.total });
@@ -582,7 +583,7 @@ export function createCyber(container, ctx) {
 
     // ── sentinel HUD counters + rate window ──
     once('hudScore', `${posture.score}|${lang}`, () => {
-      refs.hudScore.textContent = `${posture.score}/100`;
+      animateNumber(refs.hudScore, posture.score, (v) => `${Math.round(v)}/100`);
     });
     once('hudCounters', `${lang}|${c.requests}|${c.passed}|${c.blocked}|${c.neutralized}`, () => {
       refs.hudCounters.textContent = t('cyber.sentinel.counters', {

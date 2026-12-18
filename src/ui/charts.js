@@ -3,6 +3,7 @@
 // Each draw reads the canvas' CSS size and scales for devicePixelRatio.
 
 import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
+import { easeOutCubic, reducedMotion } from './motion.js';
 
 const MONO = '"Cascadia Mono", "SF Mono", Consolas, "Courier New", monospace';
 
@@ -132,6 +133,64 @@ function prepCanvas(canvas) {
   return { ctx, w, h };
 }
 
+// ── S9: chart draw-in reveal (first time a chart becomes visible; skipped under reduce motion) ──
+const REVEAL = new WeakMap();
+const REVEAL_MS = 620;
+
+function revealFor(canvas) {
+  if (reducedMotion()) {
+    REVEAL.set(canvas, { start: 0, done: true });
+    return { p: 1, done: true };
+  }
+  const now = performance.now();
+  let r = REVEAL.get(canvas);
+  if (!r) {
+    r = { start: now, done: false };
+    REVEAL.set(canvas, r);
+  }
+  if (r.done) return { p: 1, done: true };
+  const p = Math.min(1, (now - r.start) / REVEAL_MS);
+  if (p >= 1) r.done = true;
+  return { p: easeOutCubic(p), done: r.done };
+}
+
+function beginReveal(canvas) {
+  if (canvas.__motionRaf) {
+    cancelAnimationFrame(canvas.__motionRaf);
+    canvas.__motionRaf = 0;
+  }
+  return revealFor(canvas);
+}
+
+function scheduleReveal(canvas, redraw) {
+  if (canvas.__motionRaf) return;
+  canvas.__motionRaf = requestAnimationFrame(() => {
+    canvas.__motionRaf = 0;
+    redraw();
+  });
+}
+
+/** Glowing scan line at the edge of the reveal clip (only while revealing). */
+function drawRevealHead(ctx, color, x, top, height) {
+  ctx.save();
+  const g = ctx.createLinearGradient(x - 34, 0, x, 0);
+  g.addColorStop(0, withA(color, 0));
+  g.addColorStop(1, withA(color, 0.38));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 34, top, 34, height);
+  ctx.strokeStyle = withA(color, 0.85);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x + 0.5, top);
+  ctx.lineTo(x + 0.5, top + height);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, top + height * 0.5, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function fmtTick(t) {
   const h = Math.floor(hourOf(t));
   if (h === 0) return `D${dayOf(t)} 00:00`;
@@ -201,6 +260,7 @@ function movingAverage(values, radius = 3) {
 export function drawPowerChart(canvas, history) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
+  const rev = beginReveal(canvas);
   const T = getCanvasTheme();
   const { ctx, w, h } = g;
   const padL = 42;
@@ -254,7 +314,7 @@ export function drawPowerChart(canvas, history) {
   // solar area + line
   ctx.save();
   ctx.beginPath();
-  ctx.rect(padL, padT, pw, ph);
+  ctx.rect(padL, padT, pw * rev.p, ph);
   ctx.clip();
   ctx.beginPath();
   history.forEach((p, i) => {
@@ -308,6 +368,7 @@ export function drawPowerChart(canvas, history) {
   ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.restore();
+  if (rev.p < 1) drawRevealHead(ctx, T.load2, padL + pw * rev.p, padT, ph);
 
   // end markers (square, no glow)
   const last = history[history.length - 1];
@@ -320,6 +381,7 @@ export function drawPowerChart(canvas, history) {
     ctx.fillStyle = m.c;
     ctx.fillRect(X(last.t) - 2.5, m.y - 2.5, 5, 5);
   }
+  if (!rev.done) scheduleReveal(canvas, () => drawPowerChart(canvas, history));
 }
 
 /**
@@ -328,6 +390,7 @@ export function drawPowerChart(canvas, history) {
 export function drawSocLoadChart(canvas, history) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
+  const rev = beginReveal(canvas);
   const T = getCanvasTheme();
   const { ctx, w, h } = g;
   const padL = 38;
@@ -377,7 +440,7 @@ export function drawSocLoadChart(canvas, history) {
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(padL, padT, pw, ph);
+  ctx.rect(padL, padT, pw * rev.p, ph);
   ctx.clip();
 
   // load area (cyan) — smoothed 7-sample moving average to remove freezer sawtooth
@@ -446,12 +509,14 @@ export function drawSocLoadChart(canvas, history) {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();
+  if (rev.p < 1) drawRevealHead(ctx, T.soc, padL + pw * rev.p, padT, ph);
 
   const last = history[history.length - 1];
   for (const [x, y, col] of [[X(last.t), Ys(last.soc), T.soc], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), T.load2]]) {
     ctx.fillStyle = col;
     ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
   }
+  if (!rev.done) scheduleReveal(canvas, () => drawSocLoadChart(canvas, history));
 }
 
 /** Stable pseudo-random from an integer (for rain / noise patterns). */

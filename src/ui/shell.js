@@ -6,6 +6,7 @@ import { dayOf, fmtHM, round, clamp, pad2 } from '../util.js';
 import { computeRunway } from '../simulation.js';
 import { isAlertActive } from '../alerts.js';
 import { icon, weatherIcon, esc, statusClass } from './dom.js';
+import { animateNumber } from './motion.js';
 
 export const TABS = [
   { id: 'command', icon: 'command', key: 'tab.command' },
@@ -214,13 +215,13 @@ export function createShell({ actions }) {
     const runway = computeRunway(state);
     const C = state.energy.battery;
     const inv = state.energy.inverter;
-    refs.runway.textContent = `${runway.toFixed(1)}d`;
+    animateNumber(refs.runway, runway, (v) => `${v.toFixed(1)}d`);
     refs.runway.className = `tb-value ${runway < 7 ? 'c-crimson' : runway < 14 ? 'c-amber' : 'c-emerald'}`;
-    refs.batt.textContent = `${Math.round(C.soc)}%`;
+    animateNumber(refs.batt, C.soc, (v) => `${Math.round(v)}%`);
     refs.batt.className = `tb-value ${inv.blackout ? 'c-crimson' : C.soc < 20 ? 'c-crimson' : C.soc < 35 ? 'c-amber' : 'c-cyan'}`;
-    refs.hp.textContent = `${Math.round(state.operator.hp)}`;
+    animateNumber(refs.hp, state.operator.hp, (v) => `${Math.round(v)}`);
     refs.hp.className = `tb-value ${state.operator.hp < 30 ? 'c-crimson' : state.operator.hp < 55 ? 'c-amber' : 'c-emerald'}`;
-    refs.stress.textContent = `${Math.round(state.operator.stress)}%`;
+    animateNumber(refs.stress, state.operator.stress, (v) => `${Math.round(v)}%`);
     refs.stress.className = `tb-value ${state.operator.stress > 80 ? 'c-crimson' : state.operator.stress > 60 ? 'c-amber' : 'c-text'}`;
 
     for (const btn of refs.speedBtns) btn.classList.toggle('is-active', Number(btn.dataset.speed) === state.settings.speed);

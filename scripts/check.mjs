@@ -101,7 +101,12 @@ const REQUIRED = [
   'src/version.js',
   'src/saveio.js',
   'src/gamepad.js',
+  'src/cyber.js',
   'src/ui/about.js',
+  'src/ui/cyber.js',
+  'src/ui/sentinel.js',
+  'styles/cyber.css',
+  'tests/cyber.test.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -270,6 +275,19 @@ const families = [
   ['ai.issue', ['dry', 'wet', 'nutrient', 'health']],
   ['rule.sev', ['info', 'warn', 'critical']],
 ];
+// S4 cyber-defense bench: key maps in src/ui/cyber.js resolve through these dynamic families.
+const cyberSpec = await import('../src/cyber.js');
+families.push(
+  ['cyber.grade', ['A', 'B', 'C', 'D', 'F']],
+  ['cyber.verdict', cyberSpec.CYBER_VERDICTS],
+  ['cyber.kind', cyberSpec.CYBER_KINDS],
+  ['cyber.code', cyberSpec.CYBER_CODES],
+  ['cyber.layer', cyberSpec.CYBER_RESULT_LAYERS],
+  ['cyber.status', cyberSpec.CYBER_LAYER_STATUSES],
+  ['cyber.defenseName', cyberSpec.CYBER_DEFENSES],
+  ['cyber.defenseEffect', cyberSpec.CYBER_DEFENSES],
+  ['cyber.preset', cyberSpec.CYBER_PRESET_IDS]
+);
 for (const k of relayKeys) families.push(['energy.relay', [k]], ['energy.relaySub', [k]]);
 // Rule names: `ruleName(id)` looks up `rule.<id>.name` for every seed rule.
 const RULE_IDS = seed.automationRules.map((r) => r.id);
@@ -522,6 +540,31 @@ const deskTestRun = spawnSync(process.execPath, ['--test', ...desktopTestFiles],
 const dPass = (deskTestRun.stdout || '').match(/(?:ℹ|#)\s*pass\s+(\d+)/);
 const dFail = (deskTestRun.stdout || '').match(/(?:ℹ|#)\s*fail\s+(\d+)/);
 ok(deskTestRun.status === 0 && dPass && dFail && Number(dFail[1]) === 0, `desktop node --test: ${dPass ? dPass[1] : '?'} passed, ${dFail ? dFail[1] : '?'} failed`, deskTestRun.status === 0 ? '' : (deskTestRun.stdout || deskTestRun.stderr || '').split('\n').slice(-12).join(' / '));
+
+// ── 11. Cyber-defense module (S4: real pipeline, IDS, Web Crypto, WAR-ROOM sub-view) ─
+console.log('\n[11] cyber-defense bench (S4 wiring)');
+const cyberCore = read('src/cyber.js');
+const warSrc = read('src/ui/warRoom.js');
+const cyberUiSrc = read('src/ui/cyber.js');
+const sentinelSrc = read('src/ui/sentinel.js');
+const cyberCss = read('styles/cyber.css');
+ok(/export async function processRequest/.test(cyberCore) && /export async function verifyCommandAuth/.test(cyberCore), 'cyber.js exposes the real request pipeline + HMAC verifier');
+ok(/export async function runCryptoLab/.test(cyberCore) && /export async function runBurst/.test(cyberCore) && /export function computeIdsMetrics/.test(cyberCore), 'cyber.js exposes burst, IDS metrics and the Web Crypto lab');
+const cyberNoComments = cyberCore.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+ok(!/\bdocument\b|\bwindow\b|\blocalStorage\b/.test(cyberNoComments), 'cyber.js is Node-safe (no DOM / window / localStorage)');
+ok(/\bcreateCyber\b/.test(warSrc) && /set-war-view/.test(warSrc) && /warView === 'cyber'/.test(warSrc), 'WAR-ROOM hosts the cyber view behind settings.warView + sub-view switch');
+ok(/data-action="cyber-burst"/.test(cyberUiSrc) && /data-action="cyber-send-signed"/.test(cyberUiSrc) && /createCyber\(/.test(warSrc), 'cyber view renders the live-fire and signed-command controls and is mounted by WAR-ROOM');
+for (const act of ['set-war-view', 'cyber-toggle', 'cyber-preset', 'cyber-send', 'cyber-burst', 'cyber-sign', 'cyber-send-signed', 'cyber-tamper', 'cyber-replay', 'cyber-run-lab', 'cyber-sweep']) {
+  ok(new RegExp(`case '${act}':`).test(mainSrc), `main.js dispatch handles ${act}`);
+}
+ok(/processRequest\(/.test(mainSrc) && /createSignedCommand\(/.test(mainSrc) && /runCryptoLab\(/.test(mainSrc) && /recordIdsSweep\(/.test(mainSrc), 'main.js calls the real cyber core for every bench action');
+ok(/drawSentinelGrid/.test(sentinelSrc) && /getContext\('2d'\)/.test(sentinelSrc) && !/\.(png|jpe?g|gif|webp)\b/i.test(sentinelSrc), 'sentinel.js draws the Canvas 2D grid without raster assets');
+ok(/\.tab\[data-tab='warroom'\]/.test(cyberCss) && /\.war-view-cyber/.test(cyberCss) && /\.sentinel-wrap/.test(cyberCss), 'styles/cyber.css styles the sub-view switch + cyber bento');
+ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/cyber\.css"/.test(htmlS2), 'index.html links ./styles/cyber.css');
+ok(/warView:\s*'ops'/.test(read('src/state.js')) && /warView !== 'cyber'/.test(read('src/state.js')), 'state.js defaults + repairs settings.warView');
+ok(cyberSpec.CYBER_DEFENSES.length === 5 && cyberSpec.CYBER_PIPELINE_LAYERS.length === 5 && cyberSpec.IDS_CORPUS.length === 28, 'cyber catalogue: 5 defenses, 5 pipeline layers, 28-request IDS corpus');
+const idsFull = cyberSpec.computeIdsMetrics({ waf: true, canonical: true, param: true, rateLimit: true, hmac: true });
+ok(idsFull.tp === 14 && idsFull.fp === 2 && idsFull.fn === 0 && idsFull.tn === 12, `full-defense IDS metrics are deterministic (TP ${idsFull.tp} / FP ${idsFull.fp} / FN ${idsFull.fn} / TN ${idsFull.tn})`);
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

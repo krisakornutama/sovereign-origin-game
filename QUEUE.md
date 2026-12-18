@@ -29,7 +29,8 @@
 | **Steam — S1 Platform-ready Core** | Achievement 20 รายการ (global store), `window.SovereignPlatform` bridge v1, random seed ต่อ New Game, settings volume + reduce motion, แผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` | ✅ เสร็จ (S1 commit ถัดจาก `4acc348`) | test/check/sim/QA ผ่าน, LIFE & OPS 3×2 ไม่ล้น, bridge ได้ `ready` + `unlock`, seed ใหม่ทุก New Game + persist, settings persist ข้าม reload/New Game | `tests/achievements.test.mjs`, `npm test` 65/65, `npm run check` 126/126, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` |
 | **Steam — S2 Web Release Polish** | Save export/import JSON, PWA (`manifest.webmanifest` + `sw.js` + CSP), gamepad/Steam Deck, About/Privacy/License modal, QA harness ใน `scripts/qa/` | ✅ เสร็จ (S2 commit ถัดจาก `2adaa70`) | test/check/sim/QA ผ่าน, export→fresh run→import round-trip, invalid import ไม่แตะ state, service worker ออฟไลน์ reload ได้, gamepad A/B/START/LB/RB/D-pad ทำงาน, About หยุดเวลา + พอดี 1440/1280 | `tests/saveio.test.mjs`, `tests/gamepad.test.mjs`, `npm test` 80/80, `npm run check` 176/176, `scripts/qa/run-s2.mjs` 59/59, `scripts/qa/run-s1.mjs` 26/26, `scripts/qa/run-layout.mjs` |
 | **Steam — S3a Desktop Wrapper Skeleton** | Electron ใน `desktop/` แยกแพ็กเกจ (root ยัง zero-dep), scheme `app://sovereign-origin/` + hardened window, preload ฉีด `window.SovereignPlatform` v1 + `window.SovereignStorage`, save adapter JSON ใน `userData` + migration จาก `localStorage` + corrupt backup, Steamworks mapping แบบ opt-in (ไม่ผูก SDK), `npm run smoke` | ✅ เสร็จ (S3a commit `feat(s3)` ถัดจาก `274d65b`) | `npm test` 98/98 (14 ไฟล์), `npm run check` 221/221, `npm run smoke` `ok:true` ทั้ง dev root และ `desktop/web` ที่ sync แล้ว (origin `app://sovereign-origin`, platform `desktop`, save file เขียนจริง, `consoleErrors: []`); เว็บ regression: S2 59/59, S1 26/26, layout `errors: []` | `desktop/test/*.test.cjs`, `tests/desktopStorage.test.mjs`, `npm run check` group 10 |
-| **Steam — S3b + S4–S5** | S3b installer Windows + icon + SteamPipe depot + Steamworks live/Cloud (หลังปรึกษาทนาย), S4 store assets/trailer + public privacy URL + Coming Soon, S5 launch | ⬜ เหลือเฉพาะที่ต้องมีบัญชี/เครื่องมือภายนอก | ดู `docs/steam/STEAM_PLAN.md` §3 M3 + `desktop/README.md` | — |
+| **Sprint S4 — Cyber Defense Module (real protection + futuristic HUD)** | WAR-ROOM sub-view `CYBER DEFENSE` (คง Shell 6 แท็บ): `src/cyber.js` ไปป์ไลน์ HTTP จริง 5 ชั้น (rate limit 5/8s → canonical → WAF → param → HMAC + nonce replay guard), 8 attack presets, 5 honest toggles + weighted posture, IDS corpus 28 แถว + metrics, Web Crypto lab PBKDF2 100k + AES-256-GCM, signed command workflow, Sentinel Grid Canvas 2D, `styles/cyber.css` ธีม cyan HUD, TH/EN | ✅ เสร็จ (S4 commit `feat(s4)` ถัดจาก `2cac90c`) | `npm test` 123/123 · `npm run check` 250/250 · `npm run sim` PASS · `npm run qa:cyber` 130/130 (`errors: []`), 130 checks ครอบ pipeline/verdict, toggles, IDS, burst 429, crypto + HMAC ตรวจซ้ำด้วย `node:crypto`, TH/EN, reload persistence, layout 1440×900/1280×800/1920×1080 | `tests/cyber.test.mjs` (25), `scripts/qa/run-cyber.mjs`, `.qa/cyber-*.png` |
+| **Steam — S3b + M4–M5** | S3b installer Windows + icon + SteamPipe depot + Steamworks live/Cloud (หลังปรึกษาทนาย), M4 store assets/trailer + ข้อความร้าน + public privacy URL + Coming Soon, M5 launch | ⬜ S3b เหลือเฉพาะที่ต้องมีบัญชี/เครื่องมือภายนอก · M4–M5 ยังไม่เริ่ม | ดู `docs/steam/STEAM_PLAN.md` §3 M3 S3b + M4 + M5 และ `desktop/README.md` | — |
 
 ---
 
@@ -37,9 +38,9 @@
 
 > อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `docs/steam/STEAM_PLAN.md` → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในส่วนที่ยังไม่ ✅
 
-1. **Steam S3b + S4 (ทำต่อทันที):** S3b installer Windows + icon + SteamPipe depot + Steamworks live/Cloud (ต้องปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free) → S4 store assets/trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
-2. **Steam S4–S5:** store assets/trailer + ข้อความร้าน + public privacy policy URL + Coming Soon → Build Review → ตั้งราคา → เปิดขาย
-3. ทุกครั้งที่จบงานก้อนใหญ่: รัน `npm test` + `npm run check` → commit → push → อัปเดต `QUEUE.md`/`STATUS.md` → push อีกครั้ง (หรือ commit รวม)
+1. **Steam S3b (ต้องมีทรัพยากรภายนอก):** installer Windows + icon + SteamPipe depot + ทดสอบเครื่องสะอาด; Steamworks live/Cloud (ต้องมี Steamworks App ID + ติดตั้ง `steamworks.js` + ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free) — ยังคงสถานะค้างอย่างตรงไปตรงมา
+2. **Steam M4 → M5:** store assets (capsule/logo/screenshot/trailer) + ข้อความร้าน TH/EN + public privacy policy URL + Coming Soon ≥ 2 สัปดาห์ → Build Review → ตั้งราคา/regional → เปิดขาย (กด Release เอง)
+3. ทุกครั้งที่จบงานก้อนใหญ่: รัน `npm test` + `npm run check` → commit → push → อัปเดต `QUEUE.md`/`STATUS.md`/`DEVLOG.md` → push อีกครั้ง (หรือ commit รวม)
 4. รายงาน URL ของ GitHub Pages: <https://krisakornutama.github.io/sovereign-origin-game/> · แผนเต็ม: `docs/steam/STEAM_PLAN.md` · checklist: `docs/STEAM_LAUNCH_CHECKLIST.md`
 
 ---
@@ -134,7 +135,25 @@
 - [ ] ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot
 - [ ] Steamworks live (achievement ขึ้นใน Steam client จริง) + ตัดสินใจ Steam Cloud (Auto-Cloud ชี้ `sovereign-origin-save.json`) — หลังปรึกษาทนาย; v1.0 DRM-free
 
-### S4 — Store presence ⬜ · S5 — Launch ⬜
+### Sprint S4 — Cyber Defense Module + Futuristic HUD ✅ (2026-12-19, commit `feat(s4)` ถัดจาก `2cac90c`)
+
+> โมดูลป้องกันไซเบอร์ที่ **ทดสอบได้จริง** อยู่ในแท็บ WAR-ROOM เป็น sub-view `CYBER DEFENSE` (คงกฎ Shell 6 แท็บ — ไม่เพิ่มแท็บ/ไม่ซ้อนป๊อปอัป) · ไฟล์หลัก `src/cyber.js`, `src/ui/cyber.js`, `src/ui/sentinel.js`, `styles/cyber.css`, `tests/cyber.test.mjs`, `scripts/qa/run-cyber.mjs`
+
+- [x] **Core (`src/cyber.js`, Node-safe, zero-dep):** 5 ชั้นป้องกัน `CYBER_DEFENSES` = `waf` 25 · `canonical` 20 · `param` 20 · `rateLimit` 15 · `hmac` 20 → `computePosture()`: 100/A, 75/B, 55/C, 80/B, 85/B, 0/F (≥90 A, ≥65 B, ≥45 C, ≥25 D, ต่ำกว่า F)
+- [x] **ไปป์ไลน์คำขอจริง `processRequest`:** parse (`400 parse_malformed`) → rate limit (`429 rate_limited`, 5 คำขอ / 8,000 ms) → canonical path (ถอด percent-encoding ซ้ำ + normalize `..` → `403 canonical_traversal`) → WAF signatures (`403 waf_sqli|waf_xss|waf_cmdi|waf_proto|waf_traversal`) → parameterization (`neutralized 200 param_bound` เมื่อ WAF ปิดแต่ param เปิด) → HMAC command auth (`auth_ok`, `auth_missing`, `auth_bad_signature`, `auth_replay`, `auth_stale`; skew 60,000 ms, nonce cache 64, secret `sovereign-origin:command:v1:<worldSeed hex>`); counter รายชั้น + `incidents` cap 32 + `lastResult`
+- [x] **Interactive attack range:** 8 presets (`clean,traversal,sqli,xss,cmdi,proto,forged,burst`), textarea raw request, SEND, BURST ×12 (`runBurst` → summary `burst_passed` หรือ `rate_limited` + burst stats), RESET RATE; ปุ่ม preset เติม raw ให้ผู้เล่นแก้เองได้
+- [x] **Honest toggles:** ปิด WAF → SQLi ถูก neutralize ด้วย param (ไม่ execute) หรือผ่านเลยถ้าปิด param ด้วย; ปิด canonical → traversal double-encoded ผ่าน; ปิด rateLimit → burst ผ่าน 12/12; ปิด hmac → forged/replay ผ่าน; คืนค่าแล้วกลับมา 100/A
+- [x] **IDS telemetry:** `IDS_CORPUS` 28 แถว (14 โจมตี `a01–a14` + 14 ปกติ), `computeIdsMetrics(defenses)` → TP/FP/FN/TN, precision, recall, F1, FPR, accuracy; เต็ม TP 14 / FP 2 (`b04`,`b08` เป็น trap ของ WAF ตื้น) / FN 0 / TN 12 → 87.5% / 100.0% / 93.3% / 14.3% / 92.9%; WAF off → TP 4/FN 10; canonical off → TP 12/FN 2 (`a10`,`a11`); ปิดทั้งคู่ → TP 0/FN 14 accuracy 50%; RUN SWEEP บันทึก `lastSweep` + `counters.sweeps`
+- [x] **Web Crypto lab จริง:** PBKDF2-HMAC-SHA256 100,000 รอบ → AES-256-GCM (salt 16B, IV 12B, key 32B, AAD `sovereign-origin-os/cyber-lab/v1`), decrypt round-trip + tamper rejection + SHA-256 fingerprint ของคีย์; เก็บเฉพาะ summary ที่ sanitize (ไม่เก็บรหัสผ่าน/plaintext), error `crypto_bad_input`/`crypto_unavailable`; QA ตรวจซ้ำด้วย `node:crypto` (pbkdf2Sync/aes-256-gcm/createHmac)
+- [x] **Signed command workflow:** SIGN → `POST /api/commands` + ts/nonce/sig (HMAC-SHA256 เหนือ `METHOD\nPATH\nTS\nNONCE\nBODY`), SEND SIGNED → `auth_ok` + nonce stored, REPLAY → `auth_replay`, TAMPER (แก้ body คง sig) → `auth_bad_signature` ไม่กิน nonce; ปุ่มถูก disable จนมี `lastCommand`; persist ข้าม reload
+- [x] **Futuristic HUD:** `styles/cyber.css` + `--cyber-*` tokens (cyan/emerald/amber/crimson), clipped corners, scanline/glow, bento 5 การ์ด (`grid-template-areas`), sub-nav WAR-ROOM + chip เกรด (`settings.warView` persist), Sentinel Grid Canvas 2D (`drawSentinelGrid`) วาดจาก state จริง (เกรด/เลเยอร์เปิด/อัตรา/คำขอ), responsive 1280/1440/1920
+- [x] **TH/EN ครบ:** คีย์ทั้งหมดใน `src/i18n.js` (grade/verdict/kind/code/layer/status/defenseName/defenseEffect/preset/state/sentinel/node/posture/fire/ids/crypto/cmd/toast) — EN ไม่มีอักษรไทยหลุด
+- [x] **Wiring/tests:** `state.cyber` + `hydrateCyber`, `src/main.js` actions/dispatchClick/toasts/audio/saveNow, `warRoom.js` sub-view routing + frame, `index.html` link, `sw.js` PRECACHE 43 รายการ, `scripts/check.mjs` ส่วน `[11]` + dynamic i18n families, `package.json` `qa:cyber`, `scripts/qa/run-cyber.mjs`
+- **DoD:** `npm test` **123/123** (25 cyber tests ใหม่) · `npm run check` **250/250** · `npm run sim` PASS · `npm run qa:cyber` **130/130** (`errors: []`) · regression `qa:layout` 18/18 `docOK=true` · `qa:s1` 26/26 · `qa:s2` 59/59
+
+### M4 — Store presence ⬜ · M5 — Launch ⬜
+
+> หมายเหตุ naming: `S4` ใน Sprint S4 ข้างบนคือ **ฟีเจอร์ป้องกันไซเบอร์** ส่วน M4/M5 คือ milestone ร้านค้า/เปิดขายบน Steam ตาม `docs/steam/STEAM_PLAN.md`
 
 - [ ] store assets (capsule/logo/icon/screenshot ≥5/1920×1080/trailer 60–90 วิ), ข้อความร้าน TH/EN, Coming Soon ≥ 2 สัปดาห์, Content Survey + privacy URL
 - [ ] Build Review ผ่าน → ตั้งราคา/regional → เปิดขาย (กด Release เอง) → ตามรีวิว/hotfix
@@ -166,6 +185,9 @@
 | D19 | Desktop save file | `<userData>/sovereign-origin-save.json` `{version:1, updatedAt, values}` เก็บ string ดิบเหมือน `localStorage`; atomic tmp+rename; allowlist `sovereign-origin-os.*`; corrupt → `.corrupt-<ts>` แล้วเริ่มใหม่; migration คีย์ save + achievements จาก legacy `localStorage` ครั้งแรก (ไฟล์ที่มีอยู่ชนะ) | `src/store.js`/`src/achievements.js` ใช้ `window.SovereignStorage` ก่อน `localStorage` โดยไม่ต้องแก้ `saveio`/`hydrateState`; กันข้อมูลหายและไฟล์เสียทำเกมพัง |
 | D20 | Steamworks adapter | `desktop/src/steam.cjs` map 20 achievement ids → `ACH_<ID>` และ stats → `STAT_*`, ห่อ client แบบ `steamworks.js` (`init/achievement.activate/stats.setInt/stats.store`); เปิดใช้เฉพาะเมื่อ `SOVEREIGN_STEAM_APP_ID` + `steamworks.js` ติดตั้งแยก (ไม่ประกาศใน package.json); ไม่มี SDK = `desktop` no-op | คงจุดยืน DRM-free/AGPL ของ v1.0, เทสต์ได้โดยไม่ต้องมี Steam, เปลี่ยนไปใช้ SDK จริงได้โดยไม่แตะโค้ดเกม |
 | D21 | Desktop IPC bridge | sync สำหรับ `store:init|get|set|remove` และ `platform:init|unlock|stat`; async สำหรับ `ready`/`quit`; `createHandlers`/`bindIpc` แยก Electron-free; preload (sandbox) ไม่แตะ `fs` | renderer เรียก synchronous เหมือน `localStorage` เดิม; ทดสอบ handler ด้วย Node ได้ตรง ๆ; main เป็นด่านเดียวที่แตะไฟล์ |
+| D22 | โมดูลไซเบอร์ (Sprint S4) — ตำแหน่งและไปป์ไลน์ | อยู่ในแท็บ WAR-ROOM เป็น sub-view `CYBER DEFENSE` (`settings.warView: 'ops'\|'cyber'`, default `ops`, hydrate ซ่อมเป็น `ops`); ไปป์ไลน์ 5 ชั้นตามลำดับ `rateLimit → canonical → waf → param → hmac`; state เก็บใน `state.cyber` (save เดิม, key เดิม) | คงกฎ Shell 6 แท็บและไม่ซ้อน modal; เป็นข้อมูล/กลไกจริงที่ผูก state, persist ผ่าน save adapter เดิมได้ทันทีโดยไม่ต้องแก้ store/bridge |
+| D23 | นิยาม "demonstrable" ของ S4 | WAF/param/rateLimit/HMAC ทำงานจริงกับ raw HTTP request และคืน verdict (`allowed\|blocked\|neutralized`) + สถานะทุกชั้น; IDS คำนวณจาก corpus 28 แถวด้วยเซนเซอร์จริง; crypto lab ใช้ Web Crypto จริง (PBKDF2 100k + AES-256-GCM + AAD + tamper + fingerprint) ไม่เก็บ secrets; HMAC secret มาจาก `worldSeed` + nonce cache | ผู้เล่น/ผู้ตรวจกดทดสอบเองได้และเห็นผลต่างเมื่อปิดเปิดการป้องกัน; QA ตรวจ crypto/HMAC ซ้ำด้วย `node:crypto` — ไม่ใช่ภาพหลอก |
+| D24 | ธีม futuristics S4 | เพิ่ม tokens `--cyber-*` ใน `styles/tokens.css` + Canvas Theme Bridge ใน `src/ui/charts.js`; HUD cyan/emerald/amber/crimson, มุมตัด, scanline/glow, `styles/cyber.css` แยก, Sentinel Grid Canvas 2D ล้วน; ยังไม่มีภาพ raster ใด ๆ | ยกระดับภาพลักษณ์จุดขายบน Steam โดยไม่ฝ่าฝืนข้อจำกัด zero-raster/Canvas-SVG-DOM และไม่รบกวน Minimal Industrial Console ของแท็บอื่น |
 
 ---
 
@@ -176,17 +198,18 @@ index.html            Shell ถาวร + CSP meta + manifest link
 manifest.webmanifest  PWA manifest (standalone, relative ./)
 sw.js                 service worker — precache 39 รายการ + stale-while-revalidate
 assets/icon.svg       vector app icon (ไม่มี raster)
-styles/               tokens.css · layout.css · components.css · crisis.css
+styles/               tokens.css · layout.css · components.css · crisis.css · cyber.css (S4 HUD)
 data/seed/            sovereign-origin.seed.json (schema + seed + knowledge จาก repo จริง)
 src/                  main.js · state.js · simulation.js · rules.js · events.js · ops.js · audio.js · i18n.js · store.js · util.js
                       seed.js · weather.js · food.js · ai.js · rulePreview.js · achievements.js · platform.js
-                      saveio.js (export/import JSON) · gamepad.js · version.js
-src/ui/               shell.js · command.js · energy.js · farm.js · warRoom.js · ai.js · lifeOps.js · charts.js · dom.js · about.js
-docs/steam/           STEAM_PLAN.md — แผนเชิงพาณิชย์ Steam M0–M5, bridge contract, pricing, AGPL stance
+                      saveio.js (export/import JSON) · gamepad.js · version.js · cyber.js (S4 pipeline/IDS/crypto/HMAC — Node-safe)
+src/ui/               shell.js · command.js · energy.js · farm.js · warRoom.js (ops/cyber sub-views) · ai.js · lifeOps.js · charts.js · dom.js · about.js
+                      cyber.js (S4 bento) · sentinel.js (S4 Canvas 2D Sentinel Grid)
+docs/steam/           STEAM_PLAN.md — แผนเชิงพาณิชย์ Steam M0–M5 + Sprint S4, bridge contract, pricing, AGPL stance
 docs/                 STEAM_LAUNCH_CHECKLIST.md
-tests/                simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad · desktopStorage (.test.mjs)
+tests/                simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad · desktopStorage · cyber (.test.mjs)
 scripts/              serve.mjs · balance-sim.mjs · check.mjs
-scripts/qa/           cdp.mjs · run-layout.mjs · run-s1.mjs · run-s2.mjs (browser QA; artifact → .qa/ ที่ gitignore)
+scripts/qa/           cdp.mjs · run-layout.mjs · run-s1.mjs · run-s2.mjs · run-cyber.mjs (browser QA; artifact → .qa/ ที่ gitignore)
 desktop/              Electron wrapper (แพ็กเกจแยก, electron เดียวเป็น devDependency; root ยัง zero-dep)
   package.json        start · sync · test · smoke + package-lock.json
   README.md           วิธีรัน/สถาปัตยกรรม/save path/Steamworks opt-in/ข้อจำกัด packaging + legal gate
@@ -203,6 +226,7 @@ npm run dev     # เสิร์ฟที่ http://localhost:5173 (static, zer
 npm test        # unit tests (node --test)
 npm run sim     # headless 90 วัน พิมพ์สรุปสมดุล
 npm run check   # ตรวจโครงสร้างไฟล์ + tests + sim sanity
+npm run qa:cyber # S4 browser QA: WAR-ROOM ▸ CYBER DEFENSE (ต้อง npm run dev + Chrome; 130 checks)
 npm run qa:s2   # S2 browser QA (ต้อง npm run dev + Chrome; artifact → .qa/)
 # Desktop wrapper (Electron) — แยกใน desktop/
 cd desktop && npm install && npm start     # dev run (app://sovereign-origin/)
@@ -234,3 +258,4 @@ cd desktop && npm test && npm run sync     # unit tests + copy static game → d
 | 2026-12-18 | `feat(s1)` ถัดจาก `4acc348` | steam-s1 | Steam S1: แผน `docs/steam/STEAM_PLAN.md` (M0–M5, Electron, pricing, DRM-free/AGPL stance, bridge contract), Achievements 20 รายการ + global store + toast (`src/achievements.js`), platform bridge v1 (`src/platform.js`), random seed ต่อ New Game + แสดงใน LIFE & OPS/end modal, settings volume + reduce motion, LIFE & OPS 3×2 (SYSTEM SETTINGS + ACHIEVEMENTS); `npm test` 65/65, `npm run check` 126/126, `npm run sim` PASS, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` docOK errors [] | DeepSeek V4.1 Flash (opencode) |
 | 2026-12-18 | `feat(s2)` ถัดจาก `2adaa70` | steam-s2 | Steam S2: save export/import JSON + validation (`src/saveio.js`), PWA manifest + `sw.js` cache 39 (stale-while-revalidate, offline) + CSP 11 directive, About/Privacy/License modal (`src/ui/about.js`, `src/version.js`) หยุดเวลา, gamepad/Steam Deck (`src/gamepad.js` + focus ring), QA harness `scripts/qa/` (`cdp.mjs`, `run-layout/s1/s2.mjs`) + `npm run qa:*`; `npm test` 80/80, `npm run check` 176/176, `npm run sim` PASS, `scripts/qa/run-s2.mjs` 59/59, `run-s1.mjs` 26/26, layout 6 แท็บ×3 ขนาด docOK errors [] | DeepSeek V4.1 Flash (opencode) |
 | 2026-12-18 | `feat(s3)` ถัดจาก `274d65b` | steam-s3 | Steam S3a: Electron wrapper `desktop/` (Electron 45.8.2 pin, `app://sovereign-origin/` standard+secure, contextIsolation+sandbox+no nodeIntegration), preload ฉีด `window.SovereignPlatform` v1 + `window.SovereignStorage`, save file JSON ใน `userData` + migration/corrupt backup + allowlist, Steamworks mapping แบบ opt-in (ไม่ผูก SDK, DRM-free), `src/store.js`/`src/achievements.js` เลือก shim ก่อน; tests `desktop/test/*.test.cjs` 14 + `tests/desktopStorage.test.mjs` 4; `npm test` 98/98, `npm run check` 221/221, `npm run smoke` `ok:true` (dev root + synced `desktop/web`, `consoleErrors: []`), เว็บ regression S2 59/59, S1 26/26, layout errors []; **S3b ยังค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud หลังปรึกษาทนาย) | DeepSeek V4.1 Flash (opencode) |
+| 2026-12-19 | `feat(s4)` ถัดจาก `2cac90c` | sprint-s4-cyber | Sprint S4: โมดูลป้องกันไซเบอร์จริงใน WAR-ROOM sub-view — `src/cyber.js` ไปป์ไลน์ 5 ชั้น (rate limit 5/8s, canonical path, WAF signatures, parameterization, HMAC-SHA256 + nonce replay guard) + verdict/layer chain/incidents, 8 attack presets + burst ×12, 5 honest toggles + weighted posture A–F, IDS corpus 28 แถว (TP14/FP2/FN0/TN12 → P 87.5% R 100% F1 93.3% FPR 14.3% Acc 92.9%), Web Crypto lab PBKDF2 100k + AES-256-GCM (AAD/tamper/fingerprint), signed command workflow; UI `src/ui/cyber.js` + Canvas 2D `src/ui/sentinel.js` + `styles/cyber.css` cyan HUD futuristics, `state.cyber` + `settings.warView` persist, TH/EN ครบ, `sw.js` PRECACHE 43; `npm test` 123/123 (เพิ่ม cyber 25), `npm run check` 250/250, `npm run sim` PASS, `npm run qa:cyber` 130/130 (`errors: []`; ตรวจ crypto/HMAC ซ้ำด้วย `node:crypto`, layout 1440/1280/1920 TH/EN, reload persistence), regression layout 18/18 `docOK=true`, S1 26/26, S2 59/59; ยังค้าง S3b (installer/SteamPipe/Steamworks live/Cloud — external) และ M4–M5 (store/launch) | DeepSeek V4.1 Flash (opencode) |

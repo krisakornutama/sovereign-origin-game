@@ -109,6 +109,18 @@
   --cam-glitch: #cfd6dd;
   --cam-dark-fade: #06090c;
   --cam-flash: #eef4f8;
+
+  /* ── Canvas Theme Bridge: SENTINEL GRID cyber-defense view (src/ui/sentinel.js) ── */
+  --cyber-bg-0: #050a12;
+  --cyber-bg-1: #0a1a2b;
+  --cyber-grid: rgba(56, 189, 248, 0.16);
+  --cyber-grid-strong: rgba(125, 211, 252, 0.36);
+  --cyber-cyan: #38bdf8;
+  --cyber-blue: #3b82f6;
+  --cyber-emerald: #34d399;
+  --cyber-amber: #fbbf24;
+  --cyber-crimson: #fb7185;
+  --cyber-violet: #a78bfa;
 }
 
 *,

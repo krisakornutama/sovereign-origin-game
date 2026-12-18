@@ -57,6 +57,17 @@ const THEME_VARS = {
   glitch: '--cam-glitch',
   darkFade: '--cam-dark-fade',
   flash: '--cam-flash',
+  // SENTINEL GRID cyber-defense view
+  cyberBg0: '--cyber-bg-0',
+  cyberBg1: '--cyber-bg-1',
+  cyberGrid: '--cyber-grid',
+  cyberGridStrong: '--cyber-grid-strong',
+  cyberCyan: '--cyber-cyan',
+  cyberBlue: '--cyber-blue',
+  cyberEmerald: '--cyber-emerald',
+  cyberAmber: '--cyber-amber',
+  cyberCrimson: '--cyber-crimson',
+  cyberViolet: '--cyber-violet',
 };
 
 /** Read every canvas colour token from :root (CSS variables are the single source of truth). */

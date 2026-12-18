@@ -297,11 +297,13 @@
   min-height: 0;
 }
 
-/* WAR-ROOM tab grid */
+/* WAR-ROOM tab grid: crisis banner + OPERATIONS / CYBER DEFENSE sub-view switch + active view */
 .tab[data-tab='warroom'] {
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
 }
+.war-view { min-height: 0; min-width: 0; }
+.war-view-ops { display: grid; grid-template-rows: minmax(0, 1fr); }
 .war-body {
   display: grid;
   grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);

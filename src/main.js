@@ -25,6 +25,21 @@ import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
 import { runRestoreDrill } from './ops.js';
+import {
+  CYBER_DEFENSES,
+  CYBER_PRESET_IDS,
+  commandSecret,
+  createSignedCommand,
+  presetRaw,
+  processRequest,
+  recordIdsSweep,
+  resetRateLimit,
+  runBurst,
+  runCryptoLab,
+  setDefense,
+  storeCryptoResult,
+  tamperSignedCommand,
+} from './cyber.js';
 import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine } from './audio.js';
 import {
@@ -434,6 +449,29 @@ function confirmNewGame() {
   audio.play('click');
 }
 
+// ── S4 cyber-defense bench helpers ───────────────────────────────────────────
+function cyberInputValue(name, fallback) {
+  const el = document.querySelector(`[data-input="${name}"]`);
+  return el && typeof el.value === 'string' ? el.value : fallback;
+}
+
+/** Re-send the latest signed command (first use passes, a later use is rejected as a replay). */
+async function submitLastSignedCommand() {
+  if (!state || !state.cyber.lastCommand) return;
+  const s = state;
+  const res = await processRequest(s.cyber, s.cyber.lastCommand.raw, {
+    now: Date.now(),
+    clockMin: s.clockMin,
+    secret: commandSecret(s.meta.worldSeed),
+  });
+  if (s !== state) return;
+  if (shell && res.code === 'auth_replay') shell.toast(t('toast.cyber_replay'), 'info');
+  if (shell && res.code === 'auth_stale') shell.toast(t('toast.cyber_stale'), 'warn');
+  audio.play(res.verdict === 'blocked' ? 'warn' : 'click');
+  dirty = true;
+  saveNow();
+}
+
 const actions = {
   setSpeed(v) {
     const n = Number(v);
@@ -755,6 +793,142 @@ const actions = {
     setTab(tab);
     audio.play('click');
   },
+  // ── S4 cyber-defense bench (WAR-ROOM ▸ CYBER DEFENSE) ──────────────────────
+  setWarView(view) {
+    if (!state || !['ops', 'cyber'].includes(view) || state.settings.warView === view) return;
+    state.settings.warView = view;
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
+  cyberToggleDefense(id) {
+    if (!state || !CYBER_DEFENSES.includes(id)) return;
+    const on = !state.cyber.defenses[id];
+    setDefense(state.cyber, id, on);
+    audio.play(on ? 'click' : 'warn');
+    dirty = true;
+    saveNow();
+  },
+  cyberResetRate() {
+    if (!state) return;
+    resetRateLimit(state.cyber);
+    audio.play('click');
+    if (shell) shell.toast(t('toast.cyber_rate_reset'), 'info');
+    dirty = true;
+    saveNow();
+  },
+  async cyberSend() {
+    if (!state) return;
+    const s = state;
+    const raw = cyberInputValue('cyber-raw', presetRaw('clean'));
+    const res = await processRequest(s.cyber, raw, {
+      now: Date.now(),
+      clockMin: s.clockMin,
+      secret: commandSecret(s.meta.worldSeed),
+    });
+    if (s !== state) return;
+    audio.play(res.verdict === 'blocked' ? 'warn' : res.verdict === 'neutralized' ? 'info' : 'click');
+    dirty = true;
+    saveNow();
+  },
+  async cyberBurst() {
+    if (!state) return;
+    const s = state;
+    const raw = cyberInputValue('cyber-raw', presetRaw('burst'));
+    const { summary } = await runBurst(s.cyber, raw, 12, {
+      now: Date.now(),
+      clockMin: s.clockMin,
+      secret: commandSecret(s.meta.worldSeed),
+    });
+    if (s !== state) return;
+    const limited = summary.burst.rateLimited;
+    if (shell) {
+      shell.toast(
+        t('toast.cyber_burst', { pass: summary.burst.passed, total: summary.burst.total, limited }),
+        limited > 0 ? 'info' : 'warn'
+      );
+    }
+    audio.play(limited > 0 ? 'info' : 'warn');
+    dirty = true;
+    saveNow();
+  },
+  async cyberSign() {
+    if (!state) return;
+    const s = state;
+    const typed = cyberInputValue('cyber-cmd', '').trim().slice(0, 96);
+    const command = typed || 'RELAY_FREEZER_ON';
+    const signed = await createSignedCommand({ secret: commandSecret(s.meta.worldSeed), now: Date.now(), command });
+    if (s !== state) return;
+    if (!signed.ok) {
+      if (shell) shell.toast(t('toast.cyber_crypto_unavailable'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    s.cyber.lastCommand = {
+      raw: signed.raw,
+      body: signed.body,
+      method: signed.method,
+      path: signed.path,
+      ts: signed.ts,
+      nonce: signed.nonce,
+      sig: signed.sig,
+      command: signed.command,
+    };
+    s.cyber.counters.commandsSigned += 1;
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
+  async cyberSendSigned() {
+    await submitLastSignedCommand();
+  },
+  async cyberReplay() {
+    await submitLastSignedCommand();
+  },
+  async cyberTamper() {
+    if (!state || !state.cyber.lastCommand) return;
+    const s = state;
+    const raw = tamperSignedCommand(s.cyber.lastCommand);
+    if (raw == null) return;
+    const res = await processRequest(s.cyber, raw, {
+      now: Date.now(),
+      clockMin: s.clockMin,
+      secret: commandSecret(s.meta.worldSeed),
+    });
+    if (s !== state) return;
+    audio.play('warn');
+    if (res.verdict === 'blocked' && shell) shell.toast(t('toast.cyber_tamper', { code: res.code }), 'info');
+    dirty = true;
+    saveNow();
+  },
+  async cyberRunLab() {
+    if (!state) return;
+    const s = state;
+    const password = cyberInputValue('cyber-pass', '');
+    const plaintext = cyberInputValue('cyber-msg', '');
+    const res = await runCryptoLab({ password, plaintext });
+    if (s !== state) return;
+    if (!res.ok) {
+      const k = res.code === 'crypto_bad_input' ? 'toast.cyber_lab_bad' : 'toast.cyber_crypto_unavailable';
+      if (shell) shell.toast(t(k), 'warn');
+      audio.play('warn');
+      return;
+    }
+    storeCryptoResult(s.cyber, res, s.clockMin);
+    const verified = res.decryptOk && res.tamperRejected;
+    if (shell) shell.toast(t(verified ? 'toast.cyber_lab_ok' : 'toast.cyber_lab_warn'), verified ? 'info' : 'warn');
+    audio.play(verified ? 'jobDone' : 'warn');
+    dirty = true;
+    saveNow();
+  },
+  cyberSweep() {
+    if (!state) return;
+    const m = recordIdsSweep(state.cyber, state.clockMin);
+    if (shell) shell.toast(t('toast.cyber_sweep', { tp: m.tp, fp: m.fp, fn: m.fn, tn: m.tn }), 'info');
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
   newGame() {
     if (!shell) return;
     audio.play('click');
@@ -922,6 +1096,49 @@ function dispatchClick(action, el) {
       break;
     case 'open-about':
       actions.openAbout();
+      break;
+    case 'set-war-view':
+      actions.setWarView(el.dataset.view);
+      break;
+    case 'cyber-toggle':
+      actions.cyberToggleDefense(el.dataset.id);
+      break;
+    case 'cyber-reset-rate':
+      actions.cyberResetRate();
+      break;
+    case 'cyber-preset': {
+      const id = el.dataset.id;
+      if (!state || !CYBER_PRESET_IDS.includes(id)) break;
+      const ta = document.querySelector('[data-input="cyber-raw"]');
+      if (ta) ta.value = presetRaw(id, { now: Date.now() });
+      document.querySelectorAll('[data-action="cyber-preset"]').forEach((b) => b.classList.toggle('is-active', b === el));
+      audio.play('click');
+      if (id === 'burst') actions.cyberBurst();
+      break;
+    }
+    case 'cyber-send':
+      actions.cyberSend();
+      break;
+    case 'cyber-burst':
+      actions.cyberBurst();
+      break;
+    case 'cyber-sign':
+      actions.cyberSign();
+      break;
+    case 'cyber-send-signed':
+      actions.cyberSendSigned();
+      break;
+    case 'cyber-tamper':
+      actions.cyberTamper();
+      break;
+    case 'cyber-replay':
+      actions.cyberReplay();
+      break;
+    case 'cyber-run-lab':
+      actions.cyberRunLab();
+      break;
+    case 'cyber-sweep':
+      actions.cyberSweep();
       break;
     default:
       break;

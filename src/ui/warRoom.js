@@ -1,14 +1,16 @@
-// src/ui/warRoom.js — WAR-ROOM tab: crisis banner (calm / watch / critical), procedural
-// night-vision CCTV bound to live state (CAMERAS relay, blackout, weather), live alert
-// fanout log, time-to-power-failure metrics and the Phase-2 decision-matrix preview.
+// src/ui/warRoom.js — WAR-ROOM tab: crisis banner (calm / watch / critical), sub-view switch
+// (OPERATIONS = live CCTV + alert fanout + decision matrix; CYBER DEFENSE = Sentinel Grid,
+// live-fire attack range, IDS telemetry, Web Crypto lab) bound to real state.
 
 import { t, alertText, getLang, plotName, hasKey } from '../i18n.js';
-import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
+import { dayOf, fmtHM, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
+import { computePosture } from '../cyber.js';
 import { drawCctv, getCanvasTheme } from './charts.js';
 import { icon, esc } from './dom.js';
+import { createCyber } from './cyber.js';
 
 const CRIT_KEYS = ['INVERTER_BLACKOUT', 'FREEZER_CRIT', 'FOOD_CRITICAL', 'BATT_CRITICAL'];
 const WATCH_KEYS = ['FREEZER_WARN', 'FOOD_LOW', 'BATT_LOW', 'BATT_HOT', 'SOIL_DRY', 'TANK_EMPTY', 'FEED_EMPTY', 'BURNOUT_RISK', 'EMQX_WARN'];
@@ -26,6 +28,10 @@ const CHOICE_ICONS = {
   ignore: 'clock',
 };
 
+function postureTone(score) {
+  return score >= 90 ? 'emerald' : score >= 65 ? 'cyan' : score >= 45 ? 'amber' : 'crimson';
+}
+
 export function createWarRoom(container, ctx) {
   const { seed } = ctx;
   const C = seed.constants;
@@ -40,93 +46,108 @@ export function createWarRoom(container, ctx) {
       <div class="crisis-clock" data-b="bannerClock">STANDBY</div>
     </div>
 
-    <div class="war-body">
-      <div class="war-left">
-        <section class="card cctv-card">
-          <div class="card-head">
-            <div class="card-head-main">
-              <div class="card-title">${t('war.cctv.title')}</div>
-              <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
-            </div>
-            <div class="card-tools"><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
-          </div>
-          <div class="card-body">
-            <div class="cctv-wrap" data-b="cctvWrap">
-              <canvas data-b="cctv"></canvas>
-              <div class="cctv-scan"></div>
-              <div class="cctv-vignette"></div>
-              <div class="cctv-corner tl"></div>
-              <div class="cctv-corner tr"></div>
-              <div class="cctv-corner bl"></div>
-              <div class="cctv-corner br"></div>
-              <div class="cctv-hud tl" data-b="cctvClock">CAM-01 · DAY 01 06:00</div>
-              <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
-              <div class="cctv-hud bl" data-b="cctvMode">${t('war.cctv.ir')}</div>
-              <div class="cctv-hud br" data-b="cctvVision">–</div>
-              <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
-            </div>
-          </div>
-        </section>
+    <div class="war-subnav" role="tablist" aria-label="${esc(t('war.view.label'))}">
+      <button type="button" class="war-view-btn is-active" role="tab" aria-selected="true" data-action="set-war-view" data-view="ops" data-b="viewBtnOps">
+        ${icon('warroom')}<span class="wvb-main">${esc(t('war.view.ops'))}</span><em class="wvb-hint">${esc(t('war.view.opsHint'))}</em>
+      </button>
+      <button type="button" class="war-view-btn" role="tab" aria-selected="false" data-action="set-war-view" data-view="cyber" data-b="viewBtnCyber">
+        ${icon('shield')}<span class="wvb-main">${esc(t('war.view.cyber'))}</span><em class="wvb-hint">${esc(t('war.view.cyberHint'))}</em>
+      </button>
+      <span class="war-subnav-spacer"></span>
+      <button type="button" class="chip war-cyber-mini is-emerald" data-action="set-war-view" data-view="cyber" data-b="cyberMini" title="${esc(t('war.view.cyberHint'))}">–</button>
+    </div>
 
-        <div class="war-metrics">
-          <div class="metric-tile">
-            <span class="mini-label">${t('war.metric.power')}</span>
-            <span class="mini-value" data-b="mPower">–</span>
-            <span class="life-hint" data-b="mPowerSub"></span>
-          </div>
-          <div class="metric-tile">
-            <span class="mini-label">${t('war.metric.runway')}</span>
-            <span class="mini-value c-emerald" data-b="mRunway">–</span>
-            <span class="life-hint">${t('war.metric.runwaySub')}</span>
-          </div>
-          <div class="metric-tile">
-            <span class="mini-label">${t('war.metric.health')}</span>
-            <span class="mini-value" data-b="mHealth">–</span>
-            <span class="life-hint" data-b="mHealthSub"></span>
+    <div class="war-view war-view-ops" data-b="opsView">
+      <div class="war-body">
+        <div class="war-left">
+          <section class="card cctv-card">
+            <div class="card-head">
+              <div class="card-head-main">
+                <div class="card-title">${t('war.cctv.title')}</div>
+                <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
+              </div>
+              <div class="card-tools"><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
+            </div>
+            <div class="card-body">
+              <div class="cctv-wrap" data-b="cctvWrap">
+                <canvas data-b="cctv"></canvas>
+                <div class="cctv-scan"></div>
+                <div class="cctv-vignette"></div>
+                <div class="cctv-corner tl"></div>
+                <div class="cctv-corner tr"></div>
+                <div class="cctv-corner bl"></div>
+                <div class="cctv-corner br"></div>
+                <div class="cctv-hud tl" data-b="cctvClock">CAM-01 · DAY 01 06:00</div>
+                <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
+                <div class="cctv-hud bl" data-b="cctvMode">${t('war.cctv.ir')}</div>
+                <div class="cctv-hud br" data-b="cctvVision">–</div>
+                <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
+              </div>
+            </div>
+          </section>
+
+          <div class="war-metrics">
+            <div class="metric-tile">
+              <span class="mini-label">${t('war.metric.power')}</span>
+              <span class="mini-value" data-b="mPower">–</span>
+              <span class="life-hint" data-b="mPowerSub"></span>
+            </div>
+            <div class="metric-tile">
+              <span class="mini-label">${t('war.metric.runway')}</span>
+              <span class="mini-value c-emerald" data-b="mRunway">–</span>
+              <span class="life-hint">${t('war.metric.runwaySub')}</span>
+            </div>
+            <div class="metric-tile">
+              <span class="mini-label">${t('war.metric.health')}</span>
+              <span class="mini-value" data-b="mHealth">–</span>
+              <span class="life-hint" data-b="mHealthSub"></span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="war-right">
-        <section class="card">
-          <div class="card-head">
-            <div class="card-head-main">
-              <div class="card-title">${t('war.fanout.title')}</div>
-              <div class="card-sub">${t('war.fanout.sub')}</div>
+        <div class="war-right">
+          <section class="card">
+            <div class="card-head">
+              <div class="card-head-main">
+                <div class="card-title">${t('war.fanout.title')}</div>
+                <div class="card-sub">${t('war.fanout.sub')}</div>
+              </div>
+              <div class="card-tools"><span class="chip" data-b="fanCount">0</span></div>
             </div>
-            <div class="card-tools"><span class="chip" data-b="fanCount">0</span></div>
-          </div>
-          <div class="card-body"><div class="alert-list" data-b="fanList"></div></div>
-        </section>
+            <div class="card-body"><div class="alert-list" data-b="fanList"></div></div>
+          </section>
 
-        <section class="card">
-          <div class="card-head">
-            <div class="card-head-main">
-              <div class="card-title">${t('war.matrix.title')}</div>
-              <div class="card-sub">${t('war.matrix.sub')}</div>
+          <section class="card">
+            <div class="card-head">
+              <div class="card-head-main">
+                <div class="card-title">${t('war.matrix.title')}</div>
+                <div class="card-sub">${t('war.matrix.sub')}</div>
+              </div>
+              <div class="card-tools"><span class="chip" data-b="dmChip">–</span>${icon('shield')}</div>
             </div>
-            <div class="card-tools"><span class="chip" data-b="dmChip">–</span>${icon('shield')}</div>
-          </div>
-          <div class="card-body">
-            <div class="dm-body" data-b="dmBody"></div>
-            <div class="dm-note" data-b="dmNote">${t('war.matrix.note')}</div>
-          </div>
-        </section>
+            <div class="card-body">
+              <div class="dm-body" data-b="dmBody"></div>
+              <div class="dm-note" data-b="dmNote">${t('war.matrix.note')}</div>
+            </div>
+          </section>
 
-        <section class="card crisis-log-card">
-          <div class="card-head">
-            <div class="card-head-main">
-              <div class="card-title">${t('war.log.title')}</div>
-              <div class="card-sub">${t('war.log.sub')}</div>
+          <section class="card crisis-log-card">
+            <div class="card-head">
+              <div class="card-head-main">
+                <div class="card-title">${t('war.log.title')}</div>
+                <div class="card-sub">${t('war.log.sub')}</div>
+              </div>
+              <div class="card-tools"><span class="chip" data-b="logCount">0</span>${icon('clock')}</div>
             </div>
-            <div class="card-tools"><span class="chip" data-b="logCount">0</span>${icon('clock')}</div>
-          </div>
-          <div class="card-body">
-            <div class="crisis-log" data-b="crisisLog"></div>
-          </div>
-        </section>
+            <div class="card-body">
+              <div class="crisis-log" data-b="crisisLog"></div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
+
+    <div class="war-view war-view-cyber hidden" data-b="cyberView"></div>
   `;
 
   const $ = (s) => container.querySelector(s);
@@ -135,6 +156,11 @@ export function createWarRoom(container, ctx) {
     bannerTitle: $('[data-b="bannerTitle"]'),
     bannerDetail: $('[data-b="bannerDetail"]'),
     bannerClock: $('[data-b="bannerClock"]'),
+    viewBtnOps: $('[data-b="viewBtnOps"]'),
+    viewBtnCyber: $('[data-b="viewBtnCyber"]'),
+    cyberMini: $('[data-b="cyberMini"]'),
+    opsView: $('[data-b="opsView"]'),
+    cyberView: $('[data-b="cyberView"]'),
     dmChip: $('[data-b="dmChip"]'),
     dmBody: $('[data-b="dmBody"]'),
     dmNote: $('[data-b="dmNote"]'),
@@ -158,10 +184,13 @@ export function createWarRoom(container, ctx) {
     crisisLog: $('[data-b="crisisLog"]'),
   };
 
+  const cyber = createCyber(refs.cyberView, ctx);
+
   let lastFanSig = '';
   let lastBannerKey = '';
   let lastMatrixSig = '';
   let lastLogSig = '';
+  let lastViewSig = '';
 
   function renderCrisisLog(state) {
     const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
@@ -329,6 +358,25 @@ export function createWarRoom(container, ctx) {
       .join('');
   }
 
+  /** Toggle OPERATIONS / CYBER DEFENSE sub-view + live posture chip on the switch. */
+  function updateView(state) {
+    const view = state.settings.warView === 'cyber' ? 'cyber' : 'ops';
+    const posture = computePosture(state.cyber && state.cyber.defenses);
+    const sig = `${getLang()}|${view}|${posture.grade}|${posture.score}`;
+    if (sig === lastViewSig) return;
+    lastViewSig = sig;
+    refs.opsView.classList.toggle('hidden', view !== 'ops');
+    refs.cyberView.classList.toggle('hidden', view !== 'cyber');
+    container.dataset.warView = view;
+    for (const [btn, id] of [[refs.viewBtnOps, 'ops'], [refs.viewBtnCyber, 'cyber']]) {
+      const on = view === id;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    refs.cyberMini.textContent = t('war.subnav.cyberMini', { grade: posture.grade, score: posture.score });
+    refs.cyberMini.className = `chip war-cyber-mini is-${postureTone(posture.score)}`;
+  }
+
   function update(state) {
     const E = state.energy;
     const B = E.battery;
@@ -336,6 +384,7 @@ export function createWarRoom(container, ctx) {
     const ops = state.ops;
     const camOn = E.relays.CAMERAS.on && !inv.blackout;
 
+    updateView(state);
     updateBanner(state);
 
     // ── CCTV HUD ──
@@ -383,10 +432,17 @@ export function createWarRoom(container, ctx) {
     renderMatrix(state);
     renderFanout(state);
     renderCrisisLog(state);
+
+    // ── cyber-defense sub-view (DOM refs stay cached while hidden) ──
+    cyber.update(state);
   }
 
-  /** Per-animation-frame hook: procedural CCTV canvas (rain, radar sweep, thermal tracks). */
+  /** Per-animation-frame hook: CCTV on OPERATIONS, procedural Sentinel Grid on CYBER DEFENSE. */
   function frame(state, nowMs) {
+    if (state.settings.warView === 'cyber') {
+      cyber.frame(state, nowMs);
+      return;
+    }
     const rect = refs.cctv.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
     drawCctv(refs.cctv, state, nowMs, getCanvasTheme());

@@ -5,6 +5,7 @@
 import { defaultAiState, MAX_AI_QUEUE, getAiJob } from './ai.js';
 import { defaultCrisisState, MAX_CRISIS_QUEUE, MAX_CRISIS_LOG, getCrisisEvent, IMPLEMENTED_EVENTS } from './events.js';
 import { normalizeRules } from './rules.js';
+import { defaultCyberState, hydrateCyber } from './cyber.js';
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
 import { ensureWeather, getForecast, weatherAt } from './weather.js';
 import { dayOf, levelForXp, mix32, round } from './util.js';
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ruleEditorOpen: false,
   volume: 0.7,
   reduceMotion: false,
+  warView: 'ops',
 });
 
 /**
@@ -279,6 +281,7 @@ export function createInitialState(seed, opts = {}) {
     },
 
     crisis: defaultCrisisState(),
+    cyber: defaultCyberState(),
   };
 
   // Weather schedule + first forecast, without emitting alerts
@@ -357,6 +360,9 @@ export function hydrateState(raw, seed) {
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;
+  if (raw.settings.warView !== 'cyber' && raw.settings.warView !== 'ops') raw.settings.warView = 'ops';
+  // S4 cyber-defense bench: rebuilt field-by-field so older saves hydrate with all defenses on.
+  raw.cyber = hydrateCyber(raw.cyber);
   return raw;
 }
 

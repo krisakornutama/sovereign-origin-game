@@ -1,13 +1,13 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Steam Sprint S2: save export/import, PWA + CSP + service worker ออฟไลน์, About / Privacy / License modal, gamepad + Steam Deck, QA harness ใน `scripts/qa/` — push ขึ้น GitHub แล้ว)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline `2adaa70`; S2 = commit `feat(s2)` ถัดจาก `2adaa70`)
+> อัปเดตล่าสุด: 2026-12-18 (Steam Sprint S3a: Electron wrapper skeleton `desktop/` + `app://` scheme + preload ฉีด `window.SovereignPlatform` v1 / `window.SovereignStorage` + save file ใน `userData` + Steamworks mapping แบบ opt-in + smoke ผ่านจริง — push ขึ้น GitHub แล้ว)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline `274d65b`; S3a = commit `feat(s3)` ถัดจาก `274d65b`); **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → S4 → S5
 
 ## TL;DR สำหรับ agent คนถัดไป
 
 1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว) และแผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` + `docs/STEAM_LAUNCH_CHECKLIST.md`
-2. งานที่ต้องทำต่อ: **Steam S3 — Desktop wrapper (Electron) + save adapter + Steamworks mapping** (ดูหัวข้อ "Next up" ด้านล่าง)
-3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (80) · `npm run sim` · `npm run check` (176) · `npm run qa:s2` / `qa:s1` / `qa:layout` (ต้องเปิด dev server + มี Chrome)
+2. งานที่ต้องทำต่อ: **Steam S3b ( installer Windows + Steamworks live/Cloud หลังปรึกษาทนาย) → S4 store assets/trailer + public privacy URL + Coming Soon → S5 launch** (ดูหัวข้อ "Next up" ด้านล่าง + `desktop/README.md`)
+3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (98) · `npm run sim` · `npm run check` (221) · `npm run qa:s2` / `qa:s1` / `qa:layout` (ต้องเปิด dev server + มี Chrome) · `cd desktop && npm install && npm run smoke` (Electron; `SMOKE_RESULT ok:true`)
 
 ## สิ่งที่ทำเสร็จแล้ว
 
@@ -18,33 +18,36 @@
 - [x] **Steam S1 (platform-ready core):** `src/achievements.js` (20 รายการ, global store แยกคีย์, toast), `src/platform.js` (`window.SovereignPlatform` v1), seed สุ่มทุก New Game + แสดงใน LIFE & OPS/end modal, settings `volume` + `reduceMotion`, การ์ด SYSTEM SETTINGS + ACHIEVEMENTS (LIFE & OPS 3×2)
 - [x] `docs/steam/STEAM_PLAN.md` (แผน M0–M5, ตัวเลือก wrapper Electron, pricing, AGPL/DRM stance, bridge contract, QA matrix, marketing calendar) + `docs/STEAM_LAUNCH_CHECKLIST.md`
 - [x] **Steam S2 (web release polish):** `src/saveio.js` (export/import JSON envelope `sovereign-origin-save` v1 ตรวจด้วย `hydrateState`/`hydrateAchievements` + merge achievements), `src/version.js` + `src/ui/about.js` (About / Privacy / License modal หยุดเวลา, TH/EN), `manifest.webmanifest` + `assets/icon.svg` + `sw.js` (cache `sovereign-origin-os-v1` 39 รายการ, stale-while-revalidate) + CSP meta 11 directive, `src/gamepad.js` (standard mapping: A/B/START/LB/RB/D-pad + focus ring), QA harness ใน `scripts/qa/` (`cdp.mjs`, `run-layout/s1/s2.mjs`)
+- [x] **Steam S3a (desktop wrapper skeleton):** `desktop/` แยกแพ็กเกจ (Electron `45.8.2` เป็น devDependency เดียว + lockfile, root ยัง zero-dep), `src/main.cjs` (scheme `app://sovereign-origin/` standard+secure, `resolveAppPath` กัน traversal, `contextIsolation:true` + `sandbox:true` + `nodeIntegration:false`, single instance), `src/preload.cjs` (ฉีด `window.SovereignPlatform` v1 + `window.SovereignStorage`), `src/filestore.cjs` (save JSON ใน `userData`, atomic, migration จาก legacy `localStorage`, corrupt → `.corrupt-<ts>`), `src/steam.cjs` (20 ids → `ACH_*`, stats → `STAT_*`, opt-in `steamworks.js` adapter), `src/bridge.cjs` + `src/protocol.cjs`, `scripts/sync-web.mjs`, `npm run smoke` ผ่านจริง; `src/store.js`/`src/achievements.js` เลือก `window.SovereignStorage` ก่อน `localStorage`
 
-## Steam S2 — เสร็จแล้ว (2026-12-18)
+## Steam S3a — เสร็จแล้ว (2026-12-18)
 
-- [x] Save export/import (ดาวน์โหลด/อัปโหลด JSON, ตรวจด้วย `hydrateState`/`hydrateAchievements`, ไฟล์เสียไม่แตะ state)
-- [x] PWA: `manifest.webmanifest` + service worker (offline reload, cache 39 รายการ) + CSP meta (ออฟไลน์ 100%, ไม่มี build step)
-- [x] Gamepad API + Steam Deck (1280×800): นำทาง/เลือก/ปิด modal/สลับแท็บ/START pause ด้วยเกมแพด
-- [x] About / Privacy / License modal ในเกม (หน้า privacy สาธารณะ + URL → S4 ตอนทำ store page)
-- [x] ฟื้น `STATUS.md` หัวไฟล์ให้ตรง + commit QA harness เข้า `scripts/qa/` (`.qa/` ยัง gitignore สำหรับ profile/ภาพ/ดาวน์โหลด)
+- [x] ตัดสินใจ wrapper: Electron (pin `45.8.2`) ใน `desktop/` แยกจาก root zero-dep gameplay + `package-lock.json`
+- [x] `app://sovereign-origin/` scheme (standard + secure) เสิร์ฟไฟล์จาก repo root (dev) / `desktop/web` (packaged / `npm run sync`) ผ่าน `resolveAppPath()`; service worker ถูกข้ามอัตโนมัติ (ไม่ใช่ http/https)
+- [x] Window แข็ง: `contextIsolation:true`, `sandbox:true`, `nodeIntegration:false`, `setWindowOpenHandler` deny + เปิดลิงก์นอกด้วย `shell.openExternal`, จำกัด `will-navigate` ใน origin, กัน webview, single instance lock, F11 fullscreen
+- [x] `window.SovereignStorage` synchronous shim (allowlist `sovereign-origin-os.*`) → IPC sync → main เขียน `<userData>/sovereign-origin-save.json` (atomic tmp+rename); `src/store.js` + `src/achievements.js` ใช้ shim ก่อน `localStorage` โดยเว็บไม่เปลี่ยน
+- [x] Migration: ครั้งแรก (ไม่มีไฟล์/unreadable) ดึง `sovereign-origin-os.save.v1` + `sovereign-origin-os.achievements.v1` จาก legacy `localStorage`; ไฟล์เสียถูกเก็บเป็น `.corrupt-<ts>` แล้วเริ่มใหม่; `hydrateState()`/`saveio` ทำงานเดิม
+- [x] `window.SovereignPlatform` v1 (`name`, `ready`, `unlockAchievement`, `setStat`, `quit`) — default name `desktop`; เป็น `steam` เฉพาะเมื่อ `SOVEREIGN_STEAM_APP_ID` + ติดตั้ง `steamworks.js` เอง (ไม่ประกาศ dependency, ไม่อยู่ใน repo; ปรึกษาทนายก่อน)
+- [x] Tests: `desktop/test/filestore.test.cjs`, `steam.test.cjs`, `bridge.test.cjs` (14) + `tests/desktopStorage.test.mjs` (4); root `npm test` รันทั้ง `tests/*.test.mjs` และ `desktop/test/*.test.cjs`; `scripts/check.mjs` group 10
 
-## กำลังทำ / ค้าง (Steam S3 ตาม `docs/steam/STEAM_PLAN.md` §3)
+## กำลังทำ / ค้าง (Steam S3b → S4 → S5 ตาม `docs/steam/STEAM_PLAN.md` §3)
 
-- [ ] ตัดสินใจ wrapper ครั้งสุดท้าย (แนะนำ Electron) + โครง `desktop/` แยกจาก artifact เว็บ
-- [ ] `preload` ฉีด `window.SovereignPlatform` ก่อน `main.js`
-- [ ] Save adapter ไฟล์ JSON (`userData`) + migration จาก `localStorage` (ใช้ `src/saveio.js`)
-- [ ] Steamworks mapping (achievements/stats/Cloud ถ้าใช้) — ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free
-- [ ] installer Windows + icon + version info + SteamPipe depot
+- [ ] **S3b** installer Windows x64 + icon (สร้างจาก `assets/icon.svg` ตอน package, ไม่เก็บ raster ใน repo) + version info + electron-builder/Forge config + `LICENSE`/`LICENSES.chromium.html`
+- [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot
+- [ ] **S3b** Steamworks live (achievement ขึ้นใน Steam client จริง) + ตัดสินใจ Steam Cloud (Auto-Cloud ชี้ `sovereign-origin-save.json`) — หลังปรึกษาทนาย; v1.0 DRM-free
+- [ ] **S4** store assets (capsule/logo/icon/screenshot ≥5 1920×1080/trailer 60–90 วิ) + ข้อความร้าน TH/EN + public privacy policy URL + Content Survey + Coming Soon ≥ 2 สัปดาห์
+- [ ] **S5** Build Review → ตั้งราคา/regional → เปิดขาย → ตามรีวิว/hotfix
 
 ## Next up (เรียงลำดับ)
 
-1. **S3:** Electron wrapper skeleton (`desktop/`) + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+1. **S3b:** packaging Windows (installer + icon + version info) → Smoke บนเครื่องสะอาด + SteamPipe; Steamworks live/Cloud หลังปรึกษาทนาย
 2. **S4:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 3. **S5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
 
-## ตัวเลข/การตัดสินใจล่าสุด (S2)
+## ตัวเลข/การตัดสินใจล่าสุด (S3a)
 
-- ดู Decision Log D1–D17 ใน `QUEUE.md`; AGPL-3.0-only · DRM-free ไม่ใส่ SteamStub · Steamworks SDK ไม่อยู่ในโค้ดเกม (bridged ผ่าน `window.SovereignPlatform`) · wrapper แนะนำ Electron (ยืนยันก่อน S3)
-- ล่าสุด: `npm test` **80/80** (10 ไฟล์), `npm run check` **176/176**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `scripts/qa/run-s2.mjs` **59/59**, `scripts/qa/run-s1.mjs` **26/26**, `scripts/qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE เดิมล้น → หายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920)
+- ดู Decision Log D1–D21 ใน `QUEUE.md`; AGPL-3.0-only · DRM-free ไม่ใส่ SteamStub · Steamworks SDK ไม่อยู่ในเกม/ไม่ใช่ dependency (bridged ผ่าน `window.SovereignPlatform`) · wrapper = Electron ใน `desktop/` แยกแพ็กเกจ
+- ล่าสุด: `npm test` **98/98** (14 ไฟล์: root 84 + desktop 14), `npm run check` **221/221**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `npm run smoke` (Electron 45.8.2) `SMOKE_RESULT ok:true` ทั้ง dev root และ `desktop/web` ที่ `npm run sync` (origin `app://sovereign-origin`, platform `desktop`, `saveFile.present:true`, `consoleErrors: []`), เว็บ regression: `run-s2.mjs` **59/59**, `run-s1.mjs` **26/26**, `run-layout.mjs` `errors: []`
 
 ## อัปเดต 2026-12-18 — แก้ปัญหา 8 จุด (QA ผ่าน)
 

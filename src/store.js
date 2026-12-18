@@ -1,8 +1,24 @@
-// src/store.js — localStorage persistence (injectable storage for Node tests)
+// src/store.js — run-save persistence. Web: localStorage. Desktop wrapper (Electron preload):
+// window.SovereignStorage, a synchronous shim backed by a JSON file under userData. Both satisfy
+// the same { getItem, setItem, removeItem } contract and tests can inject any storage.
 
 import { SAVE_KEY } from './state.js';
 
 export function defaultStorage() {
+  // Desktop wrapper shim wins when present (injected before main.js by desktop/src/preload.cjs).
+  try {
+    const shim = typeof window !== 'undefined' && window ? window.SovereignStorage : null;
+    if (
+      shim &&
+      typeof shim.getItem === 'function' &&
+      typeof shim.setItem === 'function' &&
+      typeof shim.removeItem === 'function'
+    ) {
+      return shim;
+    }
+  } catch {
+    /* shim unavailable */
+  }
   try {
     if (typeof localStorage !== 'undefined') return localStorage;
   } catch {

@@ -2,6 +2,43 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-18 — Steam Sprint S3a: Electron Wrapper (`desktop/`), `app://` Scheme, Save File Adapter, Preload Bridge, Opt-in Steamworks Mapping, Smoke Test
+
+**คิวงาน:** เริ่ม S3 ตาม `docs/steam/STEAM_PLAN.md` §3 — ตัดสินใจ wrapper เป็น **Electron** และส่งมอบ skeleton ที่รันเกมจริงได้ (`desktop/` แยกแพ็กเกจ, root ยัง zero-dep), ฉีด `window.SovereignPlatform` + `window.SovereignStorage` ก่อน `main.js`, ย้าย save ไปไฟล์ JSON ใน `userData` พร้อม migration, ทำ Steamworks mapping แบบ opt-in (ไม่ผูก SDK, v1.0 DRM-free) และ smoke test อัตโนมัติ — **S3b (installer/icon/SteamPipe/Steamworks live) ยังค้าง**
+
+**Commit:** `feat(s3): electron desktop wrapper, file save adapter, opt-in Steamworks mapping, smoke` (ถัดจาก `274d65b`) — push ขึ้น `origin/main`
+
+**ทำอะไร:**
+- `desktop/package.json` (private, `0.1.0`, AGPL-3.0-only) + `desktop/package-lock.json`: devDependency เดียว `electron@45.8.2` (pin), scripts `start`/`sync`/`test`/`smoke`; `desktop/.gitignore` (`node_modules/`, `web/`, `out/`, `release/`, `*.log`); root `package.json` ยังไม่มี dependency — `test` รันทั้ง `tests/*.test.mjs` และ `desktop/test/*.test.cjs`
+- `desktop/src/protocol.cjs`: scheme `app://sovereign-origin/` (`standard+secure` registered ใน `main.cjs`), `APP_URL`, `mimeFor()`, `resolveAppPath(webRoot, url)` กัน scheme/host อื่น, NUL, backslash, `%2f` traversal และ path ที่หลุด root
+- `desktop/src/filestore.cjs`: store ไฟล์ JSON เดียว `<userData>/sovereign-origin-save.json` = `{version:1, updatedAt, values:{[key]: string}}` (ค่า string ดิบเหมือน `localStorage`), atomic tmp+rename, allowlist prefix `sovereign-origin-os.` ยาว ≤160, `parseStore` ทนไฟล์เสีย, ไฟล์เสียถูก rename เป็น `.corrupt-<ts>` แล้วเริ่มใหม่, `migrateLegacy()` เติมเฉพาะคีย์ที่ขาด (ไฟล์ที่มีอยู่ชนะ)
+- `desktop/src/steam.cjs`: `ACHIEVEMENT_IDS` 20 ids ตรงกับ `src/achievements.js` (check group 10 บังคับ), `toSteamApiName()` → `ACH_<ID>`, `STAT_NAMES` 8 counters → `STAT_*`, `createPlatformAdapter({appId, sdk, log})` ห่อ client แบบ `steamworks.js` (`achievement.activate`, `stats.setInt`, `stats.store`); เปิดเฉพาะเมื่อ `SOVEREIGN_STEAM_APP_ID > 0` และ `steamworks.js` โหลดได้ ไม่งั้นชื่อ `desktop` และ unlock/stat คืน `false`; `steamworks.js` ไม่ถูกประกาศใน package.json
+- `desktop/src/bridge.cjs`: `createHandlers`/`bindIpc` (Electron-free) — sync channels `sovereign:store:init|get|set|remove`, `sovereign:platform:init|unlock|stat`; async `sovereign:platform:ready|quit`; handler กัน exception และ log
+- `desktop/src/preload.cjs` (sandboxed, แตะแค่ `electron`): ฉีด `window.SovereignStorage` (`getItem/setItem/removeItem` ผ่าน `sendSync`) + `window.SovereignPlatform` (`name`, `ready`, `unlockAchievement`, `setStat`, `quit`); ตอน boot ส่ง legacy snapshot ของคีย์ save/achievements จาก `localStorage` ให้ main migrate
+- `desktop/src/main.cjs`: single-instance lock, no menu, window แข็ง (`contextIsolation:true`, `sandbox:true`, `nodeIntegration:false`, `webSecurity:true`), `setWindowOpenHandler` deny + เปิด http/https ด้วย `shell.openExternal`, `will-navigate` จำกัดใน app origin, กัน webview, F11 fullscreen, F12 devtools เฉพาะ dev; web root = `SOVEREIGN_WEB_ROOT` → repo root (dev) → `app.getAppPath()/web` → `../web`; `--smoke` เปิด hidden window ใน temp `userData`, รอ boot, คลิกปุ่ม `set-speed` (เรียก `saveNow()`), probe shim/platform, เช็คไฟล์ save + `consoleErrors: []`, พิมพ์ `SMOKE_RESULT {...}` แล้ว cleanup
+- `desktop/scripts/sync-web.mjs`: copy ไฟล์เกม static (`index.html`, manifest, `sw.js`, icon, LICENSE, README, `styles/`, `src/`, `data/seed/`) → `desktop/web/` (42 ไฟล์, gitignored) สำหรับ packaging
+- `desktop/README.md`: วิธีรัน, สถาปัตยกรรม, path save Windows, Steamworks opt-in + legal/AGPL gate, บันทึก Steam Cloud (ยังไม่เปิด), ขั้น packaging ถัดไป, file map, ตัวอย่าง smoke output
+- `src/store.js`: `defaultStorage()` เลือก `window.SovereignStorage` (ถ้ามีครบ 3 ฟังก์ชัน) ก่อน `localStorage` — เว็บไม่เปลี่ยนพฤติกรรม
+- `src/achievements.js`: ใช้ `defaultStorage()` จาก `./store.js` แทน `globalThis.localStorage` ตรง ๆ
+- `tests/desktopStorage.test.mjs` (4 tests) + `desktop/test/filestore.test.cjs` (6), `steam.test.cjs` (5), `bridge.test.cjs` (3); `scripts/check.mjs` REQUIRED เพิ่ม 14 ไฟล์ + group 10 ตรวจ desktop wiring (Electron pin, scripts, hardening flags, scheme, path guard, preload exposures, achievement ids ตรง, ไม่มี steamworks.js ใน deps, รัน desktop tests)
+- `QUEUE.md` (S3 แยก S3a ✅ / S3b ⬜, D18–D21, file map, delivery log), `STATUS.md`, `README.md`, `docs/steam/STEAM_PLAN.md` อัปเดตตาม
+
+**หลักฐาน (คำสั่งที่รัน + ผลจริง):**
+- `npm test` → **98 passed**, 0 failed (14 ไฟล์: root 11 ไฟล์ 84 tests + desktop 3 ไฟล์ 14 tests)
+- `npm run check` → `check: 221/221 passed`, `ALL CHECKS PASSED`
+- `cd desktop && npm install` → 13 packages, `electron --version` → `v45.8.2` (binary ดาวน์โหลดตอนรันครั้งแรก)
+- `cd desktop && npm run smoke` → exit 0, `SMOKE_RESULT {"ok":true,"url":"app://sovereign-origin/index.html","origin":"app://sovereign-origin","platform":"desktop","platformApi":true,"storageApi":true,"setOk":true,"getOk":"ok","rmOk":true,"unlocked":false,"stat":false,"booted":true,"saveClicked":true,"title":"SOVEREIGN ORIGIN OS","lang":"th","consoleErrors":[],"saveFile":{"present":true,"saveVersion":1,"worldSeed":3699344451,"lang":"th","speed":1,"clockMin":361,"relayKeys":5},"platformActive":false,"storeFile":"sovereign-origin-save.json"}` — รันซ้ำกับ `SOVEREIGN_WEB_ROOT=desktop/web` (หลัง `npm run sync`) ก็ `ok:true`
+- `npm run sim` → PASS: idle 5.1/90 BURNOUT · steward 89.8/90 victory (runway 57.0d, 0 blackout) · farmer 75.6/90 STARVATION (110,989 kcal spoiled) · careless 2.5/90 BURNOUT
+- เว็บ regression หลังแก้ `store.js`/`achievements.js`: `scripts/qa/run-s2.mjs` **59/59** (`errors: []`, CSP violations 0), `run-s1.mjs` **26/26** (`errors: []`), `run-layout.mjs` `errors: []`; `desktop/web` ลบหลัง smoke (gitignored)
+
+**ปัญหาที่พบ:**
+- WHATWG URL parser normalize `..` และ `%2e%2e` ทิ้งก่อนถึง handler → `app://sovereign-origin/../secret.txt` กลายเป็น `/secret.txt` (อยู่ใน root อยู่แล้ว); การ rejection ที่ต้องทดสอบคือ encoded slash เช่น `..%2f` / `%2e%2e%2f` ซึ่ง URL parser ไม่ถือเป็น delimiter แต่ `decodeURIComponent` ทำให้เกิด traversal — `resolveAppPath` จึงต้องครอบ containment check หลัง decode
+- `createRequire(import.meta.url)` resolve relative อิง `scripts/` ไม่ใช่ repo root → ใน `check.mjs` ใช้ `join(ROOT, 'desktop', 'src', 'steam.cjs')`
+- Electron binary ไม่ได้มาพร้อม `npm install` (ดาวน์โหลด lazily ตอนรันครั้งแรก) → smoke/start ครั้งแรกใช้เวลานาน
+- `console-message` event signature ต่างกันตามเวอร์ชัน Electron → `main.cjs` รองรับทั้ง details object และ `(event, level, message)` เดิม
+- `sovereign:platform:quit` เป็น async channel ไม่มี `returnValue` → test ยืนยันว่า event ไม่ถูกแตะ และ exception ถูก log โดยไม่ throw
+- `sovereign:platform:*` handlers กลืน exception เอง (คืน `false`) → `bindIpc` log เฉพาะ exception ที่หลุดจาก handler (เช่น `store:init`) ทำให้คาดจำนวน log ใน test ได้แม่นยำ
+
 ## 2026-12-18 — Steam Sprint S2: PWA/CSP + ออฟไลน์, Save Export/Import, About Modal, Gamepad/Steam Deck, QA Harness
 
 **คิวงาน:** ปิด S2 ตาม `docs/steam/STEAM_PLAN.md` §3 — ทำให้เว็บพร้อมเป็น release candidate: save ย้ายเครื่องได้, ติดตั้ง/ออฟไลน์ได้, เล่นด้วยเกมแพด, มี About/Privacy/License ในเกม และเอา QA harness เข้า repo โดยคงข้อจำกัดเดิม (vanilla ES Modules, runtime 0 dependency, ไม่มี build step ของตัวเกม, ไม่มีภาพ raster)

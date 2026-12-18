@@ -1,0 +1,26 @@
+{
+  "name": "sovereign-origin-desktop",
+  "productName": "Sovereign Origin OS",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron wrapper for Sovereign Origin OS — secure app:// shell, file-backed save store, window.SovereignPlatform bridge (Steamworks mapping opt-in).",
+  "main": "src/main.cjs",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://krisakornutama.github.io/sovereign-origin-game/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krisakornutama/sovereign-origin-game.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "sync": "node scripts/sync-web.mjs",
+    "test": "node --test \"test/*.test.cjs\"",
+    "smoke": "electron . --smoke"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

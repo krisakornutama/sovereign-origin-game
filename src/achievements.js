@@ -1,9 +1,12 @@
 // src/achievements.js — global achievement catalogue, evaluation and storage (pure; Node-safe).
 //
-// Unlocks live in their own localStorage key (NOT inside the run save) so starting a New Game
-// or wiping the run save never erases what the player has earned. A desktop wrapper can also
-// mirror unlocks to a platform (see src/platform.js + docs/steam/STEAM_PLAN.md).
+// Unlocks live in their own global key (NOT inside the run save) so starting a New Game
+// or wiping the run save never erases what the player has earned. On the web that is
+// localStorage; inside the desktop wrapper the same key is mirrored to a JSON file in userData
+// via window.SovereignStorage (selected by defaultStorage() in ./store.js). A desktop wrapper
+// can also mirror unlocks to a platform (see src/platform.js + docs/steam/STEAM_PLAN.md).
 
+import { defaultStorage } from './store.js';
 import { SKILL_MAX_LEVEL } from './simulation.js';
 
 export const ACHIEVEMENT_KEY = 'sovereign-origin-os.achievements.v1';
@@ -62,7 +65,7 @@ export function hydrateAchievements(raw) {
 /** Load the global unlock store. Any storage failure degrades to an empty store. */
 export function loadAchievements(storage) {
   try {
-    const s = storage || globalThis.localStorage;
+    const s = storage || defaultStorage();
     const raw = s && s.getItem(ACHIEVEMENT_KEY);
     return hydrateAchievements(raw ? JSON.parse(raw) : null);
   } catch {
@@ -72,7 +75,7 @@ export function loadAchievements(storage) {
 
 export function saveAchievements(ach, storage) {
   try {
-    const s = storage || globalThis.localStorage;
+    const s = storage || defaultStorage();
     if (!s) return false;
     s.setItem(ACHIEVEMENT_KEY, JSON.stringify(ach));
     return true;

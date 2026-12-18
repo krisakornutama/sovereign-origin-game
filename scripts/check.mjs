@@ -12,6 +12,7 @@
 //   7. unit tests (node --test)
 //   8. headless balance sanity (`balance-sim.mjs --quick --json`: finite state, no exceptions)
 //   9. web release (PWA manifest + icon, service worker precache coverage, CSP, S2 wiring)
+//  10. desktop wrapper (Electron skeleton, hardened preload, save adapter, Steamworks mapping)
 //
 // Exit code 0 only when every group passes.
 
@@ -116,6 +117,19 @@ const REQUIRED = [
   'tests/achievements.test.mjs',
   'tests/saveio.test.mjs',
   'tests/gamepad.test.mjs',
+  'tests/desktopStorage.test.mjs',
+  'desktop/package.json',
+  'desktop/README.md',
+  'desktop/scripts/sync-web.mjs',
+  'desktop/src/main.cjs',
+  'desktop/src/preload.cjs',
+  'desktop/src/filestore.cjs',
+  'desktop/src/steam.cjs',
+  'desktop/src/bridge.cjs',
+  'desktop/src/protocol.cjs',
+  'desktop/test/filestore.test.cjs',
+  'desktop/test/steam.test.cjs',
+  'desktop/test/bridge.test.cjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -461,6 +475,52 @@ ok(/\bcreateGamepadNav\b/.test(mainSrc) && /navigator\.getGamepads/.test(mainSrc
 const gpSrc = read('src/gamepad.js');
 ok(/export function readGamepadActions/.test(gpSrc) && /export function createGamepadNav/.test(gpSrc), 'gamepad.js exports pure mapping + poller');
 ok(/https:\/\/github\.com\/krisakornutama\/sovereign-origin-game/.test(versionSrc), 'version.js points at the public source repository');
+
+// ── 10. Desktop wrapper (Electron skeleton, save adapter, platform bridge) ─────
+console.log('\n[10] desktop wrapper (Electron, save adapter, platform bridge)');
+const { createRequire } = await import('node:module');
+const requireFromCheck = createRequire(import.meta.url);
+const desktopPkg = JSON.parse(read('desktop/package.json'));
+const desktopRuntimeDeps = Object.keys(desktopPkg.dependencies || {});
+const desktopDevDeps = Object.keys(desktopPkg.devDependencies || {});
+ok(desktopPkg.private === true, 'desktop/package.json is private (wrapper package, not published)');
+ok(desktopRuntimeDeps.length === 0 && desktopDevDeps.length === 1 && desktopDevDeps[0] === 'electron', 'desktop wrapper declares only Electron (no runtime dependencies)', [...desktopRuntimeDeps, ...desktopDevDeps].join(', '));
+ok(/^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies.electron)), `desktop wrapper pins an exact Electron version (${desktopPkg.devDependencies.electron})`);
+ok(desktopPkg.license === 'AGPL-3.0-only' && desktopPkg.version === pkg.version, 'desktop wrapper shares the game license + version');
+ok(typeof desktopPkg.main === 'string' && existsSync(join(ROOT, 'desktop', desktopPkg.main)), 'desktop main entry exists');
+for (const s of ['start', 'sync', 'test', 'smoke']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
+ok(/desktop\/test\/\*\.test\.cjs/.test(pkg.scripts.test), 'root npm test also runs the desktop unit tests');
+const mainC = read('desktop/src/main.cjs');
+ok(/contextIsolation:\s*true/.test(mainC), 'main.cjs sets contextIsolation: true');
+ok(/sandbox:\s*true/.test(mainC), 'main.cjs sets sandbox: true');
+ok(/nodeIntegration:\s*false/.test(mainC), 'main.cjs sets nodeIntegration: false');
+ok(/preload:\s*path\.join\(__dirname,\s*'preload\.cjs'\)/.test(mainC), 'main.cjs loads desktop/src/preload.cjs');
+ok(/registerSchemesAsPrivileged/.test(mainC) && /standard:\s*true/.test(mainC) && /secure:\s*true/.test(mainC), 'main.cjs registers the app:// scheme as standard + secure');
+ok(/protocol\.handle\(\s*APP_SCHEME/.test(mainC) && /resolveAppPath\(/.test(mainC), 'main.cjs serves files only through resolveAppPath()');
+ok(/setWindowOpenHandler/.test(mainC) && /action:\s*'deny'/.test(mainC) && /shell\.openExternal/.test(mainC), 'external links open in the system browser; no child windows');
+ok(/will-navigate/.test(mainC) && /preventDefault\(\)/.test(mainC), 'in-app navigation is restricted to the app origin');
+ok(/requestSingleInstanceLock/.test(mainC), 'main.cjs uses a single instance lock');
+ok(/SOVEREIGN_STEAM_APP_ID/.test(mainC) && /createPlatformAdapter/.test(mainC), 'main.cjs wires the opt-in Steamworks adapter');
+ok(/createFileStore\(/.test(mainC) && /sovereign-origin-save\.json/.test(mainC), 'main.cjs stores saves in userData/sovereign-origin-save.json');
+const preloadC = read('desktop/src/preload.cjs');
+ok(/contextBridge\.exposeInMainWorld\(\s*'SovereignStorage'/.test(preloadC), 'preload exposes window.SovereignStorage');
+ok(/contextBridge\.exposeInMainWorld\(\s*'SovereignPlatform'/.test(preloadC) && /unlockAchievement\(/.test(preloadC) && /setStat\(/.test(preloadC) && /quit\(\)/.test(preloadC), 'preload exposes window.SovereignPlatform v1 (ready/unlockAchievement/setStat/quit)');
+ok(/sovereign:store:init/.test(preloadC) && /LEGACY_KEYS/.test(preloadC), 'preload hands legacy localStorage save/achievement keys to the store on first run');
+ok(!/require\(\s*['"]node:fs['"]\s*\)/.test(preloadC) && !/require\(\s*['"](?:node:)?child_process['"]\s*\)/.test(preloadC), 'preload has no direct fs / child_process access (sandbox-safe)');
+ok(/window\.SovereignStorage/.test(read('src/store.js')), 'store.js prefers window.SovereignStorage when injected');
+const achSrc10 = read('src/achievements.js');
+ok(/defaultStorage/.test(achSrc10) && !/globalThis\.localStorage/.test(achSrc10) && /export function loadAchievements/.test(achSrc10), 'achievements.js routes through defaultStorage() (same shim)');
+const steamC = requireFromCheck(join(ROOT, 'desktop', 'src', 'steam.cjs'));
+const achCatalogue = achMod.ACHIEVEMENTS.map((a) => a.id);
+ok(steamC.ACHIEVEMENT_IDS.length === achCatalogue.length && achCatalogue.every((id) => steamC.ACHIEVEMENT_IDS.includes(id)), `steam.cjs achievement table matches src/achievements.js (${achCatalogue.length} ids)`);
+ok(achCatalogue.every((id) => steamC.toSteamApiName(id) === `ACH_${id.toUpperCase()}`), 'steam.cjs maps every achievement id to its ACH_* API name');
+ok(steamC.toSteamApiName('not_an_achievement') === null && steamC.toSteamApiName(null) === null, 'steam.cjs rejects unknown achievement ids');
+ok(!desktopRuntimeDeps.includes('steamworks.js') && !desktopDevDeps.includes('steamworks.js'), 'Steamworks SDK is not a declared dependency (opt-in after legal consult)');
+const desktopTestFiles = readdirSync(join(ROOT, 'desktop', 'test')).filter((f) => f.endsWith('.test.cjs')).sort().map((f) => `desktop/test/${f}`);
+const deskTestRun = spawnSync(process.execPath, ['--test', ...desktopTestFiles], { cwd: ROOT, encoding: 'utf8' });
+const dPass = (deskTestRun.stdout || '').match(/ℹ pass (\d+)/);
+const dFail = (deskTestRun.stdout || '').match(/ℹ fail (\d+)/);
+ok(deskTestRun.status === 0 && dPass && dFail && Number(dFail[1]) === 0, `desktop node --test: ${dPass ? dPass[1] : '?'} passed, ${dFail ? dFail[1] : '?'} failed`, deskTestRun.status === 0 ? '' : (deskTestRun.stdout || deskTestRun.stderr || '').split('\n').slice(-12).join(' / '));
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

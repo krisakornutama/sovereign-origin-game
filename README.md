@@ -7,6 +7,8 @@ A browser game that pretends to be the operating system of an off-grid smallhold
 
 Everything is **Vanilla HTML + CSS + JavaScript (ES Modules)**, **zero runtime dependencies**, **no framework**, **no build step**. Every chart, schematic and camera feed is drawn live from simulation state with SVG / Canvas 2D / DOM — there are no PNG/JPG sprites or fake chart images in the repo.
 
+A **desktop wrapper** (Electron) lives separately under [`desktop/`](desktop/README.md) for the Steam release: it boots this same game from a privileged `app://sovereign-origin/` scheme, backs saves with a JSON file under `userData`, and injects the `window.SovereignPlatform` bridge before the game runs. The web game itself stays untouched and dependency-free.
+
 ---
 
 ## ภาษาไทย (สรุป)
@@ -23,6 +25,7 @@ Everything is **Vanilla HTML + CSS + JavaScript (ES Modules)**, **zero runtime d
 - **เกมแพด / Steam Deck:** standard mapping — A ยืนยัน · B ปิด/ถอย · START pause · LB/RB สลับแท็บ · D-pad/อนาล็อกเลื่อนโฟกัสที่มี ring `.is-gp-focus`
 - **About / ข้อมูลและความเป็นส่วนตัว / สัญญาอนุญาต:** ปุ่ม info บน top bar → modal (หยุดเวลาเกม, ลิงก์ source/LICENSE/upstream, TH/EN)
 - ข้อมูล seed/schema มาจากโปรเจกต์ `sovereign-origin` (v1.3.10) แบบ snapshot — ดูที่มาที่ [`data/seed/README.md`](data/seed/README.md)
+- **เดสก์ท็อป (Steam wrapper):** โฟลเดอร์ [`desktop/`](desktop/README.md) แยกแพ็กเกจ (devDependency เดียว: Electron `45.8.2`) — รันเกมผ่าน `app://sovereign-origin/`, save เป็นไฟล์ JSON ใน `userData`, ฉีด `window.SovereignPlatform` v1 + `window.SovereignStorage`; ยังไม่มี installer (S3b) และไม่ผูก Steamworks SDK ใน v1.0
 
 ---
 
@@ -32,9 +35,9 @@ Requires **Node.js ≥ 20** (no `npm install` — there are no dependencies).
 
 ```bash
 npm run dev        # zero-dep static server → http://localhost:5173  (PORT=xxxx to override)
-npm test           # 80 unit tests (node --test): simulation, rules, crisis, AI, audio, state/save/i18n, save I/O, gamepad
+npm test           # 98 unit tests (node --test): 84 web (11 files) + 14 desktop wrapper (3 files)
 npm run sim        # headless 90-day balance run: idle / steward / farmer / careless
-npm run check      # structure, zero deps, no raster images, TH/EN parity, PWA/CSP wiring, seed sanity, tests, sim sanity
+npm run check      # 221 checks: structure, zero deps, no raster, TH/EN parity, PWA/CSP wiring, desktop wrapper wiring, seed sanity, tests, sim
 ```
 
 Browser QA (needs `npm run dev` running and Chrome/Edge installed; screenshots, downloads and profiles are written to the gitignored `.qa/` folder):
@@ -46,6 +49,19 @@ npm run qa:s2      # PWA/CSP/SW cache, About modal, export/import round-trip, ga
 ```
 
 The QA scripts target `http://localhost:5173/` by default (set `QA_URL` to target another origin).
+
+Desktop wrapper (Electron, its own package under `desktop/`, gitignored `node_modules/` and `web/`):
+
+```bash
+cd desktop
+npm install        # Electron 45.8.2 — the wrapper's only dependency
+npm start          # dev run: boots the repo game over app://sovereign-origin/
+npm run smoke      # automated hidden-window boot + save check → prints SMOKE_RESULT {...}
+npm test           # wrapper unit tests (filestore, Steamworks mapping, IPC bridge, protocol)
+npm run sync       # copy the static game into desktop/web/ for packaging
+```
+
+`npm run smoke` creates a throwaway `userData` folder, waits for the game to boot, clicks a control that forces a save, checks `window.SovereignStorage` / `window.SovereignPlatform` and the JSON store, asserts there are no console errors, prints `SMOKE_RESULT {"ok":true,...}` and exits 0/1. See [`desktop/README.md`](desktop/README.md) for the save file location, Steamworks opt-in and what is still open (installer, SteamPipe, live SDK, Steam Cloud).
 
 Useful simulation flags:
 
@@ -88,7 +104,7 @@ The spread is the design lesson: caring for crops and yourself is not enough —
 - **AI** — local model tiers 3B / 8B / 14B bound to the real `AI_NODE` relay; real job queue (1 active + 3 pending) for Nightly Forecast, Crop Diagnosis, Auto-Rule Suggest and Log Audit; real VRAM / RAM / watt gauges (base tier + active-job surcharge); results feed the game (forecast, at-risk plots, rule suggestions you can add with one click, alert audit); jobs pause when `AI_NODE` is off or in a blackout.
 - **LIFE & OPS** — wellbeing gauges (Stamina, HP, Focus, Stress, Sleep Debt), REST 6H / MEDITATE / STUDY actions that consume game time, 4 skills with XP/levels (SOLAR & IOT unlocks more rule slots), container tiles, watchdog every game hour, auto-backup at 03:00, restore drill with Verified Backup, stress/sleep impairment modifiers.
 - **Audio** — Web Audio API synthesised sounds in 6 groups: UI click & relay, info/warn/critical chimes, crisis siren/countdown/freezer siren, rain & thunder, backup arpeggio/level-up/AI job done, and an ambience bed that follows day/night/storm. Mute persists in the save.
-- **Autosave** — `localStorage` snapshot (debounced + on unload) with hydration guards and save repair for older saves, `NEW GAME` confirm modal, end-game modal (victory / defeat) with Endless Mode.
+- **Autosave** — `localStorage` snapshot (debounced + on unload) with hydration guards and save repair for older saves, `NEW GAME` confirm modal, end-game modal (victory / defeat) with Endless Mode. Inside the desktop wrapper the same keys are stored through `window.SovereignStorage` in `<userData>/sovereign-origin-save.json` (atomic write, legacy `localStorage` migration on first run, corrupt file kept as `.corrupt-<timestamp>` and replaced).
 - **Save export / import** — LIFE & OPS → SYSTEM SETTINGS → `EXPORT SAVE` downloads `sovereign-origin-save-0x<SEED>-dayNN.json`, an envelope holding the run save, the global achievement unlocks, app version and timestamp (`format: "sovereign-origin-save"`, `formatVersion: 1`). `IMPORT SAVE` accepts that envelope or a bare run save, validates it through `hydrateState()` / `hydrateAchievements()`, merges achievements with the local ones and rebuilds the UI. Invalid or newer-format files are rejected with a toast and leave the current run untouched.
 - **PWA & offline-first** — `manifest.webmanifest` (standalone, vector `assets/icon.svg`), a Content-Security-Policy meta tag (self-only, 11 directives, no `unsafe-eval`), and `sw.js` precaching 39 entries in `sovereign-origin-os-v1` with stale-while-revalidate. Reloading offline still boots the whole game from cache; uncached requests fail cleanly with 503. The service worker is registered only over http/https.
 - **About / Data & Privacy / License modal** — the top-bar info button opens a TH/EN modal (pauses the simulation clock while open) with controls, a plain-language privacy statement (no telemetry, accounts or external network requests), and links to the public source repository, the AGPL-3.0 license text and the upstream `sovereign-origin` project.
@@ -138,14 +154,25 @@ src/
   gamepad.js            pure standard-gamepad → UI action mapping + poller
   version.js            APP_VERSION + public source / license / upstream URLs
   i18n.js               TH/EN dictionary + t(), setLang, alertText, formatters
-  store.js              injectable localStorage wrapper
+  store.js              injectable storage wrapper (prefers window.SovereignStorage in the desktop wrapper)
   seed.js  alerts.js  util.js
   ui/                   dom.js charts.js shell.js command.js energy.js farm.js
                         warRoom.js ai.js lifeOps.js about.js
 data/seed/              sovereign-origin.seed.json + provenance/balance notes
 scripts/                serve.mjs (dev server) · balance-sim.mjs · check.mjs
 scripts/qa/             cdp.mjs (zero-dep CDP driver) · run-layout.mjs · run-s1.mjs · run-s2.mjs
-tests/                  simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad
+desktop/                Electron wrapper — separate private package, root stays zero-dep (not part of the Pages artifact)
+  package.json          start · sync · test · smoke + package-lock.json (electron 45.8.2 pinned)
+  README.md             run / architecture / save path / Steamworks opt-in / legal gate / packaging notes
+  src/main.cjs          app://sovereign-origin/ protocol, hardened window, IPC wiring, --smoke runner
+  src/preload.cjs       sandboxed preload: window.SovereignStorage + window.SovereignPlatform v1
+  src/filestore.cjs     atomic JSON save store, allowlist, legacy migration, corrupt-file backup
+  src/steam.cjs         20 achievement ids → ACH_*, stats → STAT_*, opt-in steamworks.js adapter
+  src/bridge.cjs        pure IPC handlers (createHandlers / bindIpc)
+  src/protocol.cjs      app:// URL → contained file path + MIME types
+  scripts/sync-web.mjs  copies the static game into gitignored desktop/web/ for packaging
+  test/                 filestore · steam · bridge (.test.cjs, plain Node)
+tests/                  simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad · desktopStorage
 .github/workflows/      pages.yml — test → check → deploy GitHub Pages
 .qa/                    gitignored QA artifacts (browser profiles, screenshots, downloads)
 QUEUE.md / STATUS.md    phase checklist, decision log, delivery log, handoff state
@@ -156,13 +183,18 @@ AGENTS.md               collaboration rules
 ## QA
 
 - **Balance:** `npm run sim` runs idle / steward / farmer / careless for 90 days and fails on any non-finite value or exception. `--seed` and `--days` vary the run; `--json` gives machine-readable output. Current default-seed snapshot: idle defeat Day 5.1 (BURNOUT), careless defeat Day 2.5, farmer defeat Day 75.6 (STARVATION), steward victory at Day 90 (Runway ≈57 days, 0 blackouts).
-- **Unit tests:** `npm test` (80 tests in 10 files) covers simulation, rule engine, crisis events, AI node, rule editor preview, audio safety, state/save/i18n, save I/O (export/import validation, achievement merge) and gamepad mapping.
-- **Structure & i18n:** `npm run check` (176 checks) validates required files, zero dependencies, no raster images, TH/EN dictionary shape, placeholder parity, every literal/dynamic i18n key, no hardcoded Thai outside the dictionary/seeded data, PWA manifest / service worker precache / CSP wiring, seed sanity, tests and a 10-day headless balance run.
+- **Unit tests:** `npm test` (98 tests in 14 files) covers simulation, rule engine, crisis events, AI node, rule editor preview, audio safety, state/save/i18n, save I/O (export/import validation, achievement merge), gamepad mapping and desktop-wrapper storage selection (84 web tests in 11 files under `tests/`, 14 wrapper tests in 3 files under `desktop/test/`).
+- **Structure & i18n:** `npm run check` (221 checks) validates required files, zero dependencies, no raster images, TH/EN dictionary shape, placeholder parity, every literal/dynamic i18n key, no hardcoded Thai outside the dictionary/seeded data, PWA manifest / service worker precache / CSP wiring, seed sanity, tests and a 10-day headless balance run. Group 10 checks the desktop wrapper: private package with Electron as its only (pinned) dependency, hardening flags, `app://` protocol containment, preload exposures, save-shim wiring, achievement-id parity with `src/achievements.js`, no Steamworks SDK declared, and runs the desktop unit tests.
+- **Desktop smoke:** `cd desktop && npm install && npm run smoke` boots the real Electron app in a hidden window with a throwaway `userData` folder, forces a save through a UI click, probes `window.SovereignStorage` / `window.SovereignPlatform`, asserts the JSON save file on disk and zero console errors, and prints `SMOKE_RESULT {"ok":true,...}`. Verified against the dev repo root and against `desktop/web/` produced by `npm run sync`.
 - **Browser QA:** zero-dependency CDP scripts in `scripts/qa/` drive headless Chrome/Edge (start `npm run dev` first): `run-layout.mjs` (6 tabs × 3 viewport sizes, overflow + screenshot audit), `run-s1.mjs` (random seed, settings, achievements, platform bridge), `run-s2.mjs` (manifest/CSP/SW cache, About modal TH/EN, export → fresh run → import round-trip, invalid import rejection, fake gamepad navigation, offline reload). Profiles, exports and screenshots go to the gitignored `.qa/` folder. All three suites pass with zero console errors and zero CSP violations.
 
 ## Hosting / deploy
 
-There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages at <https://krisakornutama.github.io/sovereign-origin-game/>. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `.git/`, `.qa/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server. The service worker and installable PWA features activate over http(s) (or localhost); everything still runs over `file://` without them.
+There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages at <https://krisakornutama.github.io/sovereign-origin-game/>. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `desktop/`, `.git/`, `.qa/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server. The service worker and installable PWA features activate over http(s) (or localhost); everything still runs over `file://` without them.
+
+## Desktop wrapper & Steam
+
+The Steam release wrapper lives in [`desktop/`](desktop/README.md) as a separate private package (Electron `45.8.2` is its only dependency). It serves the game over `app://sovereign-origin/`, stores saves in `<userData>/sovereign-origin-save.json` (`%APPDATA%\Sovereign Origin OS\` on Windows), and injects `window.SovereignPlatform` v1 plus `window.SovereignStorage` from a sandboxed preload. `desktop/src/steam.cjs` maps the 20 achievements to `ACH_*` API names and progress counters to `STAT_*`, but the Steamworks SDK is **not** bundled or declared: the adapter stays a `desktop` no-op unless you deliberately install `steamworks.js` and set `SOVEREIGN_STEAM_APP_ID` after legal review. The project is **AGPL-3.0-only** and ships **DRM-free** (no Steam DRM / SteamStub). Still open before selling: Windows installer + icon + version info, SteamPipe depot, clean-machine install test, live Steamworks/Cloud decision — see [`docs/steam/STEAM_PLAN.md`](docs/steam/STEAM_PLAN.md) §3 M3 and `desktop/README.md`.
 
 ## Data provenance & licence
 

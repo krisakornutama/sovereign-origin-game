@@ -93,17 +93,17 @@
 
 ## 4. Build / Package (Windows)
 
-- [ ] เลือกวิธีห่อ static web → desktop:
-  - [ ] **Electron** (แนะนำถ้าต้องการควบคุมง่าย: Chromium + Node, ใช้ localStorage เดิมต่อได้; ต้องรวม license Electron/Chromium และทำ installer ให้ครบ)
-  - [ ] **Tauri** (ไฟล์เล็กกว่า; ต้องตรวจ WebView2 บน Windows และ behavior ของ localStorage)
-  - [ ] ทางเลือก: ใช้ Steamworks `steamwebhelper`/overlay ไม่ได้ทำแอป standalone — ไม่แนะนำเป็นแพ็กเกจขาย
-- [ ] ตัดสินใจเรื่อง **Steamworks SDK**:
-  - [ ] ถ้าต้องการ Achievements / Cloud Save / Overlay → ต้องผูก SDK (ตรวจประเด็น AGPL ข้อ 6 ก่อน)
+- [x] เลือกวิธีห่อ static web → desktop: **Electron** (ตัดสิน S3a 2026-12-18; `desktop/` แพ็กเกจแยก, pin `electron@45.8.2`; ยังไม่ทำ installer — ต้องรวม license Electron/Chromium + `LICENSE` ในตัวติดตั้ง)
+  - [x] **Electron** — ได้ runtime Chromium เดียวกันทุกเครื่อง; ใช้ `app://sovereign-origin/` scheme แทน `file://`; save เป็นไฟล์ JSON ผ่าน preload shim (`window.SovereignStorage`) ไม่ได้พึ่ง `localStorage` โดยตรงแล้ว
+  - [ ] **Tauri** — ไม่เลือกสำหรับ v1.0 (ประเมินใหม่หลัง launch ถ้าต้องการลดขนาด)
+  - ทางเลือก: ใช้ Steamworks `steamwebhelper`/overlay ไม่ได้ทำแอป standalone — ไม่แนะนำเป็นแพ็กเกจขาย
+- [ ] ตัดสินใจเรื่อง **Steamworks SDK** (โน้มเอียง v1.0 DRM-free ไม่ผูก SDK):
+  - [ ] ถ้าต้องการ Achievements / Cloud Save / Overlay → ต้องผูก SDK (ตรวจประเด็น AGPL ข้อ 6 ก่อน); mapping เตรียมไว้แล้วใน `desktop/src/steam.cjs` (opt-in, ยังไม่ทดสอบกับ Steam client จริง)
   - [ ] ถ้ายังไม่ทำAchievements → ส่ง build เวอร์ชันแรกโดยไม่ผูก SDK ได้ (เกมเล่นได้ครบอยู่แล้ว)
-- [ ] สร้าง build script (npm script แยก) ให้ build ซ้ำได้จาก source ที่เปิดเผย (AGPL ต้องให้ source ที่ build ได้)
-- [ ] **Save adapter ก่อนปล่อยบิลด์ Electron/Tauri (สำคัญ):** เปลี่ยนจาก `localStorage` ไปเป็น save file JSON ใน `userData` (ผ่าน save adapter กลาง) เพื่อกันเซฟหายเมื่อเปลี่ยน runtime/อัปเดต และรองรับ **Steam Cloud** ภายหลัง; ต้องมี migration อ่านเซฟ `localStorage` เดิม + ทดสอบ Save/Load ข้ามเวอร์ชัน
-- [ ] **DRM-free สำหรับ v1.0:** ไม่ใส่ SteamStub/Steam DRM (ไม่ผูก DRM wrapper กับไฟล์เกม) — สอดคล้องกับ AGPL และลดปัญหาการรัน/แจกจ่าย; ถ้าจะเพิ่ม DRM ภายหลังต้องตรวจ AGPL ก่อน
-- [ ] Windows icon `.ico`, ชื่อแอป, version info, publisher, install path, uninstaller
+- [x] สร้าง build script (npm script แยก) ให้ build ซ้ำได้จาก source ที่เปิดเผย (AGPL ต้องให้ source ที่ build ได้) — `desktop/scripts/sync-web.mjs` (`npm run sync`) + scripts `start`/`test`/`smoke`; ยังไม่มี packaging config (S3b)
+- [x] **Save adapter ก่อนปล่อยบิลด์ Electron/Tauri (สำคัญ):** `desktop/src/filestore.cjs` — `<userData>/sovereign-origin-save.json` atomic, allowlist, migration จาก `localStorage` เดิม (`sovereign-origin-os.save.v1` + `achievements.v1`), corrupt → `.corrupt-<ts>`; ทดสอบ reload/migration/corrupt แล้ว (S3a); Steam Cloud ยังไม่เปิด
+- [x] **DRM-free สำหรับ v1.0:** ไม่ใส่ SteamStub/Steam DRM (ไม่ผูก DRM wrapper กับไฟล์เกม) — สอดคล้องกับ AGPL และลดปัญหาการรัน/แจกจ่าย; ถ้าจะเพิ่ม DRM ภายหลังต้องตรวจ AGPL ก่อน (S3a ไม่ได้ใส่ DRM ใด ๆ)
+- [ ] Windows icon `.ico`, ชื่อแอป, version info, publisher, install path, uninstaller (S3b — `desktop/package.json` ตั้ง `productName`/`version`/`license` แล้ว; ยังไม่มี config สร้าง installer)
 - [ ] เปิด **Steam DRM แบบไม่บังคับ** หรือปิด (ดูข้อ 6 เรื่อง AGPL — แนะนำให้ปิด DRM)
 - [ ] ทดสอบ:
   - [ ] ติดตั้งใหม่บนเครื่องสะอาด / Windows user ใหม่

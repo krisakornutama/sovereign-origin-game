@@ -3,10 +3,11 @@
 // restore drill), skill matrix and AI node summary.
 
 import { t, getLang, alertText } from '../i18n.js';
-import { clamp, dayOf, fmtHM } from '../util.js';
+import { clamp, dayOf, fmtHM, formatSeedInt } from '../util.js';
 import { CONTAINER_ORDER } from '../ops.js';
 import { isOperationallyImpaired } from '../events.js';
 import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability } from '../simulation.js';
+import { ACHIEVEMENTS, isUnlocked, unlockedCount } from '../achievements.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
@@ -145,6 +146,46 @@ export function createLifeOps(container, ctx) {
         <div class="life-hint">${t('ai.node.hint')}</div>
       </div>
     </section>
+
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.settings.title')}</div>
+          <div class="card-sub">${t('life.settings.sub')}</div>
+        </div>
+        <div class="card-tools">${icon('sliders')}</div>
+      </div>
+      <div class="card-body">
+        <div class="life-kv"><span>${t('life.settings.seed')}</span><b data-b="setSeed">–</b></div>
+        <label class="set-row" for="set-volume">
+          <span class="set-label">${t('life.settings.volume')}</span>
+          <input class="set-range" id="set-volume" type="range" min="0" max="100" step="5" value="70" data-input="volume" aria-label="${t('life.settings.volume')}" />
+          <b class="set-val" data-b="setVolVal">70%</b>
+        </label>
+        <div class="set-row">
+          <span class="set-label">${t('life.settings.motion')}</span>
+          <button class="btn btn-sm set-toggle" data-action="toggle-reduce-motion" data-b="setMotionBtn" aria-pressed="false">–</button>
+        </div>
+        <div class="life-hint">${t('life.settings.hint')}</div>
+      </div>
+    </section>
+
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.ach.title')}</div>
+          <div class="card-sub" data-b="achSub">–</div>
+        </div>
+        <div class="card-tools">${icon('trophy')}</div>
+      </div>
+      <div class="card-body">
+        <div class="ach-list" data-b="achList">
+          ${ACHIEVEMENTS.map(
+            (a) => `<div class="ach-item" data-ach="${a.id}" title="${esc(t(`ach.${a.id}.desc`))}">${icon(a.icon)}<span>${esc(t(`ach.${a.id}.name`))}</span></div>`
+          ).join('')}
+        </div>
+      </div>
+    </section>
   `;
 
   const $ = (s) => container.querySelector(s);
@@ -179,7 +220,17 @@ export function createLifeOps(container, ctx) {
     lnVram: $('[data-b="lnVram"]'),
     lnRam: $('[data-b="lnRam"]'),
     lnState: $('[data-b="lnState"]'),
+    setSeed: $('[data-b="setSeed"]'),
+    setVol: $('[data-input="volume"]'),
+    setVolVal: $('[data-b="setVolVal"]'),
+    setMotionBtn: $('[data-b="setMotionBtn"]'),
+    achSub: $('[data-b="achSub"]'),
   };
+  const achRefs = {};
+  for (const def of ACHIEVEMENTS) {
+    achRefs[def.id] = container.querySelector(`[data-ach="${def.id}"]`);
+    if (achRefs[def.id] && def.tier) achRefs[def.id].classList.add(`is-${def.tier}`);
+  }
   const contRefs = {};
   for (const c of CONTAINER_ORDER) contRefs[c] = container.querySelector(`[data-c="ops-${c}"]`);
   const skillRefs = {};
@@ -314,6 +365,25 @@ export function createLifeOps(container, ctx) {
       ? t('life.node.relayOn', { w: Math.round(relay.drawW || relay.watts) })
       : t('life.node.relayOff');
     refs.lnState.className = `runway-note ${running ? '' : 'is-warn'}`;
+
+    // ── settings (seed / volume / motion) ──
+    refs.setSeed.textContent = formatSeedInt(state.meta && state.meta.worldSeed);
+    refs.setSeed.title = t('life.settings.seedHint');
+    const volPct = Math.round((Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7) * 100);
+    if (Number(refs.setVol.value) !== volPct) refs.setVol.value = String(volPct);
+    refs.setVolVal.textContent = `${volPct}%`;
+    const rm = !!state.settings.reduceMotion;
+    refs.setMotionBtn.textContent = rm ? t('life.settings.motionOn') : t('life.settings.motionOff');
+    refs.setMotionBtn.classList.toggle('is-on', rm);
+    refs.setMotionBtn.setAttribute('aria-pressed', rm ? 'true' : 'false');
+
+    // ── achievements (global store across runs) ──
+    const ach = (ctx.getAchievements && ctx.getAchievements()) || { unlocked: {} };
+    refs.achSub.textContent = t('life.ach.sub', { n: unlockedCount(ach), total: ACHIEVEMENTS.length });
+    for (const def of ACHIEVEMENTS) {
+      const el = achRefs[def.id];
+      if (el) el.classList.toggle('is-unlocked', isUnlocked(ach, def.id));
+    }
   }
 
   return { update };

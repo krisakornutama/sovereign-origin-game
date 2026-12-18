@@ -774,6 +774,25 @@
 .life-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
 .life-kv span { font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: 0.05em; color: var(--text-dim); white-space: nowrap; }
 .life-kv b { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+/* 3-column LIFE cards: long values in half-width split cells wrap under their label instead of overflowing */
+.life-split .life-kv { flex-wrap: wrap; row-gap: 1px; }
+.life-split .life-kv b { white-space: normal; margin-left: auto; text-align: right; }
+.set-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.set-label { flex: 0 0 92px; font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: 0.05em; color: var(--text-dim); white-space: nowrap; }
+.set-range { flex: 1 1 auto; min-width: 0; height: 18px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
+.set-val { flex: 0 0 38px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; text-align: right; white-space: nowrap; }
+.set-toggle { flex: 0 1 auto; margin-left: auto; min-width: 58px; }
+.set-toggle.is-on { border-color: var(--emerald); color: var(--emerald-2); background: var(--emerald-dim); }
+.ach-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; align-content: start; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ach-item { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 4px; border-left: 2px solid var(--line-soft); font-size: 10px; line-height: 1.55; color: var(--text-faint); }
+.ach-item svg { width: 12px; height: 12px; flex-shrink: 0; }
+.ach-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-item.is-unlocked { color: var(--text); background: var(--panel-2); }
+.ach-item.is-unlocked svg { color: var(--amber-2); }
+.ach-item.is-unlocked.is-bronze { border-left-color: var(--steel); }
+.ach-item.is-unlocked.is-silver { border-left-color: var(--steel-2); }
+.ach-item.is-unlocked.is-gold { border-left-color: var(--amber-2); }
+.ach-item.is-unlocked.is-gold svg { color: var(--amber-2); }
 
 /* Status colours */
 .st-OK, .st-ACTIVE { color: var(--emerald-2); }

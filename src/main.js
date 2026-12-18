@@ -25,8 +25,16 @@ import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
 import { runRestoreDrill } from './ops.js';
-import { isDaylightClock } from './util.js';
+import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine } from './audio.js';
+import {
+  emptyAchievements,
+  evaluateAchievements,
+  applyUnlocks,
+  loadAchievements,
+  saveAchievements,
+} from './achievements.js';
+import { platformReady, platformUnlockAchievement } from './platform.js';
 import { createShell, TABS } from './ui/shell.js';
 import { createCommand } from './ui/command.js';
 import { createEnergy } from './ui/energy.js';
@@ -63,6 +71,7 @@ let lastCountdownKey = '';
 let lastAmbienceKey = '';
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
+let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
 
 function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
   if (!shell) return;
@@ -94,7 +103,7 @@ function buildUI() {
 
   shell = createShell({ actions });
   modules = {};
-  const ctx = { seed, actions, audio, getState: () => state };
+  const ctx = { seed, actions, audio, getState: () => state, getAchievements: () => achievementStore };
   for (const tab of TABS) {
     const section = document.getElementById(`tab-${tab.id}`);
     if (!section || !TAB_FACTORIES[tab.id]) continue;
@@ -104,8 +113,37 @@ function buildUI() {
   refresh();
 }
 
+/** Toggle a root-level class hook so CSS can neutralise motion/animations. */
+function applyReduceMotion() {
+  const on = !!(state && state.settings && state.settings.reduceMotion);
+  document.documentElement.dataset.reduceMotion = on ? 'on' : 'off';
+}
+
+/**
+ * Evaluate achievements against the live state, persist new unlocks globally, mirror them to
+ * the optional platform bridge and toast each one. `silent` retro-grants without toasts (boot).
+ */
+function checkAchievements({ silent = false } = {}) {
+  if (!state || !achievementStore) return [];
+  const newly = evaluateAchievements(state, achievementStore);
+  if (!newly.length) return [];
+  applyUnlocks(achievementStore, newly, state.clockMin ?? 0);
+  saveAchievements(achievementStore);
+  for (const id of newly) {
+    platformUnlockAchievement(id);
+    if (!silent && shell) {
+      const name = hasKey(`ach.${id}.name`) ? t(`ach.${id}.name`) : id;
+      shell.toast(t('ach.unlocked', { name }), 'info', 4600);
+    }
+  }
+  if (!silent && audio) audio.play('jobDone');
+  dirty = true;
+  return newly;
+}
+
 function refresh() {
   if (!shell || !state) return;
+  checkAchievements();
   shell.update(state);
   const mod = modules[activeTab];
   if (mod) mod.update(state);
@@ -135,6 +173,7 @@ function showEndModal() {
   const shownDay = state.status === 'victory' ? Math.min(s.day, seed.constants.victoryDay) : s.day;
   const stats = [
     { label: t('modal.stat.day'), value: `D${shownDay}`, cls: 'c-cyan' },
+    { label: t('modal.stat.seed'), value: formatSeedInt(state.meta && state.meta.worldSeed) },
     { label: t('modal.stat.runway'), value: `${s.runwayDays.toFixed(1)}d`, cls: s.runwayDays >= 30 ? 'c-emerald' : s.runwayDays < 7 ? 'c-crimson' : 'c-amber' },
     { label: t('modal.stat.harvests'), value: String(s.harvests) },
     { label: t('modal.stat.ruleFires'), value: String(s.ruleFires) },
@@ -238,15 +277,24 @@ function togglePause() {
 }
 
 function confirmNewGame() {
-  const keepLang = state.settings.lang;
-  const keepMuted = state.settings.muted;
+  const keep = {
+    lang: state.settings.lang,
+    muted: state.settings.muted,
+    volume: state.settings.volume,
+    reduceMotion: state.settings.reduceMotion,
+  };
   clearSave();
-  state = createInitialState(seed);
-  state.settings.lang = keepLang;
-  state.settings.muted = keepMuted;
+  // Every new run gets a fresh random 32-bit world seed → different weather + event RNG arc.
+  state = createInitialState(seed, { seedInt: randomSeedInt() });
+  state.settings.lang = keep.lang;
+  state.settings.muted = keep.muted;
+  state.settings.volume = keep.volume;
+  state.settings.reduceMotion = keep.reduceMotion;
   state.settings.speed = 1;
-  setLang(keepLang);
-  audio.setMuted(keepMuted);
+  setLang(keep.lang);
+  audio.setMuted(keep.muted);
+  audio.setVolume(keep.volume);
+  applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
   modalKind = null;
@@ -273,6 +321,21 @@ const actions = {
   toggleMute() {
     state.settings.muted = !state.settings.muted;
     audio.setMuted(state.settings.muted);
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
+  setVolume(pct) {
+    const n = Math.max(0, Math.min(100, Number(pct)));
+    if (!Number.isFinite(n)) return;
+    state.settings.volume = Math.round(n) / 100;
+    if (audio) audio.setVolume(state.settings.volume);
+    dirty = true;
+    saveNow();
+  },
+  toggleReduceMotion() {
+    state.settings.reduceMotion = !state.settings.reduceMotion;
+    applyReduceMotion();
     audio.play('click');
     dirty = true;
     saveNow();
@@ -555,6 +618,9 @@ function dispatchClick(action, el) {
     case 'toggle-mute':
       actions.toggleMute();
       break;
+    case 'toggle-reduce-motion':
+      actions.toggleReduceMotion();
+      break;
     case 'set-lang':
       actions.setLang(el.dataset.lang);
       break;
@@ -663,6 +729,13 @@ document.addEventListener('click', (e) => {
     return;
   }
   dispatchClick(action, el);
+});
+
+document.addEventListener('input', (e) => {
+  if (!booted) return;
+  const el = e.target && e.target.closest ? e.target.closest('[data-input]') : null;
+  if (!el) return;
+  if (el.dataset.input === 'volume') actions.setVolume(el.value);
 });
 
 document.addEventListener('keydown', (e) => {
@@ -799,12 +872,20 @@ async function boot() {
     realMsPerMin = seed.constants?.sim?.realMsPerGameMinAt1x || 280;
     const raw = loadRaw();
     state = hydrateState(raw, seed);
-    if (!state) state = createInitialState(seed);
+    if (!state) state = createInitialState(seed, { seedInt: randomSeedInt() });
     setLang(state.settings.lang || 'th');
     audio = new AudioEngine();
+    audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
     audio.setMuted(!!state.settings.muted);
+    applyReduceMotion();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;
     if (state.status === 'victory' && state.endless) state.status = 'playing';
+
+    // Global achievement store (survives New Game) + optional wrapper bridge. Retro-grant
+    // anything an older save already qualifies for without spamming boot toasts.
+    achievementStore = loadAchievements();
+    platformReady({ saveVersion: state.meta.saveVersion, lang: state.settings.lang, runSeed: state.meta.worldSeed });
+    checkAchievements({ silent: true });
 
     buildUI();
     booted = true;

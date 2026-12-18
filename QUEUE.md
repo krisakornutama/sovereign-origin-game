@@ -21,21 +21,24 @@
 
 | เฟส | ขอบเขต | สถานะ | DoD | หลักฐาน |
 |---|---|---|---|---|
-| **P1 — Playable Skeleton** | OS Shell ถาวร, Time loop `PAUSE/1X/2X/4X`, แท็บ `COMMAND` + `ENERGY` + `FARM` เต็ม, แท็บ `WAR-ROOM`/`AI`/`LIFE & OPS` เป็นโครงพร้อมปุ่มพื้นฐาน, Rule Engine 4 กฎตั้งต้น, `localStorage` autosave, i18n TH/EN | 🟡 กำลังทำ | ดูข้อ "เฟส 1" ด้านล่าง | — |
+| **P1 — Playable Skeleton** | OS Shell ถาวร, Time loop `PAUSE/1X/2X/4X`, แท็บ `COMMAND` + `ENERGY` + `FARM` เต็ม, แท็บ `WAR-ROOM`/`AI`/`LIFE & OPS` เป็นโครงพร้อมปุ่มพื้นฐาน, Rule Engine 4 กฎตั้งต้น, `localStorage` autosave, i18n TH/EN | ✅ เสร็จ | Shell ครบ 4 ส่วน, กฎ IF–THEN ทำงาน, รีเฟรชแล้ว state เดิม, 1440×900 ไม่ล้น | `tests/simulation.test.mjs`, `tests/rules.test.mjs`, `tests/state.test.mjs`, `.qa/run-layout.mjs` |
 | **P2 — Crisis & Ops Loop** | `WAR-ROOM` (Canvas CCTV thermal + Alert Fanout + Countdown + Decision matrix), Crisis Event Deck 8 เหตุการณ์, Watchdog ทุก 1 ชม.เกม, Backup 03:00 + Restore Drill, Wellbeing/Skills เต็ม, เงื่อนไขชนะ/แพ้ครบ | ⬜ ยังไม่เริ่ม | เล่นถึง Day 30 และเกิดเงื่อนไขชนะ/แพ้ได้จริง | — |
 | **P3 — AI Node & Soundscape** | แท็บ `AI` เต็ม (3B/8B/14B + คิวงานที่กินวัตต์/RAM จริง), Rule Editor เพิ่ม–ลบ + Simulation Preview กัน oscillation, `audio.js` ครบ 6 กลุ่มเสียง + ปุ่ม Mute | ✅ เสร็จ | คิวงาน AI จริง + VRAM/RAM/วัตต์ตามงาน, Rule Editor 4→8→12 ช่อง + PREVIEW 3 ชม.จับ oscillation, เสียง 6 กลุ่ม + ambience day/night/storm, เทสต์/check/sim/QA ผ่าน | `tests/ai.test.mjs`, `tests/ruleEditor.test.mjs`, `tests/audio.test.mjs`, `.qa/run-p3.mjs` |
 | **UI — Minimal Industrial Console** | ธีม industrial ใน `styles/tokens.css`, Canvas Theme Bridge, ตัดม่วง/glow/pill, `tabular-nums`, กวาด copy TH/EN, QA 1440×900 + 1280×800 | ✅ เสร็จ (push แล้ว) | test/check ผ่าน, layout 6 แท็บ 3 ขนาด docOK, contrast 0 ต่ำ, ไม่มี hex ใน `src/ui/` | `npm test` 56/56, `npm run check` 121/121, `.qa/run-layout.mjs`, `.qa/contrast.mjs`, `.qa/run-p2/p3/p4.mjs` |
 | **P4 — Balance & Polish** | Balance Day 1–90, ตรวจสกรีนช็อต 1440×900 + 1920×1080, คีย์ลัด `1–6`/`Space`, โหมด TH/EN ครบทุกข้อความ, Deploy GitHub Pages | ✅ เสร็จ (push แล้ว `ffa3580`) | sim 4 กลยุทธ์ × หลาย seed, คีย์ลัด + input/repeat guard ผ่าน QA, EN scan 6 แท็บไม่มีคีย์ดิบ/ไทยหลุด, README อัปเดต, Pages live 200 (workflow success) | `npm test` 56/56, `npm run check` 121/121, `npm run sim`, `.qa/run-p4.mjs` |
+| **Steam — S1 Platform-ready Core** | Achievement 20 รายการ (global store), `window.SovereignPlatform` bridge v1, random seed ต่อ New Game, settings volume + reduce motion, แผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` | ✅ เสร็จ (S1 commit ถัดจาก `4acc348`) | test/check/sim/QA ผ่าน, LIFE & OPS 3×2 ไม่ล้น, bridge ได้ `ready` + `unlock`, seed ใหม่ทุก New Game + persist, settings persist ข้าม reload/New Game | `tests/achievements.test.mjs`, `npm test` 65/65, `npm run check` 126/126, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` |
+| **Steam — S2..S5** | S2 web polish (export/import, PWA+CSP, gamepad/Deck, About/Privacy/License), S3 Electron wrapper + save adapter + Steamworks mapping, S4 store assets/trailer, S5 launch | ⬜ ยังไม่เริ่ม | ดู `docs/steam/STEAM_PLAN.md` §3 | — |
 
 ---
 
 ## งานด่วน — Next up สำหรับ agent คนถัดไป
 
-> อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในเฟสที่สถานะไม่ใช่ ✅
+> อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `docs/steam/STEAM_PLAN.md` → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในส่วนที่ยังไม่ ✅
 
-1. ทำ **เฟส 1** ให้ครบทุกข้อและผ่านด่านผ่าน (ถ้า P1 เป็น ✅ แล้ว ให้ข้ามไปเริ่มเฟส 2 ข้อแรก)
-2. ทุกครั้งที่จบงานก้อนใหญ่: รัน `npm test` + `npm run check` → commit → push → อัปเดต `QUEUE.md`/`STATUS.md` → push อีกครั้ง (หรือ commit รวม)
-3. รายงาน URL ของ GitHub Pages: <https://krisakornutama.github.io/sovereign-origin-game/>
+1. **Steam S2 (ทำต่อทันที):** save export/import → PWA + CSP → gamepad/Steam Deck → About/Privacy/License → commit QA harness
+2. **Steam S3:** Electron wrapper skeleton + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+3. ทุกครั้งที่จบงานก้อนใหญ่: รัน `npm test` + `npm run check` → commit → push → อัปเดต `QUEUE.md`/`STATUS.md` → push อีกครั้ง (หรือ commit รวม)
+4. รายงาน URL ของ GitHub Pages: <https://krisakornutama.github.io/sovereign-origin-game/> · แผนเต็ม: `docs/steam/STEAM_PLAN.md` · checklist: `docs/STEAM_LAUNCH_CHECKLIST.md`
 
 ---
 
@@ -88,6 +91,41 @@
 - [x] คีย์ลัด `1–6` สลับแท็บ, `Space` หยุดเวลา, ปุ่ม mute — มีอยู่แล้ว + เพิ่ม guard `e.repeat`/modifier/shift, กันชน input/select/button; `.qa/run-p4.mjs`: TABS 1–6 ถูกต้อง, SPACE 1→0→1, hold Space toggle เดียว, พิมพ์ในช่อง name ไม่เปลี่ยนแท็บ/ความเร็ว
 - [x] README สมบูรณ์ + ลิงก์กลับ `sovereign-origin` + Deploy GitHub Pages — rewrite README ครอบคลุม P1–P4, ตัวเลขจริง, โครงสร้าง, QA, hosting; `.github/workflows/pages.yml` ทำงานสำเร็จล่าสุดที่ `8495d50`, เว็บ live HTTP 200 (deploy รอบใหม่อัตโนมัติเมื่อ push)
 
+## Steam Commercial Release — แผน M0–M5 (รายละเอียดเต็มใน `docs/steam/STEAM_PLAN.md`)
+
+> เป้าหมาย: นำเกมเว็บ static ขึ้นขายบน Steam โดยคงข้อจำกัดเดิม (vanilla HTML/CSS/JS, runtime 0 dependency, ไม่มี build step ของตัวเกม, ไม่มีภาพ raster ในเกม) · AGPL-3.0-only · **DRM-free** ไม่ใส่ SteamStub · Steamworks SDK อยู่นอกโค้ดเกม (bridged ผ่าน `window.SovereignPlatform` v1) · wrapper แนะนำ **Electron** (ตัดสินใจก่อน S3)
+
+### S1 — Platform-ready core ✅ (2026-12-18, commit `feat(s1)` ถัดจาก `4acc348`)
+
+- [x] `src/achievements.js`: 20 achievements (predicate จาก stat/state จริง), global store แยกคีย์ `sovereign-origin-os.achievements.v1` (รอด New Game), toast + `jobDone`, boot retro-grant แบบเงียบ
+- [x] `src/platform.js`: `window.SovereignPlatform` v1 (`ready`, `unlockAchievement`, `setStat`, `quit`) — no-op บนเว็บ, กัน exception, mirror unlock
+- [x] seed สุ่ม 32-bit ต่อ New Game (`randomSeedInt`/`formatSeedInt`) + แสดงใน LIFE & OPS และ end modal; ช่วยให้อากาศ/วิกฤตต่างกันทุกครั้ง
+- [x] settings: `volume` (0–1 ผูก `BASE_GAIN × volume`, mute ชนะ) + `reduceMotion` (`html[data-reduce-motion="on"]` ปิด animation/transition), persist, New Game เก็บค่า
+- [x] LIFE & OPS 3×2: การ์ด SYSTEM SETTINGS + ACHIEVEMENTS (20 badge + tier + tooltip), `stats.victories` นับตอนชนะ
+- [x] TH/EN ครบ + `check.mjs` ตรวจ achievement keys + `tests/achievements.test.mjs`
+- [x] `docs/steam/STEAM_PLAN.md` (M0–M5, pricing, AGPL stance, bridge contract, QA matrix, marketing calendar)
+- **DoD:** `npm test` 65/65 · `npm run check` 126/126 · `npm run sim` PASS · `.qa/run-s1.mjs` 26/26 · layout 6 แท็บ × 3 ขนาด `docOK=true`, `errors: []`
+
+### S2 — Web release polish ⬜ (ถัดไป)
+
+- [ ] Save export/import (ดาวน์โหลด/อัปโหลด JSON, ตรวจด้วย `hydrateState`/`hydrateAchievements`)
+- [ ] PWA: `manifest.webmanifest` + service worker cache-first + CSP meta (ออฟไลน์ 100%)
+- [ ] Gamepad API + Steam Deck (1280×800 อ่านง่าย): นำทาง/เลือก/ปิด modal/สลับแท็บ
+- [ ] About / Privacy / License modal ในเกม + หน้า privacy สาธารณะ
+- [ ] commit QA harness (`.qa/`) เข้า repo (เช่น `scripts/qa/`)
+
+### S3 — Desktop wrapper + Steamworks integration ⬜
+
+- [ ] ตัดสินใจ wrapper ก่อนเริ่ม (แนะนำ Electron) + โครง `desktop/` แยก (ไม่แตะ artifact เว็บ)
+- [ ] `preload` ฉีด `window.SovereignPlatform` ก่อน `main.js` + save adapter ไฟล์ JSON (`userData`) + migration จาก `localStorage`
+- [ ] Steamworks mapping (`ach.*` → API name, stats, Cloud Save ถ้าใช้) — ปรึกษาทนายก่อนผูก SDK
+- [ ] installer + icon + version info + SteamPipe depot
+
+### S4 — Store presence ⬜ · S5 — Launch ⬜
+
+- [ ] store assets (capsule/logo/icon/screenshot ≥5/1920×1080/trailer 60–90 วิ), ข้อความร้าน TH/EN, Coming Soon ≥ 2 สัปดาห์, Content Survey + privacy URL
+- [ ] Build Review ผ่าน → ตั้งราคา/regional → เปิดขาย (กด Release เอง) → ตามรีวิว/hotfix
+
 ---
 
 ## การตัดสินใจที่ล็อกแล้ว (Decision Log)
@@ -104,6 +142,10 @@
 | D8 | ไม่อนุญาต dependency | runtime 0 dependency (Vanilla ES Modules), dev ใช้แค่ Node built-ins (`node --test`) | โหลดไว, Deploy Pages ง่าย, agent แก้ไฟล์ตรง ๆ ได้ |
 | D9 | ภาษา | TH เป็นค่าเริ่มต้น, EN สลับได้จากปุ่มบน Top Bar; ข้อความทั้งหมดผ่าน `t()` ใน `src/i18n.js` | สเปกกำหนด |
 | D10 | ข้อมูลอาหาร | อาหารสด (`kcalFresh`) เน่าเมื่อตู้แช่ > 8°C; อาหารแห้ง (`kcalDry`) ไม่เน่า; คนกิน 2,200 kcal/วัน; `Runway = (kcalDry + kcalFresh × (1 − spoilageRate)) / dailyBurn` | ตามสูตรในสเปก + แยกคลังแห้ง/สด |
+| D11 | Achievement storage | global คีย์ `sovereign-origin-os.achievements.v1` แยกจาก save; unlock ในเครื่องก่อนเสมอแล้วค่อย mirror ผ่าน bridge | ผู้เล่นเก็บความสำเร็จข้ามรอบ; wrapper หาย/พังไม่ทำให้เกมพัง |
+| D12 | DRM / Steamworks SDK | v1.0 **DRM-free** ไม่ใส่ SteamStub และไม่ผูก SDK เข้ากับโค้ดเกม; เชื่อมผ่าน `window.SovereignPlatform` v1 ที่ wrapper ฉีด | AGPL-3.0 §10/§11 ห้าม additional restrictions; ตัวเกมต้อง build/รันได้จาก source สาธารณะ |
+| D13 | Wrapper เดสก์ท็อป | แนะนำ **Electron** (ตัดสินใจสุดท้ายก่อน S3) | คงพฤติกรรม Canvas/WebAudio/`localStorage` เดียวกับเว็บ ลดความเสี่ยง save หาย; ยอมรับขนาดไฟล์ที่ใหญ่ขึ้น |
+| D14 | Run seed | สุ่ม 32-bit ใหม่ทุก New Game (`randomSeedInt`) แสดง `0x` hex; save เก่าได้ `DEFAULT_SEED_INT` | อากาศ/วิกฤต/สุ่มเหตุการณ์ต่างกันทุกรอบ; ใช้ร่วมกับ daily/seed challenge ในอนาคต |
 
 ---
 
@@ -113,9 +155,12 @@
 index.html            Shell ถาวร
 styles/               tokens.css · layout.css · components.css · crisis.css
 data/seed/            sovereign-origin.seed.json (schema + seed + knowledge จาก repo จริง)
-src/                  main.js · state.js · simulation.js · rules.js · events.js · ops.js · audio.js · i18n.js · store.js
+src/                  main.js · state.js · simulation.js · rules.js · events.js · ops.js · audio.js · i18n.js · store.js · util.js
+                      seed.js · weather.js · food.js · ai.js · rulePreview.js · achievements.js · platform.js
 src/ui/               shell.js · command.js · energy.js · farm.js · warRoom.js · ai.js · lifeOps.js · charts.js · dom.js
-tests/                simulation.test.mjs · rules.test.mjs · state.test.mjs
+docs/steam/           STEAM_PLAN.md — แผนเชิงพาณิชย์ Steam M0–M5, bridge contract, pricing, AGPL stance
+docs/                 STEAM_LAUNCH_CHECKLIST.md
+tests/                simulation · rules · state · events · ai · ruleEditor · audio · achievements (.test.mjs)
 scripts/              serve.mjs · balance-sim.mjs · check.mjs
 .github/workflows/    pages.yml (deploy GitHub Pages อัตโนมัติเมื่อ push main)
 ```
@@ -150,3 +195,4 @@ npm run check   # ตรวจโครงสร้างไฟล์ + tests + 
 | 2026-12-18 | _(รอ commit)_ | p3 | Phase 3: AI Node จริง (`src/ai.js` คิวงาน 4 แบบ + ไฟ/RAM/VRAM จริง + ผลลัพธ์/XP), Rule Editor เพิ่ม-ลบ + ช่องกฎ 4→8→12, Simulation Preview 180 นาทีกัน oscillation (`src/rulePreview.js`), เสียงครบ 6 กลุ่ม + ambience day/night/storm; `npm test` 56/56, `npm run check` 108/108, `npm run sim` steward 90 วัน victory, QA 6 แท็บ 3 ขนาด + `.qa/run-p3.mjs` ผ่าน ไม่มี console error | Freebuff |
 | 2026-12-18 | `e5784c3` | p2 | Phase 2 P2.1–P2.6 (4 เหตุการณ์หลัก): crisis engine + queue cap 2 + timeout fallback, WAR-ROOM decision matrix ต่อเหตุการณ์ + countdown, CAM-01 เอฟเฟกต์ตามวิกฤต, Service Crash มี manual repair สำรอง ไม่ล็อก, stress>70/sleepDebt>4h → ซ่อม +40%, confirm modal หยุดเวลา, hydrateState รองรับ crisis/battery.tempC; หลักฐาน: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (crises 69), QA 6 แท็บ 1440×900 ไม่มี console error | Freebuff |
 | 2026-12-18 | UI commit ถัดจาก `7adf520` | ui | Minimal Industrial Console UI: tokens ใหม่ + Canvas Theme Bridge (charts/warRoom อ่าน CSS vars), ตัดม่วง/glow/radius/pill, tabular-nums, กวาด copy TH/EN, fix ตัวอักษรไทยซ้อน; test 56/56, check 121/121, layout 6 แท็บ 1440/1920/1280 docOK errors [], contrast 0 ต่ำ (1440×900 + 1280×800), p2/p3/p4 ผ่าน | Freebuff |
+| 2026-12-18 | `feat(s1)` ถัดจาก `4acc348` | steam-s1 | Steam S1: แผน `docs/steam/STEAM_PLAN.md` (M0–M5, Electron, pricing, DRM-free/AGPL stance, bridge contract), Achievements 20 รายการ + global store + toast (`src/achievements.js`), platform bridge v1 (`src/platform.js`), random seed ต่อ New Game + แสดงใน LIFE & OPS/end modal, settings volume + reduce motion, LIFE & OPS 3×2 (SYSTEM SETTINGS + ACHIEVEMENTS); `npm test` 65/65, `npm run check` 126/126, `npm run sim` PASS, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` docOK errors [] | DeepSeek V4.1 Flash (opencode) |

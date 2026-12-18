@@ -2,6 +2,48 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-18 — Steam Sprint S1: แผนขึ้น Steam, Achievements + Platform Bridge, Random Seed, Volume + Reduce Motion
+
+**คิวงาน:** รับบท Project Manager พาเกมจากเว็บที่เสร็จแล้ว (P1–P4 + Minimal Industrial Console UI) ไปขายบน Steam — รอบนี้คือ S1: วางแผนพาณิชย์ + วางโครง platform-ready core โดยคงข้อจำกัดเดิม (vanilla ES Modules, runtime 0 dependency, ไม่มี build step ของตัวเกม, ไม่มีภาพ raster)
+
+**Commit:** `feat(s1): Steam plan, achievements + platform bridge, random run seed, settings` (ถัดจาก `4acc348`) — push ขึ้น `origin/main` แล้ว
+
+**ทำอะไร:**
+- `docs/steam/STEAM_PLAN.md` (ใหม่): แผน M0–M5 (S1 core → S2 web polish → S3 Electron wrapper/Steamworks → S4 store assets → S5 launch), positioning/ราคาแนะนำ $4.99 (ถึง $6.99), เปรียบเทียบ Electron vs Tauri (แนะนำ Electron), จุดยืน AGPL-3.0-only + DRM-free ไม่ใส่ SteamStub + Steamworks SDK ไม่อยู่ในโค้ดเกม, `window.SovereignPlatform` v1 contract, QA matrix, marketing calendar, risks
+- `src/achievements.js` (ใหม่): 20 achievements พร้อม predicate จาก state/stat จริง, `emptyAchievements/hydrateAchievements/load/save/evaluate/applyUnlocks/unlockedCount/isUnlocked`; global store แยกคีย์ `sovereign-origin-os.achievements.v1`; storage พัง/ข้อมูลเสียไม่ทำให้เกมพัง
+- `src/platform.js` (ใหม่): bridge `window.SovereignPlatform` v1 (`ready`, `unlockAchievement`, `setStat`, `quit`) — no-op บนเว็บ, กัน exception จาก wrapper, `platformReady({apiVersion:1, saveVersion, lang, runSeed})`
+- `src/util.js`: `randomSeedInt()` (crypto ถ้ามี, ไม่เป็น 0) + `formatSeedInt()`; `src/state.js`: `DEFAULT_SETTINGS { lang, muted, speed, ruleEditorOpen, volume: 0.7, reduceMotion: false }`, `stats.victories: 0`, `hydrateState` ซ่อม settings (clamp volume 0–1)
+- `src/simulation.js`: นับ `stats.victories` ตอนชนะ; `src/audio.js`: `BASE_GAIN = 0.55`, `volume`, `setVolume()`, `_applyGain()` (mute ชนะ volume)
+- `src/main.js`: โหลด achievement store ตอน boot, `checkAchievements({silent})` เรียกจาก `refresh()` + retro-grant เงียบ, toast `ach.unlocked` + `audio.play('jobDone')`, `platformReady`, mirror `platformUnlockAchievement(id)`; `randomSeedInt()` ทุก New Game (boot ครั้งแรก/New Game) + เก็บ `lang/muted/volume/reduceMotion` ข้าม New Game; `applyReduceMotion()` ตั้ง `html[data-reduce-motion]`; actions `setVolume`/`toggleReduceMotion` + listener `input` สำหรับ `[data-input="volume"]`; end modal เพิ่ม stat `SEED`
+- `src/ui/lifeOps.js`: LIFE & OPS เป็น 3×2 — การ์ด **SYSTEM SETTINGS** (RUN SEED, volume slider, REDUCE MOTION toggle) + **ACHIEVEMENTS** (20 badges + tier + tooltip), `ctx.getAchievements`; `src/ui/dom.js`: ไอคอน `trophy`, `sliders`, `egg`
+- `styles/tokens.css`: override `html[data-reduce-motion='on']` ปิด animation/iteration/transition; `styles/layout.css`: LIFE grid 3 คอลัมน์ × 2 แถว; `styles/components.css`: `.life-split .life-kv` wrap ค่าที่ยาวในคอลัมน์แคบ, `.set-row/.set-range/.set-toggle`, `.ach-list/.ach-item` (tier bronze/silver/gold)
+- `src/i18n.js`: คีย์ใหม่ TH/EN ครบ (`life.settings.*`, `life.ach.*`, `ach.unlocked`, `modal.stat.seed`, `ach.<id>.name/.desc` ×20), `modal.confirm.desc` ระบุ seed สุ่มใหม่
+- `scripts/check.mjs`: REQUIRED เพิ่ม `src/achievements.js`, `src/platform.js`, `tests/achievements.test.mjs`, `docs/steam/STEAM_PLAN.md`; ตรวจ achievement ทุก id มี name/desc
+- `tests/achievements.test.mjs` (ใหม่, 9 tests): catalogue/localization, evaluation, persistence/corruption, victory sim integration, settings hydration, random/format seed, platform bridge, audio volume
+- `STATUS.md` ฟื้นหัวไฟล์ให้ตรงสถานะจริง + เพิ่ม section S1; `QUEUE.md` อัปเดตตารางสถานะ (P1 ✅, Steam S1 ✅, S2–S5 ⬜), เพิ่มหัวข้อ Steam S1–S5, Decision Log D11–D14, แผนที่ไฟล์, บันทึกการส่งมอบ
+
+**หลักฐาน (คำสั่งที่รัน + ผลจริง):**
+- `npm test` → 65 passed, 0 failed (8 ไฟล์เทสต์)
+- `npm run check` → `check: 126/126 passed`, `ALL CHECKS PASSED`
+- `npm run sim` → idle 5.1/90 BURNOUT, steward 89.8/90 victory (runway 57.0d, 0 blackout, crises 119), farmer 75.6/90 STARVATION (13 blackout, 110989 kcal spoiled), careless 2.5/90 BURNOUT; `PASS — finite state, no exceptions`
+- `.qa/run-s1.mjs` → **26/26**: fresh seed `0x…` (ไม่ใช่ `0x0050C0A1`), volume 70% → 45% + reduce motion OFF → ON (persist ข้าม reload, animation `0.18s → 1e-06s` เมื่อ emulate `prefers-reduced-motion: no-preference`), victory modal 7 stats มี `SEED 0x0BADF00D`, retro-grant เงียบ `first_harvest`, live unlock 7/20 (`victory`, `perfect_victory`, `day_7`, `day_30`, `day_60`, `blackout_free_30`), New Game เปลี่ยน seed `0x0BADF00D → 0x82D44E01` คง 7/20 + settings (45% + motion ON), สร้าง custom rule → `custom_rule` 8/20 + badge + toast, EN LIFE ไม่มีไทย/คีย์ดิบ/clipped/overflow, bridge ได้ `ready({apiVersion:1,saveVersion:1,lang:"th",runSeed})` + `unlock drill_verified`, `errors: []`
+- `.qa/run-layout.mjs` → 6 แท็บ × 1440×900 / 1920×1080 / 1280×800 `docOK=true`, `errors: []`; LIFE overflow เดิม (`life-split`/`life-kv`) หายแล้ว; ที่เหลือเป็นของเดิม (farm `thermo-tick`, energy text ที่ 1920)
+- ตรวจภาพ `.qa/1440-life.png`, `.qa/1280-life.png`, `.qa/s1-1440-life-unlocked.png`, `.qa/s1-1440-life-en.png` — 6 การ์ด 3×2 คลีน ไม่ทับ/ไม่ตัด, EN ครบ
+
+**ปัญหาที่พบ:**
+- headless Chrome รายงาน `prefers-reduced-motion: reduce` เป็นค่าเริ่มต้น ทำให้ `animation-duration` เป็น `1e-06s` ตั้งแต่ยังไม่เปิด setting → QA ต้อง `Emulation.setEmulatedMedia` เป็น `no-preference` ก่อนวัดผลต่างของ setting
+- มีตัวอักษรจีนหลุดในข้อความ (`商业化`, `社群`, `警报`, `空气质量`) ทั้งใน `i18n.js` (`modal.confirm.desc`) และ `STEAM_PLAN.md` → แก้เป็นไทย/อังกฤษทั้งหมดแล้ว
+- `life-split`/`life-kv` ล้นแนวนอนที่ 1440/1280 เพราะค่า `WATCHDOG 0 รอบ · ยังไม่ถึงรอบแรก` เป็น nowrap ในคอลัมน์ครึ่งความกว้าง → ให้ `.life-split .life-kv` wrap ได้
+- `run-s1` รอบแรกอ่านการ์ด LIFE ขณะแท็บอื่น active (โมดูล inactive อัปเดตตอน `setTab`) → แก้ QA ให้คลิก LIFE ก่อนอ่าน; คาดหวัง unlock ตอนชนะเป็น 3 แต่จริงคือ 7 (day rollover ผ่าน Day 7/30/60 ทำให้ `day_*` + `blackout_free_30` ปลดด้วย) → แก้ expected ให้ตรงพฤติกรรมจริง
+- ยังไม่ได้ตรวจเสียงจริงด้วยหูฟัง (ตรวจเฉพาะ gain ที่คำนวณและไม่ throw ใน Node)
+
+**ต่อไป (S2 ตาม `docs/steam/STEAM_PLAN.md` §3):**
+1. Save export/import JSON (validate ผ่าน `hydrateState`/`hydrateAchievements`)
+2. PWA: `manifest.webmanifest` + service worker + CSP meta
+3. Gamepad API + Steam Deck (1280×800)
+4. About / Privacy / License modal ในเกม
+5. ต่อ S3: Electron wrapper skeleton + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping
+
 ## 2026-12-18 — Minimal Industrial Console UI (theme tokens + Canvas Theme Bridge + copy sweep)
 
 **คิวงาน:** เลือกเส้นทาง Minimal Industrial Console UI — รวมสีใน `styles/tokens.css`, Canvas Theme Bridge, ตัดม่วง/glow/radius/pill, tabular-nums, กวาด copy TH/EN, ตรวจ 1440×900 + 1280×800 (ห้ามแก้สูตรฟิสิกส์/state/logic วิกฤต)

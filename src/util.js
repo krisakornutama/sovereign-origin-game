@@ -84,6 +84,30 @@ export function levelForXp(xp) {
   return Math.floor(v / XP_PER_LEVEL) + 1;
 }
 
+/**
+ * Random 32-bit run seed for a fresh New Game (non-zero). Uses crypto when present;
+ * falls back to Math.random in bare environments/tests.
+ */
+export function randomSeedInt(host = globalThis) {
+  try {
+    const c = host && host.crypto;
+    if (c && typeof c.getRandomValues === 'function') {
+      const a = new Uint32Array(1);
+      c.getRandomValues(a);
+      if (a[0] !== 0) return a[0] >>> 0;
+    }
+  } catch {
+    /* fall through to Math.random */
+  }
+  return ((Math.floor(Math.random() * 0xfffffffe) + 1) >>> 0);
+}
+
+/** Display a run seed as a stable 0x-padded 32-bit hex tag (e.g. 0x0050C0A1). */
+export function formatSeedInt(n) {
+  const v = Number.isFinite(Number(n)) ? Number(n) >>> 0 : 0;
+  return `0x${v.toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
 /** Add operator XP and keep level in sync; emits a system event only when the level rises. */
 export function addOperatorXp(state, amount, events) {
   const o = state.operator;

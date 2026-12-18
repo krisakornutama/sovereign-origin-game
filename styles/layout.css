@@ -327,9 +327,9 @@
   min-height: 0;
 }
 
-/* LIFE & OPS tab grid */
+/* LIFE & OPS tab grid: 6 cards = Wellbeing, Ops, Skills / AI Node, Settings, Achievements */
 .tab[data-tab='life'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }

@@ -616,6 +616,7 @@ function checkEndConditions(state, seed, events) {
   if (!state.endless && state.clockMin >= C.victoryDay * 1440) {
     if (runway >= C.victoryMinRunwayDays && worstContainerStatus(state) === 'OK' && state.operator.hp > 0) {
       state.status = 'victory';
+      state.stats.victories = (state.stats.victories || 0) + 1;
       events.push({ type: 'system', code: 'victory' });
       return;
     }

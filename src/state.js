@@ -13,6 +13,16 @@ export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
 export const DEFAULT_SEED_INT = 0x50c0a1;
 
+/** Default player settings; hydrated saves are repaired against these. */
+export const DEFAULT_SETTINGS = Object.freeze({
+  lang: 'th',
+  muted: false,
+  speed: 1,
+  ruleEditorOpen: false,
+  volume: 0.7,
+  reduceMotion: false,
+});
+
 /**
  * Create a brand-new game state from the seed snapshot.
  * @param {object} seed parsed data/seed/sovereign-origin.seed.json
@@ -124,7 +134,7 @@ export function createInitialState(seed, opts = {}) {
       createdAt: startEpoch,
       savedAt: null,
     },
-    settings: { lang: 'th', muted: false, speed: 1, ruleEditorOpen: false },
+    settings: { ...DEFAULT_SETTINGS },
     rng: mix32(seedInt, 0x1234),
     clockMin,
     status: 'playing',
@@ -265,6 +275,7 @@ export function createInitialState(seed, opts = {}) {
       readyPlots: 0,
       crises: 0,
       aiJobs: 0,
+      victories: 0,
     },
 
     crisis: defaultCrisisState(),
@@ -339,11 +350,13 @@ export function hydrateState(raw, seed) {
   if (cr.effects.diet === undefined) cr.effects.diet = null;
   // Keep old saves' LEVEL consistent with XP (e.g. XP 880 was stuck at LV 1).
   raw.operator.level = levelForXp(raw.operator.xp);
-  if (raw.settings) {
-    if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
-    if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
-    if (typeof raw.settings.ruleEditorOpen !== 'boolean') raw.settings.ruleEditorOpen = false;
-  }
+  if (!raw.settings || typeof raw.settings !== 'object') raw.settings = { ...DEFAULT_SETTINGS };
+  if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
+  if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
+  if (typeof raw.settings.ruleEditorOpen !== 'boolean') raw.settings.ruleEditorOpen = false;
+  if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
+  raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
+  if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;
   return raw;
 }
 

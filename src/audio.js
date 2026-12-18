@@ -4,6 +4,9 @@
 // with oscillators + filtered noise (no audio files). The AudioContext is created lazily
 // on the first user gesture so autoplay policies are respected.
 
+/** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume. */
+const BASE_GAIN = 0.55;
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -11,6 +14,7 @@ export class AudioEngine {
     this.ambience = null;
     this.ambienceKind = 'day';
     this.muted = false;
+    this.volume = 0.7;
     this.unlocked = false;
   }
 
@@ -41,8 +45,19 @@ export class AudioEngine {
 
   setMuted(muted) {
     this.muted = !!muted;
+    this._applyGain();
+  }
+
+  /** Master volume 0..1 (0.7 default in settings). Mute always wins over volume. */
+  setVolume(volume) {
+    const v = Number(volume);
+    this.volume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.7;
+    this._applyGain();
+  }
+
+  _applyGain() {
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : BASE_GAIN * this.volume, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -53,7 +68,7 @@ export class AudioEngine {
       if (!AC) return null;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.55;
+      this.master.gain.value = this.muted ? 0 : BASE_GAIN * this.volume;
       this.master.connect(this.ctx.destination);
       this._startAmbience();
     } catch {

@@ -1,39 +1,43 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Minimal Industrial Console UI + push ขึ้น GitHub แล้ว)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (Phase 4 `ffa3580`, checklist `ab8bda2`, ownership note `7adf520`, UI commit ล่าสุด)
+> อัปเดตล่าสุด: 2026-12-18 (Steam Sprint S1: แผน Steam, Achievements 20 รายการ + platform bridge, seed สุ่มต่อรอบ, volume + reduce motion — push ขึ้น GitHub แล้ว)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline ก่อนหน้า `4acc348`; S1 = commit `feat(s1)` ถัดจาก `4acc348`)
 
 ## TL;DR สำหรับ agent คนถัดไป
 
-1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว)
-2. งานที่ต้องทำต่อ: ดูหัวข้อ "Next up" ด้านล่าง
-3. รัน: `npm run dev` → http://localhost:5173 · `npm test` · `npm run sim` · `npm run check`
+1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว) และแผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` + `docs/STEAM_LAUNCH_CHECKLIST.md`
+2. งานที่ต้องทำต่อ: **Steam S2 — Web release polish** (ดูหัวข้อ "Next up" ด้านล่าง)
+3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (65) · `npm run sim` · `npm run check` (126)
 
 ## สิ่งที่ทำเสร็จแล้ว
 
-- [x] สร้าง GitHub repo ใหม่ `krisakornutama/sovereign-origin-game` (public, AGPL-3.0)
-- [x] `QUEUE.md` คิวหลัก + กฎ push ทุกเฟส, Decision Log D1–D10, เฟส 1–4 แบบติ๊กได้
-- [x] `AGENTS.md` คู่มือ agent รับช่วง, `data/seed/sovereign-origin.seed.json` + provenance
-- [x] GitHub Actions `pages.yml` (test → check → deploy Pages)
+- [x] สร้าง GitHub repo ใหม่ `krisakornutama/sovereign-origin-game` (public, AGPL-3.0-only) + GitHub Actions `pages.yml` (test → check → deploy Pages)
+- [x] `QUEUE.md` คิวหลัก + กฎ push ทุกเฟส, Decision Log D1–D13, `AGENTS.md`, seed snapshot + provenance
+- [x] **P1–P4:** เกมเล่นจบได้ 6 แท็บ (COMMAND, ENERGY, FARM, WAR-ROOM, AI, LIFE & OPS), วิกฤต 8 เหตุการณ์, AI Node 4 งาน, Rule Editor + preview กัน oscillation, เสียง 6 กลุ่ม, TH/EN ครบ, balance 4 กลยุทธ์
+- [x] **Minimal Industrial Console UI:** theme tokens ใหม่ + Canvas Theme Bridge, คอนทราสต์ผ่านทุกข้อความ 1440/1280
+- [x] **Steam S1 (platform-ready core):** `src/achievements.js` (20 รายการ, global store แยกคีย์, toast), `src/platform.js` (`window.SovereignPlatform` v1), seed สุ่มทุก New Game + แสดงใน LIFE & OPS/end modal, settings `volume` + `reduceMotion`, การ์ด SYSTEM SETTINGS + ACHIEVEMENTS (LIFE & OPS 3×2)
+- [x] `docs/steam/STEAM_PLAN.md` (แผน M0–M5, ตัวเลือก wrapper Electron, pricing, AGPL/DRM stance, bridge contract, QA matrix, marketing calendar) + `docs/STEAM_LAUNCH_CHECKLIST.md`
 
-## กำลังทำ / ค้าง
+## กำลังทำ / ค้าง (Steam S2 ตาม `docs/steam/STEAM_PLAN.md` §3)
 
-- [ ] `src/` ทั้งหมดของเฟส 1 (state, simulation, rules, weather, audio, i18n, store, ui/*)
-- [ ] `index.html` + `styles/*`
-- [ ] `tests/*` + `scripts/serve.mjs`, `scripts/balance-sim.mjs`, `scripts/check.mjs`
-- [ ] README + LICENSE (คัดลอกจาก repo หลักแล้ว)
+- [ ] Save export/import (JSON ผ่าน `hydrateState`/`hydrateAchievements`)
+- [ ] PWA: `manifest.webmanifest` + service worker + CSP meta (ออฟไลน์ 100%, ไม่มี build step)
+- [ ] Gamepad API + Steam Deck (1280×800): นำทาง/เลือก/ปิด modal/สลับแท็บด้วยเกมแพด
+- [ ] About / Privacy / License modal ในเกม + หน้า privacy สาธารณะ
+- [ ] ฟื้น `STATUS.md` หัวไฟล์ให้ตรง + commit QA harness (`.qa/`) เข้า repo (เช่น `scripts/qa/`)
 
 ## Next up (เรียงลำดับ)
 
-1. เขียน `src/state.js`, `src/weather.js`, `src/seed.js`, `src/simulation.js`, `src/rules.js`, `src/ops.js`, `src/events.js`
-2. เขียน `tests/` + `scripts/balance-sim.mjs` แล้วรันเทสต์/ซิมให้ผ่าน
-3. เขียน `index.html`, `styles/`, `src/i18n.js`, `src/audio.js`, `src/store.js`, `src/ui/*`, `src/main.js`
-4. เปิดเบราว์เซอร์ตรวจ 1440×900 + 1920×1080 ทุกแท็บ (screenshot), แก้ overflow/visual
-5. อัปเดต QUEUE/STATUS, push, ตรวจ GitHub Actions + Pages URL ใช้งานได้
+1. Save export/import (ดาวน์โหลด/อัปโหลด JSON + validate) — ทำก่อนเปิด public demo
+2. PWA + CSP (`manifest.webmanifest`, service worker cache-first, ไอคอน vector/data-URI)
+3. Gamepad + Steam Deck (1280×800 อ่านง่าย)
+4. About / Privacy / License page ในเกม
+5. ต่อ **S3:** Electron wrapper skeleton + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
 
-## ตัวเลข/การตัดสินใจล่าสุด
+## ตัวเลข/การตัดสินใจล่าสุด (S1)
 
-- ดู Decision Log D1–D10 ใน `QUEUE.md`
+- ดู Decision Log D1–D14 ใน `QUEUE.md`; AGPL-3.0-only · DRM-free ไม่ใส่ SteamStub · Steamworks SDK ไม่อยู่ในโค้ดเกม (bridged ผ่าน `window.SovereignPlatform`) · wrapper แนะนำ Electron (ตัดสินใจก่อน S3)
+- ล่าสุด: `npm test` **65/65** (8 ไฟล์), `npm run check` **126/126**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `.qa/run-s1.mjs` **26/26**, `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE เดิมล้น → หายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920)
 
 ## อัปเดต 2026-12-18 — แก้ปัญหา 8 จุด (QA ผ่าน)
 
@@ -97,3 +101,19 @@
 - ปรับ line-height/ขนาดตัวอักษรไทยกันซ้อนทับ; contrast ผ่านทุกข้อความใน 6 แท็บ
 - หลักฐาน: `npm test` 56/56, `npm run check` 121/121, layout 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []`, contrast `lowContrast=0` ทั้ง 1440×900 และ 1280×800, `.qa/run-p2/p3/p4.mjs` ผ่าน, ตรวจภาพ `.qa/1440-*.png`, `.qa/1280-*.png`, `.qa/zoom-*.png`
 - ไฟล์ที่แก้: `styles/tokens.css`, `styles/components.css`, `styles/layout.css`, `styles/crisis.css`, `src/ui/charts.js`, `src/ui/warRoom.js`, `src/ui/energy.js`, `src/ui/ai.js`, `src/ui/lifeOps.js`, `src/ui/dom.js`, `src/i18n.js`, `index.html`, `DEVLOG.md`, `STATUS.md`, `QUEUE.md`
+
+## อัปเดต 2026-12-18 — Steam Sprint S1 เสร็จ (Achievements + Platform Bridge + Random Seed + Settings)
+
+> Commit: `feat(s1)` ถัดจาก `4acc348` (push ขึ้น `origin/main` แล้ว) · แผนเต็ม: `docs/steam/STEAM_PLAN.md`
+
+- **Achievements 20 รายการ** (`src/achievements.js`, ใหม่): predicate ล้วนบน state/stat จริง (`first_harvest`, `harvests_10`, `victory`, `perfect_victory`, `endless`, `day_7`, `day_30`, `day_60`, `rule_first_fire`, `rule_fires_25`, `custom_rule`, `ai_first_job`, `ai_jobs_5`, `drill_verified`, `compost_first`, `eggs_24`, `crisis_first`, `crisis_10`, `blackout_free_30`, `max_skill`); store แยกคีย์ `sovereign-origin-os.achievements.v1` (ไม่ถูกล้างตอน New Game), `hydrateAchievements` ตัด id แปลกปลอม, storage พังไม่ทำให้เกมพัง; `stats.victories` นับใน `simulation.js` เมื่อชนะ
+- **Toast + เสียง:** ปลดล็อกสด → `t('ach.unlocked', {name})` + `audio.play('jobDone')`; boot ทำ retro-grant แบบเงียบสำหรับ save เก่า; `checkAchievements()` เรียกจาก `refresh()`
+- **Platform bridge** (`src/platform.js`, ใหม่): `window.SovereignPlatform` v1 (`ready`, `unlockAchievement`, `setStat`, `quit`) — on web เป็น no-op; กัน exception จาก wrapper พัง; `platformReady({saveVersion, lang, runSeed})` เรียกครั้งเดียวตอน boot, `unlockAchievement(id)` mirror ทุก unlock; ตัวเกมไม่ import Steamworks SDK
+- **Random seed ต่อรอบ:** `randomSeedInt()` (crypto ถ้ามี ไม่งั้น Math.random, ไม่เป็น 0) + `formatSeedInt()` (`0x0050C0A1`); New Game ได้ seed ใหม่ทุกครั้ง → อากาศ/วิกฤต/สุ่มเหตุการณ์ต่างกัน; แสดง `RUN SEED` ในการ์ด SYSTEM SETTINGS และ `SEED 0x…` ใน end modal; reload แล้วได้ seed เดิม
+- **Settings:** `DEFAULT_SETTINGS = { lang, muted, speed, ruleEditorOpen, volume: 0.7, reduceMotion: false }`; `AudioEngine.setVolume()` + `BASE_GAIN` (gain = `0.55 × volume`, mute ชนะ); `reduceMotion` ตั้ง `html[data-reduce-motion="on"]` → CSS override ปิด animation/transition (`styles/tokens.css`); New Game เก็บ `lang/muted/volume/reduceMotion` (speed reset เป็น 1)
+- **LIFE & OPS:** เปลี่ยนเป็น 3 คอลัมน์ × 2 แถว 6 การ์ด — Wellbeing, System Ops, Skill Matrix, AI Node, **System Settings** (seed/volume slider/reduce motion), **Achievements** (20 badges, ไอคอน+ชื่อ, tooltip คำอธิบาย, สีตาม tier bronze/silver/gold); `hydrateState` ซ่อม `settings` ที่ขาด/ผิด (clamp volume 0–1)
+- **i18n:** คีย์ใหม่ TH/EN ครบ (`life.settings.*`, `life.ach.*`, `ach.unlocked`, `modal.stat.seed`, `ach.<id>.name/.desc` ×20); `modal.confirm.desc` ระบุ seed สุ่มใหม่
+- **Check:** `scripts/check.mjs` เพิ่ม REQUIRED (`src/achievements.js`, `src/platform.js`, `tests/achievements.test.mjs`, `docs/steam/STEAM_PLAN.md`) + ตรวจว่าทุก achievement id มีคีย์ name/desc
+- **ไฟล์ที่แก้:** ใหม่ `src/achievements.js`, `src/platform.js`, `tests/achievements.test.mjs`, `docs/steam/STEAM_PLAN.md`; แก้ `src/util.js`, `src/state.js`, `src/simulation.js`, `src/audio.js`, `src/main.js`, `src/ui/lifeOps.js`, `src/ui/dom.js`, `src/i18n.js`, `styles/tokens.css`, `styles/layout.css`, `styles/components.css`, `scripts/check.mjs`, `STATUS.md`, `QUEUE.md`, `DEVLOG.md`
+- **หลักฐาน:** `npm test` **65/65** (8 ไฟล์ รวม `tests/achievements.test.mjs`), `npm run check` **126/126**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `.qa/run-s1.mjs` **26/26** (fresh seed `0x…` ไม่ใช่ `0x0050C0A1`; volume 45% + reduce motion ON ข้าม reload; `0.18s → 1e-06s`; victory modal 7 stats มี `SEED 0x0BADF00D`; retro-grant เงียบ `first_harvest`; live unlock 7/20 (`victory`, `perfect_victory`, `day_7/30/60`, `blackout_free_30`); New Game เปลี่ยน seed `0x0BADF00D → 0x82D44E01` คง 7/20 + settings; สร้าง custom rule → `custom_rule` 8/20 + badge + toast; EN LIFE ไม่มีไทย/คีย์ดิบ/ล้น; bridge ได้ `ready({apiVersion:1,saveVersion:1,lang:"th",runSeed})` + `unlock drill_verified`; `errors: []`), `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE overflow เดิมหายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920); ตรวจภาพ `.qa/1440-life.png`, `.qa/1280-life.png`, `.qa/s1-1440-life-unlocked.png`, `.qa/s1-1440-life-en.png` — คลีน ไม่ทับ/ไม่ตัด
+- **ต่อไป (S2):** save export/import → PWA + CSP → gamepad/Steam Deck → About/Privacy/License → commit QA harness; ต่อ S3 Electron wrapper + save file adapter + Steamworks mapping (ดู `docs/steam/STEAM_PLAN.md` §3)

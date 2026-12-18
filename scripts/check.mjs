@@ -94,7 +94,10 @@ const REQUIRED = [
   'scripts/check.mjs',
   'src/ai.js',
   'src/rulePreview.js',
+  'src/achievements.js',
+  'src/platform.js',
   'DEVLOG.md',
+  'docs/steam/STEAM_PLAN.md',
   'tests/simulation.test.mjs',
   'tests/rules.test.mjs',
   'tests/state.test.mjs',
@@ -102,6 +105,7 @@ const REQUIRED = [
   'tests/ai.test.mjs',
   'tests/ruleEditor.test.mjs',
   'tests/audio.test.mjs',
+  'tests/achievements.test.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -250,7 +254,16 @@ for (const [fam, vals] of families) {
   for (const v of vals) if (!DICT.has(`${fam}.${v}`)) missingFam.push(`${fam}.${v}`);
 }
 for (const id of RULE_IDS) if (!DICT.has(`rule.${id}.name`)) missingFam.push(`rule.${id}.name`);
-ok(missingFam.length === 0, 'every dynamic key family covers all runtime values', missingFam.join(', '));
+// Achievements: every catalogue id needs a name + description key.
+const achMod = await import('../src/achievements.js');
+ok(achMod.ACHIEVEMENTS.length >= 20, `achievement catalogue has ${achMod.ACHIEVEMENTS.length} entries (>= 20)`);
+const achIds = new Set();
+for (const a of achMod.ACHIEVEMENTS) {
+  if (achIds.has(a.id)) missingFam.push(`duplicate achievement id ${a.id}`);
+  achIds.add(a.id);
+  for (const suffix of ['name', 'desc']) if (!DICT.has(`ach.${a.id}.${suffix}`)) missingFam.push(`ach.${a.id}.${suffix}`);
+}
+ok(missingFam.length === 0, 'every dynamic key family covers all runtime values (incl. achievements)', missingFam.join(', '));
 
 // Both languages actually render (spot check the module in Node).
 const i18nMod = await import('../src/i18n.js');

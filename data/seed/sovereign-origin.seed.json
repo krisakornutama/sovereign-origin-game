@@ -1,0 +1,175 @@
+{
+  "meta": {
+    "name": "sovereign-origin seed snapshot",
+    "sourceRepo": "https://github.com/krisakornutama/sovereign-origin",
+    "sourceRef": "main@1fe0ae231ffc0eaae7ceed8beaf012bbacdad0df",
+    "sourceVersion": "v1.3.10",
+    "extractedAt": "2026-12-18",
+    "license": "AGPL-3.0-only",
+    "note": "Field names follow sovereign-origin Prisma models (sovereign-os/core-api/prisma/schema.prisma). Fields prefixed with 'game' are simulation extensions that do NOT exist in the production database. Values follow real defaults where noted (ENERGY_CAPACITY_KWH=5, ENERGY_METRICS, relay-guard constants, backup freshness 26h)."
+  },
+  "constants": {
+    "energyCapacityKwh": 5.0,
+    "energyCapacityKwhSource": "sovereign-os/core-api/src/services/energy.service.ts → ENERGY_CAPACITY_KWH default '5'",
+    "energyMetrics": ["power_kw", "energy_kwh", "battery_soc"],
+    "mpptEfficiency": 0.97,
+    "solarPeakW": 2200,
+    "solarWindow": { "startHour": 6, "endHour": 18 },
+    "inverterRatingKw": 3.5,
+    "batteryNominalV": 48,
+    "blackoutSocPct": 10,
+    "blackoutRecoverySocPct": 12,
+    "batteryHotC": 45,
+    "weatherSolarFactor": { "SUNNY": 1.0, "CLOUDY": 0.55, "HEAVY_RAIN": 0.2, "STORM": 0.08 },
+    "relayGuard": {
+      "source": "sovereign-os/core-api/src/services/relay-guard.service.ts",
+      "minIntervalMsReal": 3000,
+      "lockThreshold": 10,
+      "lockWindowMsReal": 60000,
+      "lockDurationMsReal": 600000,
+      "gameMinIntervalMin": 2,
+      "gameLockDurationMin": 10
+    },
+    "backupHour": 3,
+    "backupStaleAfterHours": 26,
+    "watchdogEveryGameMin": 60,
+    "freezer": {
+      "targetC": 4.0,
+      "idleStopC": 3.2,
+      "idleStartC": 4.2,
+      "spoilC": 8.0,
+      "criticalC": 12.0,
+      "kLossPerMin": 0.0028,
+      "coolRatePerMin": 0.06,
+      "coolTowardC": 2.0,
+      "spoilageLambdaPerMinPerC": 0.00035
+    },
+    "runwayWarnDays": 14,
+    "runwayCriticalDays": 7,
+    "victoryDay": 90,
+    "victoryMinRunwayDays": 30,
+    "dailyBurnKcal": 2200,
+    "sim": {
+      "minutesPerDay": 1440,
+      "realMsPerGameMinAt1x": 280,
+      "historySampleEveryGameMin": 10,
+      "historySamples": 145
+    }
+  },
+  "schema": {
+    "Relay": ["id", "node_id", "label", "state"],
+    "RelaySchedule": ["id", "relay_id", "enabled", "time", "state", "days", "last_fired", "created_at"],
+    "EnergyReading": ["id", "node_id", "device_id", "metric", "value", "read_at"],
+    "EnergyThreshold": ["id", "scope", "scopeName", "metric", "maxKw", "windowMin", "isActive", "createdAt", "updatedAt"],
+    "AutomationRule": ["id", "metric", "condition", "threshold", "message", "severity", "enabled", "is_default", "created_at"],
+    "AlertEvent": ["id", "created_at", "severity", "event_key", "title", "detail", "sent", "suppressed", "source"],
+    "FarmPlot": ["id", "name", "location", "crop", "area_sqm", "width_m", "length_m", "layout_image_url", "boundary", "soil_notes", "planted_at", "expected_harvest_at", "status", "category", "notes", "created_at", "updated_at"],
+    "FarmSoilReading": ["id", "plot_id", "n", "p", "k", "ph", "moisture_pct", "ec", "source", "note", "recorded_at"],
+    "CompostBatch": ["id", "method", "status", "inputKg", "outputKg", "npkEstimate", "startAt", "estReadyAt", "readyAt", "note", "createdAt"],
+    "LivestockGroup": ["id", "code", "name", "species", "quantity", "birthDate", "houseCode", "status", "notes", "quarantineEndAt", "created_at", "updated_at"],
+    "LivestockClimateLog": ["id", "houseCode", "tempC", "rhPct", "thi", "status", "at"],
+    "VisionRule": ["id", "enabled", "interval_min", "notify_telegram", "confidence_min", "only_strangers", "last_check_at", "updated_at"],
+    "VisionAlert": ["id", "image_url", "message", "kind", "confidence", "cleared", "created_at"],
+    "SkillMatrix": ["id", "user_id", "skill", "level", "note", "updatedAt"],
+    "CrisisMode": ["id", "mode", "active", "actions", "activatedAt", "createdAt"]
+  },
+  "relays": [
+    { "id": "relay1", "relayKey": "FREEZER", "node_id": "node-home-01", "label": "Freezer", "state": 1, "gameWatts": 120, "gameThermostat": true },
+    { "id": "relay2", "relayKey": "WATER_PUMP", "node_id": "node-home-01", "label": "Water Pump", "state": 0, "gameWatts": 300, "gameThermostat": false },
+    { "id": "relay3", "relayKey": "AI_NODE", "node_id": "node-home-01", "label": "AI Node", "state": 0, "gameWatts": 280, "gameThermostat": false },
+    { "id": "relay4", "relayKey": "CAMERAS", "node_id": "node-home-01", "label": "Cameras", "state": 1, "gameWatts": 45, "gameThermostat": false },
+    { "id": "relay5", "relayKey": "LIGHTS", "node_id": "node-home-01", "label": "Lights", "state": 1, "gameWatts": 80, "gameThermostat": false }
+  ],
+  "energyThresholds": [
+    { "id": "th-global-01", "scope": "global", "scopeName": "*", "metric": "power_kw", "maxKw": 1.2, "windowMin": 60, "isActive": true },
+    { "id": "th-global-02", "scope": "global", "scopeName": "*", "metric": "battery_soc", "maxKw": 0.25, "windowMin": 5, "isActive": true, "gameNote": "0.25 = เกณฑ์ SOC ต่ำ 25% (สเปกเกม)" }
+  ],
+  "aiTiers": [
+    { "id": "3B", "label": "LOCAL 3B", "gamePowerW": 180, "gameRamGB": 3.2, "gameVramGB": 2.4, "gameAccuracy": 0.74 },
+    { "id": "8B", "label": "LOCAL 8B", "gamePowerW": 230, "gameRamGB": 6.4, "gameVramGB": 4.8, "gameAccuracy": 0.86 },
+    { "id": "14B", "label": "LOCAL 14B", "gamePowerW": 280, "gameRamGB": 9.6, "gameVramGB": 7.6, "gameAccuracy": 0.94 }
+  ],
+  "farmPlots": [
+    { "id": "9f1c0a01-0001-4a01-8a01-000000000001", "name": "แปลงผักบุ้ง A", "gameNameEn": "Water Spinach Bed A", "location": "โซน A", "crop": "ผักบุ้ง", "gameCropEn": "Water spinach", "area_sqm": 24, "width_m": 6, "length_m": 4, "soil_notes": "ดินร่วน pH 6.4", "status": "growing", "category": "GENERAL", "gameGrowDays": 14, "gameStartGrowthPct": 62, "gameYieldKcal": 5200, "gameThirst": 1.1 },
+    { "id": "9f1c0a01-0001-4a01-8a01-000000000002", "name": "แปลงมะเขือเทศ B", "gameNameEn": "Tomato Bed B", "location": "โซน B", "crop": "มะเขือเทศ", "gameCropEn": "Tomato", "area_sqm": 12, "width_m": 4, "length_m": 3, "soil_notes": "ใส่ปุ๋ยหมักแล้ว 2 รอบ", "status": "growing", "category": "GENERAL", "gameGrowDays": 30, "gameStartGrowthPct": 34, "gameYieldKcal": 6800, "gameThirst": 1.0 },
+    { "id": "9f1c0a01-0001-4a01-8a01-000000000003", "name": "แปลงกะเพรา C", "gameNameEn": "Holy Basil Bed C", "location": "โซน C", "crop": "กะเพรา", "gameCropEn": "Holy basil", "area_sqm": 6, "width_m": 3, "length_m": 2, "soil_notes": "สมุนไพร ระบายน้ำดี", "status": "growing", "category": "HERB", "gameGrowDays": 18, "gameStartGrowthPct": 76, "gameYieldKcal": 2600, "gameThirst": 0.8 },
+    { "id": "9f1c0a01-0001-4a01-8a01-000000000004", "name": "แปลงฟักทอง D", "gameNameEn": "Pumpkin Bed D", "location": "โซน D", "crop": "ฟักทอง", "gameCropEn": "Pumpkin", "area_sqm": 30, "width_m": 6, "length_m": 5, "soil_notes": "คุมความชื้นสูง", "status": "growing", "category": "GENERAL", "gameGrowDays": 32, "gameStartGrowthPct": 18, "gameYieldKcal": 12000, "gameThirst": 1.15 },
+    { "id": "9f1c0a01-0001-4a01-8a01-000000000005", "name": "แปลงคะน้า E", "gameNameEn": "Kale Bed E", "location": "โซน E", "crop": "คะน้า", "gameCropEn": "Kale", "area_sqm": 15, "width_m": 5, "length_m": 3, "soil_notes": "pH 6.1 ธาตุอาหารปานกลาง", "status": "growing", "category": "GENERAL", "gameGrowDays": 22, "gameStartGrowthPct": 48, "gameYieldKcal": 6000, "gameThirst": 1.0 }
+  ],
+  "farmSoilReadings": [
+    { "plot_id": "9f1c0a01-0001-4a01-8a01-000000000001", "n": 54, "p": 46, "k": 58, "ph": 6.4, "moisture_pct": 58, "ec": 1.4, "source": "sensor" },
+    { "plot_id": "9f1c0a01-0001-4a01-8a01-000000000002", "n": 62, "p": 55, "k": 60, "ph": 6.3, "moisture_pct": 52, "ec": 1.6, "source": "sensor" },
+    { "plot_id": "9f1c0a01-0001-4a01-8a01-000000000003", "n": 48, "p": 40, "k": 50, "ph": 6.5, "moisture_pct": 55, "ec": 1.2, "source": "sensor" },
+    { "plot_id": "9f1c0a01-0001-4a01-8a01-000000000004", "n": 45, "p": 42, "k": 47, "ph": 6.2, "moisture_pct": 60, "ec": 1.3, "source": "sensor" },
+    { "plot_id": "9f1c0a01-0001-4a01-8a01-000000000005", "n": 50, "p": 44, "k": 52, "ph": 6.1, "moisture_pct": 49, "ec": 1.5, "source": "sensor" }
+  ],
+  "livestockGroups": [
+    { "id": "11111111-1111-4111-8111-111111111201", "code": "SO-EGG-01", "name": "เล้าไก่ไข่", "gameNameEn": "Layer Coop", "species": "POULTRY_LAYER", "quantity": 12, "houseCode": "HOUSE-01", "status": "ACTIVE", "notes": "ไก่ไข่ 12 ตัว อาหาร 40 กก.", "gameFeedKg": 40, "gameStress": 18, "gameStressDecay": 0.012, "gameFeedMaxKg": 60, "gameFeedPerDayKg": 1.5, "gameEggsPerDay": 8, "gameKcalPerEgg": 70 }
+  ],
+  "compostBatch": {
+    "id": "c0a5b001-0001-4a01-8a01-000000000001",
+    "method": "hot",
+    "status": "curing",
+    "inputKg": 17,
+    "outputKg": 8,
+    "npkEstimate": { "n": 2.1, "p": 1.4, "k": 1.8 },
+    "gameTotalDays": 18,
+    "gameProgressDays": 4,
+    "gameWasteKg": 7,
+    "gameYieldFactor": 0.5,
+    "note": "C:N 25-30:1 · 55-65°C · 14-21 วัน (knowledge/compost-hot.md)"
+  },
+  "knowledge": [
+    {
+      "id": "energy-offgrid",
+      "source": "sovereign-os/core-api/knowledge/knowledge/03-energy-offgrid.txt",
+      "title": { "th": "ดูแลแบตเตอรี่ LiFePO4", "en": "LiFePO4 battery care" },
+      "text": {
+        "th": "รักษาระดับ SOC ไว้ช่วง 20%–90% เพื่อยืดอายุการใช้งาน หลีกเลี่ยงการใช้งานที่อุณหภูมิเกิน 45°C และตัดโหลดที่ไม่จำเป็นเมื่อแบตต่ำ",
+        "en": "Keep SOC between 20%-90% to extend cycle life. Avoid operating above 45°C. Shed non-essential loads when the battery is low."
+      }
+    },
+    {
+      "id": "soil-acid",
+      "source": "sovereign-os/core-api/knowledge/knowledge/01-agriculture-soil.txt",
+      "title": { "th": "ดินกรด & ดินเค็ม", "en": "Acidic & saline soil" },
+      "text": {
+        "th": "pH ต่ำกว่า 5.5 ถือเป็นดินกรด ใส่โดโลไมต์หรือไบโอชาร์ช่วยได้ ส่วน EC เกิน 4 dS/m คือดินเค็มจัด ต้องล้างดินหรือเลือกพืชทนเค็ม",
+        "en": "pH below 5.5 is acidic (use dolomite or biochar). EC above 4 dS/m means saline soil: leach it or pick salt-tolerant crops."
+      }
+    },
+    {
+      "id": "water-flood",
+      "source": "sovereign-os/core-api/knowledge/knowledge/02-water-management.txt",
+      "title": { "th": "รับมือน้ำท่วมและกักน้ำ", "en": "Flood response & water storage" },
+      "text": {
+        "th": "ขุดคลองไส้ไก่ (Swales) ชะลอน้ำและดักน้ำเข้าบ่อ ปลูกหญ้าแฝกกันการกัดเซาะ และยกพื้นคอกสัตว์ให้สูง",
+        "en": "Dig swales to slow and capture water, plant vetiver against erosion, and raise animal pens."
+      }
+    },
+    {
+      "id": "compost-hot",
+      "source": "sovereign-os/core-api/knowledge/knowledge/compost-hot.md",
+      "title": { "th": "ปุ๋ยหมักร้อน (Hot Compost)", "en": "Hot compost" },
+      "text": {
+        "th": "C:N 25–30:1 ความชื้น 50–60% กองร้อน 55–65°C พร้อมใช้ใน 14–21 วัน ได้ปุ๋ยประมาณ 50% ของน้ำหนักวัตถุดิบ",
+        "en": "C:N 25-30:1, moisture 50-60%, heap at 55-65°C, ready in 14-21 days, yields about 50% of input weight."
+      }
+    },
+    {
+      "id": "emergency",
+      "source": "sovereign-os/core-api/knowledge/knowledge/04-emergency-disaster.txt",
+      "title": { "th": "แผนฉุกเฉินเบื้องต้น", "en": "Basic emergency plan" },
+      "text": {
+        "th": "เตรียมอาหารแห้งและน้ำดื่มอย่างน้อย 3 วัน ไฟฉาย วิทยุ และตัดเมนไฟฟ้าก่อนอพยพเมื่อน้ำท่วมหรือไฟไหม้",
+        "en": "Keep at least 3 days of dry food and water, a flashlight and radio; cut mains power before evacuating during flood or fire."
+      }
+    }
+  ],
+  "automationRules": [
+    { "id": "rule-01", "metric": "BATT_SOC", "condition": "lt", "threshold": 25, "message": "BATT < 25% → shed AI_NODE", "severity": "warning", "enabled": true, "is_default": true, "gameName": { "th": "ตัด AI Node เมื่อแบตต่ำ", "en": "Shed AI Node on low battery" }, "gamePriority": 1, "gameAction": { "type": "SHED_LOAD", "target": "AI_NODE" } },
+    { "id": "rule-02", "metric": "SOIL_MOISTURE", "condition": "lt", "threshold": 35, "message": "SOIL_MOISTURE < 35% AND BATT > 40% → WATER_PUMP ON (30 min)", "severity": "info", "enabled": true, "is_default": true, "gameName": { "th": "รดน้ำอัตโนมัติเมื่อดินแห้ง", "en": "Auto-irrigate when soil is dry" }, "gamePriority": 2, "gameConditions": [ { "metric": "SOIL_MOISTURE", "op": "<", "value": 35 }, { "metric": "BATT_SOC", "op": ">", "value": 40 } ], "gameJoin": "AND", "gameAction": { "type": "SET_RELAY", "target": "WATER_PUMP", "value": "ON", "durationMin": 30 } },
+    { "id": "rule-03", "metric": "FREEZER_TEMP", "condition": "gt", "threshold": 8.0, "message": "FREEZER > 8.0°C → ALERT_FANOUT(TELEGRAM)", "severity": "warning", "enabled": true, "is_default": true, "gameName": { "th": "แจ้งเตือนตู้แช่ร้อนเกิน 8°C", "en": "Alert when freezer exceeds 8°C" }, "gamePriority": 3, "gameConditions": [ { "metric": "FREEZER_TEMP", "op": ">", "value": 8.0 } ], "gameJoin": "AND", "gameAction": { "type": "SEND_ALERT", "channel": "TELEGRAM", "severity": "warn" } },
+    { "id": "rule-04", "metric": "BATT_SOC", "condition": "gt", "threshold": 95, "message": "BATT > 95% → RUN DIVERSION_LOAD(WATER_HEATER)", "severity": "info", "enabled": false, "is_default": true, "gameName": { "th": "ระบายไฟส่วนเกินไป Water Heater", "en": "Divert surplus power to water heater" }, "gamePriority": 4, "gameConditions": [ { "metric": "BATT_SOC", "op": ">", "value": 95 } ], "gameJoin": "AND", "gameAction": { "type": "ENABLE_DIVERSION_LOAD", "target": "WATER_HEATER", "maxW": 600 } }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "sovereign-origin-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sovereign Origin OS - diegetic OS survival-simulation game built on the sovereign-origin schema. Vanilla HTML/CSS/JS, offline-first, zero runtime dependencies.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://krisakornutama.github.io/sovereign-origin-game/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krisakornutama/sovereign-origin-game.git"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/",
+    "sim": "node scripts/balance-sim.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.playwright/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+# local agent scratch / screenshots (do not commit large captures)
+.qa/
+screenshots/

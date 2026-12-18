@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — แผนกราฟิก S9–S13: ทิศทาง "ล้ำ" สำหรับเกมแนว diegetic OS (เอกสารแผนเท่านั้น)
+
+**คิวงาน:** ผู้ใช้ขอให้วางแผนพัฒนากราฟิกให้ล้ำขึ้น และให้เสนอว่าเกมแนวนี้ควรล้ำแบบไหน
+
+**Commit:** `docs(graphics): roadmap for futuristic visuals S9-S13` (ถัดจาก `acc0e1a`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `docs/steam/GRAPHICS_PLAN.md` (ใหม่): วิเคราะห์ว่าเกมแนว diegetic OS simulation ควร "ล้ำ" ด้วย depth + motion ที่ผูกค่าจริง + data-drama + หนึ่ง hero view ต่อแท็บ + cinematic identity + readability first (ไม่ใช่ 3D realistic) พร้อมข้อห้าม (zero-dep/zero-raster/ไม่แตะ logic-สมดุล-layout)
+- สปรินต์ในแผน:
+  - **S9 Motion System**: motion tokens กลาง, ตัวเลข KPI เคานต์, กราฟ draw-in, เกจ/progress นุ่ม, alert/toast มีจังหวะ, reduce-motion ปิดทั้งหมด → QA `qa:motion`
+  - **S10 CAM-01 Layered World (⭐)**: CAM-01 เป็นฉาก pseudo-3D หลายชั้น (ฟ้า/ภูเขา/โรงเรือน/แปลง), depth fog, แสง/เงาตามเวลาจริง, ฝน/ฟ้าแลบ/หมอกตามอากาศ, โหมด DAYLIGHT / NIGHT VISION / THERMAL, เป้าหมายเคลื่อนตาม event → frame time < ~6ms, `qa:cam` + screenshot 3 โหมด
+  - **S11 Data-viz Depth**: กราฟ 24 ชม. gradient/glow/crosshair ค่าจริง, power-flow diagram animated ตาม Watt จริง (ENERGY), arc gauges (SOC/RUNWAY/STRESS) → QA เทียบค่าในภาพ = state
+  - **S12 Cinematic Boot + Title Screen**: boot < 2.5 วิ ข้ามได้ + Title/New Game overlay silhouette; reduce-motion ข้ามทันที; `qa:s2` offline ยังผ่าน
+  - **S13 Steam Store Kit & Trailer pipeline**: `scripts/qa/shots.mjs` ถ่าย 1920×1080 ≥5 ภาพ, capsule/logo/icon master (SVG→PNG ใน `docs/steam/store/`), trailer 60–90 วิ, ข้อความร้าน/Coming Soon/Content Survey/privacy URL (ต้องใช้บัญชี/เครื่องมือภายนอกบางส่วน)
+  - **S14 (ทางเลือก)**: WebGL vector backdrop — ยังไม่แนะนำ, ทำเมื่อ S9–S12 เสร็จ + มีตัววัด performance
+- อัปเดต `QUEUE.md` (แถวแผน + หัวข้อ "แผนกราฟิก S9–S13 ⬜" + D29 + บันทึกการส่งมอบ), `STATUS.md` (header + section) — ยังไม่แตะโค้ดเกม
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- เอกสาร `docs/steam/GRAPHICS_PLAN.md` ใหม่ + `QUEUE.md`/`STATUS.md`/`DEVLOG.md` อัปเดต
+- ตรวจโครงสร้างเอกสาร/คิวด้วย `git diff --stat` และ `git status` สะอาดหลัง push (ไม่มีไฟล์โค้ดเปลี่ยน)
+- (ไม่ได้รัน test/QA เพราะไม่มีการเปลี่ยนโค้ด/สคริปต์ — check/test เดิมยังเป็น 300/300, 155/155, sim PASS ตาม S8)
+
+**ปัญหาที่พบ:** ไม่มี — งานเป็นเอกสารแผน; ระวังไม่ให้แผนไปผูกกับ dependency/WebGL เกินความจำเป็นของ repo
+
+**ต่อไป:** เริ่ม S9 (Motion System) → S10 (CAM-01 Layered World) → S11 (Data-viz Depth) → S12 (Cinematic Boot) → S13 (Store Kit & Trailer); งานภายนอกที่ยังค้าง: S3b, M4, M5
+
 ## 2026-12-19 — Sprint S8: Cyber Depth 3D Layer (pseudo-3D tunnel + real defense gates behind CYBER DEFENSE)
 
 **คิวงาน:** ผู้ใช้ขอ "3D depth layer ของหน้า CYBER DEFENSE" ให้ล้ำขึ้นโดยไม่แตะ logic/สมดุล + อัปเดต QUEUE/DEVLOG ตามกฎ

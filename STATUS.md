@@ -1,6 +1,6 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-19 (Sprint S8: Cyber Depth 3D Layer — a pseudo-3D Canvas 2D tunnel behind the CYBER DEFENSE bento cards, five depth gates coloured by the real defense toggles, ambient packets, real verdict pulses, pointer parallax and reduce-motion handling; no logic/balance/state changes.)
+> อัปเดตล่าสุด: 2026-12-19 (Graphics plan S9–S13 written into `docs/steam/GRAPHICS_PLAN.md` + QUEUE.md: motion system, CAM-01 layered world, data-viz depth, cinematic boot, Steam store kit — no game code changed.)
 > สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅ · Sprint S4 (cyber defense) = ✅ · Sprint S5 (cyber consequences) = ✅ · Sprint S6 (Incident Zero) = ✅ · Sprint S7 (Obsidian Depth graphics) = ✅ · Sprint S8 (Cyber Depth 3D layer) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (S4 = `bb9369f`; S5 = commit `feat(s5)` ถัดจาก `bb9369f`); **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → M4 store presence → M5 launch
 
 ## TL;DR สำหรับ agent คนถัดไป
@@ -97,6 +97,14 @@
 - **ต้อง-pointer/motion:** parallax ตาม pointer (`pointermove`/`pointerleave`), sway เบา ๆ; reduce-motion → ภาพนิ่งสนิทแต่ยังขยับกล้องตาม pointer; ไม่ใช้ WebGL/asset
 - **ไม่กระทบของเดิม:** ไม่แก้ logic/สมดุล/state/save; `npm run sim` เลขเดิม, layout 1440×900 / 1280×800 ไม่ล้น
 - **ตัวเลข:** `npm test` 155/155 · `npm run check` 300/300 · `npm run sim` PASS (idle 5.1 · steward 89.8/90 · farmer 75.6/110,989 · careless 2.5) · `qa:cyber-depth` 10/10 (`errors: []`) · `qa:layout` 18/18 · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:s1` 26/26 · `qa:s2` 59/59
+
+## 2026-12-19 — แผนพัฒนากราฟิก S9–S13 (ทิศทาง "ล้ำ" ของเกมแนว diegetic OS)
+
+- **เอกสาร:** `docs/steam/GRAPHICS_PLAN.md` — หลักคิด (depth, motion ผูกค่าจริง, data-drama, hero view ต่อแท็บ, cinematic identity, อ่านง่ายก่อน) + 5 สปรินต์พร้อมขอบเขต/DoD/ความเสี่ยง/ลำดับ
+- **ลำดับแนะนำ:** S9 Motion System → S10 CAM-01 Layered World (⭐ ภาพจำของเกม) → S11 Data-viz Depth (กราฟเรืองแสง + power-flow + arc gauge) → S12 Cinematic Boot + Title → S13 Steam Store Kit & Trailer (ต้องใช้บัญชี/เครื่องมือภายนอกบางส่วน)
+- **ทางเลือก:** S14 WebGL backdrop — ยังไม่แนะนำ, ทำต่อเมื่อ S9–S12 จบและผ่านตัววัด performance
+- **ไม่แตะ:** logic/สมดุล/state/layout; ยังคง zero-dep/zero-raster ใน runtime
+- **สถานะ:** วางแผนเท่านั้น ยังไม่เริ่มโค้ด S9 — ดูคิวใน `QUEUE.md`
 
 ## ตัวเลข/การตัดสินใจล่าสุด (Sprint S4)
 

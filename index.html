@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th" data-lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>SOVEREIGN ORIGIN OS</title>
+    <meta
+      name="description"
+      content="Sovereign Origin OS — a diegetic survival-simulation dashboard: solar + battery microgrid, freezer cold chain, farm beds, alert fanout, local AI node and operator wellbeing. Vanilla HTML/CSS/JS, offline-first."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2322d3ee' d='M12 1l9 5v12l-9 5-9-5V6z'/%3E%3Cpath fill='%230a0d12' d='M13 6l-4 7h3l-1 5 4-7h-3z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/layout.css" />
+    <link rel="stylesheet" href="./styles/components.css" />
+    <link rel="stylesheet" href="./styles/crisis.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar"></header>
+      <nav id="rail" aria-label="Sovereign Origin OS"></nav>
+      <main id="stage">
+        <section class="tab is-active" data-tab="command" id="tab-command"></section>
+        <section class="tab" data-tab="energy" id="tab-energy"></section>
+        <section class="tab" data-tab="farm" id="tab-farm"></section>
+        <section class="tab" data-tab="warroom" id="tab-warroom"></section>
+        <section class="tab" data-tab="ai" id="tab-ai"></section>
+        <section class="tab" data-tab="life" id="tab-life"></section>
+      </main>
+      <footer id="bottombar"></footer>
+    </div>
+
+    <div id="toast-root" aria-live="polite"></div>
+    <div id="modal-root"></div>
+
+    <div id="boot">
+      <div class="boot-spinner"></div>
+      <div class="boot-title">SOVEREIGN ORIGIN OS</div>
+      <div class="boot-sub">กำลังปลุกระบบ…</div>
+    </div>
+
+    <noscript>
+      <div style="position: fixed; inset: 0; z-index: 600; display: flex; align-items: center; justify-content: center; background: #0a0d12; color: #e6edf5; font-family: sans-serif">
+        Sovereign Origin OS ต้องเปิดใช้งาน JavaScript (ES Modules)
+      </div>
+    </noscript>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

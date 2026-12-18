@@ -1,0 +1,264 @@
+// src/ui/lifeOps.js — LIFE & OPS tab: operator wellbeing (HP / stamina / focus / stress /
+// sleep debt + REST / MEDITATE / STUDY), system operations (containers, watchdog, backup,
+// restore drill), skill matrix and AI node summary.
+
+import { t } from '../i18n.js';
+import { clamp, dayOf, fmtHM } from '../util.js';
+import { CONTAINER_ORDER } from '../ops.js';
+import { icon, esc, statusClass, levelClass } from './dom.js';
+
+const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
+const SKILL_ICON = { solar: 'energy', soil: 'farm', cold: 'snow', crisis: 'critical' };
+
+export function createLifeOps(container, ctx) {
+  container.innerHTML = `
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.wellbeing.title')}</div>
+          <div class="card-sub">${t('life.wellbeing.sub')}</div>
+        </div>
+        <div class="card-tools">${icon('heart')}</div>
+      </div>
+      <div class="card-body">
+        <div class="meter-row">
+          <span class="meter-label">${t('life.hp')}</span>
+          <div class="bar"><div class="bar-fill is-emerald" data-b="mHpBar" style="width:0%"></div></div>
+          <span class="meter-val" data-b="mHpVal">–</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">${t('life.stamina')}</span>
+          <div class="bar"><div class="bar-fill is-cyan" data-b="mStamBar" style="width:0%"></div></div>
+          <span class="meter-val" data-b="mStamVal">–</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">${t('life.focus')}</span>
+          <div class="bar"><div class="bar-fill is-violet" data-b="mFocusBar" style="width:0%"></div></div>
+          <span class="meter-val" data-b="mFocusVal">–</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">${t('life.stress')}</span>
+          <div class="bar"><div class="bar-fill is-amber" data-b="mStressBar" style="width:0%"></div></div>
+          <span class="meter-val" data-b="mStressVal">–</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">${t('life.sleep')}</span>
+          <div class="bar"><div class="bar-fill is-cyan" data-b="mSleepBar" style="width:0%"></div></div>
+          <span class="meter-val" data-b="mSleepVal">–</span>
+        </div>
+        <div class="act-row">
+          <button class="btn btn-primary btn-sm" data-action="rest">${icon('clock')}${t('life.act.rest')}</button>
+          <button class="btn btn-cyan btn-sm" data-action="meditate">${icon('activity')}${t('life.act.meditate')}</button>
+          <button class="btn btn-amber btn-sm" data-action="study">${icon('book')}${t('life.act.study')}</button>
+        </div>
+        <div class="life-hint">${t('life.wellbeing.hint')}</div>
+      </div>
+    </section>
+
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.ops.title')}</div>
+          <div class="card-sub">${t('life.ops.sub')}</div>
+        </div>
+        <div class="card-tools">${icon('shield')}</div>
+      </div>
+      <div class="card-body">
+        <div class="cont-grid">
+          ${CONTAINER_ORDER.map(
+            (c) => `
+          <div class="cont-tile">
+            <span class="cont-name">${c}</span>
+            <span class="cont-status" data-c="ops-${c}">–</span>
+          </div>`
+          ).join('')}
+        </div>
+        <div class="life-split">
+          <div>
+            <div class="life-kv"><span>${t('life.ops.uptime')}</span><b data-b="opsUptime">–</b></div>
+            <div class="life-kv"><span>${t('life.ops.sysHealth')}</span><b data-b="opsHealth">–</b></div>
+          </div>
+          <div>
+            <div class="life-kv"><span>${t('life.ops.watchdog')}</span><b data-b="opsWatchdog">–</b></div>
+            <div class="life-kv"><span>${t('life.ops.backup')}</span><b data-b="opsBackup">–</b></div>
+          </div>
+        </div>
+        <div class="life-kv"><span>${t('life.ops.drill')}</span><b data-b="opsDrill">–</b></div>
+        <button class="btn btn-cyan btn-sm btn-block" data-action="run-drill" data-b="drillBtn">${icon('rotate')}${t('life.ops.runDrill')}</button>
+        <div class="life-hint" data-b="drillHint">${t('life.ops.drillHint')}</div>
+      </div>
+    </section>
+
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.skills.title')}</div>
+          <div class="card-sub" data-b="skillsSub">–</div>
+        </div>
+        <div class="card-tools">${icon('activity')}</div>
+      </div>
+      <div class="card-body">
+        ${SKILLS.map(
+          (key) => `
+        <div class="skill-row">
+          <span class="skill-name">${icon(SKILL_ICON[key])} ${t(`skill.${key}`)}</span>
+          <div class="bar"><div class="bar-fill" data-b="skBar-${key}" style="width:0%"></div></div>
+          <span class="skill-lv" data-b="skLv-${key}">–</span>
+        </div>`
+        ).join('')}
+        <div class="life-split" style="margin-top:4px">
+          <div class="life-kv"><span>${t('life.skills.xp')}</span><b data-b="opXp">–</b></div>
+          <div class="life-kv"><span>${t('life.skills.level')}</span><b data-b="opLevel">–</b></div>
+        </div>
+        <div class="life-hint">${t('life.skills.hint')}</div>
+      </div>
+    </section>
+
+    <section class="card life-card">
+      <div class="card-head">
+        <div class="card-head-main">
+          <div class="card-title">${t('life.node.title')}</div>
+          <div class="card-sub">${t('life.node.sub')}</div>
+        </div>
+        <div class="card-tools">${icon('cpu')}</div>
+      </div>
+      <div class="card-body">
+        <div class="life-split">
+          <div>
+            <div class="life-kv"><span>${t('life.node.tier')}</span><b data-b="lnTier">–</b></div>
+            <div class="life-kv"><span>${t('life.node.acc')}</span><b data-b="lnAcc">–</b></div>
+          </div>
+          <div>
+            <div class="life-kv"><span>${t('life.node.vram')}</span><b data-b="lnVram">–</b></div>
+            <div class="life-kv"><span>${t('life.node.ram')}</span><b data-b="lnRam">–</b></div>
+          </div>
+        </div>
+        <div class="runway-note" data-b="lnState">–</div>
+        <button class="btn btn-sm btn-block" data-action="goto-tab" data-tab="ai">${icon('ai')}${t('life.node.open')}</button>
+        <div class="life-hint">${t('ai.node.hint')}</div>
+      </div>
+    </section>
+  `;
+
+  const $ = (s) => container.querySelector(s);
+  const refs = {
+    mHpBar: $('[data-b="mHpBar"]'),
+    mHpVal: $('[data-b="mHpVal"]'),
+    mStamBar: $('[data-b="mStamBar"]'),
+    mStamVal: $('[data-b="mStamVal"]'),
+    mFocusBar: $('[data-b="mFocusBar"]'),
+    mFocusVal: $('[data-b="mFocusVal"]'),
+    mStressBar: $('[data-b="mStressBar"]'),
+    mStressVal: $('[data-b="mStressVal"]'),
+    mSleepBar: $('[data-b="mSleepBar"]'),
+    mSleepVal: $('[data-b="mSleepVal"]'),
+    opsUptime: $('[data-b="opsUptime"]'),
+    opsHealth: $('[data-b="opsHealth"]'),
+    opsWatchdog: $('[data-b="opsWatchdog"]'),
+    opsBackup: $('[data-b="opsBackup"]'),
+    opsDrill: $('[data-b="opsDrill"]'),
+    drillBtn: $('[data-b="drillBtn"]'),
+    drillHint: $('[data-b="drillHint"]'),
+    skillsSub: $('[data-b="skillsSub"]'),
+    opXp: $('[data-b="opXp"]'),
+    opLevel: $('[data-b="opLevel"]'),
+    lnTier: $('[data-b="lnTier"]'),
+    lnAcc: $('[data-b="lnAcc"]'),
+    lnVram: $('[data-b="lnVram"]'),
+    lnRam: $('[data-b="lnRam"]'),
+    lnState: $('[data-b="lnState"]'),
+  };
+  const contRefs = {};
+  for (const c of CONTAINER_ORDER) contRefs[c] = container.querySelector(`[data-c="ops-${c}"]`);
+  const skillRefs = {};
+  for (const key of SKILLS) {
+    skillRefs[key] = {
+      bar: container.querySelector(`[data-b="skBar-${key}"]`),
+      lv: container.querySelector(`[data-b="skLv-${key}"]`),
+    };
+  }
+
+  function setBar(el, pct, cls) {
+    el.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
+    el.className = `bar-fill ${cls}`;
+  }
+
+  function update(state) {
+    const o = state.operator;
+    const ops = state.ops;
+
+    // ── wellbeing ──
+    const hpPct = (o.hp / o.maxHp) * 100;
+    setBar(refs.mHpBar, hpPct, levelClass(hpPct, 55, 30));
+    refs.mHpVal.textContent = `${Math.round(o.hp)}/${o.maxHp}`;
+    setBar(refs.mStamBar, o.stamina, levelClass(o.stamina, 40, 20));
+    refs.mStamVal.textContent = `${Math.round(o.stamina)}%`;
+    setBar(refs.mFocusBar, o.focus, levelClass(o.focus, 40, 20));
+    refs.mFocusVal.textContent = `${Math.round(o.focus)}%`;
+    setBar(refs.mStressBar, o.stress, o.stress >= 70 ? 'is-crimson' : o.stress >= 45 ? 'is-amber' : 'is-emerald');
+    refs.mStressVal.textContent = `${Math.round(o.stress)}%${o.stress >= 70 ? ' ⚠' : ''}`;
+    refs.mStressVal.className = `meter-val ${o.stress >= 70 ? 'c-crimson' : ''}`;
+    refs.mStressVal.title = o.stress >= 70 ? t('life.stressWarn') : '';
+    setBar(refs.mSleepBar, (o.sleepDebtH / 10) * 100, o.sleepDebtH >= 5 ? 'is-crimson' : o.sleepDebtH >= 2.5 ? 'is-amber' : 'is-cyan');
+    refs.mSleepVal.textContent = t('life.sleepVal', { h: o.sleepDebtH.toFixed(1) });
+
+    // ── system ops ──
+    for (const c of CONTAINER_ORDER) {
+      const st = ops.containers[c].status;
+      const el = contRefs[c];
+      if (el.textContent !== st) el.textContent = st;
+      el.className = `cont-status ${statusClass(st)}`;
+    }
+    refs.opsUptime.textContent = `${ops.uptimePct.toFixed(2)}%`;
+    refs.opsHealth.textContent = `${ops.sysHealthPct}%`;
+    refs.opsHealth.className = ops.sysHealthPct >= 80 ? 'c-emerald' : ops.sysHealthPct >= 55 ? 'c-amber' : 'c-crimson';
+    refs.opsWatchdog.textContent = ops.lastWatchdogClock == null
+      ? t('life.ops.watchdogNone', { n: ops.watchdogChecks })
+      : t('life.ops.watchdogVal', { n: ops.watchdogChecks, hm: fmtHM(ops.lastWatchdogClock) });
+    const bk = ops.lastBackup;
+    if (bk && bk.status !== 'NONE' && bk.clock != null) {
+      refs.opsBackup.textContent = t('life.ops.backupVal', { day: bk.day, status: bk.status });
+      refs.opsBackup.className = bk.status === 'OK' ? 'c-emerald' : 'c-crimson';
+    } else {
+      refs.opsBackup.textContent = t('life.ops.backupNone');
+      refs.opsBackup.className = 'dim';
+    }
+    const drill = ops.restoreDrill;
+    refs.opsDrill.textContent = drill.verified ? t('life.ops.verified') : t('life.ops.notVerified');
+    refs.opsDrill.className = drill.verified ? 'c-emerald' : 'c-amber';
+    const today = dayOf(state.clockMin);
+    const drilledToday = drill.lastDrillDay === today;
+    refs.drillBtn.classList.toggle('is-disabled', drilledToday);
+    refs.drillHint.textContent = drilledToday ? t('life.ops.drillDone', { day: today }) : t('life.ops.drillHint');
+
+    // ── skills ──
+    refs.skillsSub.textContent = t('life.skills.sub', { xp: o.xp, lv: o.level });
+    for (const key of SKILLS) {
+      const s = o.skills[key];
+      const maxed = s.lv >= 5;
+      const pct = maxed ? 100 : s.pct;
+      skillRefs[key].bar.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
+      skillRefs[key].bar.className = `bar-fill ${maxed ? 'is-emerald' : pct >= 66 ? 'is-cyan' : pct >= 33 ? 'is-violet' : 'is-amber'}`;
+      skillRefs[key].lv.textContent = maxed ? t('life.skills.max') : t('life.skills.lv', { lv: s.lv });
+      skillRefs[key].lv.className = `skill-lv ${maxed ? 'c-emerald' : ''}`;
+    }
+    refs.opXp.textContent = String(o.xp);
+    refs.opLevel.textContent = String(o.level);
+
+    // ── AI node summary ──
+    const ai = state.ai;
+    const relay = state.energy.relays.AI_NODE;
+    const inv = state.energy.inverter;
+    const running = !!(relay && relay.on && !inv.blackout);
+    refs.lnTier.textContent = ai.label;
+    refs.lnAcc.textContent = `${Math.round(ai.accuracy * 100)}%`;
+    refs.lnVram.textContent = `${ai.vramGB.toFixed(1)} GB`;
+    refs.lnRam.textContent = `${ai.ramGB.toFixed(1)} GB`;
+    refs.lnState.textContent = running
+      ? t('life.node.relayOn', { w: Math.round(relay.drawW || relay.watts) })
+      : t('life.node.relayOff');
+    refs.lnState.className = `runway-note ${running ? '' : 'is-warn'}`;
+  }
+
+  return { update };
+}

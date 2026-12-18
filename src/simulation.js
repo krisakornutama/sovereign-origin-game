@@ -1,0 +1,990 @@
+// src/simulation.js — game physics: 1 tick = 1 game minute. Pure logic (no DOM), Node-testable.
+//
+// SIM LAYER: every formula in this file is the game's simulation layer. Field names that
+// mirror sovereign-origin tables (Relay, EnergyReading, FarmPlot, FarmSoilReading, CompostBatch,
+// LivestockGroup, AlertEvent...) keep the upstream naming; simulation-only fields use game* or
+// are documented here. Real upstream constants come from data/seed/sovereign-origin.seed.json.
+
+import { clearAlert, pushAlert } from './alerts.js';
+import { computeRunwayDays, stepOps } from './ops.js';
+import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
+import { stepWeather } from './weather.js';
+import { clamp, dayOf, hourOf, minuteOfDay, round } from './util.js';
+
+const FALLBACK_TIER = { id: '8B', label: 'LOCAL 8B', gamePowerW: 230, gameRamGB: 6.4, gameVramGB: 4.8, gameAccuracy: 0.86 };
+
+export function getAiTier(seed, tierId) {
+  return (seed.aiTiers || []).find((t) => t.id === tierId) || (seed.aiTiers || [])[0] || FALLBACK_TIER;
+}
+
+/** Ideal PV output (W) at a fractional hour — bell curve 06:00–18:00, 0 at night, peak solarPeakW at noon. */
+export function solarIdealW(hour, C) {
+  const s = C.solarWindow.startHour;
+  const e = C.solarWindow.endHour;
+  if (hour <= s || hour >= e) return 0;
+  return C.solarPeakW * Math.pow(Math.sin((Math.PI * (hour - s)) / (e - s)), 1.2);
+}
+
+/** Raw PV output including the weather multiplier (before MPPT efficiency). */
+export function solarRawW(hour, weather, C) {
+  const factor = C.weatherSolarFactor[weather] ?? 1;
+  return solarIdealW(hour, C) * factor;
+}
+
+export function computeFocus(state) {
+  const o = state.operator;
+  return clamp(0.62 * o.stamina + 0.35 * (100 - o.stress) - o.sleepDebtH * 6, 5, 100);
+}
+
+export function computeRunway(state) {
+  return computeRunwayDays(state);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tick sections
+// ─────────────────────────────────────────────────────────────────────────────
+
+function stepEnergy(state, seed, wx, events) {
+  const C = seed.constants;
+  const E = state.energy;
+  const B = E.battery;
+  const relays = E.relays;
+  const hour = hourOf(state.clockMin);
+  const blackout = E.inverter.blackout;
+  const tier = getAiTier(seed, state.ai.tier);
+
+  // PV + MPPT
+  const solarW = solarRawW(hour, wx.weather, C);
+  const mpptW = solarW * C.mpptEfficiency;
+
+  // Freezer thermostat (hysteresis idleStop..idleStart). Compressor only draws power when cooling.
+  const F = state.freezer;
+  const fr = relays.FREEZER;
+  let cooling = !!F.cooling;
+  if (!fr || !fr.on || blackout) cooling = false;
+  else if (cooling && F.tempC <= C.freezer.idleStopC) cooling = false;
+  else if (!cooling && F.tempC >= C.freezer.idleStartC) cooling = true;
+  F.cooling = cooling;
+
+  // Loads: effective = relay ON and inverter has power
+  let loadW = 0;
+  for (const [key, r] of Object.entries(relays)) {
+    if (!r.on || blackout) {
+      r.effectiveOn = false;
+      r.drawW = 0;
+      continue;
+    }
+    r.effectiveOn = true;
+    let w = r.watts;
+    if (key === 'AI_NODE') {
+      w = tier.gamePowerW;
+      r.watts = w;
+    }
+    if (key === 'FREEZER') w = cooling ? r.nominalWatts ?? r.watts : 0;
+    r.drawW = w;
+    loadW += w;
+  }
+
+  // Net power and surplus diversion (only when the battery is full)
+  let netW = mpptW - loadW;
+  let diversionW = 0;
+  const surplusAvail = B.soc >= 99.95 && netW > 0 ? netW : 0;
+  const divCap = diversionCapacityW(state);
+  if (divCap > 0 && surplusAvail > 0) {
+    diversionW = Math.min(divCap, surplusAvail);
+    netW -= diversionW;
+  }
+
+  // Integrate battery energy: dSOC% = (netW / 60 Wh per min) / capacityWh * 100
+  const sohFactor = Math.max(0.5, B.soh / 100);
+  const capacityWh = C.energyCapacityKwh * 1000 * sohFactor;
+  const dSoc = (netW / 60 / capacityWh) * 100;
+  B.soc = clamp(B.soc + dSoc, 0, 100);
+
+  // Manual override wears the cells when held below the cut-off
+  if (E.inverter.manualOverride && B.soc < C.blackoutSocPct) {
+    B.soh = Math.max(60, B.soh - 0.006);
+  }
+
+  // Blackout state machine
+  if (!E.inverter.blackout && B.soc < C.blackoutSocPct && !E.inverter.manualOverride) {
+    E.inverter.blackout = true;
+    E.inverter.online = false;
+    state.stats.blackouts += 1;
+    pushAlert(state, events, {
+      key: 'INVERTER_BLACKOUT',
+      severity: 'critical',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.blackout',
+      titleParams: { soc: round(B.soc, 1) },
+      cooldownMin: 60,
+    });
+  } else if (E.inverter.blackout && B.soc >= C.blackoutRecoverySocPct) {
+    E.inverter.blackout = false;
+    E.inverter.online = true;
+    clearAlert(state, 'INVERTER_BLACKOUT');
+    pushAlert(state, events, {
+      key: `INVERTER_RESTORE:${Math.floor(state.clockMin / 60)}`,
+      severity: 'info',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.restored',
+      titleParams: { soc: round(B.soc, 1) },
+      cooldownMin: 0,
+    });
+  }
+
+  // Electrical telemetry
+  B.voltage = 44 + 8 * (B.soc / 100);
+  B.currentA = netW / B.voltage;
+  const eqTemp = 18 + 0.4 * wx.tempC + 4 * (solarW / C.solarPeakW) + 4 * Math.min(1, Math.abs(netW) / 1200) + (E.inverter.manualOverride ? 6 : 0);
+  B.tempC = clamp(B.tempC + (eqTemp - B.tempC) * 0.012, 5, 70);
+
+  E.solarW = solarW;
+  E.mpptW = mpptW;
+  E.netW = netW;
+  E.pvVoltage = mpptW > 5 ? 74 + 8 * (mpptW / C.solarPeakW) : 0;
+  E.pvCurrent = E.pvVoltage > 0 ? mpptW / E.pvVoltage : 0;
+  E.inverter.loadW = loadW;
+  E.inverter.surplusW = surplusAvail;
+  E.inverter.diversionW = diversionW;
+
+  // Battery alerts
+  if (B.soc < C.blackoutSocPct + 5) {
+    pushAlert(state, events, {
+      key: 'BATT_CRITICAL',
+      severity: 'critical',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.batt_critical',
+      titleParams: { soc: round(B.soc, 1) },
+      cooldownMin: 90,
+    });
+  } else if (B.soc >= C.blackoutSocPct + 10) {
+    clearAlert(state, 'BATT_CRITICAL');
+  }
+  if (B.soc < 25) {
+    pushAlert(state, events, {
+      key: 'BATT_LOW',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.batt_low',
+      titleParams: { soc: round(B.soc, 1) },
+      cooldownMin: 180,
+    });
+  } else if (B.soc >= 30) {
+    clearAlert(state, 'BATT_LOW');
+  }
+  if (B.tempC > C.batteryHotC) {
+    pushAlert(state, events, {
+      key: 'BATT_HOT',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.batt_hot',
+      titleParams: { temp: round(B.tempC, 1) },
+      cooldownMin: 120,
+    });
+  } else if (B.tempC < C.batteryHotC - 3) {
+    clearAlert(state, 'BATT_HOT');
+  }
+
+  // Counters for fail states
+  if (B.soc <= 0.01) state.counters.batteryZeroMin += 1;
+  else state.counters.batteryZeroMin = 0;
+  if (E.inverter.blackout) state.counters.blackoutMin += 1;
+}
+
+function stepFreezer(state, seed, wx, events) {
+  const C = seed.constants;
+  const F = state.freezer;
+  const ambient = wx.tempC + 1.5;
+  F.ambientC = ambient;
+  const dT = C.freezer.kLossPerMin * (ambient - F.tempC) - (F.cooling ? C.freezer.coolRatePerMin * Math.max(0, F.tempC - C.freezer.coolTowardC) : 0);
+  F.tempC = clamp(F.tempC + dT, -2, Math.max(ambient, 45));
+
+  if (F.tempC > C.freezer.criticalC) {
+    pushAlert(state, events, {
+      key: 'FREEZER_CRIT',
+      severity: 'critical',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.freezer_critical',
+      titleParams: { temp: round(F.tempC, 1) },
+      cooldownMin: 60,
+    });
+  } else if (F.tempC > C.freezer.spoilC) {
+    pushAlert(state, events, {
+      key: 'FREEZER_WARN',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.freezer_warn',
+      titleParams: { temp: round(F.tempC, 1) },
+      cooldownMin: 90,
+    });
+  }
+  if (F.tempC < C.freezer.criticalC - 2) clearAlert(state, 'FREEZER_CRIT');
+  if (F.tempC < C.freezer.spoilC - 2) clearAlert(state, 'FREEZER_WARN');
+
+  if (F.tempC > C.freezer.criticalC) state.counters.freezerOver12Min += 1;
+  else state.counters.freezerOver12Min = 0;
+}
+
+function stepFood(state, seed, events) {
+  const C = seed.constants;
+  const F = state.freezer;
+  const food = state.food;
+
+  // Spoilage only when the freezer is above the 8°C threshold
+  if (F.tempC > C.freezer.spoilC) {
+    const lambda = C.freezer.spoilageLambdaPerMinPerC * (F.tempC - C.freezer.spoilC);
+    const lost = food.kcalFresh * (1 - Math.exp(-lambda));
+    if (lost > 0) {
+      food.kcalFresh = Math.max(0, food.kcalFresh - lost);
+      food.spoiledTotalKcal += lost;
+      state.stats.spoiledKcal += lost;
+    }
+    food.spoilageRate = clamp(1 - Math.exp(-lambda * 1440), 0, 1);
+  } else {
+    food.spoilageRate = 0;
+  }
+
+  // Operator eats: 50% fresh / 50% dry when both are available
+  const need = food.dailyBurnKcal / 1440;
+  const fromFresh = Math.min(food.kcalFresh, need * 0.5);
+  food.kcalFresh -= fromFresh;
+  let rest = need - fromFresh;
+  const fromDry = Math.min(food.kcalDry, rest);
+  food.kcalDry -= fromDry;
+  rest -= fromDry;
+  if (rest > 0) {
+    const moreFresh = Math.min(food.kcalFresh, rest);
+    food.kcalFresh -= moreFresh;
+    rest -= moreFresh;
+  }
+  if (rest > 1e-6) food.shortfallToday = (food.shortfallToday || 0) + rest;
+
+  const runway = computeRunwayDays(state);
+  if (runway < 0.02) state.counters.zeroFoodMin += 1;
+  else state.counters.zeroFoodMin = 0;
+
+  if (runway < C.runwayCriticalDays) {
+    pushAlert(state, events, {
+      key: 'FOOD_CRITICAL',
+      severity: 'critical',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.food_critical',
+      titleParams: { days: round(runway, 1) },
+      cooldownMin: 180,
+    });
+  } else {
+    if (runway >= C.runwayCriticalDays + 3) clearAlert(state, 'FOOD_CRITICAL');
+    if (runway < C.runwayWarnDays) {
+      pushAlert(state, events, {
+        key: 'FOOD_LOW',
+        severity: 'warn',
+        channel: 'LINE',
+        titleKey: 'alert.food_low',
+        titleParams: { days: round(runway, 1) },
+        cooldownMin: 240,
+      });
+    } else if (runway >= C.runwayWarnDays + 4) {
+      clearAlert(state, 'FOOD_LOW');
+    }
+  }
+  if (runway < 0.02) {
+    pushAlert(state, events, {
+      key: 'STARVATION',
+      severity: 'critical',
+      channel: 'TELEGRAM',
+      titleKey: 'alert.starvation',
+      cooldownMin: 360,
+    });
+  }
+}
+
+function stepLivestock(state, seed, wx, events) {
+  const L = state.farm.livestock;
+  L.tempC = wx.tempC + 1;
+
+  // Feed
+  L.feedKg = Math.max(0, L.feedKg - L.feedPerDayKg / 1440);
+  if (L.feedKg <= 0.001) {
+    pushAlert(state, events, {
+      key: 'FEED_EMPTY',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.feed_empty',
+      cooldownMin: 360,
+    });
+  } else if (L.feedKg > 1) {
+    clearAlert(state, 'FEED_EMPTY');
+  }
+
+  // Stress drifts toward a target driven by heat and feed
+  let target = 12;
+  if (L.tempC > 33) target += (L.tempC - 33) * 5;
+  if (L.feedKg <= 0) target += 35;
+  L.stress = clamp(L.stress + (clamp(target, 0, 100) - L.stress) * 0.0025, 0, 100);
+
+  // Egg production (kcal enters fresh storage continuously)
+  if (L.feedKg > 0 && L.stress < 60) {
+    const heatFactor = L.tempC > 35 ? 0.7 : 1;
+    const eggsPerMin = (L.eggsPerDay * (1 - L.stress / 150) * heatFactor) / 1440;
+    L.eggsToday += eggsPerMin;
+    state.food.kcalFresh += eggsPerMin * L.kcalPerEgg;
+    state.stats.eggsProduced += eggsPerMin;
+  }
+}
+
+function stepCompost(state, seed, events) {
+  const c = state.farm.compost;
+  c.wasteKg = Math.min(60, c.wasteKg + 0.45 / 1440);
+  const b = c.batch;
+  if (b && b.progressDays < b.totalDays) {
+    b.progressDays = Math.min(b.totalDays, b.progressDays + 1 / 1440);
+    if (b.progressDays >= b.totalDays) {
+      b.status = 'ready';
+      pushAlert(state, events, {
+        key: `COMPOST_READY:${b.id}`,
+        severity: 'info',
+        channel: 'DISCORD',
+        titleKey: 'alert.compost_ready',
+        cooldownMin: 0,
+      });
+    } else {
+      b.status = b.progressDays < b.totalDays * 0.4 ? 'active' : 'curing';
+    }
+  }
+}
+
+function stepFarm(state, seed, wx, hour, events) {
+  const farm = state.farm;
+  const relays = state.energy.relays;
+  const blackout = state.energy.inverter.blackout;
+  const sun = Math.max(0, Math.sin((Math.PI * (hour - 6)) / 12));
+
+  // Rain refills the tank and wets the soil
+  const rainRefill = { HEAVY_RAIN: 1.8, STORM: 3.0, CLOUDY: 0.1, SUNNY: 0 }[wx.weather] || 0;
+  farm.water.tankL = clamp(farm.water.tankL + rainRefill, 0, farm.water.capacityL);
+
+  // SIM LAYER: evapotranspiration minus rain input, with field-capacity drainage so heavy
+  // storms never drown the beds (equilibrium ≈ 84% moisture).
+  const rainIn = { HEAVY_RAIN: 0.004, STORM: 0.0065, CLOUDY: 0.0005, SUNNY: 0 }[wx.weather] || 0;
+  const FIELD_CAPACITY = 84;
+  for (const plot of farm.plots) {
+    const evap = (0.0022 + 0.0038 * sun * (wx.tempC / 28)) * (plot.thirst || 1) * (plot.status === 'growing' ? 1 : 0.75);
+    let m = plot.moisture - evap + rainIn;
+    if (m > FIELD_CAPACITY) m -= Math.min(m - FIELD_CAPACITY, 0.02); // excess drains / leaches away
+    plot.moisture = clamp(m, 0, 96);
+  }
+
+  // Water pump irrigation (300 W from the inverter, water from the tank).
+  // SIM LAYER: the pump only tops up beds below 80% and stops at 80% (never over-waters wet
+  // beds): +0.9%/min for up to 30 min. Rule-02 fires when the driest bed drops under 35%.
+  const pumpOn = relays.WATER_PUMP.on && !blackout;
+  if (pumpOn) {
+    if (farm.water.tankL > 0.01) {
+      let draw = 0;
+      for (const plot of farm.plots) {
+        if (plot.moisture < 80) {
+          plot.moisture = Math.min(80, plot.moisture + 0.9);
+          draw += 0.55;
+        }
+      }
+      farm.water.tankL = Math.max(0, farm.water.tankL - draw);
+      clearAlert(state, 'TANK_EMPTY');
+    } else {
+      pushAlert(state, events, {
+        key: 'TANK_EMPTY',
+        severity: 'warn',
+        channel: 'LINE',
+        titleKey: 'alert.tank_empty',
+        cooldownMin: 120,
+      });
+    }
+  } else if (farm.water.tankL > 5) {
+    clearAlert(state, 'TANK_EMPTY');
+  }
+
+  // Crop growth, nutrient consumption, health
+  for (const plot of farm.plots) {
+    if (plot.dead) continue;
+    if (plot.status === 'growing') {
+      const m = plot.moisture;
+      let comfort;
+      if (m < 28) comfort = 0.1; // severe drought — crop dies within ~1.5 days unless watered
+      else if (m < 40) comfort = 0.55; // dry — slow growth
+      else if (m <= 84) comfort = 1; // optimal band
+      else if (m <= 90) comfort = 0.55; // wet
+      else comfort = 0.15; // waterlogged
+
+      const npk = Math.min(plot.n, plot.p, plot.k);
+      const npkFactor = npk >= 30 ? 1 : npk >= 15 ? 0.8 : 0.55;
+      const healthFactor = 0.45 + 0.55 * (plot.health / 100);
+      const rate = (100 / (plot.growDays * 1440)) * comfort * npkFactor * healthFactor;
+      plot.growth = clamp(plot.growth + rate, 0, 100);
+
+      // SIM LAYER: nutrient draw at full comfort ≈ N 0.65 / P 0.36 / K 0.50 points per day
+      plot.n = Math.max(0, plot.n - 0.00045 * comfort);
+      plot.p = Math.max(0, plot.p - 0.00025 * comfort);
+      plot.k = Math.max(0, plot.k - 0.00035 * comfort);
+
+      if (comfort >= 0.9 && npkFactor >= 0.8) plot.health = Math.min(100, plot.health + 0.02);
+      else if (comfort <= 0.15) plot.health = Math.max(0, plot.health - 0.06);
+      else if (comfort < 0.9) plot.health = Math.max(0, plot.health - 0.005);
+      else if (npkFactor < 0.8) plot.health = Math.max(0, plot.health - 0.004);
+
+      if (plot.health <= 0) {
+        plot.dead = true;
+        plot.status = 'fallow';
+        plot.growth = 0;
+        state.stats.cropsLost += 1;
+        pushAlert(state, events, {
+          key: `CROP_DIED:${plot.id}:${Math.floor(state.clockMin / 1440)}`,
+          severity: 'critical',
+          channel: 'TELEGRAM',
+          titleKey: 'alert.crop_died',
+          titleParams: { plot: plot.id },
+          cooldownMin: 0,
+        });
+      } else if (plot.growth >= 100) {
+        plot.growth = 100;
+        plot.status = 'ready';
+        pushAlert(state, events, {
+          key: `CROP_READY:${plot.id}:${Math.floor(state.clockMin / 1440)}`,
+          severity: 'info',
+          channel: 'DISCORD',
+          titleKey: 'alert.crop_ready',
+          titleParams: { plot: plot.id },
+          cooldownMin: 0,
+        });
+      }
+    } else if (plot.status === 'ready') {
+      if (plot.moisture > 92 || plot.moisture < 20) plot.health = clamp(plot.health - 0.02, 0, 100);
+      if (plot.health <= 0) {
+        plot.dead = true;
+        plot.status = 'fallow';
+        plot.growth = 0;
+        state.stats.cropsLost += 1;
+      }
+    }
+  }
+
+  // Soil dryness alert (driest active plot)
+  const active = farm.plots.filter((p) => !p.dead && p.status !== 'fallow');
+  const minM = active.length ? Math.min(...active.map((p) => p.moisture)) : 100;
+  if (minM < 30) {
+    pushAlert(state, events, {
+      key: 'SOIL_DRY',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.soil_dry',
+      titleParams: { moisture: Math.round(minM) },
+      cooldownMin: 180,
+    });
+  } else if (minM >= 38) {
+    clearAlert(state, 'SOIL_DRY');
+  }
+
+  stepLivestock(state, seed, wx, events);
+  stepCompost(state, seed, events);
+}
+
+function stepOperator(state, seed, hour, events) {
+  const o = state.operator;
+  const asleep = hour >= 22 || hour < 6;
+
+  // Stress: creeps while awake, recovers overnight, spikes under crisis conditions
+  let dStress = asleep ? -0.012 : 0.0035;
+  if (state.energy.inverter.blackout) dStress += 0.025;
+  if (state.freezer.tempC > seed.constants.freezer.criticalC) dStress += 0.02;
+  if (o.sleepDebtH > 4) dStress += 0.012;
+  o.stress = clamp(o.stress + dStress, 0, 100);
+
+  // Stamina
+  if (asleep) o.stamina = clamp(o.stamina + 0.02, 0, 100);
+  else o.stamina = clamp(o.stamina - 0.008, 0, 100);
+
+  // Sleep debt: +0.25 h per awake hour, −0.15 h per night hour (net ≈ +3.6 h/day without REST)
+  if (!asleep) o.sleepDebtH = Math.min(16, o.sleepDebtH + 0.25 / 60);
+  else o.sleepDebtH = Math.max(0, o.sleepDebtH - 0.15 / 60);
+
+  // HP
+  if (o.stress > 85) o.hp = clamp(o.hp - 0.01, 0, o.maxHp);
+  else if (o.hp < o.maxHp) o.hp = clamp(o.hp + (asleep ? 0.004 : 0.002), 0, o.maxHp);
+  if (o.sleepDebtH > 8 && o.stress > 70) o.hp = clamp(o.hp - 0.004, 0, o.maxHp);
+
+  o.focus = computeFocus(state);
+
+  if (o.stress >= 99.5) state.counters.stress100Min += 1;
+  else if (o.stress < 95) state.counters.stress100Min = 0;
+
+  if (o.stress > 85) {
+    pushAlert(state, events, {
+      key: 'BURNOUT_RISK',
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.burnout_risk',
+      titleParams: { stress: Math.round(o.stress) },
+      cooldownMin: 120,
+    });
+  } else if (o.stress < 75) {
+    clearAlert(state, 'BURNOUT_RISK');
+  }
+}
+
+function updateHistory(state, seed, clock) {
+  const every = seed.constants.sim.historySampleEveryGameMin;
+  const max = seed.constants.sim.historySamples;
+  if (((clock % every) + every) % every !== 0) return;
+  const h = state.energy.history;
+  h.push({
+    t: clock,
+    solarW: Math.round(state.energy.solarW),
+    loadW: Math.round(state.energy.inverter.loadW),
+    soc: round(state.energy.battery.soc, 1),
+    freezerC: round(state.freezer.tempC, 2),
+  });
+  if (h.length > max) h.splice(0, h.length - max);
+}
+
+function dailyRollover(state) {
+  state.stats.daysCompleted = dayOf(state.clockMin) - 1;
+  state.stats.eggsYesterday = round(state.farm.livestock.eggsToday, 1);
+  state.farm.livestock.eggsToday = 0;
+  state.food.shortfallToday = 0;
+  // if a crop is still sitting "ready" for a whole day, remember it in stats (no mechanical effect)
+  state.stats.readyPlots = state.farm.plots.filter((p) => p.status === 'ready' && !p.dead).length;
+}
+
+function checkEndConditions(state, seed, events) {
+  if (state.status !== 'playing') return;
+  const C = seed.constants;
+  const c = state.counters;
+  const runway = computeRunwayDays(state);
+
+  // Victory: survive the full 90-day arc with runway >= 30 days, containers OK and HP > 0
+  // (skipped in Endless mode, where the run continues past Day 90 and only defeat can end it)
+  if (!state.endless && state.clockMin >= C.victoryDay * 1440) {
+    if (runway >= C.victoryMinRunwayDays && worstContainerStatus(state) === 'OK' && state.operator.hp > 0) {
+      state.status = 'victory';
+      events.push({ type: 'system', code: 'victory' });
+      return;
+    }
+  }
+
+  let reason = null;
+  if (c.zeroFoodMin >= 1440) reason = 'STARVATION';
+  else if (state.operator.hp <= 0) reason = 'COLLAPSED';
+  else if (c.stress100Min >= 720) reason = 'BURNOUT';
+  else if (c.batteryZeroMin >= 360 && c.freezerOver12Min >= 360) reason = 'SYSTEM_COLLAPSE';
+  if (reason) {
+    state.status = 'defeat';
+    state.defeatReason = reason;
+    events.push({ type: 'system', code: 'defeat', reason });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Public tick API
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Advance the simulation by one game minute. Returns emitted events. */
+export function stepMinute(state, seed) {
+  const events = [];
+  if (state.status !== 'playing') return events;
+
+  state.clockMin += 1;
+  state.stats.ticks += 1;
+  const clock = state.clockMin;
+  const minute = minuteOfDay(clock);
+  const hour = minute / 60;
+
+  const wx = stepWeather(state, seed, events);
+  stepEnergy(state, seed, wx, events);
+  stepFreezer(state, seed, wx, events);
+  stepFood(state, seed, events);
+  stepFarm(state, seed, wx, hour, events);
+  stepOperator(state, seed, hour, events);
+  evaluateRules(state, seed, events);
+  stepOps(state, seed, events);
+  updateHistory(state, seed, clock);
+  if (minute === 0) dailyRollover(state);
+  checkEndConditions(state, seed, events);
+  return events;
+}
+
+/** Advance N game minutes (used by REST / MEDITATION / STUDY and headless sims). */
+export function advanceMinutes(state, seed, n) {
+  const events = [];
+  for (let i = 0; i < n; i++) {
+    if (state.status !== 'playing') break;
+    const ev = stepMinute(state, seed);
+    for (const e of ev) events.push(e);
+  }
+  return events;
+}
+
+/**
+ * Build a plausible 24h history ending exactly at the current clock + SOC, so the 24H chart
+ * is meaningful on Day 1 before a full day has actually been simulated.
+ * Uses the same solar/load shapes with a zero-mean net-power deviation (SOC ends at its start value).
+ */
+export function buildInitialHistory(state, seed) {
+  const C = seed.constants;
+  const step = C.sim.historySampleEveryGameMin;
+  const n = C.sim.historySamples; // 145 samples → 144 intervals = 24h
+  const end = state.clockMin;
+  const start = end - (n - 1) * step;
+  const net = [];
+  const solar = [];
+  const load = [];
+  for (let i = 0; i < n; i++) {
+    const t = start + i * step;
+    const h = hourOf(t);
+    const s = solarIdealW(h, C) * 0.9; // yesterday was mostly sunny
+    const base = 430 + 140 * Math.exp(-((h - 8.5) ** 2) / 6) + 190 * Math.exp(-((h - 20) ** 2) / 8) + 70 * Math.exp(-((h - 13) ** 2) / 10);
+    const l = base * (s > 0 ? 1.05 : 0.85);
+    const mppt = s * C.mpptEfficiency;
+    solar.push(Math.round(s));
+    load.push(Math.round(l));
+    net.push(mppt - l);
+  }
+  const mean = net.reduce((a, b) => a + b, 0) / net.length;
+  const capacityWh = C.energyCapacityKwh * 1000;
+  let soc = 0;
+  const socks = [0];
+  for (let i = 0; i < n - 1; i++) {
+    soc += ((net[i] - mean) / 60 / capacityWh) * 100;
+    socks.push(soc);
+  }
+  const offset = state.energy.battery.soc - socks[n - 1];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push({
+      t: start + i * step,
+      solarW: solar[i],
+      loadW: load[i],
+      soc: round(clamp(offset + socks[i], 8, 99), 1),
+      freezerC: 3.8,
+    });
+  }
+  state.energy.history = out;
+  return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Player actions (mutate state, return events / {ok, reason, events})
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Set a relay ON/OFF. Manual toggles pass the anti-chatter guard (min interval + rapid-command lock). */
+export function setRelay(state, seed, key, on, by = 'manual') {
+  const events = [];
+  const C = seed.constants;
+  const relay = state.energy.relays[key];
+  if (!relay) return { ok: false, reason: 'unknown', events };
+  on = !!on;
+  if (relay.on === on) return { ok: true, events };
+
+  if (by === 'manual') {
+    const g = state.energy.relayGuard;
+    const clock = state.clockMin;
+    if ((g.lockedUntil[key] ?? -1) > clock) return { ok: false, reason: 'locked', events };
+    const last = g.lastToggleClock[key];
+    if (last != null && clock - last < C.relayGuard.gameMinIntervalMin) {
+      // SIM LAYER: the upstream real-time window (lockWindowMsReal = 60 s) is mapped to 60 game-min here.
+      const lockWindowMin = C.relayGuard.gameLockWindowMin ?? 60;
+      const arr = (g.attempts[key] || []).filter((t) => clock - t <= lockWindowMin);
+      arr.push(clock);
+      g.attempts[key] = arr;
+      if (arr.length >= C.relayGuard.lockThreshold) {
+        g.lockedUntil[key] = clock + C.relayGuard.gameLockDurationMin;
+        g.attempts[key] = [];
+        return { ok: false, reason: 'locked', events };
+      }
+      return { ok: false, reason: 'cooldown', events };
+    }
+    g.lastToggleClock[key] = clock;
+    g.attempts[key] = [];
+  }
+
+  relay.on = on;
+  if (key === 'AI_NODE') {
+    const tier = getAiTier(seed, state.ai.tier);
+    relay.watts = tier.gamePowerW;
+  }
+  state.stats.relayToggles += 1;
+  events.push({ type: 'relay', key, on, by });
+  return { ok: true, events };
+}
+
+export function toggleRelay(state, seed, key) {
+  const relay = state.energy.relays[key];
+  if (!relay) return { ok: false, reason: 'unknown', events: [] };
+  return setRelay(state, seed, key, !relay.on, 'manual');
+}
+
+/** MANUAL OVERRIDE: keep the inverter alive below 10% SOC (costs battery SoH). */
+export function setManualOverride(state, seed, on) {
+  const events = [];
+  const E = state.energy;
+  const C = seed.constants;
+  on = !!on;
+  if (E.inverter.manualOverride === on) return events;
+  E.inverter.manualOverride = on;
+  if (on) {
+    if (E.inverter.blackout) {
+      E.inverter.blackout = false;
+      E.inverter.online = true;
+      clearAlert(state, 'INVERTER_BLACKOUT');
+    }
+    pushAlert(state, events, {
+      key: `OVERRIDE_ON:${Math.floor(state.clockMin / 120)}`,
+      severity: 'warn',
+      channel: 'LINE',
+      titleKey: 'alert.override_on',
+      titleParams: { soc: round(E.battery.soc, 1) },
+      cooldownMin: 0,
+    });
+  } else {
+    pushAlert(state, events, {
+      key: `OVERRIDE_OFF:${Math.floor(state.clockMin / 120)}`,
+      severity: 'info',
+      channel: 'LINE',
+      titleKey: 'alert.override_off',
+      cooldownMin: 0,
+    });
+    if (E.battery.soc < C.blackoutRecoverySocPct) {
+      E.inverter.blackout = true;
+      E.inverter.online = false;
+      pushAlert(state, events, {
+        key: 'INVERTER_BLACKOUT',
+        severity: 'critical',
+        channel: 'TELEGRAM',
+        titleKey: 'alert.blackout',
+        titleParams: { soc: round(E.battery.soc, 1) },
+        cooldownMin: 60,
+      });
+    }
+  }
+  return events;
+}
+
+/** Select the local AI model tier (3B / 8B / 14B). Changes AI_NODE wattage + RAM footprint immediately. */
+export function setAiTier(state, seed, tierId) {
+  const tier = (seed.aiTiers || []).find((t) => t.id === tierId);
+  if (!tier) return [];
+  state.ai.tier = tier.id;
+  state.ai.label = tier.label;
+  state.ai.vramGB = tier.gameVramGB;
+  state.ai.ramGB = tier.gameRamGB;
+  state.ai.accuracy = tier.gameAccuracy;
+  if (state.energy.relays.AI_NODE) state.energy.relays.AI_NODE.watts = tier.gamePowerW;
+  return [{ type: 'sound', name: 'click' }];
+}
+
+function gainSkill(state, key, amount, events) {
+  const s = state.operator.skills[key];
+  if (!s) return;
+  s.pct += amount;
+  while (s.pct >= 100 && s.lv < 5) {
+    s.pct -= 100;
+    s.lv += 1;
+    events.push({ type: 'system', code: 'level_up', skill: key });
+  }
+  if (s.lv >= 5) s.pct = Math.min(s.pct, 100);
+}
+
+/** Harvest a ready plot → fresh kcal into storage, plot becomes fallow. */
+export function harvestPlot(state, seed, plotId) {
+  const events = [];
+  const plot = state.farm.plots.find((p) => p.id === plotId);
+  if (!plot || plot.dead || plot.status !== 'ready') return events;
+  const npk = Math.min(plot.n, plot.p, plot.k);
+  const factor = (0.55 + 0.45 * (plot.health / 100)) * (0.8 + 0.2 * clamp(npk / 60, 0, 1));
+  const kcal = Math.round(plot.yieldKcal * factor);
+  state.food.kcalFresh += kcal;
+  state.stats.harvests += 1;
+  state.stats.harvestedKcal += kcal;
+  plot.status = 'fallow';
+  plot.growth = 0;
+  plot.health = 70;
+  plot.harvestedClock = state.clockMin;
+  plot.lastYieldKcal = kcal;
+  state.operator.xp += 20;
+  gainSkill(state, 'soil', 5, events);
+  pushAlert(state, events, {
+    key: `HARVEST:${plot.id}:${state.clockMin}`,
+    severity: 'info',
+    channel: 'DISCORD',
+    titleKey: 'alert.harvest_ok',
+    titleParams: { plot: plot.id, kcal },
+    cooldownMin: 0,
+  });
+  return events;
+}
+
+/** Replant a fallow / harvested / dead plot. */
+export function replantPlot(state, seed, plotId) {
+  const events = [];
+  const plot = state.farm.plots.find((p) => p.id === plotId);
+  if (!plot || (plot.status === 'growing' && !plot.dead)) return events;
+  plot.status = 'growing';
+  plot.growth = 0;
+  plot.dead = false;
+  plot.health = 75;
+  plot.plantedClock = state.clockMin;
+  plot.lastYieldKcal = null;
+  pushAlert(state, events, {
+    key: `REPLANT:${plot.id}:${Math.floor(state.clockMin / 30)}`,
+    severity: 'info',
+    channel: 'DISCORD',
+    titleKey: 'alert.replanted',
+    titleParams: { plot: plot.id },
+    cooldownMin: 0,
+  });
+  return events;
+}
+
+/** Apply the ready compost batch to a plot: +25 N/P/K and +8 health. */
+export function applyCompost(state, seed, plotId) {
+  const events = [];
+  const c = state.farm.compost;
+  const b = c.batch;
+  const plot = state.farm.plots.find((p) => p.id === plotId);
+  if (!plot) return [{ type: 'toast', code: 'compost_not_ready' }];
+  if (!b || b.status !== 'ready') return [{ type: 'toast', code: 'compost_not_ready' }];
+  plot.n = Math.min(100, plot.n + 25);
+  plot.p = Math.min(100, plot.p + 25);
+  plot.k = Math.min(100, plot.k + 25);
+  if (!plot.dead) plot.health = Math.min(100, plot.health + 8);
+  c.batch = null;
+  state.stats.compostApplied += 1;
+  state.operator.xp += 12;
+  gainSkill(state, 'soil', 4, events);
+  pushAlert(state, events, {
+    key: `COMPOST_APPLIED:${plot.id}:${state.clockMin}`,
+    severity: 'info',
+    channel: 'DISCORD',
+    titleKey: 'alert.compost_applied',
+    titleParams: { plot: plot.id },
+    cooldownMin: 0,
+  });
+  return events;
+}
+
+/** Start a new hot-compost batch (needs >= 5 kg kitchen/coop waste). */
+export function startCompostBatch(state, seed) {
+  const events = [];
+  const c = state.farm.compost;
+  if (c.batch) return [{ type: 'toast', code: 'compost_busy' }];
+  if (c.wasteKg < 5) return [{ type: 'toast', code: 'compost_no_waste' }];
+  c.wasteKg -= 5;
+  c.batch = {
+    id: `batch-${state.clockMin}`,
+    method: 'hot',
+    status: 'active',
+    inputKg: 12,
+    outputKg: 6,
+    progressDays: 0,
+    totalDays: 18,
+    startedDay: dayOf(state.clockMin),
+    npkEstimate: { n: 2.1, p: 1.4, k: 1.8 },
+  };
+  pushAlert(state, events, {
+    key: `COMPOST_STARTED:${state.clockMin}`,
+    severity: 'info',
+    channel: 'DISCORD',
+    titleKey: 'alert.compost_started',
+    cooldownMin: 0,
+  });
+  return events;
+}
+
+/** Trade 3,200 kcal of dry stores for 10 kg of chicken feed. */
+export function buyFeed(state, seed) {
+  const events = [];
+  const L = state.farm.livestock;
+  const cost = 3200;
+  if (L.feedKg > L.feedMaxKg - 10) return [{ type: 'toast', code: 'feed_full' }];
+  if (state.food.kcalDry < cost) return [{ type: 'toast', code: 'no_food_to_trade' }];
+  state.food.kcalDry -= cost;
+  L.feedKg = Math.min(L.feedMaxKg, L.feedKg + 10);
+  pushAlert(state, events, {
+    key: `FEED_BOUGHT:${state.clockMin}`,
+    severity: 'info',
+    channel: 'SYSTEM',
+    titleKey: 'alert.feed_bought',
+    titleParams: { kg: 10 },
+    cooldownMin: 0,
+  });
+  return events;
+}
+
+// ── Wellbeing actions (Phase 1 basic effects; Phase 2 formalises stress/sleep rules) ──
+
+/** REST 6H — time passes 6 game hours, then stamina/stress/sleep debt recover. */
+export function rest6h(state, seed) {
+  if (state.status !== 'playing') return [];
+  const events = advanceMinutes(state, seed, 360);
+  const o = state.operator;
+  o.stamina = clamp(o.stamina + 34, 0, 100);
+  o.stress = clamp(o.stress - 38, 0, 100);
+  o.sleepDebtH = Math.max(0, o.sleepDebtH - 5.5);
+  o.hp = clamp(o.hp + 6, 0, o.maxHp);
+  o.focus = computeFocus(state);
+  if (state.status === 'playing') {
+    pushAlert(state, events, {
+      key: `RESTED:${Math.floor(state.clockMin / 60)}`,
+      severity: 'info',
+      channel: 'SYSTEM',
+      titleKey: 'alert.rested',
+      cooldownMin: 0,
+    });
+  }
+  return events;
+}
+
+/** MEDITATION — 20 game minutes, −12 stress. */
+export function meditate(state, seed) {
+  if (state.status !== 'playing') return [];
+  const events = advanceMinutes(state, seed, 20);
+  const o = state.operator;
+  o.stress = clamp(o.stress - 12, 0, 100);
+  o.stamina = clamp(o.stamina + 4, 0, 100);
+  o.hp = clamp(o.hp + 1, 0, o.maxHp);
+  o.focus = computeFocus(state);
+  if (state.status === 'playing') {
+    pushAlert(state, events, {
+      key: `MEDITATED:${Math.floor(state.clockMin / 60)}`,
+      severity: 'info',
+      channel: 'SYSTEM',
+      titleKey: 'alert.meditated',
+      cooldownMin: 0,
+    });
+  }
+  return events;
+}
+
+/** STUDY SKILL — 45 game minutes, +16% progress on the lowest-level skill. */
+export function studySkill(state, seed) {
+  if (state.status !== 'playing') return [];
+  const events = advanceMinutes(state, seed, 45);
+  if (state.status !== 'playing') return events;
+  const order = ['solar', 'soil', 'cold', 'crisis'];
+  const skills = state.operator.skills;
+  let key = order[0];
+  for (const k of order) {
+    if (skills[k].lv < skills[key].lv || (skills[k].lv === skills[key].lv && skills[k].pct < skills[key].pct)) key = k;
+  }
+  gainSkill(state, key, 16, events);
+  state.operator.stamina = clamp(state.operator.stamina - 3, 0, 100);
+  state.operator.xp += 10;
+  state.operator.focus = computeFocus(state);
+  pushAlert(state, events, {
+    key: `STUDIED:${Math.floor(state.clockMin / 45)}`,
+    severity: 'info',
+    channel: 'SYSTEM',
+    titleKey: 'alert.studied',
+    titleParams: { skill: key },
+    cooldownMin: 0,
+  });
+  return events;
+}

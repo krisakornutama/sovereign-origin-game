@@ -1,0 +1,531 @@
+// src/i18n.js — TH/EN dictionaries + t(). TH is the default language.
+// Every user-facing string lives here as [th, en]. `alertText(alert, state)` resolves
+// alert title keys + special params (plot id → localized plot name, rule id → rule name).
+
+let currentLang = 'th';
+
+export function setLang(lang) {
+  currentLang = lang === 'en' ? 'en' : 'th';
+  return currentLang;
+}
+export function getLang() {
+  return currentLang;
+}
+
+const DICT = {
+  // ── Tabs / pages ───────────────────────────────────────────────
+  'tab.command': ['COMMAND', 'COMMAND'],
+  'tab.energy': ['ENERGY', 'ENERGY'],
+  'tab.farm': ['FARM', 'FARM'],
+  'tab.warroom': ['WAR-ROOM', 'WAR-ROOM'],
+  'tab.ai': ['AI', 'AI'],
+  'tab.life': ['LIFE & OPS', 'LIFE & OPS'],
+  'tab.command.hint': ['ศูนย์บัญชาการ', 'Command center'],
+  'tab.energy.hint': ['พลังงานและรีเลย์', 'Power & relays'],
+  'tab.farm.hint': ['อาหารและฟาร์ม', 'Food & farm'],
+  'tab.warroom.hint': ['กล้องและวิกฤต', 'Vision & crisis'],
+  'tab.ai.hint': ['โมเดล AI ในเครื่อง', 'Local AI node'],
+  'tab.life.hint': ['ผู้ปฏิบัติงานและระบบ', 'Operator & ops'],
+
+  // ── Boot ───────────────────────────────────────────────────────
+  'boot.title': ['SOVEREIGN ORIGIN OS', 'SOVEREIGN ORIGIN OS'],
+  'boot.loading': ['กำลังปลุกระบบ…', 'Booting subsystems…'],
+  'boot.fail': ['โหลดเกมไม่สำเร็จ — ตรวจ console', 'Failed to boot — check the console'],
+
+  // ── Top bar ────────────────────────────────────────────────────
+  'top.dayN': ['DAY {n}', 'DAY {n}'],
+  'top.runway': ['RUNWAY', 'RUNWAY'],
+  'top.batt': ['BATT', 'BATT'],
+  'top.hp': ['HP', 'HP'],
+  'top.stress': ['STRESS', 'STRESS'],
+  'top.pause': ['PAUSE', 'PAUSE'],
+  'top.mute': ['ปิดเสียง', 'Mute'],
+  'top.unmute': ['เปิดเสียง', 'Unmute'],
+  'top.lang': ['ภาษา', 'Language'],
+  'top.dayUnit': ['ว.', 'd'],
+  'weather.SUNNY': ['แดดจัด', 'SUNNY'],
+  'weather.CLOUDY': ['มีเมฆ', 'CLOUDY'],
+  'weather.HEAVY_RAIN': ['ฝนหนัก', 'HEAVY RAIN'],
+  'weather.STORM': ['พายุ', 'STORM'],
+
+  // ── Bottom strip ───────────────────────────────────────────────
+  'bb.mem': ['MEM', 'MEM'],
+  'bb.syshealth': ['SYS HEALTH', 'SYS HEALTH'],
+  'bb.auto': ['AUTO-RECOVERY', 'AUTO-RECOVERY'],
+  'bb.watchdog': ['WATCHDOG', 'WATCHDOG'],
+  'bb.backup': ['BACKUP', 'BACKUP'],
+  'status.OK': ['OK', 'OK'],
+  'status.WARN': ['WARN', 'WARN'],
+  'status.DOWN': ['DOWN', 'DOWN'],
+  'status.ACTIVE': ['ACTIVE', 'ACTIVE'],
+  'status.IDLE': ['IDLE', 'IDLE'],
+  'status.NONE': ['NONE', 'NONE'],
+  'status.FAILED': ['FAILED', 'FAILED'],
+
+  // ── Common ─────────────────────────────────────────────────────
+  'common.on': ['ON', 'ON'],
+  'common.off': ['OFF', 'OFF'],
+  'common.cooling': ['กำลังทำความเย็น', 'COOLING'],
+  'common.idle': ['พักคอมเพรสเซอร์', 'IDLE'],
+  'common.charging': ['กำลังชาร์จ', 'CHARGING'],
+  'common.discharging': ['กำลังจ่ายไฟ', 'DISCHARGING'],
+  'common.float': ['แบตเต็ม / ไม่มีโหลดสุทธิ', 'FLOAT'],
+  'flow.charging': ['charging', 'charging'],
+  'flow.discharging': ['discharging', 'discharging'],
+  'flow.float': ['float', 'float'],
+  'common.ready': ['พร้อมเก็บ', 'READY'],
+  'common.growing': ['กำลังโต', 'GROWING'],
+  'common.fallow': ['ว่าง', 'FALLOW'],
+  'common.dead': ['ตาย', 'DEAD'],
+  'common.sent': ['SENT', 'SENT'],
+  'common.suppressed': ['SUPPRESSED', 'SUPPRESSED'],
+
+  // ── Toasts ─────────────────────────────────────────────────────
+  'toast.relay_cooldown': ['รีเลย์เพิ่งสับ — เว้นอย่างน้อย 2 นาทีเกม (anti-chatter)', 'Relay toggled too fast — wait 2 game-min (anti-chatter)'],
+  'toast.relay_locked': ['รีเลย์ถูกล็อก 10 นาทีเกม — สับถี่เกินไป', 'Relay locked for 10 game-min — too many rapid toggles'],
+  'toast.relay_unknown': ['ไม่พบรีเลย์นี้', 'Unknown relay'],
+  'toast.phase2': ['ฟีเจอร์นี้อยู่ในเฟส 2 (Crisis & Ops Loop) — กำลังจะมา', 'This unlocks in Phase 2 (Crisis & Ops Loop)'],
+  'toast.phase3': ['Rule Editor อยู่ในเฟส 3 — กำลังจะมา', 'Rule Editor unlocks in Phase 3'],
+  'toast.drill_today': ['ทดสอบกู้คืนไปแล้ววันนี้ — ลองใหม่พรุ่งนี้', 'Restore drill already run today — try again tomorrow'],
+  'toast.compost_not_ready': ['ปุ๋ยหมักยังไม่พร้อมใช้', 'Compost batch is not ready yet'],
+  'toast.compost_busy': ['มีปุ๋ยหมักกำลังทำอยู่แล้ว', 'A compost batch is already in progress'],
+  'toast.compost_no_waste': ['เศษอินทรีย์ไม่พอ (ต้องมีอย่างน้อย 5 กก.)', 'Not enough organic waste (need at least 5 kg)'],
+  'toast.feed_full': ['โรงอาหารไก่เกือบเต็มแล้ว', 'The feed bin is almost full'],
+  'toast.no_food_to_trade': ['อาหารแห้งไม่พอแลกซื้อ (ต้องใช้ 3,200 kcal)', 'Not enough dry food to trade (need 3,200 kcal)'],
+  'toast.level_up': ['เลเวลอัป! ทักษะ {skill}', 'Level up! {skill}'],
+
+  // ── COMMAND ────────────────────────────────────────────────────
+  'cmd.kpi.runway': ['SURVIVAL RUNWAY', 'SURVIVAL RUNWAY'],
+  'cmd.kpi.battery': ['BATTERY', 'BATTERY'],
+  'cmd.kpi.freezer': ['FREEZER', 'FREEZER'],
+  'cmd.kpi.containers': ['CONTAINERS', 'CONTAINERS'],
+  'cmd.kpi.uptime': ['UPTIME {u}%', 'UPTIME {u}%'],
+  'cmd.chart.title': ['24H TREND · SOC & LOAD', '24H TREND · SOC & LOAD'],
+  'cmd.chart.sub': ['ROLLING 24H WINDOW · 10-MIN SAMPLES', 'ROLLING 24H WINDOW · 10-MIN SAMPLES'],
+  'cmd.chart.soc': ['BATT SOC', 'BATT SOC'],
+  'cmd.chart.load': ['LOAD', 'LOAD'],
+  'cmd.stat.net': ['NET ENERGY', 'NET ENERGY'],
+  'cmd.stat.peakSolar': ['PEAK SOLAR', 'PEAK SOLAR'],
+  'cmd.stat.peakLoad': ['PEAK LOAD', 'PEAK LOAD'],
+  'cmd.override.title': ['QUICK OVERRIDE', 'QUICK OVERRIDE'],
+  'cmd.override.sub': ['MANUAL RELAY CONTROL · CLICK TO TOGGLE', 'MANUAL RELAY CONTROL · CLICK TO TOGGLE'],
+  'cmd.override.manual': ['OVERRIDE', 'OVERRIDE'],
+  'cmd.override.manualSub': ['Keep ON below 10% SOC', 'Keep ON below 10% SOC'],
+  'cmd.feed.title': ['ALERT FEED', 'ALERT FEED'],
+  'cmd.feed.sub': ['FANOUT LOG · TELEGRAM / LINE / DISCORD', 'FANOUT LOG · TELEGRAM / LINE / DISCORD'],
+  'cmd.feed.empty': ['ยังไม่มีการแจ้งเตือน — ทุกระบบปกติ', 'No alerts yet — all systems nominal'],
+  'cmd.forecast.title': ['3-DAY FORECAST', '3-DAY FORECAST'],
+  'cmd.forecast.sub': ['SOLAR YIELD INDEX', 'SOLAR YIELD INDEX'],
+  'cmd.forecast.tomorrow': ['พรุ่งนี้', 'TOMORROW'],
+  'cmd.forecast.inDays': ['อีก {n} วัน', '+{n} DAYS'],
+  'cmd.forecast.solar': ['SOLAR {p}%', 'SOLAR {p}%'],
+  'cmd.knowledge.title': ['FIELD MANUAL', 'FIELD MANUAL'],
+  'cmd.knowledge.sub': ['จาก knowledge ของ sovereign-origin', 'FROM THE SOVEREIGN-ORIGIN KNOWLEDGE BASE'],
+
+  // ── ENERGY ─────────────────────────────────────────────────────
+  'energy.flow.title': ['POWER FLOW SCHEMATIC', 'POWER FLOW SCHEMATIC'],
+  'energy.flow.sub': ['REAL-TIME · 2.2kWp PV · LiFePO4 48V · 3.5kW HYBRID INVERTER', 'REAL-TIME · 2.2kWp PV · LiFePO4 48V · 3.5kW HYBRID INVERTER'],
+  'energy.generation': ['GENERATION', 'GENERATION'],
+  'energy.storage': ['STORAGE', 'STORAGE'],
+  'energy.distribution': ['DISTRIBUTION', 'DISTRIBUTION'],
+  'energy.solar': ['SOLAR ARRAY', 'SOLAR ARRAY'],
+  'energy.mppt': ['MPPT', 'MPPT'],
+  'energy.mpptSub': ['EFF 97%', 'EFF 97%'],
+  'energy.battery': ['LiFePO4 · 48V · {kwh} kWh', 'LiFePO4 · 48V · {kwh} kWh'],
+  'energy.inverter': ['INVERTER {kw}kW', 'INVERTER {kw}kW'],
+  'energy.online': ['ONLINE', 'ONLINE'],
+  'energy.blackout': ['BLACKOUT', 'BLACKOUT'],
+  'energy.overrideOn': ['OVERRIDE', 'OVERRIDE'],
+  'energy.battCharge': ['▲ ชาร์จ {w}W', '▲ CHARGING {w}W'],
+  'energy.battDischarge': ['▼ จ่ายไฟ {w}W', '▼ DISCHARGE {w}W'],
+  'energy.battFloat': ['■ แบตเต็ม — ไม่มีโหลดสุทธิ', '■ FLOAT — NO NET LOAD'],
+  'energy.battMeta': ['{temp}°C · SoH {soh}%', '{temp}°C · SoH {soh}%'],
+  'energy.invMeta': ['NET {net} · HEATER {div}W', 'NET {net} · HEATER {div}W'],
+  'energy.invLoad': ['LOAD', 'LOAD'],
+  'energy.footerLeft': ['PV 2.2kWp · 48V LiFePO4 {kwh}kWh · 3.5kW HYBRID INVERTER', 'PV 2.2kWp · 48V LiFePO4 {kwh}kWh · 3.5kW HYBRID INVERTER'],
+  'energy.footerRight': ['คลิกรีเลย์เพื่อสับ · ตัวกันสั่น: เว้น 2 นาทีเกม, ล็อก 10 นาทีถ้าสับถี่', 'CLICK A RELAY TO TOGGLE · ANTI-CHATTER: 2-MIN COOLDOWN, 10-MIN LOCK ON RAPID TOGGLES'],
+  'energy.relay.FREEZER': ['FREEZER', 'FREEZER'],
+  'energy.relay.WATER_PUMP': ['WATER PUMP', 'WATER PUMP'],
+  'energy.relay.AI_NODE': ['AI NODE', 'AI NODE'],
+  'energy.relay.CAMERAS': ['CAMERAS', 'CAMERAS'],
+  'energy.relay.LIGHTS': ['LIGHTS', 'LIGHTS'],
+  'energy.relaySub.FREEZER': ['THERMOSTAT 3.2–4.2°C', 'THERMOSTAT 3.2–4.2°C'],
+  'energy.relaySub.WATER_PUMP': ['IRRIGATION · 300W', 'IRRIGATION · 300W'],
+  'energy.relaySub.AI_NODE': ['LOCAL LLM · {w}W', 'LOCAL LLM · {w}W'],
+  'energy.relaySub.CAMERAS': ['VISION AI · 45W', 'VISION AI · 45W'],
+  'energy.relaySub.LIGHTS': ['PERIMETER LED · 80W', 'PERIMETER LED · 80W'],
+  'energy.relayLocked': ['LOCK', 'LOCK'],
+  'energy.rules.title': ['AUTOMATION RULES', 'AUTOMATION RULES'],
+  'energy.rules.sub': ['IF–THEN ENGINE · {n} ENABLED / {total}', 'IF–THEN ENGINE · {n} ENABLED / {total}'],
+  'energy.rules.if': ['IF', 'IF'],
+  'energy.rules.then': ['THEN', 'THEN'],
+  'energy.rules.add': ['+ ADD NEW AUTOMATION RULE', '+ ADD NEW AUTOMATION RULE'],
+  'energy.rules.stateActive': ['ACTIVE', 'ACTIVE'],
+  'energy.rules.stateIdle': ['IDLE', 'IDLE'],
+  'energy.rules.stateOff': ['OFF', 'OFF'],
+  'energy.rules.timedLeft': ['เหลือ {m} นาที', '{m}m left'],
+  'energy.chart.title': ['24H SOLAR VS LOAD', '24H SOLAR VS LOAD'],
+  'energy.chart.sub': ['5-MIN TELEMETRY · ROLLING 24H WINDOW', '5-MIN TELEMETRY · ROLLING 24H WINDOW'],
+  'energy.chart.solar': ['SOLAR', 'SOLAR'],
+  'energy.chart.load': ['LOAD', 'LOAD'],
+  'metric.BATT_SOC': ['BATT_SOC', 'BATT_SOC'],
+  'metric.SOIL_MOISTURE': ['SOIL_MOISTURE', 'SOIL_MOISTURE'],
+  'metric.FREEZER_TEMP': ['FREEZER_TEMP', 'FREEZER_TEMP'],
+  'metric.SOLAR_W': ['SOLAR_W', 'SOLAR_W'],
+  'metric.TIME_HOUR': ['TIME_HOUR', 'TIME_HOUR'],
+  'metric.WEATHER': ['WEATHER', 'WEATHER'],
+  'metric.STRESS': ['STRESS', 'STRESS'],
+  'metric.CONTAINER_STATUS': ['CONTAINER_STATUS', 'CONTAINER_STATUS'],
+  'rule.rule-01.name': ['ตัด AI Node เมื่อแบตต่ำ', 'Shed AI Node on low battery'],
+  'rule.rule-02.name': ['รดน้ำอัตโนมัติเมื่อดินแห้ง', 'Auto-irrigate when soil is dry'],
+  'rule.rule-03.name': ['แจ้งเตือนตู้แช่ร้อนเกิน 8°C', 'Alert when freezer exceeds 8°C'],
+  'rule.rule-04.name': ['ระบายไฟส่วนเกินไป Water Heater', 'Divert surplus power to water heater'],
+  'action.SHED_LOAD': ['SHED_LOAD', 'SHED_LOAD'],
+  'action.SET_RELAY': ['SET_RELAY', 'SET_RELAY'],
+  'action.SEND_ALERT': ['SEND_ALERT', 'SEND_ALERT'],
+  'action.ENABLE_DIVERSION_LOAD': ['DIVERSION_LOAD', 'DIVERSION_LOAD'],
+  'action.RUN_BACKUP_NOW': ['RUN_BACKUP_NOW', 'RUN_BACKUP_NOW'],
+  'action.RESTART_CONTAINER': ['RESTART_CONTAINER', 'RESTART_CONTAINER'],
+  'target.WATER_HEATER': ['WATER HEATER', 'WATER HEATER'],
+  'channel.TELEGRAM': ['TELEGRAM', 'TELEGRAM'],
+  'channel.LINE': ['LINE', 'LINE'],
+  'channel.DISCORD': ['DISCORD', 'DISCORD'],
+  'channel.SYSTEM': ['SYSTEM', 'SYSTEM'],
+
+  // ── FARM ───────────────────────────────────────────────────────
+  'farm.plots.title': ['CULTIVATION PLOTS', 'CULTIVATION PLOTS'],
+  'farm.plots.sub': ['{n} BEDS · LIVE SOIL TELEMETRY', '{n} BEDS · LIVE SOIL TELEMETRY'],
+  'farm.col.bed': ['แปลง / พืช', 'BED / CROP'],
+  'farm.col.moisture': ['ความชื้น', 'MOISTURE'],
+  'farm.col.npk': ['NPK', 'NPK'],
+  'farm.col.growth': ['การเติบโต', 'GROWTH'],
+  'farm.col.health': ['สุขภาพ', 'HEALTH'],
+  'farm.col.action': ['จัดการ', 'ACTION'],
+  'farm.harvest': ['เก็บเกี่ยว', 'HARVEST'],
+  'farm.replant': ['ปลูกใหม่', 'REPLANT'],
+  'farm.compostApply': ['ใส่ปุ๋ย', 'COMPOST'],
+  'farm.readyIn': ['~{d} วัน', '~{d}d'],
+  'farm.bedSub': ['{loc} · {area} m² · pH {ph}', '{loc} · {area} m² · pH {ph}'],
+  'farm.readyShort': ['พร้อม', 'READY'],
+  'farm.runway.title': ['SURVIVAL RUNWAY', 'SURVIVAL RUNWAY'],
+  'farm.runway.sub': ['KCAL BALANCE · 2,200 KCAL/DAY', 'KCAL BALANCE · 2,200 KCAL/DAY'],
+  'farm.runway.unit': ['DAYS', 'DAYS'],
+  'farm.runway.dry': ['อาหารแห้ง', 'DRY STORES'],
+  'farm.runway.fresh': ['อาหารสด', 'FRESH STORES'],
+  'farm.runway.spoilage': ['อัตราการเน่า', 'SPOILAGE RATE'],
+  'farm.runway.burn': ['เผาผลาญ/วัน', 'DAILY BURN'],
+  'farm.runway.goal': ['เป้าหมาย Day 90: เหลือ RUNWAY ≥ 30 วัน', 'Day 90 goal: finish with RUNWAY ≥ 30 days'],
+  'farm.runway.warn': ['อาหารเหลือน้อย — รีบเก็บเกี่ยวหรือปลูกเพิ่ม', 'Food running low — harvest ready beds soon'],
+  'farm.runway.crit': ['อาหารวิกฤต! เสี่ยงอดอาหาร', 'Food critical — starvation risk'],
+  'farm.runway.ok': ['อาหารเพียงพอ — เดินหน้าตามแผน', 'Stores healthy — keep the loop running'],
+  'farm.coop.title': ['POULTRY COOP', 'POULTRY COOP'],
+  'farm.coop.sub': ['{n} LAYERS · {code}', '{n} LAYERS · {code}'],
+  'farm.coop.eggs': ['ไข่วันนี้', 'EGGS TODAY'],
+  'farm.coop.feed': ['อาหารไก่', 'FEED'],
+  'farm.coop.stress': ['ความเครียด', 'STRESS'],
+  'farm.coop.temp': ['อุณหภูมิเล้า', 'COOP TEMP'],
+  'farm.coop.buy': ['ซื้ออาหารไก่ · 3,200 kcal → 10 kg', 'BUY FEED · 3,200 kcal → 10 kg'],
+  'farm.coop.note': ['แลกอาหารแห้ง 3,200 kcal เป็นอาหารไก่ 10 กก.', 'Trade 3,200 kcal of dry stores for 10 kg of feed'],
+  'farm.compost.title': ['COMPOST & WATER', 'COMPOST & WATER'],
+  'farm.compost.sub': ['HOT COMPOST · 18 DAYS · C:N 25–30:1', 'HOT COMPOST · 18 DAYS · C:N 25–30:1'],
+  'farm.compost.batch': ['ชุดหมักปัจจุบัน', 'ACTIVE BATCH'],
+  'farm.compost.ready': ['พร้อมใช้ — กดใส่ปุ๋ยที่แถวแปลง', 'READY — apply from a plot row'],
+  'farm.compost.none': ['ไม่มีชุดหมัก', 'NO ACTIVE BATCH'],
+  'farm.compost.start': ['เริ่มหมักชุดใหม่ (ใช้เศษ 5 กก.)', 'START NEW BATCH (uses 5 kg waste)'],
+  'farm.compost.waste': ['เศษอินทรีย์', 'ORGANIC WASTE'],
+  'farm.compost.daysLeft': ['เหลืออีก ~{d} วัน', '~{d} days left'],
+  'farm.compost.stActive': ['กำลังหมัก', 'ACTIVE'],
+  'farm.compost.stCuring': ['บ่ม', 'CURING'],
+  'farm.compost.stReady': ['พร้อมใช้', 'READY'],
+  'farm.water.tank': ['ถังน้ำ', 'WATER TANK'],
+  'farm.water.tankVal': ['{l} / {cap} L', '{l} / {cap} L'],
+  'farm.water.pump': ['ปั๊มน้ำ', 'PUMP'],
+  'farm.cold.title': ['COLD CHAIN & STORES', 'COLD CHAIN & STORES'],
+  'farm.cold.sub': ['FREEZER THERMOSTAT 3.2–4.2°C · SPOIL > 8°C', 'FREEZER THERMOSTAT 3.2–4.2°C · SPOIL > 8°C'],
+  'farm.cold.freezer': ['FREEZER', 'FREEZER'],
+  'farm.cold.target': ['เป้าหมาย {t}°C', 'TARGET {t}°C'],
+  'farm.cold.dry': ['อาหารแห้ง', 'DRY STORES'],
+  'farm.cold.fresh': ['อาหารสด', 'FRESH STORES'],
+  'farm.cold.spoilRate': ['เน่า/วัน', 'SPOIL RATE / DAY'],
+  'farm.cold.spoiled': ['เน่าไปแล้ว', 'TOTAL SPOILED'],
+  'farm.cold.safe': ['≤ 8°C — ปลอดภัย', '≤ 8°C — SAFE'],
+  'farm.cold.warn': ['> 8°C — อาหารสดเริ่มเน่า', '> 8°C — SPOILAGE'],
+  'farm.cold.crit': ['> 12°C — เน่าเร็วมาก', '> 12°C — CRITICAL SPOILAGE'],
+  'farm.cold.ambient': ['รอบตู้ {t}°C', 'AMBIENT {t}°C'],
+
+  // ── WAR-ROOM ───────────────────────────────────────────────────
+  'war.banner.clear': ['ALL QUIET — NO ACTIVE CRISIS', 'ALL QUIET — NO ACTIVE CRISIS'],
+  'war.banner.watch': ['WATCH — CONDITIONS DEGRADING', 'WATCH — CONDITIONS DEGRADING'],
+  'war.banner.critical': ['CRISIS ACTIVE — ACTION REQUIRED', 'CRISIS ACTIVE — ACTION REQUIRED'],
+  'war.banner.clearDetail': ['ทุก subsystem ทำงานปกติ — เฝ้าระวังต่อ', 'All subsystems nominal — monitoring continues'],
+  'war.clock.standby': ['STANDBY', 'STANDBY'],
+  'war.clock.watch': ['WATCH', 'WATCH'],
+  'war.clock.crisis': ['CRISIS', 'CRISIS'],
+  'war.cctv.title': ['VISION AI · CAM-01', 'VISION AI · CAM-01'],
+  'war.cctv.sub': ['PERIMETER NORTH · NIGHT VISION · IR 850nm', 'PERIMETER NORTH · NIGHT VISION · IR 850nm'],
+  'war.cctv.live': ['LIVE', 'LIVE'],
+  'war.cctv.standby': ['STANDBY', 'STANDBY'],
+  'war.cctv.noSignal': ['NO SIGNAL', 'NO SIGNAL'],
+  'war.cctv.offSub': ['รีเลย์ CAMERAS ปิดอยู่ หรืออินเวอร์เตอร์ไฟดับ', 'CAMERAS relay is OFF, or the inverter is in blackout'],
+  'war.cctv.rec': ['REC', 'REC'],
+  'war.cctv.ir': ['IR 850nm · 30 FPS · H.265', 'IR 850nm · 30 FPS · H.265'],
+  'war.cctv.vision': ['VISION AI: {s}', 'VISION AI: {s}'],
+  'war.fanout.title': ['ALERT FANOUT', 'ALERT FANOUT'],
+  'war.fanout.sub': ['EVENT_KEY + COOLDOWN · SENT / SUPPRESSED', 'EVENT_KEY + COOLDOWN · SENT / SUPPRESSED'],
+  'war.fanout.empty': ['ยังไม่มี alert ในระบบ', 'No alerts in the fanout log yet'],
+  'war.matrix.title': ['DECISION MATRIX', 'DECISION MATRIX'],
+  'war.matrix.sub': ['CRISIS PLAYBOOK · FULL VERSION IN PHASE 2', 'CRISIS PLAYBOOK · FULL VERSION IN PHASE 2'],
+  'war.matrix.shed': ['SHED NON-CRITICAL', 'SHED NON-CRITICAL'],
+  'war.matrix.shedSub': ['Cut AI Node + Lights', 'Cut AI Node + Lights'],
+  'war.matrix.isolate': ['ISOLATE CIRCUIT', 'ISOLATE CIRCUIT'],
+  'war.matrix.isolateSub': ['Trip breaker on fault', 'Trip breaker on fault'],
+  'war.matrix.cool': ['OVERDRIVE COOLING', 'OVERDRIVE COOLING'],
+  'war.matrix.coolSub': ['-2°C boost · 180W extra', '-2°C boost · 180W extra'],
+  'war.matrix.help': ['CALL FOR HELP', 'CALL FOR HELP'],
+  'war.matrix.helpSub': ['Radio network · 30 min', 'Radio network · 30 min'],
+  'war.matrix.note': ['P2: ตัวเลือกเหล่านี้จะมีเวลานับถอยหลังและผลต่อ state จริง', 'P2: these choices gain countdown timers and real state effects'],
+  'war.metric.power': ['TIME TO POWER FAILURE', 'TIME TO POWER FAILURE'],
+  'war.metric.powerSafe': ['SAFE', 'SAFE'],
+  'war.metric.powerBlackout': ['BLACKOUT', 'BLACKOUT'],
+  'war.metric.powerHm': ['~{h} ชม. {m} นาที', '~{h}h {m}m'],
+  'war.metric.powerSub': ['@ {w}W สุทธิ ถึง SOC 10%', '@ {w}W net to SOC 10%'],
+  'war.metric.powerSafeSub': ['ไม่มีการคายประจุ — แบต {soc}%', 'Not discharging — battery {soc}%'],
+  'war.metric.runway': ['SURVIVAL RUNWAY', 'SURVIVAL RUNWAY'],
+  'war.metric.runwaySub': ['อาหารแห้ง + สด', 'dry + fresh stores'],
+  'war.metric.health': ['SYS HEALTH', 'SYS HEALTH'],
+  'war.metric.healthSub': ['uptime {u}%', 'uptime {u}%'],
+
+  // ── AI ─────────────────────────────────────────────────────────
+  'ai.tiers.title': ['LOCAL AI MODEL TIERS', 'LOCAL AI MODEL TIERS'],
+  'ai.tiers.sub': ['เลือกแล้ววัตต์ของรีเลย์ AI_NODE เปลี่ยนทันที', 'Pick a tier — AI_NODE relay wattage changes immediately'],
+  'ai.tiers.nodeOn': ['AI_NODE ON', 'AI_NODE ON'],
+  'ai.tiers.nodeOff': ['AI_NODE OFF', 'AI_NODE OFF'],
+  'ai.tierDesc.3B': ['เร็วและประหยัด — เหมาะกับงาน forecasting เบา ๆ', 'Fast & frugal — light forecasting tasks'],
+  'ai.tierDesc.8B': ['สมดุล — crop diagnosis และ rule suggestion ทั่วไป', 'Balanced — crop diagnosis and rule suggestions'],
+  'ai.tierDesc.14B': ['แม่นสุด — วางแผนซับซ้อน กินไฟและ RAM สูง', 'Most accurate — complex planning, heavy RAM & power'],
+  'ai.stat.power': ['POWER', 'POWER'],
+  'ai.stat.ram': ['RAM', 'RAM'],
+  'ai.stat.vram': ['VRAM', 'VRAM'],
+  'ai.stat.acc': ['ACCURACY', 'ACCURACY'],
+  'ai.node.title': ['AI NODE CONTROL', 'AI NODE CONTROL'],
+  'ai.node.sub': ['LOCAL INFERENCE · REAL POWER DRAW', 'LOCAL INFERENCE · REAL POWER DRAW'],
+  'ai.node.tier': ['ACTIVE TIER', 'ACTIVE TIER'],
+  'ai.node.draw': ['DRAW NOW', 'DRAW NOW'],
+  'ai.node.state': ['RELAY STATE', 'RELAY STATE'],
+  'ai.node.running': ['RUNNING', 'RUNNING'],
+  'ai.node.poweredOff': ['POWERED OFF', 'POWERED OFF'],
+  'ai.node.toggle': ['TOGGLE AI_NODE RELAY', 'TOGGLE AI_NODE RELAY'],
+  'ai.node.hint': ['ปิดรีเลย์ AI_NODE = ประหยัดไฟทันที แต่คิว AI หยุดทำงาน', 'Turning AI_NODE off saves power immediately, but queued AI jobs stop'],
+  'ai.queue.title': ['AI JOB QUEUE', 'AI JOB QUEUE'],
+  'ai.queue.sub': ['PHASE 3 PREVIEW · งานในคิวจะกิน RAM และไฟจริง', 'PHASE 3 PREVIEW · queued jobs will draw real RAM and power'],
+  'ai.queue.forecast': ['Nightly Forecast', 'Nightly Forecast'],
+  'ai.queue.forecastSub': ['สรุปอากาศ + แนะนำแผนวันพรุ่งนี้', 'Weather digest + tomorrow plan'],
+  'ai.queue.diagnose': ['Crop Diagnosis', 'Crop Diagnosis'],
+  'ai.queue.diagnoseSub': ['คัดแปลงที่เสี่ยงจากค่าดินและความชื้น', 'Flag at-risk beds from soil telemetry'],
+  'ai.queue.ruleSuggest': ['Auto-Rule Suggest', 'Auto-Rule Suggest'],
+  'ai.queue.ruleSuggestSub': ['เสนอ IF–THEN ใหม่จากพฤติกรรมใช้ไฟ', 'Propose new IF–THEN rules from usage patterns'],
+  'ai.queue.audit': ['Log Audit', 'Log Audit'],
+  'ai.queue.auditSub': ['ตรวจ alert ที่ถูกระงับและความผิดปกติ', 'Review suppressed alerts & anomalies'],
+  'ai.queue.phase3': ['PHASE 3', 'PHASE 3'],
+  'ai.queue.meta': ['~{w}W · ~{m} นาที · แม่น {acc}%', '~{w}W · ~{m} min · {acc}% acc'],
+  'ai.queue.empty': ['คิวจ้าง — ไม่มีงาน', 'Queue idle — no jobs'],
+  'ai.gauges.vram': ['VRAM', 'VRAM'],
+  'ai.gauges.ram': ['RAM', 'RAM'],
+  'ai.gauges.acc': ['ACCURACY', 'ACCURACY'],
+
+  // ── LIFE & OPS ─────────────────────────────────────────────────
+  'life.wellbeing.title': ['OPERATOR WELLBEING', 'OPERATOR WELLBEING'],
+  'life.wellbeing.sub': ['HP · STAMINA · FOCUS · STRESS · SLEEP DEBT', 'HP · STAMINA · FOCUS · STRESS · SLEEP DEBT'],
+  'life.hp': ['HP', 'HP'],
+  'life.stamina': ['STAMINA', 'STAMINA'],
+  'life.focus': ['FOCUS', 'FOCUS'],
+  'life.stress': ['STRESS', 'STRESS'],
+  'life.sleep': ['SLEEP DEBT', 'SLEEP DEBT'],
+  'life.sleepVal': ['{h} ชม.', '{h} h'],
+  'life.act.rest': ['REST 6H', 'REST 6H'],
+  'life.act.meditate': ['MEDITATE 20m', 'MEDITATE 20m'],
+  'life.act.study': ['STUDY 45m', 'STUDY 45m'],
+  'life.wellbeing.hint': ['REST = เวลาเดิน 6 ชม. · MEDITATE = 20 นาที · STUDY = 45 นาที (+16% สกิลที่ต่ำสุด)', 'REST advances 6h · MEDITATE 20m · STUDY 45m (+16% lowest skill)'],
+  'life.stressWarn': ['สูง — โฟกัสลดลง ควรพัก', 'HIGH — focus penalty, rest soon'],
+  'life.ops.title': ['SYSTEM OPERATIONS', 'SYSTEM OPERATIONS'],
+  'life.ops.sub': ['CONTAINERS · WATCHDOG · BACKUP 03:00 · RESTORE DRILL', 'CONTAINERS · WATCHDOG · BACKUP 03:00 · RESTORE DRILL'],
+  'life.ops.uptime': ['UPTIME', 'UPTIME'],
+  'life.ops.watchdog': ['WATCHDOG', 'WATCHDOG'],
+  'life.ops.watchdogVal': ['{n} รอบ · ล่าสุด {hm}', '{n} checks · last {hm}'],
+  'life.ops.watchdogNone': ['{n} รอบ · ยังไม่ถึงรอบแรก', '{n} checks · none yet'],
+  'life.ops.backup': ['LAST BACKUP', 'LAST BACKUP'],
+  'life.ops.backupNone': ['ยังไม่มี', 'NONE YET'],
+  'life.ops.backupVal': ['Day {day} · {status}', 'DAY {day} · {status}'],
+  'life.ops.drill': ['RESTORE DRILL', 'RESTORE DRILL'],
+  'life.ops.verified': ['VERIFIED ✓', 'VERIFIED ✓'],
+  'life.ops.notVerified': ['NOT VERIFIED', 'NOT VERIFIED'],
+  'life.ops.runDrill': ['RUN RESTORE DRILL', 'RUN RESTORE DRILL'],
+  'life.ops.drillHint': ['ต้องมี backup ล่าสุดสถานะ OK — สำเร็จได้ Verified Backup buff + 30 XP (วันละครั้ง)', 'Needs a successful latest backup — grants Verified Backup buff + 30 XP (once per day)'],
+  'life.ops.drillDone': ['ทดสอบแล้ววันนี้ (Day {day})', 'Drilled today (Day {day})'],
+  'life.ops.sysHealth': ['SYS HEALTH', 'SYS HEALTH'],
+  'life.skills.title': ['SKILL MATRIX', 'SKILL MATRIX'],
+  'life.skills.sub': ['XP {xp} · LEVEL {lv} · ฝึกได้จากปุ่ม STUDY และงานประจำวัน', 'XP {xp} · LEVEL {lv} · trained via STUDY and daily work'],
+  'life.skills.xp': ['XP', 'XP'],
+  'life.skills.level': ['LEVEL', 'LEVEL'],
+  'skill.solar': ['SOLAR & IOT', 'SOLAR & IOT'],
+  'skill.soil': ['SOIL & COMPOST', 'SOIL & COMPOST'],
+  'skill.cold': ['COLD CHAIN', 'COLD CHAIN'],
+  'skill.crisis': ['CRISIS MANAGEMENT', 'CRISIS MANAGEMENT'],
+  'life.skills.lv': ['LV {lv}', 'LV {lv}'],
+  'life.skills.max': ['MAX', 'MAX'],
+  'life.skills.hint': ['XP ได้จากเก็บเกี่ยว (+20), ใส่ปุ๋ย (+12), ทดสอบกู้คืน (+30) และ STUDY (+10)', 'Earn XP from harvesting (+20), compost (+12), restore drill (+30) and STUDY (+10)'],
+  'life.node.title': ['AI NODE SUMMARY', 'AI NODE SUMMARY'],
+  'life.node.sub': ['POWER + MODEL STATUS', 'POWER + MODEL STATUS'],
+  'life.node.open': ['OPEN AI TAB', 'OPEN AI TAB'],
+  'life.node.relayOn': ['AI_NODE relay ON — กำลังกินไฟ {w}W', 'AI_NODE relay ON — drawing {w}W'],
+  'life.node.relayOff': ['AI_NODE relay OFF — 0W', 'AI_NODE relay OFF — 0W'],
+  'life.node.acc': ['ACCURACY', 'ACCURACY'],
+  'life.node.vram': ['VRAM', 'VRAM'],
+  'life.node.ram': ['RAM', 'RAM'],
+  'life.node.tier': ['ACTIVE TIER', 'ACTIVE TIER'],
+
+  // ── Alerts ─────────────────────────────────────────────────────
+  'alert.storm_start': ['พายุเข้า — Day {day} (แดดเหลือ 8%)', 'Storm front — Day {day} (solar at 8%)'],
+  'alert.rain_start': ['ฝนหนักเริ่มตก — Day {day}', 'Heavy rain starting — Day {day}'],
+  'alert.blackout': ['ไฟดับ! แบตเหลือ {soc}% — อินเวอร์เตอร์ตัดการจ่ายไฟ', 'BLACKOUT — battery {soc}%, inverter cut the load'],
+  'alert.restored': ['อินเวอร์เตอร์กลับมาจ่ายไฟ — แบต {soc}%', 'Inverter restored — battery {soc}%'],
+  'alert.batt_low': ['แบตเตอรี่ต่ำ {soc}% — ควรตัดโหลดที่ไม่จำเป็น', 'Battery low {soc}% — consider shedding non-critical loads'],
+  'alert.batt_critical': ['แบตวิกฤต {soc}% — ไฟดับในไม่ช้า', 'Battery critical {soc}% — blackout imminent'],
+  'alert.batt_hot': ['แบตเตอรี่ร้อน {temp}°C — เกิน 45°C เสี่ยงเสื่อมสภาพ', 'Battery hot {temp}°C — above 45°C accelerates wear'],
+  'alert.freezer_warn': ['ตู้แช่อุ่น {temp}°C — อาหารสดเสี่ยงเน่า (เกิน 8°C)', 'Freezer warming {temp}°C — fresh food at risk (> 8°C)'],
+  'alert.freezer_critical': ['ตู้แช่วิกฤต {temp}°C — อาหารสดกำลังเน่าเสีย', 'Freezer critical {temp}°C — fresh stores are spoiling'],
+  'alert.food_low': ['อาหารเหลือน้อย — RUNWAY {days} วัน', 'Food running low — RUNWAY {days} days'],
+  'alert.food_critical': ['อาหารวิกฤต — RUNWAY {days} วัน', 'Food critical — RUNWAY {days} days'],
+  'alert.starvation': ['อาหารหมด! ขาดแคลอรี — ต้องหาแหล่งอาหารทันที', 'STARVATION — zero calories, find food now'],
+  'alert.soil_dry': ['ดินแห้ง {moisture}% — เปิดปั๊มน้ำหรือรอฝน', 'Soil dry {moisture}% — irrigate or wait for rain'],
+  'alert.tank_empty': ['ถังน้ำหมด — ปั๊มน้ำทำงานโดยไม่มีน้ำ', 'Water tank empty — pump is running dry'],
+  'alert.feed_empty': ['อาหารไก่หมด — ไข่จะหยุดออก', 'Chicken feed empty — egg production will stop'],
+  'alert.crop_ready': ['พืชพร้อมเก็บเกี่ยว: {plot}', 'Crop ready to harvest: {plot}'],
+  'alert.crop_died': ['พืชตายแล้ว: {plot}', 'Crop died: {plot}'],
+  'alert.compost_ready': ['ปุ๋ยหมักพร้อมใช้ — ใส่ให้แปลงได้เลย', 'Compost batch ready — apply it to a bed'],
+  'alert.backup_ok': ['สำรองข้อมูลประจำวันสำเร็จ — Day {day} 03:00', 'Nightly backup OK — Day {day} 03:00'],
+  'alert.backup_failed': ['สำรองข้อมูลล้มเหลว — Day {day} (ไฟดับหรือ DB มีปัญหา)', 'Backup FAILED — Day {day} (blackout or DB issue)'],
+  'alert.drill_ok': ['ทดสอบกู้คืนสำเร็จ — Day {day}: Verified Backup buff', 'Restore drill OK — Day {day}: Verified Backup buff'],
+  'alert.drill_failed': ['ทดสอบกู้คืนล้มเหลว — ยังไม่มี backup ที่ใช้ได้', 'Restore drill FAILED — no usable backup yet'],
+  'alert.override_on': ['เปิด Manual Override — จ่ายไฟต่อที่ SOC {soc}% (แบตเสื่อมเร็วขึ้น)', 'Manual Override ON — holding power at SOC {soc}% (battery wear up)'],
+  'alert.override_off': ['ปิด Manual Override — กลับสู่จุดตัด 10%', 'Manual Override OFF — back to the 10% cut-off'],
+  'alert.rule_fired': ['กฎทำงาน: {rule} → {action}', 'Rule fired: {rule} → {action}'],
+  'alert.rule_alert': ['กฎแจ้งเตือน: {rule} — {metric} = {value}', 'Rule alert: {rule} — {metric} = {value}'],
+  'alert.emqx_brownout': ['EMQX ไฟเลี้ยงไม่พอ — MQTT ขาดช่วง (alert อาจไม่ถูกส่ง)', 'EMQX brownout — MQTT down, alerts may be suppressed'],
+  'alert.emqx_restored': ['EMQX กลับมาทำงานปกติ', 'EMQX broker restored'],
+  'alert.burnout_risk': ['ความเครียด {stress}% — เสี่ยง Burnout ควรพักผ่อน', 'Stress {stress}% — burnout risk, rest soon'],
+  'alert.harvest_ok': ['เก็บเกี่ยว {plot} ได้ {kcal} kcal (เข้าคลังอาหารสด)', 'Harvested {plot}: +{kcal} kcal into fresh stores'],
+  'alert.replanted': ['ปลูกใหม่แล้ว: {plot}', 'Replanted: {plot}'],
+  'alert.compost_applied': ['ใส่ปุ๋ยหมักที่ {plot}: +25 NPK, +8 health', 'Compost applied to {plot}: +25 NPK, +8 health'],
+  'alert.compost_started': ['เริ่มหมักปุ๋ยชุดใหม่ — ใช้เศษอินทรีย์ 5 กก.', 'Started a new compost batch — used 5 kg organic waste'],
+  'alert.feed_bought': ['ซื้ออาหารไก่ {kg} กก. — แลกกับอาหารแห้ง 3,200 kcal', 'Bought {kg} kg chicken feed — traded 3,200 kcal dry stores'],
+  'alert.rested': ['พักผ่อน 6 ชม. — Stamina และ HP ฟื้นตัว', 'Rested 6h — stamina and HP recovered'],
+  'alert.meditated': ['ทำสมาธิ 20 นาที — ความเครียดลดลง 12', 'Meditated 20m — stress down 12'],
+  'alert.studied': ['ฝึกทักษะ {skill} +16%', 'Studied {skill} +16%'],
+
+  // ── End-game modal ─────────────────────────────────────────────
+  'defeat.STARVATION': ['อดอาหาร — แคลอรีหมดติดต่อกัน 24 ชม.', 'STARVATION — zero calories for 24 straight hours'],
+  'defeat.COLLAPSED': ['ร่างพัง — HP ถึง 0', 'COLLAPSE — HP reached zero'],
+  'defeat.BURNOUT': ['Burnout — ความเครียดถึงขีดสุดนานเกินไป', 'BURNOUT — stress stayed maxed too long'],
+  'defeat.SYSTEM_COLLAPSE': ['ระบบล่ม — แบตหมดและตู้แช่ร้อนเกิน 12°C นานเกินไป', 'SYSTEM COLLAPSE — battery dead and freezer above 12°C too long'],
+  'modal.defeat.kicker': ['RUN TERMINATED', 'RUN TERMINATED'],
+  'modal.defeat.title': ['SYSTEM FAILURE', 'SYSTEM FAILURE'],
+  'modal.defeat.desc': ['คุณไปไม่รอดถึง Day 90 — ดูสาเหตุแล้วเริ่มใหม่ได้เลย', 'You did not make Day 90 — study the cause and try again.'],
+  'modal.victory.kicker': ['DAY 90 · MISSION COMPLETE', 'DAY 90 · MISSION COMPLETE'],
+  'modal.victory.title': ['SOVEREIGN ORIGIN SECURED', 'SOVEREIGN ORIGIN SECURED'],
+  'modal.victory.desc': ['คุณรอดครบ 90 วันด้วย RUNWAY ≥ 30 วัน คอนเทนเนอร์ทั้งหมดปกติ และ HP ยังเหลือ', 'You survived all 90 days with RUNWAY ≥ 30 days, every container healthy and HP remaining.'],
+  'modal.stat.day': ['DAY', 'DAY'],
+  'modal.stat.runway': ['RUNWAY', 'RUNWAY'],
+  'modal.stat.harvests': ['HARVESTS', 'HARVESTS'],
+  'modal.stat.ruleFires': ['RULE FIRES', 'RULE FIRES'],
+  'modal.stat.alerts': ['ALERTS', 'ALERTS'],
+  'modal.stat.spoil': ['SPOILED', 'SPOILED'],
+  'modal.btn.newGame': ['NEW GAME', 'NEW GAME'],
+  'modal.btn.endless': ['CONTINUE · ENDLESS', 'CONTINUE · ENDLESS'],
+  'modal.btn.cancel': ['CANCEL', 'CANCEL'],
+  'modal.confirm.title': ['START A NEW RUN?', 'START A NEW RUN?'],
+  'modal.confirm.desc': ['ความคืบหน้าปัจจุบันจะถูกลบออกจากเครื่องนี้ และเริ่มใหม่ที่ Day 1 06:00', 'Current progress will be erased from this device and reset to Day 1, 06:00.'],
+  'modal.confirm.btn': ['ERASE & RESTART', 'ERASE & RESTART'],
+};
+
+export function hasKey(key) {
+  return Object.prototype.hasOwnProperty.call(DICT, key);
+}
+
+/** Translate a key with optional {param} interpolation. Falls back to the key itself. */
+export function t(key, params) {
+  const entry = DICT[key];
+  let s = entry ? entry[currentLang === 'th' ? 0 : 1] : key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v ?? ''));
+  }
+  return s;
+}
+
+/** Thousands-separated number (telemetry style, always en-US digits). */
+export function fmtNum(n, digits = 0) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '–';
+  return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+export function ruleName(ruleId) {
+  const k = `rule.${ruleId}.name`;
+  return hasKey(k) ? t(k) : String(ruleId);
+}
+
+/** Human label for a relay / action target key. */
+export function targetLabel(target) {
+  if (!target) return '';
+  const rk = `energy.relay.${target}`;
+  if (hasKey(rk)) return t(rk);
+  const tk = `target.${target}`;
+  return hasKey(tk) ? t(tk) : String(target);
+}
+
+export function plotName(plotId, state) {
+  const plots = state && state.farm && state.farm.plots;
+  const p = plots && plots.find((x) => x.id === plotId);
+  if (!p) return String(plotId);
+  return currentLang === 'th' ? p.name : (p.nameEn || p.name);
+}
+
+/**
+ * Render an alert object (see src/alerts.js) into a localized sentence.
+ * Resolves rule ids, plot ids, relay/target keys, skills and units.
+ */
+export function alertText(alert, state) {
+  if (!alert) return '';
+  const key = alert.titleKey || '';
+  const p = alert.titleParams || {};
+  if (!hasKey(key)) return alert.event_key || key;
+
+  if (key === 'alert.rule_fired') {
+    const rule = ruleName(p.rule);
+    let act = t(`action.${p.action}`);
+    if (p.action === 'SET_RELAY') {
+      const dur = p.value ? ` · ${t('energy.rules.timedLeft', { m: p.value })}` : '';
+      act = `${act} ${targetLabel(p.target)}${dur}`;
+    } else {
+      if (p.target) act += ` ${targetLabel(p.target)}`;
+      if (p.value !== '' && p.value != null) act += ` (${p.value}%)`;
+    }
+    return t(key, { rule, action: act });
+  }
+
+  if (key === 'alert.rule_alert') {
+    const rule = ruleName(p.rule);
+    const metric = hasKey(`metric.${p.metric}`) ? t(`metric.${p.metric}`) : String(p.metric);
+    return t(key, { rule, metric, value: p.value });
+  }
+
+  if (p.plot) {
+    return t(key, { ...p, plot: plotName(p.plot, state), kcal: fmtNum(p.kcal), kg: fmtNum(p.kg) });
+  }
+  if (p.skill) {
+    return t(key, { ...p, skill: hasKey(`skill.${p.skill}`) ? t(`skill.${p.skill}`) : p.skill });
+  }
+  return t(key, p);
+}
+
+export default DICT;

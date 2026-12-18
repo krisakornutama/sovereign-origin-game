@@ -1,0 +1,420 @@
+/* styles/layout.css — persistent OS shell + Bento stage grids */
+
+#app {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--top-h) minmax(0, 1fr) var(--bottom-h);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-areas:
+    'top top'
+    'rail stage'
+    'bottom bottom';
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Top Status Bar ─────────────────────────────────────────────── */
+#topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, #121a26 0%, #0c121b 100%);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 20;
+  min-width: 0;
+}
+.tb-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.tb-brand svg { width: 26px; height: 26px; }
+.tb-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.tb-sep {
+  width: 1px;
+  height: 26px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+.tb-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.tb-value {
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tb-clock {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.tb-weather {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tb-weather svg { width: 18px; height: 18px; flex-shrink: 0; }
+.tb-weather .wx-name { font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; }
+.tb-weather .wx-temp { font-family: var(--font-mono); font-size: 13px; color: var(--text-2); }
+.tb-spacer { flex: 1 1 0; min-width: 4px; }
+
+.tb-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  min-width: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.icon-btn:hover { border-color: var(--line-strong); color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.icon-btn svg { width: 15px; height: 15px; }
+.icon-btn.is-off { color: var(--text-faint); }
+.icon-btn.is-on { color: var(--cyan-2); border-color: rgba(6, 182, 212, 0.45); }
+
+.speed-group {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.25);
+}
+.speed-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  border-right: 1px solid var(--line);
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.speed-btn:last-child { border-right: none; }
+.speed-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.speed-btn.is-active {
+  color: #06131a;
+  background: linear-gradient(180deg, var(--cyan-2), var(--cyan));
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.35);
+}
+.speed-btn[data-speed='0'].is-active {
+  background: linear-gradient(180deg, var(--amber-2), var(--amber));
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+  color: #1b1203;
+}
+
+/* ── Left Sidebar Rail ──────────────────────────────────────────── */
+#rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #0f1620 0%, #0b1119 100%);
+  border-right: 1px solid var(--line);
+  padding: 8px 0 10px;
+  gap: 2px;
+  z-index: 10;
+  overflow: hidden;
+}
+.rail-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 86px;
+  flex: 1 1 86px;
+  max-height: 96px;
+  color: var(--text-faint);
+  transition: color 0.15s, background 0.15s;
+}
+.rail-btn svg { width: 23px; height: 23px; }
+.rail-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-align: center;
+  line-height: 1.15;
+}
+.rail-btn:hover { color: var(--text-2); background: rgba(255, 255, 255, 0.025); }
+.rail-btn.is-active {
+  color: var(--tab-accent, var(--cyan-2));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tab-accent, var(--cyan)) 16%, transparent), transparent 85%);
+}
+.rail-btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12%;
+  bottom: 12%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tab-accent, var(--cyan));
+  box-shadow: 0 0 12px var(--tab-accent, var(--cyan));
+}
+.rail-btn[data-tab='command'] { --tab-accent: var(--emerald); }
+.rail-btn[data-tab='energy'] { --tab-accent: var(--cyan); }
+.rail-btn[data-tab='farm'] { --tab-accent: var(--emerald); }
+.rail-btn[data-tab='warroom'] { --tab-accent: var(--crimson); }
+.rail-btn[data-tab='ai'] { --tab-accent: var(--cyan); }
+.rail-btn[data-tab='life'] { --tab-accent: #a78bfa; }
+.rail-dot {
+  position: absolute;
+  top: 12px;
+  right: 17px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+  display: none;
+}
+.rail-dot.is-crit { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
+.rail-btn.has-alert .rail-dot { display: block; }
+.rail-key {
+  position: absolute;
+  bottom: 4px;
+  right: 8px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-faint);
+  opacity: 0.55;
+}
+
+/* ── Stage ──────────────────────────────────────────────────────── */
+#stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--stage-pad);
+  overflow: hidden;
+}
+.tab {
+  display: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  animation: fade-up 0.18s ease-out;
+}
+.tab.is-active { display: grid; }
+
+/* COMMAND tab grid */
+.tab[data-tab='command'] {
+  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.cmd-left {
+  display: grid;
+  grid-template-rows: 100px minmax(0, 1fr) 188px;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+.cmd-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+.cmd-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.cmd-right {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ENERGY tab grid */
+.tab[data-tab='energy'] {
+  grid-template-rows: 300px minmax(0, 1fr);
+  gap: 12px;
+}
+.energy-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+/* FARM tab grid */
+.tab[data-tab='farm'] {
+  grid-template-rows: 300px minmax(0, 1fr);
+  gap: 12px;
+}
+.farm-top {
+  display: grid;
+  grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.farm-bottom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+/* WAR-ROOM tab grid */
+.tab[data-tab='warroom'] {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.war-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.war-right {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* AI tab grid */
+.tab[data-tab='ai'] {
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.ai-right {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* LIFE & OPS tab grid */
+.tab[data-tab='life'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ── Bottom Container Strip ─────────────────────────────────────── */
+#bottombar {
+  grid-area: bottom;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, #0d131c, #090d13);
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  z-index: 20;
+  min-width: 0;
+  overflow: hidden;
+}
+.bb-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  white-space: nowrap;
+}
+.bb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.bb-item svg { width: 13px; height: 13px; flex-shrink: 0; }
+.bb-item b { color: var(--text-2); font-weight: 700; letter-spacing: 0.03em; }
+.bb-item .st { font-weight: 700; }
+.bb-spacer { flex: 1 1 0; }
+.bb-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  white-space: nowrap;
+}
+.bb-strong {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bb-strong svg { width: 14px; height: 14px; }
+
+/* ── Responsive: 1280 laptops (narrow rail, tighter paddings) ───── */
+@media (max-width: 1360px) {
+  :root {
+    --rail-w: 76px;
+    --stage-pad: 10px 12px;
+  }
+  #topbar { gap: 10px; padding: 0 12px; }
+  .tb-title { font-size: 14px; }
+  .tb-value { font-size: 13px; }
+  .rail-btn { height: 78px; flex-basis: 78px; }
+  .rail-label { font-size: 8.5px; letter-spacing: 0.04em; }
+  .speed-btn { padding: 0 7px; }
+}
+
+@media (max-width: 1180px) {
+  .tb-weather .wx-name { display: none; }
+  .tb-brand .tb-title { display: none; }
+  .cmd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cmd-left { grid-template-rows: 152px minmax(0, 1fr) 170px; }
+}
+
+/* Very tall screens: cap the stage width a little so cards keep proportions */
+@media (min-width: 1800px) {
+  :root {
+    --rail-w: 96px;
+    --top-h: 58px;
+    --stage-pad: 14px 18px;
+  }
+  body { font-size: 13.5px; }
+  .energy-bottom, .farm-bottom, .war-body, .tab[data-tab='ai'] { gap: 14px; }
+}

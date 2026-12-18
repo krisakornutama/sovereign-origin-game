@@ -1,0 +1,206 @@
+/* styles/crisis.css — crisis modes, edge glow, WAR-ROOM banner + CCTV overlays */
+
+/* ── Edge glow driven by body[data-mode] ────────────────────────── */
+#app::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+body[data-mode='lowbatt'] #app::after {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.55), inset 0 0 70px rgba(245, 158, 11, 0.18);
+}
+body[data-mode='storm'] #app::after {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px rgba(96, 165, 250, 0.5), inset 0 0 80px rgba(56, 189, 248, 0.16);
+}
+body[data-mode='critical'] #app::after {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.72), inset 0 0 95px rgba(239, 68, 68, 0.3);
+  animation: edge-pulse 1.5s ease-in-out infinite;
+}
+@keyframes edge-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* Top bar accent in crisis modes */
+body[data-mode='critical'] #topbar { box-shadow: inset 0 -2px 0 rgba(239, 68, 68, 0.55); }
+body[data-mode='lowbatt'] #topbar { box-shadow: inset 0 -2px 0 rgba(245, 158, 11, 0.45); }
+body[data-mode='storm'] #topbar { box-shadow: inset 0 -2px 0 rgba(96, 165, 250, 0.35); }
+
+/* ── Crisis banner (WAR-ROOM) ───────────────────────────────────── */
+.crisis-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.11), rgba(13, 20, 30, 0.92) 55%);
+  overflow: hidden;
+}
+.crisis-banner.is-watch {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.15), rgba(13, 20, 30, 0.92) 58%);
+}
+.crisis-banner.is-critical {
+  border-color: rgba(239, 68, 68, 0.6);
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.2), rgba(13, 20, 30, 0.92) 60%);
+  animation: banner-pulse 1.6s ease-in-out infinite;
+}
+@keyframes banner-pulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0), inset 0 0 0 rgba(239, 68, 68, 0); }
+  50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.22), inset 0 0 26px rgba(239, 68, 68, 0.09); }
+}
+.crisis-banner.is-critical::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(239, 68, 68, 0.07) 0 10px, transparent 10px 20px);
+  pointer-events: none;
+}
+.crisis-pulse {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--emerald-2);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.8);
+}
+.crisis-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  color: var(--emerald-2);
+  opacity: 0.5;
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+.crisis-banner.is-watch .crisis-pulse { background: var(--amber-2); box-shadow: 0 0 12px rgba(251, 191, 36, 0.8); }
+.crisis-banner.is-watch .crisis-pulse::after { color: var(--amber-2); }
+.crisis-banner.is-critical .crisis-pulse { background: var(--crimson-2); box-shadow: 0 0 14px rgba(248, 113, 113, 0.9); }
+.crisis-banner.is-critical .crisis-pulse::after { color: var(--crimson-2); animation-duration: 1s; }
+@keyframes pulse-ring {
+  0% { transform: scale(0.7); opacity: 0.7; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+.crisis-main { flex: 1 1 auto; min-width: 0; position: relative; }
+.crisis-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crisis-banner.is-critical .crisis-title { color: #fecaca; }
+.crisis-banner.is-watch .crisis-title { color: #fde68a; }
+.crisis-detail {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crisis-clock {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+  position: relative;
+}
+.crisis-banner.is-critical .crisis-clock { color: var(--crimson-2); animation: blink-alert 1.1s steps(2, end) infinite; }
+.crisis-banner.is-watch .crisis-clock { color: var(--amber-2); }
+
+/* ── CCTV (WAR-ROOM) ────────────────────────────────────────────── */
+.cctv-card .card-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.cctv-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 8px;
+  border: 1px solid #1b3a2e;
+  border-radius: 8px;
+  background: #020806;
+  overflow: hidden;
+}
+.cctv-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cctv-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.26) 0, rgba(0, 0, 0, 0.26) 1px, transparent 1px, transparent 3px);
+}
+.cctv-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.62) 100%);
+}
+.cctv-hud {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #86ffb6;
+  text-shadow: 0 0 6px rgba(60, 255, 150, 0.55);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cctv-hud.tl { top: 10px; left: 14px; }
+.cctv-hud.tr { top: 10px; right: 14px; color: #ff8f8f; text-shadow: 0 0 6px rgba(255, 80, 80, 0.6); }
+.cctv-hud.bl { bottom: 10px; left: 14px; color: #6fe3a0; }
+.cctv-hud.br { bottom: 10px; right: 14px; color: #6fe3a0; }
+.cctv-hud.tr.is-rec::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff5d5d;
+  box-shadow: 0 0 8px rgba(255, 80, 80, 0.9);
+  animation: blink-alert 1.2s ease-in-out infinite;
+  vertical-align: middle;
+}
+.cctv-corner { position: absolute; width: 18px; height: 18px; border: 0 solid rgba(110, 255, 170, 0.75); pointer-events: none; }
+.cctv-corner.tl { top: 6px; left: 6px; border-top-width: 2px; border-left-width: 2px; }
+.cctv-corner.tr { top: 6px; right: 6px; border-top-width: 2px; border-right-width: 2px; }
+.cctv-corner.bl { bottom: 6px; left: 6px; border-bottom-width: 2px; border-left-width: 2px; }
+.cctv-corner.br { bottom: 6px; right: 6px; border-bottom-width: 2px; border-right-width: 2px; }
+.cctv-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: #ff9b9b;
+  text-shadow: 0 0 10px rgba(255, 70, 70, 0.6);
+}
+.cctv-msg b { font-size: 15px; font-weight: 800; letter-spacing: 0.2em; }
+.cctv-msg span { font-size: 10px; letter-spacing: 0.1em; color: #c8d6e6; opacity: 0.8; }
+
+/* ── Low battery / blackout helpers ─────────────────────────────── */
+.is-crit-text { color: var(--crimson-2); }
+.is-warn-text { color: var(--amber-2); }
+.is-ok-text { color: var(--emerald-2); }

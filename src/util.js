@@ -1,0 +1,70 @@
+// src/util.js — pure helpers shared by simulation and UI (no DOM access)
+
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const round = (v, d = 0) => {
+  const m = 10 ** d;
+  return Math.round(v * m) / m;
+};
+
+export const pad2 = (n) => String(Math.floor(n)).padStart(2, '0');
+
+export const MIN_PER_DAY = 1440;
+
+/** Day number (1-based) from absolute game clock minutes (0 = Day 1 00:00). */
+export const dayOf = (clockMin) => Math.floor(clockMin / MIN_PER_DAY) + 1;
+
+/** Minutes elapsed inside the current day [0, 1440). */
+export const minuteOfDay = (clockMin) => ((clockMin % MIN_PER_DAY) + MIN_PER_DAY) % MIN_PER_DAY;
+
+/** Fractional hour of day [0, 24). */
+export const hourOf = (clockMin) => minuteOfDay(clockMin) / 60;
+
+/** "HH:MM" label from absolute game clock. */
+export const fmtHM = (clockMin) =>
+  `${pad2(Math.floor(hourOf(clockMin)))}:${pad2(Math.floor(minuteOfDay(clockMin) % 60))}`;
+
+/** 24h clock label for an hour float. */
+export const fmtHour = (hour) => `${pad2(Math.floor(hour) % 24)}:${pad2(Math.round((hour - Math.floor(hour)) * 60) % 60)}`;
+
+/** Human watt label: 845 -> "845W", 1240 -> "1.24kW". */
+export const fmtW = (w) => {
+  const a = Math.abs(w);
+  if (a >= 1000) return `${(w / 1000).toFixed(2)}kW`;
+  return `${Math.round(w)}W`;
+};
+
+/** Deterministic 32-bit PRNG (mulberry32). Returns a function -> [0, 1). */
+export function mulberry32(seedInt) {
+  let a = seedInt >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Mix two 32-bit ints into a new seed. */
+export function mix32(a, b) {
+  let h = (a >>> 0) ^ Math.imul((b >>> 0) + 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/** Hash a string into a 32-bit unsigned int (FNV-1a). */
+export function hash32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+
+export const pct = (v, digits = 0) => `${v.toFixed(digits)}%`;

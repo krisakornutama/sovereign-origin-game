@@ -1,0 +1,316 @@
+// src/state.js — Single Source of Truth: initial state factory, save versioning, hydration.
+// Field names for seeded entities follow sovereign-origin Prisma models; `game*`/SIM fields
+// are documented in QUEUE.md (Decision Log) and simulation.js.
+
+import { normalizeRules } from './rules.js';
+import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
+import { ensureWeather, getForecast, weatherAt } from './weather.js';
+import { dayOf, mix32, round } from './util.js';
+
+export const SAVE_KEY = 'sovereign-origin-os.save.v1';
+export const SAVE_VERSION = 1;
+export const DEFAULT_SEED_INT = 0x50c0a1;
+
+/**
+ * Create a brand-new game state from the seed snapshot.
+ * @param {object} seed parsed data/seed/sovereign-origin.seed.json
+ * @param {{ seedInt?: number, clockMin?: number, now?: number }} [opts]
+ */
+export function createInitialState(seed, opts = {}) {
+  const C = seed.constants;
+  const seedInt = (opts.seedInt ?? DEFAULT_SEED_INT) >>> 0;
+  const clockMin = opts.clockMin ?? 360; // Day 1 06:00
+  const startEpoch = opts.now ?? null;
+
+  // ── relays (Prisma Relay shape + game watts) ──
+  const relays = {};
+  for (const r of seed.relays) {
+    relays[r.relayKey] = {
+      key: r.relayKey,
+      id: r.id,
+      node_id: r.node_id,
+      label: r.label,
+      on: r.state === 1,
+      nominalWatts: r.gameWatts,
+      watts: r.gameWatts,
+      drawW: 0,
+      effectiveOn: false,
+    };
+  }
+
+  // ── farm plots (FarmPlot + FarmSoilReading) ──
+  const soilByPlot = {};
+  for (const s of seed.farmSoilReadings || []) soilByPlot[s.plot_id] = s;
+  const plots = seed.farmPlots.map((p, i) => {
+    const s = soilByPlot[p.id] || {};
+    const growth = p.gameStartGrowthPct ?? 0;
+    return {
+      id: p.id,
+      name: p.name,
+      nameEn: p.gameNameEn || p.name,
+      location: p.location,
+      crop: p.crop,
+      cropEn: p.gameCropEn || p.crop,
+      areaSqm: p.area_sqm,
+      category: p.category,
+      status: p.status || 'growing',
+      growDays: p.gameGrowDays || 20,
+      yieldKcal: p.gameYieldKcal || 5000,
+      thirst: p.gameThirst || 1,
+      growth,
+      moisture: s.moisture_pct ?? 55,
+      n: s.n ?? 50,
+      p: s.p ?? 45,
+      k: s.k ?? 50,
+      ph: s.ph ?? 6.3,
+      ec: s.ec ?? 1.4,
+      health: 86 + ((i * 3) % 9),
+      dead: false,
+      plantedClock: clockMin - Math.round((p.gameGrowDays || 20) * 1440 * (growth / 100)),
+      harvestedClock: null,
+      lastYieldKcal: null,
+    };
+  });
+
+  // ── livestock (LivestockGroup) ──
+  const lg = seed.livestockGroups[0];
+  const livestock = {
+    id: lg.id,
+    code: lg.code,
+    name: lg.name,
+    nameEn: lg.gameNameEn || lg.name,
+    species: lg.species,
+    quantity: lg.quantity,
+    houseCode: lg.houseCode,
+    status: lg.status,
+    feedKg: lg.gameFeedKg,
+    feedMaxKg: lg.gameFeedMaxKg,
+    feedPerDayKg: lg.gameFeedPerDayKg,
+    eggsPerDay: lg.gameEggsPerDay,
+    kcalPerEgg: lg.gameKcalPerEgg,
+    stress: lg.gameStress,
+    eggsToday: 0,
+    tempC: 28,
+  };
+
+  // ── compost (CompostBatch) ──
+  const cb = seed.compostBatch;
+  const compost = {
+    wasteKg: cb.gameWasteKg ?? 7,
+    batch: cb
+      ? {
+          id: cb.id,
+          method: cb.method,
+          status: cb.status,
+          inputKg: cb.inputKg,
+          outputKg: cb.outputKg,
+          progressDays: cb.gameProgressDays ?? 0,
+          totalDays: cb.gameTotalDays ?? 18,
+          startedDay: 1,
+          npkEstimate: cb.npkEstimate,
+        }
+      : null,
+  };
+
+  const tier = getAiTier(seed, '8B');
+
+  const state = {
+    meta: {
+      saveVersion: SAVE_VERSION,
+      seedRef: seed.meta?.sourceRef || 'unknown',
+      worldSeed: seedInt,
+      createdAt: startEpoch,
+      savedAt: null,
+    },
+    settings: { lang: 'th', muted: false, speed: 1 },
+    rng: mix32(seedInt, 0x1234),
+    clockMin,
+    status: 'playing',
+    defeatReason: null,
+    endless: false,
+
+    weather: {
+      weatherSeed: mix32(seedInt, 0x77),
+      days: [],
+      current: 'SUNNY',
+      main: 'SUNNY',
+      tempC: 27,
+      lastBlockKey: null,
+    },
+    forecast: [],
+
+    energy: {
+      battery: {
+        capacityKWh: C.energyCapacityKwh,
+        soc: 58,
+        soh: 100,
+        tempC: 28.5,
+        voltage: 48,
+        currentA: 0,
+      },
+      inverter: {
+        ratingKw: C.inverterRatingKw,
+        online: true,
+        blackout: false,
+        manualOverride: false,
+        loadW: 0,
+        surplusW: 0,
+        diversionW: 0,
+      },
+      solarW: 0,
+      mpptW: 0,
+      netW: 0,
+      pvVoltage: 0,
+      pvCurrent: 0,
+      relays,
+      relayGuard: { lastToggleClock: {}, lockedUntil: {}, attempts: {} },
+      history: [],
+    },
+
+    freezer: {
+      tempC: 4.0,
+      cooling: false,
+      ambientC: 27,
+      targetC: C.freezer.targetC,
+      spoilC: C.freezer.spoilC,
+      criticalC: C.freezer.criticalC,
+    },
+
+    farm: {
+      plots,
+      livestock,
+      compost,
+      water: { tankL: 620, capacityL: 1000 },
+    },
+
+    food: {
+      kcalDry: 66000,
+      kcalFresh: 26400,
+      dailyBurnKcal: C.dailyBurnKcal,
+      spoilageRate: 0,
+      spoiledTotalKcal: 0,
+      shortfallToday: 0,
+    },
+
+    operator: {
+      hp: 84,
+      maxHp: 100,
+      stress: 22,
+      focus: 76,
+      stamina: 84,
+      sleepDebtH: 0.2,
+      xp: 180,
+      level: 1,
+      skills: {
+        solar: { lv: 3, pct: 72 },
+        soil: { lv: 2, pct: 48 },
+        cold: { lv: 2, pct: 55 },
+        crisis: { lv: 1, pct: 20 },
+      },
+    },
+
+    ai: {
+      tier: tier.id,
+      label: tier.label,
+      vramGB: tier.gameVramGB,
+      ramGB: tier.gameRamGB,
+      vramMaxGB: 8.0,
+      accuracy: tier.gameAccuracy,
+      queue: [],
+    },
+
+    ops: {
+      containers: {
+        API: { status: 'OK' },
+        DB: { status: 'OK' },
+        EMQX: { status: 'OK' },
+        VISION: { status: 'IDLE' },
+      },
+      uptimePct: 99.8,
+      baseTicks: 1300,
+      downtimeMin: 2.5,
+      lastBackup: { day: 0, clock: null, status: 'NONE' },
+      restoreDrill: { lastDrillDay: null, verified: false, lastDrillClock: null },
+      watchdogChecks: 0,
+      lastWatchdogClock: null,
+      sysHealthPct: 98,
+      autoRecovery: 'ACTIVE',
+      memMiB: 372,
+    },
+
+    rules: normalizeRules(seed.automationRules),
+    alerts: [],
+    alertState: {},
+
+    counters: {
+      zeroFoodMin: 0,
+      stress100Min: 0,
+      batteryZeroMin: 0,
+      freezerOver12Min: 0,
+      blackoutMin: 0,
+    },
+
+    stats: {
+      ticks: 0,
+      alertsSent: 0,
+      relayToggles: 0,
+      ruleFires: 0,
+      blackouts: 0,
+      harvests: 0,
+      harvestedKcal: 0,
+      spoiledKcal: 0,
+      eggsProduced: 0,
+      eggsYesterday: 0,
+      cropsLost: 0,
+      compostApplied: 0,
+      drills: 0,
+      daysCompleted: 0,
+      readyPlots: 0,
+    },
+  };
+
+  // Weather schedule + first forecast, without emitting alerts
+  ensureWeather(state, seed);
+  const w = weatherAt(state, clockMin);
+  state.weather.current = w.weather;
+  state.weather.main = w.main;
+  state.weather.tempC = w.tempC;
+  state.weather.lastBlockKey = `${dayOf(clockMin)}:${w.block}`;
+  state.forecast = getForecast(state);
+  state.operator.focus = computeFocus(state);
+
+  // Day-1 24H chart history (cosmetic pre-roll ending at the current SOC)
+  buildInitialHistory(state, seed);
+
+  return state;
+}
+
+/** Validate + return a saved state, or null when it is missing/incompatible. */
+export function hydrateState(raw, seed) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!raw.meta || raw.meta.saveVersion !== SAVE_VERSION) return null;
+  if (typeof raw.clockMin !== 'number' || !raw.energy || !raw.farm || !raw.operator || !Array.isArray(raw.rules)) return null;
+  // defensive fills for forward-compatible optional fields
+  if (!Array.isArray(raw.alerts)) raw.alerts = [];
+  if (!raw.alertState) raw.alertState = {};
+  if (!raw.ai.queue) raw.ai.queue = [];
+  if (!raw.stats) raw.stats = {};
+  if (raw.settings) {
+    if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
+    if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
+  }
+  return raw;
+}
+
+/** Short human-readable summary used in the end-of-game modal. */
+export function summarizeRun(state) {
+  const runway = (state.food.kcalDry + state.food.kcalFresh * (1 - state.food.spoilageRate)) / state.food.dailyBurnKcal;
+  return {
+    day: dayOf(state.clockMin),
+    runwayDays: round(runway, 1),
+    harvests: state.stats.harvests || 0,
+    ruleFires: state.stats.ruleFires || 0,
+    alertsSent: state.stats.alertsSent || 0,
+    spoilagePct: Math.round((state.stats.spoiledKcal / Math.max(1, state.stats.spoiledKcal + state.food.kcalFresh + state.food.kcalDry)) * 100),
+  };
+}

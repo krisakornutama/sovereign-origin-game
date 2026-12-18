@@ -1,0 +1,266 @@
+// src/ui/warRoom.js — WAR-ROOM tab: crisis banner (calm / watch / critical), procedural
+// night-vision CCTV bound to live state (CAMERAS relay, blackout, weather), live alert
+// fanout log, time-to-power-failure metrics and the Phase-2 decision-matrix preview.
+
+import { t, alertText, getLang } from '../i18n.js';
+import { dayOf, fmtHM, fmtW } from '../util.js';
+import { isAlertActive } from '../alerts.js';
+import { computeRunway } from '../simulation.js';
+import { drawCctv } from './charts.js';
+import { icon, esc } from './dom.js';
+
+const CRIT_KEYS = ['INVERTER_BLACKOUT', 'FREEZER_CRIT', 'FOOD_CRITICAL', 'BATT_CRITICAL'];
+const WATCH_KEYS = ['FREEZER_WARN', 'FOOD_LOW', 'BATT_LOW', 'BATT_HOT', 'SOIL_DRY', 'TANK_EMPTY', 'FEED_EMPTY', 'BURNOUT_RISK', 'EMQX_WARN'];
+const DECISIONS = [
+  { id: 'shed', icon: 'power', tKey: 'war.matrix.shed', sKey: 'war.matrix.shedSub' },
+  { id: 'isolate', icon: 'lock', tKey: 'war.matrix.isolate', sKey: 'war.matrix.isolateSub' },
+  { id: 'cool', icon: 'snow', tKey: 'war.matrix.cool', sKey: 'war.matrix.coolSub' },
+  { id: 'help', icon: 'radio', tKey: 'war.matrix.help', sKey: 'war.matrix.helpSub' },
+];
+
+export function createWarRoom(container, ctx) {
+  const { seed } = ctx;
+  const C = seed.constants;
+
+  container.innerHTML = `
+    <div class="crisis-banner" data-b="banner">
+      <span class="crisis-pulse"></span>
+      <div class="crisis-main">
+        <div class="crisis-title" data-b="bannerTitle">–</div>
+        <div class="crisis-detail" data-b="bannerDetail">–</div>
+      </div>
+      <div class="crisis-clock" data-b="bannerClock">STANDBY</div>
+    </div>
+
+    <div class="war-body">
+      <div class="war-left">
+        <section class="card cctv-card">
+          <div class="card-head">
+            <div class="card-head-main">
+              <div class="card-title">${t('war.cctv.title')}</div>
+              <div class="card-sub">${t('war.cctv.sub')}</div>
+            </div>
+            <div class="card-tools"><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
+          </div>
+          <div class="card-body">
+            <div class="cctv-wrap" data-b="cctvWrap">
+              <canvas data-b="cctv"></canvas>
+              <div class="cctv-scan"></div>
+              <div class="cctv-vignette"></div>
+              <div class="cctv-corner tl"></div>
+              <div class="cctv-corner tr"></div>
+              <div class="cctv-corner bl"></div>
+              <div class="cctv-corner br"></div>
+              <div class="cctv-hud tl" data-b="cctvClock">CAM-01 · DAY 01 06:00</div>
+              <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
+              <div class="cctv-hud bl">${t('war.cctv.ir')}</div>
+              <div class="cctv-hud br" data-b="cctvVision">–</div>
+              <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="war-metrics">
+          <div class="metric-tile">
+            <span class="mini-label">${t('war.metric.power')}</span>
+            <span class="mini-value" data-b="mPower">–</span>
+            <span class="life-hint" data-b="mPowerSub"></span>
+          </div>
+          <div class="metric-tile">
+            <span class="mini-label">${t('war.metric.runway')}</span>
+            <span class="mini-value c-emerald" data-b="mRunway">–</span>
+            <span class="life-hint">${t('war.metric.runwaySub')}</span>
+          </div>
+          <div class="metric-tile">
+            <span class="mini-label">${t('war.metric.health')}</span>
+            <span class="mini-value" data-b="mHealth">–</span>
+            <span class="life-hint" data-b="mHealthSub"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="war-right">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-main">
+              <div class="card-title">${t('war.fanout.title')}</div>
+              <div class="card-sub">${t('war.fanout.sub')}</div>
+            </div>
+            <div class="card-tools"><span class="chip" data-b="fanCount">0</span></div>
+          </div>
+          <div class="card-body"><div class="alert-list" data-b="fanList"></div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-main">
+              <div class="card-title">${t('war.matrix.title')}</div>
+              <div class="card-sub">${t('war.matrix.sub')}</div>
+            </div>
+            <div class="card-tools">${icon('shield')}</div>
+          </div>
+          <div class="card-body">
+            <div class="dm-grid">
+              ${DECISIONS.map(
+                (d) => `
+              <button class="dm-btn" data-action="war-decision" data-id="${d.id}">
+                <span class="dm-ico">${icon(d.icon)}</span>
+                <span class="dm-text"><span class="dm-t">${t(d.tKey)}</span><span class="dm-s">${t(d.sKey)}</span></span>
+              </button>`
+              ).join('')}
+            </div>
+            <div class="dm-note">${t('war.matrix.note')}</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+
+  const $ = (s) => container.querySelector(s);
+  const refs = {
+    banner: $('[data-b="banner"]'),
+    bannerTitle: $('[data-b="bannerTitle"]'),
+    bannerDetail: $('[data-b="bannerDetail"]'),
+    bannerClock: $('[data-b="bannerClock"]'),
+    camChip: $('[data-b="camChip"]'),
+    camChipText: $('[data-b="camChipText"]'),
+    cctv: $('[data-b="cctv"]'),
+    cctvClock: $('[data-b="cctvClock"]'),
+    cctvRec: $('[data-b="cctvRec"]'),
+    cctvVision: $('[data-b="cctvVision"]'),
+    cctvMsg: $('[data-b="cctvMsg"]'),
+    mPower: $('[data-b="mPower"]'),
+    mPowerSub: $('[data-b="mPowerSub"]'),
+    mRunway: $('[data-b="mRunway"]'),
+    mHealth: $('[data-b="mHealth"]'),
+    mHealthSub: $('[data-b="mHealthSub"]'),
+    fanCount: $('[data-b="fanCount"]'),
+    fanList: $('[data-b="fanList"]'),
+  };
+
+  let lastFanSig = '';
+  let lastBannerKey = '';
+
+  function computeBanner(state) {
+    const inv = state.energy.inverter;
+    const runway = computeRunway(state);
+    const crit = inv.blackout || CRIT_KEYS.some((k) => isAlertActive(state, k, 360)) || runway < 2;
+    const watch = !crit && (WATCH_KEYS.some((k) => isAlertActive(state, k, 360)) || state.weather.current === 'STORM');
+    const level = crit ? 'critical' : watch ? 'watch' : 'clear';
+
+    // most recent alert whose condition is still latched
+    let detail = '';
+    for (const a of state.alerts || []) {
+      const st = state.alertState[a.event_key];
+      if (st && st.active && state.clockMin - a.created_at <= 360) {
+        detail = alertText(a, state);
+        break;
+      }
+    }
+    if (!detail) detail = t('war.banner.clearDetail');
+    return { level, detail };
+  }
+
+  function updateBanner(state) {
+    const { level, detail } = computeBanner(state);
+    const title =
+      level === 'critical' ? t('war.banner.critical') : level === 'watch' ? t('war.banner.watch') : t('war.banner.clear');
+    const clock = level === 'critical' ? t('war.clock.crisis') : level === 'watch' ? t('war.clock.watch') : t('war.clock.standby');
+    const key = `${level}|${detail}|${title}|${clock}|${getLang()}`;
+    if (key === lastBannerKey) return;
+    lastBannerKey = key;
+    refs.banner.className = `crisis-banner ${level === 'critical' ? 'is-critical' : level === 'watch' ? 'is-watch' : ''}`;
+    refs.bannerTitle.textContent = title;
+    refs.bannerDetail.textContent = detail;
+    refs.bannerClock.textContent = clock;
+  }
+
+  function renderFanout(state) {
+    const alerts = (state.alerts || []).slice(0, 14);
+    const sig = `${alerts.length}|${alerts[0]?.id || ''}|${alerts[alerts.length - 1]?.id || ''}|${getLang()}`;
+    if (sig === lastFanSig) return;
+    lastFanSig = sig;
+    refs.fanCount.textContent = String((state.alerts || []).length);
+    if (!alerts.length) {
+      refs.fanList.innerHTML = `<div class="empty">${icon('inbox')}<span>${esc(t('war.fanout.empty'))}</span></div>`;
+      return;
+    }
+    refs.fanList.innerHTML = alerts
+      .map((a) => {
+        const sent = a.suppressed
+          ? `<span class="alert-supp">${esc(t('common.suppressed'))}</span>`
+          : `<span class="alert-sent">${esc(t('common.sent'))}</span>`;
+        return `
+        <div class="alert-row sev-${a.severity}">
+          <div class="alert-when"><b>D${dayOf(a.created_at)}</b>${fmtHM(a.created_at)}</div>
+          <div class="alert-main">
+            <div class="alert-title">${esc(alertText(a, state))}</div>
+            <div class="alert-meta">
+              <span class="ch-badge ${a.channel}">${esc(a.channel)}</span>
+              ${sent}
+              <span>· ${esc(a.event_key)}</span>
+            </div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function update(state) {
+    const E = state.energy;
+    const B = E.battery;
+    const inv = E.inverter;
+    const ops = state.ops;
+    const camOn = E.relays.CAMERAS.on && !inv.blackout;
+
+    updateBanner(state);
+
+    // ── CCTV HUD ──
+    refs.camChip.className = `chip ${camOn ? 'is-emerald is-pulse' : 'is-crimson'}`;
+    refs.camChipText.textContent = camOn ? t('war.cctv.live') : t('war.cctv.standby');
+    refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
+    refs.cctvRec.textContent = camOn ? t('war.cctv.rec') : t('war.cctv.noSignal');
+    refs.cctvRec.classList.toggle('is-rec', camOn);
+    refs.cctvVision.textContent = t('war.cctv.vision', {
+      s: t(ops.containers.VISION.status === 'ACTIVE' ? 'status.ACTIVE' : 'status.IDLE'),
+    });
+    refs.cctvMsg.classList.toggle('hidden', camOn);
+
+    // ── metrics ──
+    if (inv.blackout) {
+      refs.mPower.textContent = t('war.metric.powerBlackout');
+      refs.mPower.className = 'mini-value c-crimson';
+      refs.mPowerSub.textContent = t('war.metric.powerSafeSub', { soc: Math.round(B.soc) });
+    } else if (E.netW < -1) {
+      const capWh = C.energyCapacityKwh * 1000 * (B.soh / 100);
+      const hours = Math.max(0, ((B.soc - C.blackoutSocPct) / 100) * capWh / -E.netW);
+      const h = Math.floor(hours);
+      const m = Math.round((hours - h) * 60);
+      refs.mPower.textContent = t('war.metric.powerHm', { h, m });
+      refs.mPower.className = `mini-value ${hours < 2 ? 'c-crimson' : hours < 6 ? 'c-amber' : 'c-cyan'}`;
+      refs.mPowerSub.textContent = t('war.metric.powerSub', { w: Math.round(-E.netW) });
+    } else {
+      refs.mPower.textContent = t('war.metric.powerSafe');
+      refs.mPower.className = `mini-value ${E.netW > 20 ? 'c-emerald' : 'c-cyan'}`;
+      refs.mPowerSub.textContent = t('war.metric.powerSafeSub', { soc: Math.round(B.soc) });
+    }
+    const runway = computeRunway(state);
+    refs.mRunway.textContent = `${runway.toFixed(1)}d`;
+    refs.mRunway.className = `mini-value ${runway < 7 ? 'c-crimson' : runway < 14 ? 'c-amber' : 'c-emerald'}`;
+    refs.mHealth.textContent = `${ops.sysHealthPct}%`;
+    refs.mHealth.className = `mini-value ${ops.sysHealthPct >= 80 ? 'c-emerald' : ops.sysHealthPct >= 55 ? 'c-amber' : 'c-crimson'}`;
+    refs.mHealthSub.textContent = t('war.metric.healthSub', { u: ops.uptimePct });
+
+    // ── fanout ──
+    renderFanout(state);
+  }
+
+  /** Per-animation-frame hook: procedural CCTV canvas (rain, radar sweep, thermal tracks). */
+  function frame(state, nowMs) {
+    const rect = refs.cctv.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return;
+    drawCctv(refs.cctv, state, nowMs);
+  }
+
+  return { update, frame };
+}

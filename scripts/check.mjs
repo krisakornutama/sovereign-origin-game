@@ -1,0 +1,318 @@
+#!/usr/bin/env node
+// scripts/check.mjs — structure + constraint checks, run in CI (GitHub Actions) and locally.
+//
+// Groups:
+//   1. required files (spec-mandated shell, styles, sim, UI, tests, docs)
+//   2. zero runtime dependencies (package.json)
+//   3. no external raster images / <img> / remote url() in shipped code
+//   4. i18n: every DICT entry is well-formed TH/EN; every literal t()/titleKey/nameKey key exists;
+//      every dynamic key family resolves for the values the seed can produce
+//   5. seed snapshot sanity (5 relays, 5 plots, 4 rules, 5 knowledge articles, 3 AI tiers)
+//   6. HTML wiring (module script, styles, required mounts)
+//   7. unit tests (node --test)
+//   8. headless balance sanity (`balance-sim.mjs --quick --json`: finite state, no exceptions)
+//
+// Exit code 0 only when every group passes.
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { extname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const rel = (p) => relative(ROOT, p).replace(/\\/g, '/');
+
+const failures = [];
+let checks = 0;
+function ok(cond, label, detail = '') {
+  checks += 1;
+  if (cond) {
+    console.log(`  ok   ${label}`);
+  } else {
+    console.log(`  FAIL ${label}${detail ? ` — ${detail}` : ''}`);
+    failures.push(`${label}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+
+function walk(dir, out = []) {
+  const abs = join(ROOT, dir);
+  if (!existsSync(abs)) return out;
+  for (const name of readdirSync(abs)) {
+    if (name === '.git' || name === 'node_modules' || name === '.qa' || name === 'screenshots') continue;
+    const p = join(abs, name);
+    const st = statSync(p);
+    if (st.isDirectory()) walk(relative(ROOT, p), out);
+    else out.push(rel(p));
+  }
+  return out;
+}
+
+// ── 1. Required files ─────────────────────────────────────────────────────────
+console.log('\n[1] required files');
+const REQUIRED = [
+  'index.html',
+  'README.md',
+  'LICENSE',
+  'QUEUE.md',
+  'STATUS.md',
+  'AGENTS.md',
+  'package.json',
+  '.github/workflows/pages.yml',
+  '.gitignore',
+  'styles/tokens.css',
+  'styles/layout.css',
+  'styles/components.css',
+  'styles/crisis.css',
+  'src/main.js',
+  'src/state.js',
+  'src/simulation.js',
+  'src/rules.js',
+  'src/weather.js',
+  'src/events.js',
+  'src/ops.js',
+  'src/audio.js',
+  'src/i18n.js',
+  'src/store.js',
+  'src/seed.js',
+  'src/alerts.js',
+  'src/util.js',
+  'src/ui/dom.js',
+  'src/ui/charts.js',
+  'src/ui/shell.js',
+  'src/ui/command.js',
+  'src/ui/energy.js',
+  'src/ui/farm.js',
+  'src/ui/warRoom.js',
+  'src/ui/ai.js',
+  'src/ui/lifeOps.js',
+  'data/seed/sovereign-origin.seed.json',
+  'data/seed/README.md',
+  'scripts/serve.mjs',
+  'scripts/balance-sim.mjs',
+  'scripts/check.mjs',
+  'tests/simulation.test.mjs',
+  'tests/rules.test.mjs',
+  'tests/state.test.mjs',
+];
+for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
+
+// ── 2. Zero runtime dependencies ──────────────────────────────────────────────
+console.log('\n[2] zero dependencies');
+const pkg = JSON.parse(read('package.json'));
+const depCount = Object.keys(pkg.dependencies || {}).length + Object.keys(pkg.devDependencies || {}).length;
+ok(depCount === 0, 'package.json has no dependencies / devDependencies', `found ${depCount}`);
+ok(pkg.type === 'module', 'package.json type=module');
+for (const s of ['dev', 'test', 'sim', 'check']) ok(!!(pkg.scripts && pkg.scripts[s]), `npm script "${s}" exists`);
+ok(pkg.license === 'AGPL-3.0-only', 'license AGPL-3.0-only');
+
+// ── 3. No external images / raster assets ────────────────────────────────────
+console.log('\n[3] no external raster images');
+const shipped = ['index.html', ...walk('styles'), ...walk('src')].filter((f) =>
+  ['.html', '.css', '.js', '.mjs'].includes(extname(f))
+);
+ok(shipped.length > 10, `scanned ${shipped.length} shipped files`);
+const imgPatterns = [
+  { re: /<img\b/i, label: '<img> tag' },
+  { re: /https?:\/\/[^\s'"()]+\.(?:png|jpe?g|gif|webp|bmp|avif|ico)\b/i, label: 'remote image URL' },
+  { re: /url\(\s*['"]?https?:/i, label: 'remote CSS url()' },
+];
+for (const f of shipped) {
+  const text = read(f);
+  for (const { re, label } of imgPatterns) {
+    const m = text.match(re);
+    if (m) ok(false, `no ${label} in ${f}`, m[0].slice(0, 80));
+  }
+}
+ok(true, 'no <img> / remote image URL / remote CSS url() in shipped files');
+const cssUrl = [];
+for (const f of walk('styles').filter((x) => x.endsWith('.css'))) {
+  const text = read(f);
+  for (const m of text.matchAll(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g)) {
+    if (!m[2].startsWith('data:')) cssUrl.push(`${f}: ${m[2]}`);
+  }
+}
+ok(cssUrl.length === 0, 'CSS url() only uses data: URIs', cssUrl.slice(0, 5).join(', '));
+const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !f.startsWith('.qa/') && !f.startsWith('screenshots/'));
+ok(raster.length === 0, 'no raster image files shipped in the repo', raster.slice(0, 5).join(', '));
+
+// ── 4. i18n ───────────────────────────────────────────────────────────────────
+console.log('\n[4] i18n coverage');
+const i18nSrc = read('src/i18n.js');
+const dictStart = i18nSrc.indexOf('const DICT = {');
+const dictEnd = i18nSrc.indexOf('\n};', dictStart);
+ok(dictStart > 0 && dictEnd > dictStart, 'DICT block found in src/i18n.js');
+const dictBody = i18nSrc.slice(dictStart, dictEnd);
+const DICT = new Map();
+let malformed = 0;
+const lineRe = /^\s*'([^']+)':\s*\[\s*'((?:[^'\\]|\\.)*)'\s*,\s*'((?:[^'\\]|\\.)*)'\s*\],?\s*$/;
+for (const raw of dictBody.split('\n').slice(1)) {
+  const line = raw.replace(/\r$/, '');
+  if (!line.trim() || line.trim().startsWith('//')) continue;
+  const m = line.match(lineRe);
+  if (!m) {
+    malformed += 1;
+    console.log(`       malformed DICT line: ${line.trim().slice(0, 90)}`);
+    continue;
+  }
+  DICT.set(m[1], [m[2], m[3]]);
+}
+ok(malformed === 0, `all ${DICT.size} DICT entries are well-formed (single-line [th, en])`);
+ok(DICT.size >= 380, `dictionary is substantial (${DICT.size} keys)`);
+let emptyVal = 0;
+for (const [k, [th, en]] of DICT) if (!th.trim() || !en.trim()) emptyVal += 1;
+ok(emptyVal === 0, 'no empty TH/EN strings');
+const dupes = [];
+{
+  const seen = new Map();
+  for (const raw of dictBody.split('\n').slice(1)) {
+    const m = raw.match(/^\s*'([^']+)':\s*\[/);
+    if (!m) continue;
+    if (seen.has(m[1])) dupes.push(m[1]);
+    seen.set(m[1], true);
+  }
+}
+ok(dupes.length === 0, 'no duplicate DICT keys', dupes.join(', '));
+
+// Every literal key referenced from code must exist in DICT.
+const codeFiles = [...walk('src'), ...walk('scripts'), 'index.html'].filter(
+  (f) => ['.js', '.mjs', '.html'].includes(extname(f))
+);
+const refs = [];
+const literalPatterns = [
+  { re: /(?<![\w.])t\(\s*'([^']+)'/g, kind: 't()' },
+  { re: /\bhasKey\(\s*'([^']+)'/g, kind: 'hasKey()' },
+  { re: /\b(?:titleKey|nameKey|subKey)\s*:\s*'([^']+)'/g, kind: 'key prop' },
+];
+for (const f of codeFiles) {
+  const text = read(f);
+  for (const { re, kind } of literalPatterns) {
+    for (const m of text.matchAll(re)) refs.push({ key: m[1], file: f, kind });
+  }
+}
+const missingRefs = refs.filter((r) => !DICT.has(r.key));
+ok(refs.length > 80, `found ${refs.length} literal i18n key references in code`);
+ok(
+  missingRefs.length === 0,
+  'every literal t() / hasKey() / titleKey reference exists in DICT',
+  missingRefs.slice(0, 8).map((r) => `${r.file}:${r.kind} ${r.key}`).join(' | ')
+);
+
+// Dynamic families: values the seed / simulation can produce.
+const seed = JSON.parse(read('data/seed/sovereign-origin.seed.json'));
+const relayKeys = seed.relays.map((r) => r.relayKey);
+const families = [
+  ['tab', ['command', 'energy', 'farm', 'warroom', 'ai', 'life']],
+  ['weather', ['SUNNY', 'CLOUDY', 'HEAVY_RAIN', 'STORM']],
+  ['status', ['OK', 'WARN', 'DOWN', 'ACTIVE', 'IDLE', 'NONE', 'FAILED']],
+  ['common', ['ready', 'growing', 'fallow', 'dead', 'on', 'off', 'cooling', 'idle', 'charging', 'discharging', 'float', 'sent', 'suppressed']],
+  ['skill', ['solar', 'soil', 'cold', 'crisis']],
+  ['action', ['SHED_LOAD', 'SET_RELAY', 'SEND_ALERT', 'ENABLE_DIVERSION_LOAD', 'RUN_BACKUP_NOW', 'RESTART_CONTAINER']],
+  ['metric', ['BATT_SOC', 'SOIL_MOISTURE', 'FREEZER_TEMP', 'SOLAR_W', 'TIME_HOUR', 'WEATHER', 'STRESS', 'CONTAINER_STATUS']],
+  ['target', ['WATER_HEATER']],
+  ['defeat', ['STARVATION', 'COLLAPSED', 'BURNOUT', 'SYSTEM_COLLAPSE']],
+  ['ai.tierDesc', seed.aiTiers.map((t) => t.id)],
+  ['farm.compost', ['stActive', 'stCuring', 'stReady']],
+  ['toast', ['relay_cooldown', 'relay_locked', 'relay_unknown', 'phase2', 'phase3', 'drill_today', 'compost_not_ready', 'compost_busy', 'compost_no_waste', 'feed_full', 'no_food_to_trade', 'level_up']],
+];
+for (const k of relayKeys) families.push(['energy.relay', [k]], ['energy.relaySub', [k]]);
+// Rule names: `ruleName(id)` looks up `rule.<id>.name` for every seed rule.
+const RULE_IDS = seed.automationRules.map((r) => r.id);
+const missingFam = [];
+for (const [fam, vals] of families) {
+  for (const v of vals) if (!DICT.has(`${fam}.${v}`)) missingFam.push(`${fam}.${v}`);
+}
+for (const id of RULE_IDS) if (!DICT.has(`rule.${id}.name`)) missingFam.push(`rule.${id}.name`);
+ok(missingFam.length === 0, 'every dynamic key family covers all runtime values', missingFam.join(', '));
+
+// Both languages actually render (spot check the module in Node).
+const i18nMod = await import('../src/i18n.js');
+const sampleKeys = [...DICT.keys()].filter((k) => !k.startsWith('rule.'));
+const untranslated = [];
+for (const k of sampleKeys) {
+  i18nMod.setLang('th');
+  const th = i18nMod.t(k);
+  i18nMod.setLang('en');
+  const en = i18nMod.t(k);
+  if (!th || !en || th === k || en === k) untranslated.push(k);
+}
+i18nMod.setLang('th');
+ok(untranslated.length === 0, 't() resolves every DICT key in both TH and EN', untranslated.slice(0, 8).join(', '));
+
+// ── 5. Seed sanity ────────────────────────────────────────────────────────────
+console.log('\n[5] seed snapshot');
+ok(Array.isArray(seed.relays) && seed.relays.length === 5, 'seed has 5 relays');
+ok(Array.isArray(seed.farmPlots) && seed.farmPlots.length === 5, 'seed has 5 farm plots');
+ok(Array.isArray(seed.automationRules) && seed.automationRules.length === 4, 'seed has 4 automation rules');
+ok(Array.isArray(seed.knowledge) && seed.knowledge.length === 5, 'seed has 5 knowledge articles');
+ok(Array.isArray(seed.aiTiers) && seed.aiTiers.length === 3, 'seed has 3 AI tiers');
+ok(seed.schema && Object.keys(seed.schema).length >= 10, 'seed carries the schema field map');
+ok(seed.meta && /@[0-9a-f]{40}$/.test(seed.meta.sourceRef || ''), 'seed meta.sourceRef pins the upstream commit');
+const fr = seed.constants.freezer;
+ok(
+  fr && ['idleStopC', 'idleStartC', 'spoilC', 'criticalC', 'kLossPerMin', 'coolRatePerMin', 'coolTowardC', 'spoilageLambdaPerMinPerC'].every((k) => Number.isFinite(fr[k])),
+  'freezer constants are finite'
+);
+ok(fr.idleStopC < fr.targetC && fr.targetC < fr.idleStartC && fr.idleStartC < fr.spoilC && fr.spoilC < fr.criticalC, 'freezer thermostat bands are ordered (stop < target < start < spoil < critical)');
+ok(seed.farmPlots.every((p) => Number.isFinite(p.gameYieldKcal) && p.gameYieldKcal > 0), 'all plots have a positive gameYieldKcal');
+ok(seed.relays.every((r) => Number.isFinite(r.gameWatts) && r.gameWatts > 0), 'all relays have gameWatts');
+ok(seed.constants.relayGuard && seed.constants.relayGuard.lockThreshold === 10, 'relay-guard anti-chatter constants present');
+
+// ── 6. HTML wiring ────────────────────────────────────────────────────────────
+console.log('\n[6] HTML wiring');
+const html = read('index.html');
+ok(/<script\s+type="module"\s+src="\.\/src\/main\.js">/.test(html), 'module entry ./src/main.js');
+for (const id of ['topbar', 'rail', 'stage', 'bottombar', 'toast-root', 'modal-root']) {
+  ok(new RegExp(`id="${id}"`).test(html), `mount #${id} exists`);
+}
+for (const tab of ['command', 'energy', 'farm', 'warroom', 'ai', 'life']) {
+  ok(new RegExp(`data-tab="${tab}"`).test(html) && new RegExp(`id="tab-${tab}"`).test(html), `tab section for ${tab}`);
+}
+for (const m of html.matchAll(/<link\s+rel="stylesheet"\s+href="\.\/([^"]+)"/g)) {
+  ok(existsSync(join(ROOT, m[1])), `stylesheet ${m[1]} exists`);
+}
+ok(!/https?:\/\//.test(html.replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, '')), 'index.html loads no external resources (offline-first)');
+
+// ── 7. Unit tests ─────────────────────────────────────────────────────────────
+console.log('\n[7] unit tests');
+const testFiles = readdirSync(join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs')).sort().map((f) => `tests/${f}`);
+const testRun = spawnSync(process.execPath, ['--test', ...testFiles], { cwd: ROOT, encoding: 'utf8' });
+const passM = (testRun.stdout || '').match(/ℹ pass (\d+)/);
+const failM = (testRun.stdout || '').match(/ℹ fail (\d+)/);
+ok(testRun.status === 0, `node --test: ${passM ? passM[1] : '?'} passed, ${failM ? failM[1] : '?'} failed`, testRun.status === 0 ? '' : (testRun.stdout || testRun.stderr || '').split('\n').slice(-12).join(' / '));
+
+// ── 8. Headless balance sanity ────────────────────────────────────────────────
+console.log('\n[8] headless balance sanity (--quick)');
+const simRun = spawnSync(process.execPath, ['scripts/balance-sim.mjs', '--quick', '--json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+let sim = null;
+try {
+  sim = JSON.parse(simRun.stdout);
+} catch {
+  sim = null;
+}
+ok(simRun.status === 0 && sim && sim.ok === true, 'balance-sim --quick exits 0', simRun.status === 0 ? '' : (simRun.stderr || '').slice(0, 300));
+if (sim && Array.isArray(sim.results)) {
+  ok(sim.results.length === 3, 'three strategies ran (idle, steward, careless)');
+  for (const r of sim.results) {
+    ok(!r.error, `strategy ${r.strategy}: no exception`);
+    ok(Array.isArray(r.nan) && r.nan.length === 0, `strategy ${r.strategy}: all simulated numbers finite`);
+    ok(r.daysLived > 0.5, `strategy ${r.strategy}: simulation advanced (${r.daysLived}d)`);
+  }
+  const steward = sim.results.find((r) => r.strategy === 'steward');
+  const careless = sim.results.find((r) => r.strategy === 'careless');
+  ok(steward && steward.status === 'playing' && steward.blackouts === 0, 'steward survives 10 days with zero blackouts');
+  ok(careless && careless.maxFreezerC > seed.constants.freezer.criticalC, 'careless (freezer off) breaches the 12°C cold-chain limit');
+  ok(careless && careless.spoiledKcal > 0, 'careless run spoils fresh food');
+} else {
+  ok(false, 'balance-sim --json output parses');
+}
+
+// ── Summary ───────────────────────────────────────────────────────────────────
+console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
+if (failures.length) {
+  console.error(`\n${failures.length} check(s) failed:`);
+  for (const f of failures.slice(0, 20)) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log('ALL CHECKS PASSED');

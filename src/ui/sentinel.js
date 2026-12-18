@@ -205,24 +205,52 @@ export function drawSentinelGrid(canvas, model, nowMs, theme) {
     for (let y = 14; y < h - 48; y += step) ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
   }
 
-  // horizon grid lines (perspective hint) behind the mesh
+  // ── deep-space backdrop: vanishing-point deck + hex data streams ──
+  // vanishing-point deck (floor) below the mesh — moving rungs sell forward depth
   ctx.save();
-  ctx.strokeStyle = hexA(T.cyberBlue, 0.1);
+  const horizonY = h * 0.43;
+  const deck = ctx.createLinearGradient(0, horizonY, 0, h);
+  deck.addColorStop(0, hexA(T.cyberBlue, 0));
+  deck.addColorStop(0.35, hexA(T.cyberBlue, 0.16));
+  deck.addColorStop(1, hexA(T.cyberCyan, 0.05));
+  ctx.strokeStyle = deck;
   ctx.lineWidth = 1;
-  for (let i = 0; i < 5; i++) {
-    const y = h * 0.3 + i * 12 + ((t * 6) % 12);
+  const rungs = 7;
+  for (let i = 0; i < rungs; i++) {
+    const p = (i + (model.motion === false ? 0 : (t * 0.22) % 1)) / rungs;
+    const y = horizonY + (h - horizonY) * p * p;
+    ctx.globalAlpha = 0.22 + p * 0.78;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.stroke();
   }
-  for (let i = -6; i <= 6; i++) {
+  ctx.globalAlpha = 1;
+  for (let i = -7; i <= 7; i++) {
     ctx.beginPath();
-    ctx.moveTo(cx + i * (w / 14), h * 0.16);
-    ctx.lineTo(cx + i * (w / 5.2), h);
+    ctx.moveTo(cx + i * 12, horizonY);
+    ctx.lineTo(cx + i * (w / 7.2), h);
     ctx.stroke();
   }
   ctx.restore();
+  // hex data streams trickling down the side margins
+  if (model.motion !== false) {
+    ctx.save();
+    ctx.font = `600 7px ${MONO}`;
+    ctx.textAlign = 'center';
+    const glyphs = '0123456789ABCDEF';
+    for (let col = 0; col < 2; col++) {
+      const x = col === 0 ? w * 0.055 : w * 0.945;
+      for (let row = 0; row < 12; row++) {
+        const y = (row * 22 + t * (24 + col * 14)) % (h + 24) - 12;
+        const gi = (row * 7 + col * 11 + Math.floor(t * 3 + row)) % glyphs.length;
+        const fade = 0.06 + 0.2 * (0.5 + 0.5 * Math.sin(row * 1.7 + t * 1.4 + col));
+        ctx.fillStyle = hexA(col === 0 ? T.cyberCyan : T.cyberViolet, fade);
+        ctx.fillText(glyphs[gi], x, y);
+      }
+    }
+    ctx.restore();
+  }
 
   // radar sweep wedge
   if (model.motion !== false) {
@@ -300,6 +328,23 @@ export function drawSentinelGrid(canvas, model, nowMs, theme) {
     ctx.stroke();
     ctx.restore();
   }
+  // tilted orbital arcs (3D depth rings around the core)
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 2; i++) {
+    ctx.save();
+    ctx.rotate((i ? -0.5 : 0.42) + (model.motion === false ? 0 : Math.sin(t * 0.35 + i) * 0.06));
+    ctx.strokeStyle = hexA(i ? T.cyberViolet : T.cyberCyan, 0.24);
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash(i ? [10, 8] : [2, 6]);
+    ctx.lineDashOffset = model.motion === false ? 0 : -(t * (i ? 26 : 40)) % 400;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, R * (2.55 - i * 0.55), R * (0.86 - i * 0.12), 0, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
   // rotating hex lattices
   const spin = model.motion === false ? 0.2 : t * 0.14;
   const flashAmt = Math.max(0, ...anim.pulses.map((p) => 1 - Math.max(0, (nowMs - p.start) / p.dur)));

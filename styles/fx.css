@@ -1,0 +1,199 @@
+/* styles/fx.css — Sprint S7 "Obsidian Depth": futuristic depth layer across the whole OS.
+   Pure CSS gradients / shadows / masks (no raster assets) and no layout changes: only
+   paint, glow and translucent chrome on top of the Minimal Industrial Console tokens. */
+
+/* ── Ambient backdrop behind the stage gaps ──────────────────────── */
+body { background: #05080d; }
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 55% at 8% -6%, rgba(56, 189, 248, 0.13), transparent 62%),
+    radial-gradient(55% 50% at 104% 108%, rgba(129, 140, 248, 0.11), transparent 66%),
+    radial-gradient(45% 40% at 86% 0%, rgba(52, 211, 153, 0.06), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(125, 211, 252, 0.03) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(125, 211, 252, 0.03) 0 1px, transparent 1px 44px),
+    radial-gradient(ellipse at 50% 50%, #0b1220 0%, #05080d 80%);
+  animation: fx-breathe 14s ease-in-out infinite;
+}
+@keyframes fx-breathe {
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
+}
+#app { z-index: 1; }
+
+/* ── Glass chrome: top bar / rail / bottom strip ─────────────────── */
+#topbar {
+  background: linear-gradient(180deg, rgba(16, 23, 32, 0.9), rgba(10, 14, 20, 0.9));
+  border-bottom-color: rgba(90, 143, 163, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+#topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 2%, rgba(56, 189, 248, 0.65) 28%, rgba(167, 139, 250, 0.5) 62%, transparent 98%);
+  opacity: 0.75;
+}
+#rail {
+  background: linear-gradient(180deg, rgba(14, 20, 28, 0.92), rgba(8, 12, 17, 0.94));
+  border-right-color: rgba(90, 143, 163, 0.22);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+#bottombar {
+  background: linear-gradient(0deg, rgba(14, 20, 28, 0.94), rgba(9, 13, 19, 0.9));
+  border-top-color: rgba(90, 143, 163, 0.24);
+  box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.tb-title {
+  color: #eef7ff;
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+}
+.tb-brand svg { filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55)); }
+
+/* active rail tab: luminous edge + icon glow */
+.rail-btn.is-active {
+  background: linear-gradient(90deg, rgba(90, 143, 163, 0.24), rgba(90, 143, 163, 0.04));
+  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.08);
+  color: #eaf7ff;
+}
+.rail-btn.is-active::before {
+  width: 3px;
+  background: linear-gradient(180deg, #7dd3fc, #38bdf8 45%, #818cf8);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+}
+.rail-btn.is-active svg { filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.6)); }
+.rail-dot { box-shadow: 0 0 8px rgba(185, 143, 69, 0.8); }
+.rail-dot.is-crit { box-shadow: 0 0 10px rgba(185, 87, 87, 0.95); }
+
+/* speed / icon buttons glow */
+.speed-btn.is-active {
+  box-shadow: inset 0 0 12px rgba(8, 18, 22, 0.25), 0 0 12px rgba(90, 143, 163, 0.4);
+}
+.speed-btn[data-speed='0'].is-active {
+  box-shadow: inset 0 0 12px rgba(20, 16, 5, 0.25), 0 0 12px rgba(185, 143, 69, 0.45);
+}
+.icon-btn:hover { box-shadow: 0 0 12px rgba(56, 189, 248, 0.18); border-color: rgba(125, 211, 252, 0.55); }
+.icon-btn.is-on { box-shadow: 0 0 10px rgba(56, 189, 248, 0.28); }
+
+/* ── Cards: depth gradient, inner highlight, corner light, hover glow ── */
+.card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 26%),
+    linear-gradient(180deg, rgba(19, 26, 36, 0.95), rgba(11, 15, 21, 0.97));
+  border-color: rgba(96, 120, 146, 0.34);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.card:hover {
+  border-color: rgba(125, 211, 252, 0.5);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 22px rgba(56, 189, 248, 0.1);
+}
+#stage .card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(225deg, rgba(125, 211, 252, 0.34), transparent 58%);
+  clip-path: polygon(100% 0, 100% 100%, 0 0);
+  opacity: 0.6;
+}
+#stage .war-view-cyber .card::after {
+  top: auto;
+  background: none;
+  clip-path: none;
+}
+.card-head {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.07), rgba(21, 25, 28, 0) 55%), var(--panel-2);
+  border-bottom-color: rgba(90, 143, 163, 0.2);
+}
+.card-title { color: #dbe6f0; text-shadow: 0 0 10px rgba(125, 211, 252, 0.14); }
+
+/* buttons + inputs */
+.btn:hover { border-color: rgba(125, 211, 252, 0.6); box-shadow: 0 0 14px rgba(56, 189, 248, 0.16); }
+.btn-primary, .btn-cyan { box-shadow: 0 0 16px rgba(90, 143, 163, 0.28); }
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 0 12px rgba(56, 189, 248, 0.14);
+}
+
+/* toast + modal depth */
+.toast {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+#boot {
+  background: radial-gradient(60% 55% at 50% 40%, #0d1a2b 0%, #080c12 58%, #05070b 100%);
+}
+#boot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(125, 211, 252, 0.04) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(90deg, rgba(125, 211, 252, 0.04) 0 1px, transparent 1px 34px);
+  -webkit-mask-image: radial-gradient(60% 60% at 50% 50%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(60% 60% at 50% 50%, #000 0%, transparent 78%);
+}
+.boot-spinner {
+  width: 34px;
+  height: 34px;
+  border-color: rgba(56, 189, 248, 0.18);
+  border-top-color: #7dd3fc;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.35), inset 0 0 10px rgba(56, 189, 248, 0.15);
+}
+.boot-title { color: #cfefff; text-shadow: 0 0 18px rgba(56, 189, 248, 0.65); letter-spacing: 0.22em; }
+.boot-sub { color: #7fa7c9; }
+
+/* ── Cyber view: deeper card light beam + holographic header sweep ── */
+#stage .war-view-cyber .card {
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), 0 0 24px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+#stage .war-view-cyber .card:hover {
+  border-color: rgba(125, 211, 252, 0.7);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5), 0 0 30px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.war-view-cyber .card-head {
+  background:
+    linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(56, 189, 248, 0.03) 55%, transparent),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
+  position: relative;
+}
+.war-view-cyber .card-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 42%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.9), transparent);
+  animation: fx-sweep 5.6s ease-in-out infinite;
+}
+@keyframes fx-sweep {
+  0% { transform: translateX(-20%); opacity: 0.25; }
+  50% { transform: translateX(150%); opacity: 0.95; }
+  100% { transform: translateX(-20%); opacity: 0.25; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before, .war-view-cyber .card-head::after { animation: none; }
+}
+html[data-reduce-motion='on'] body::before,
+html[data-reduce-motion='on'] .war-view-cyber .card-head::after { animation: none; }

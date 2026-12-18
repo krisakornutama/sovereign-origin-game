@@ -2,6 +2,33 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S7: Obsidian Depth (futuristic graphics pass across the whole OS + deeper Sentinel Grid)
+
+**คิวงาน:** ผู้ใช้ขอให้ปรับกราฟิกให้ล้ำขึ้น（ รู้สึกว่าเกมยังแบน）และยืนยันว่าเดโมป้องกันไซเบอร์แบบของจริงต้องมี — มีอยู่แล้วใน S4/S5/S6; รอบนี้จึงเพิ่มเลเยอร์กราฟิก + อัปเดตแผนใน QUEUE/STATUS โดยไม่แตะ logic/สมดุล/layout
+
+**Commit:** `feat(s7): obsidian depth futuristic graphics layer` (ถัดจาก `f8288b7`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `styles/fx.css` (ใหม่, paint-only, ไม่มี `url()`, โหลดหลัง `cyber.css`): `body::before` ambient grid 44px + radial glow cyan/violet/emerald + breathing 14 วิ; `#topbar/#rail/#bottombar` โปร่งแสง + `backdrop-filter` + เส้น gradient เรืองแสงใต้ topbar; `.rail-btn.is-active::before` แถบ cyan→indigo เรืองแสง + icon glow; `.speed-btn.is-active`/`.icon-btn` glow; `.card` gradient 2 ชั้น + inner highlight + shadow + hover glow + corner light (`#stage .card::after`, reset `top/background/clip-path` สำหรับ `#stage .war-view-cyber .card::after` กันทับ corner เดิม); `.card-head` gradient; `.card-title` glow; toast/modal depth; `#boot` radial + grid mask + spinner เรืองแสง 34px + title glow; cyber `.card-head::after` light sweep (`fx-sweep` 5.6 วิ) ปิดเมื่อ prefers-reduced-motion หรือ `html[data-reduce-motion='on']`
+- `src/ui/sentinel.js`: แทน horizon grid เดิมด้วย vanishing-point deck (rungs 7 ระดับเคลื่อนที่ตาม `t`, 15 เส้น radial จากจุด vanish), hex data streams 2 คอลัมน์ที่ขอบซ้าย/ขวา (12 แถว, deterministic จากเวลา), วงโคจรเอียง 2 วง (`ellipse` + dashed lineDashOffset ไหล) รอบ core ก่อน hex lattices; ทุกอย่างเคารพ `model.motion === false`
+- `index.html`: `<link rel="stylesheet" href="./styles/fx.css" />` หลัง cyber.css; `sw.js` PRECACHE เพิ่ม `./styles/fx.css` (46 รายการ); `scripts/check.mjs` REQUIRED + ส่วน `[14]` (10 checks)
+- เอกสาร: `QUEUE.md` แถว S7 + หัวข้อ Sprint S7 + D27 + บันทึกการส่งมอบ; `STATUS.md` header/TL;DR/section; แผนกราฟิก+Steam ที่เหลือระบุใน S7 (store assets/trailer, cinematic boot, 3D depth cyber, screenshots, S3b→M4→M5)
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → **155/155 pass**; `npm run check` → **289/289 passed** `ALL CHECKS PASSED` (เพิ่ม 10 checks ส่วน S7)
+- `npm run sim` → PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:layout` → **18/18 docOK=true**, `errors: []` (1440×900 / 1920×1080 / 1280×800; overflow เดิมของ thermo-tick ไม่เปลี่ยน)
+- `npm run qa:incident` 19/19 · `npm run qa:cyber` 130/130 · `npm run qa:cyber-impact` 19/19 · `npm run qa:s1` 26/26 · `npm run qa:s2` 59/59
+- ดูภาพหน้าจอจริงจาก CDP: `.qa/1440-command.png`, `.qa/1440-warroom.png`, `.qa/cyber-s7.png` — การ์ดมี corner light/เงา, rail active เรืองแสง, backdrop เห็นในช่องว่าง, Sentinel มี deck + วงโคจร
+- หมายเหตุ: ผมตรวจด้วย screenshot (ไม่ใช่เล่นด้วยมือ) และเป็นครั้งแรกที่圖片 CSS ใหม่ถูกมองเห็นจริงหลัง S1
+
+**ปัญหาที่พบ:**
+- check.mjs ชนชื่อตัวแปร `sentinelSrc` ที่มีอยู่แล้ว → เปลี่ยนตัวแปรส่วน S7 เป็น `sentinelS7`
+- `.card::after` ทั่วไปจะทับ corner bracket ของ cyber (เพราะ fx.css โหลดทีหลัง) → reset `top/background/clip-path` ใต้ selector `#stage .war-view-cyber .card::after`
+- `body::before` ใช้ `position: fixed` + `inset: 0` เพื่อไม่ให้กระทบ `scrollWidth` ของ layout QA
+
+**ต่อไป:** งานที่ทำได้ต่อ — cinematic boot, 3D depth layer ของ cyber view (pseudo-3D/WebGL เบา), ชุด screenshots สำเร็จรูปสำหรับหน้าร้าน; งานภายนอก — S3b (installer/SteamPipe/Steamworks), M4 store presence/trailer, M5 launch
+
 ## 2026-12-19 — Sprint S6: Incident Zero (the first-10-minutes demo — arm the defense stack, block 4 real waves)
 
 **Commit:** `feat(s6): incident zero opening demo` (ถัดจาก `2016b51`, push ขึ้น `origin/main`)

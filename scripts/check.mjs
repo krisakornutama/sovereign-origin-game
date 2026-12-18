@@ -108,6 +108,7 @@ const REQUIRED = [
   'src/ui/cyber.js',
   'src/ui/sentinel.js',
   'styles/cyber.css',
+  'styles/fx.css',
   'tests/cyber.test.mjs',
   'tests/cyberImpact.test.mjs',
   'scripts/qa/run-cyber-impact.mjs',
@@ -602,6 +603,22 @@ ok(/function incidentIntercept|incidentIntercept\(\)/.test(mainSrc) && /incident
 ok(/INCIDENT_ZERO_ON/.test(mainSrc) && /incidentZero: INCIDENT_ZERO_ON/.test(mainSrc) && /toast\.incident_zero_start/.test(mainSrc), 'new-game flow arms Incident Zero and announces it (?incident=0 bypasses it)');
 ok(/data-b="incidentStrip"/.test(cyberUiSrc) && /data-action="incident-intercept"/.test(cyberUiSrc) && /data-action="incident-skip"/.test(cyberUiSrc) && /renderIncidentWaves\(/.test(cyberUiSrc) && /tickIncident\(/.test(cyberUiSrc), 'cyber UI renders the Incident Zero strip (wave chips, countdown, intercept / skip)');
 ok(/\.incident-strip/.test(cyberCss) && /\.incident-wave/.test(cyberCss), 'styles/cyber.css styles the Incident Zero strip + wave chips');
+
+// ── S7: Obsidian Depth visual layer (global futuristic graphics pass) ──
+console.log('\n[14] Obsidian Depth visual layer (S7 graphics)');
+const fxCss = read('styles/fx.css');
+const sentinelS7 = read('src/ui/sentinel.js');
+ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/fx\.css"\s*\/>/.test(read('index.html')), 'index.html links ./styles/fx.css (after cyber.css)');
+ok(read('index.html').indexOf('styles/cyber.css') < read('index.html').indexOf('styles/fx.css'), 'fx.css loads after cyber.css so the depth layer overrides cleanly');
+ok(/body::before/.test(fxCss) && /radial-gradient/.test(fxCss) && /repeating-linear-gradient/.test(fxCss), 'fx.css paints the ambient grid + glow backdrop behind the stage');
+ok(/backdrop-filter: blur/.test(fxCss) && /#topbar::after/.test(fxCss) && /\.rail-btn\.is-active::before/.test(fxCss), 'fx.css gives top bar / rail / bottom bar translucent depth and a luminous active tab');
+ok(/\.card:hover/.test(fxCss) && /box-shadow/.test(fxCss) && /#stage \.card::after/.test(fxCss) && /#stage \.war-view-cyber \.card::after/.test(fxCss), 'fx.css adds card depth, corner light and hover glow without touching cyber corners');
+ok(/#boot::before/.test(fxCss) && /\.boot-spinner/.test(fxCss), 'fx.css upgrades the boot overlay with a grid backdrop and glowing spinner');
+ok(/\.card-head::after/.test(fxCss) && /fx-sweep/.test(fxCss) && /prefers-reduced-motion/.test(fxCss) && /data-reduce-motion/.test(fxCss), 'cyber header light sweep respects reduced-motion (system + in-game setting)');
+ok(!/url\(/.test(fxCss), 'fx.css uses no url() assets (pure gradients/shadows)');
+ok(/deep-space backdrop/.test(sentinelS7) && /vanishing-point deck/.test(sentinelS7) && /hex data streams/.test(sentinelS7) && /tilted orbital arcs/.test(sentinelS7), 'sentinel.js draws perspective deck + hex data streams + tilted orbital arcs around the core');
+ok(/T\.cyberViolet/.test(sentinelS7) && /setLineDash/.test(sentinelS7), 'sentinel depth layer uses theme tokens + dashed orbit motion');
+
 ok(/'incident\.won':/.test(read('src/i18n.js')) && /'alert\.incident_zero_start':/.test(read('src/i18n.js')) && /'toast\.incident_zero_won':/.test(read('src/i18n.js')) && /'incident\.waveBreach':/.test(read('src/i18n.js')), 'i18n has Incident Zero copy (TH/EN)');
 
 // ── Summary ───────────────────────────────────────────────────────────────────

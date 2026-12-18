@@ -15,6 +15,7 @@ const PRECACHE = [
   './styles/components.css',
   './styles/crisis.css',
   './styles/cyber.css',
+  './styles/fx.css',
   './data/seed/sovereign-origin.seed.json',
   './src/achievements.js',
   './src/ai.js',

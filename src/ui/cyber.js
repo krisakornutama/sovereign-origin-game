@@ -6,6 +6,7 @@ import { t, getLang, cyberEffectText } from '../i18n.js';
 import { fmtHM } from '../util.js';
 import { icon, esc } from './dom.js';
 import { drawSentinelGrid } from './sentinel.js';
+import { drawCyberDepth } from './cyberDepth.js';
 import {
   CYBER_DEFENSES,
   CYBER_PRESET_IDS,
@@ -232,6 +233,7 @@ export function createCyber(container, ctx) {
   }).join('');
 
   container.innerHTML = `
+    <canvas class="cyber-depth" data-b="cyberDepth" aria-hidden="true"></canvas>
     <div class="cyber-hero">
       <section class="card sentinel-card">
         <div class="card-head">
@@ -400,6 +402,7 @@ export function createCyber(container, ctx) {
     threatChip: $('[data-b="threatChip"]'),
     threatText: $('[data-b="threatText"]'),
     sentinel: $('[data-b="sentinel"]'),
+    depth: $('[data-b="cyberDepth"]'),
     hudScore: $('[data-b="hudScore"]'),
     hudCounters: $('[data-b="hudCounters"]'),
     hudRate: $('[data-b="hudRate"]'),
@@ -715,12 +718,26 @@ export function createCyber(container, ctx) {
     refs.incidentClock.textContent = t('incident.timer', { h, m });
   }
 
+  // ── S8: pointer parallax for the 3D depth layer (paint-only; does not touch state) ──
+  const depthPointer = { x: 0, y: 0 };
+  container.onpointermove = (e) => {
+    const r = container.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    depthPointer.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+    depthPointer.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+  };
+  container.onpointerleave = () => {
+    depthPointer.x = 0;
+    depthPointer.y = 0;
+  };
+
   /** Per-animation-frame hook: only draws while the cyber sub-view is visible. */
   function frame(state, nowMs) {
     if (!canvasModel) return;
     if (!state.cyber || state.settings.warView !== 'cyber') return;
     tickRate(state);
     tickIncident(state);
+    if (refs.depth) drawCyberDepth(refs.depth, { ...canvasModel, pointer: depthPointer }, nowMs);
     drawSentinelGrid(refs.sentinel, canvasModel, nowMs);
   }
 

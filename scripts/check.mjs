@@ -107,6 +107,7 @@ const REQUIRED = [
   'src/ui/about.js',
   'src/ui/cyber.js',
   'src/ui/sentinel.js',
+  'src/ui/cyberDepth.js',
   'styles/cyber.css',
   'styles/fx.css',
   'tests/cyber.test.mjs',
@@ -114,6 +115,7 @@ const REQUIRED = [
   'scripts/qa/run-cyber-impact.mjs',
   'tests/incidentZero.test.mjs',
   'scripts/qa/run-incident-zero.mjs',
+  'scripts/qa/run-cyber-depth.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -620,6 +622,22 @@ ok(/deep-space backdrop/.test(sentinelS7) && /vanishing-point deck/.test(sentine
 ok(/T\.cyberViolet/.test(sentinelS7) && /setLineDash/.test(sentinelS7), 'sentinel depth layer uses theme tokens + dashed orbit motion');
 
 ok(/'incident\.won':/.test(read('src/i18n.js')) && /'alert\.incident_zero_start':/.test(read('src/i18n.js')) && /'toast\.incident_zero_won':/.test(read('src/i18n.js')) && /'incident\.waveBreach':/.test(read('src/i18n.js')), 'i18n has Incident Zero copy (TH/EN)');
+
+// ── S8: 3D depth layer for the CYBER DEFENSE view ──
+console.log('\n[15] Cyber depth layer (S8 pseudo-3D)');
+const depthSrc = read('src/ui/cyberDepth.js');
+const depthUi = read('src/ui/cyber.js');
+const depthSpec = await import('../src/ui/cyberDepth.js');
+ok(/export function drawCyberDepth/.test(depthSrc) && /export function projectDepth/.test(depthSrc) && typeof depthSpec.drawCyberDepth === 'function' && typeof depthSpec.projectDepth === 'function', 'cyberDepth.js exports drawCyberDepth + projectDepth');
+ok(depthSpec.DEPTH_GATES.length === 5 && depthSpec.DEPTH_GATES.map((g) => g.id).join(',') === 'rateLimit,canonical,waf,param,hmac', 'five depth gates follow the real pipeline order (rateLimit→canonical→waf→param→hmac)');
+ok(!/WebGL|webgl|getContext\(['"]webgl/.test(depthSrc) && /getContext\('2d'\)/.test(depthSrc), 'depth layer is Canvas 2D only (no WebGL dependency)');
+ok(/import \{ drawCyberDepth \} from '\.\/cyberDepth\.js'/.test(depthUi) && /data-b="cyberDepth"/.test(depthUi) && /class="cyber-depth"/.test(depthUi) && /drawCyberDepth\(refs\.depth/.test(depthUi), 'cyber.js mounts the depth canvas and draws it in frame()');
+ok(/container\.onpointermove/.test(depthUi) && /container\.onpointerleave/.test(depthUi) && /pointer: depthPointer/.test(depthUi), 'pointer parallax is wired without touching state');
+ok(/const defs = model\.defenses/.test(depthSrc) && /gate\.id/.test(depthSrc) && /incident/.test(depthSrc) && /pulse/.test(depthSrc), 'gates read the real defense toggles and real live-fire verdicts');
+ok(/\.cyber-depth/.test(cyberCss) && /\.war-view-cyber \{[^}]*position: relative/s.test(cyberCss) && /isolation: isolate/.test(cyberCss) && /z-index: 1/.test(cyberCss), 'styles/cyber.css layers the depth canvas behind the cards');
+ok(/model\.motion !== false/.test(depthSrc) && /motion: state\.settings\.reduceMotion !== true/.test(depthUi), 'depth animation respects the reduce-motion setting');
+const prec8 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec8.includes('./src/ui/cyberDepth.js'), 'sw.js PRECACHE includes ./src/ui/cyberDepth.js');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

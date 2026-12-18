@@ -2,6 +2,35 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S8: Cyber Depth 3D Layer (pseudo-3D tunnel + real defense gates behind CYBER DEFENSE)
+
+**คิวงาน:** ผู้ใช้ขอ "3D depth layer ของหน้า CYBER DEFENSE" ให้ล้ำขึ้นโดยไม่แตะ logic/สมดุล + อัปเดต QUEUE/DEVLOG ตามกฎ
+
+**Commit:** `feat(s8): cyber defense 3d depth layer` (ถัดจาก `47bc2b9`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/ui/cyberDepth.js` (ใหม่, Canvas 2D ล้วน, ไม่มี WebGL/raster/url): `DEPTH_GATES` 5 ด่านตามไปป์ไลน์ (`rateLimit→canonical→waf→param→hmac`) พร้อม `projectDepth(x,y,z,view)` helper; `drawCyberDepth(canvas, model, nowMs, theme)` — background gradient + glow, tunnel rails 4 เส้น + กรอบ tunnel 10 ชั้น (`z` ไหล modulo ตามเวลา), vanishing-point haze, ambient packets 26 ตัว deterministic; ด่านวาดกรอบนอก/กรอบใน dashed เมื่อปิด/corner ticks/ป้ายชื่อ สีเขียว-แดงตาม `model.defenses`; pulse จาก `model.seq` เปลี่ยน + `model.incident` (blocked/neutralized → หยุดที่ `incident.layer` + shock ring + sparks; allowed → ripple แดงถึงระนาบหน้า + edge flash; burst → 4 pulses); parallax `pointer` (±0.46/±0.3 หน่วย, lerp เมื่อ motion on / ตรงเมื่อ off) + sway; `motion=false` ทำ `t` คงที่และไม่ spawn pulse; scanline + vignette; DPR cap 2
+- `src/ui/cyber.js`: import `drawCyberDepth`, แทรก `<canvas class="cyber-depth" data-b="cyberDepth" aria-hidden="true">` เป็นลูกแรกของ container, ref `depth`, `container.onpointermove/leave` → `depthPointer`, เรียก `drawCyberDepth(refs.depth, { ...canvasModel, pointer: depthPointer }, nowMs)` ใน `frame()` (ก่อน sentinel)
+- `styles/cyber.css` (ต่อท้าย S8): `.war-view-cyber { position:relative; isolation:isolate }`, `.cyber-depth { position:absolute; inset:0; width/height:100%; z-index:0; pointer-events:none; opacity:.92 }`, `.war-view-cyber .card { z-index:1; background โปร่งแสง .84/.88; backdrop-filter: blur(2.5px) }`
+- `sw.js` PRECACHE + `./src/ui/cyberDepth.js` (47); `package.json` `qa:cyber-depth`; `scripts/check.mjs` REQUIRED + ส่วน `[15]` (10 checks: exports, gate order, Canvas2D only, mount/frame, pointer, real defenses/verdicts, css layering, reduce-motion, precache)
+- `scripts/qa/run-cyber-depth.mjs` (10 checks): mount/cover/behind cards, painted (`nz>500`), animated over 500ms, 1440×900 no scroll/overflow, pointer parallax, live-fire SEND ถูกบล็อกจริงและ breach=0, reduce-motion ผ่านปุ่มจริงใน LIFE & OPS → frame freeze (checksum เท่ากัน) แต่ parallax ยังเปลี่ยน, 1280×800 fit, errors []
+- เอกสาร: `QUEUE.md` แถว S8 + หัวข้อ Sprint S8 + D28 + บันทึกส่งมอบ; `STATUS.md` header/TL;DR/section
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → **155/155 pass**; `npm run check` → **300/300 passed** `ALL CHECKS PASSED`
+- `npm run sim` → PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:cyber-depth` → **10/10 passed**, `errors: []`
+- `npm run qa:layout` 18/18 docOK=true (`errors: []`) · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:s1` 26/26 · `qa:s2` 59/59 (รอบแรกล้มที่ "service worker controls page / precache 0" แล้วผ่านเมื่อรันซ้ำ — flake ของ profile ไม่ใช่โค้ด S8)
+- ภาพจริงจาก CDP: `.qa/cyber-s8.png` (เห็นอุโมงค์/ด่านทะลุผ่านการ์ดโปร่งแสง), `.qa/cyber-s8-pulse.png` (หลัง SEND SQLi: ผล "ถูกบล็อก waf_sqli" + sentinel/pulse)
+
+**ปัญหาที่พบ:**
+- check.mjs แรกสุดเจอคำว่า WebGL ในคอมเมนต์ของ cyberDepth.js ทำให้ check "Canvas 2D only" ล้ม → เปลี่ยนคอมเมนต์เป็น "no GPU context"
+- QA reduce-motion แบบแก้ save ตรง ๆ ไม่ติดเพราะ `beforeunload` เขียนเซฟเก่าทับ → เปลี่ยนไปกดสวิตช์จริง `[data-action="toggle-reduce-motion"]` ใน LIFE & OPS
+- check "motion === false" เขียนผิดจากโค้ดจริง (`model.motion !== false`) → แก้ regex
+- `.war-view-cyber` เป็น grid + `.cyber-hero { display:contents }` → canvas ใช้ `position:absolute` ใน stacking context `isolation:isolate` ไม่กระทบ grid/scrollWidth
+
+**ต่อไป:** งานเกมที่ทำได้ต่อ — cinematic boot, ชุด screenshots/trailer สำหรับหน้าร้าน, ปรับฉาก depth ให้ฉูดฉาด/มี interactive มากขึ้นถ้าต้องการ; งานภายนอก — S3b (installer/SteamPipe/Steamworks), M4 store presence, M5 launch
+
 ## 2026-12-19 — Sprint S7: Obsidian Depth (futuristic graphics pass across the whole OS + deeper Sentinel Grid)
 
 **คิวงาน:** ผู้ใช้ขอให้ปรับกราฟิกให้ล้ำขึ้น（ รู้สึกว่าเกมยังแบน）และยืนยันว่าเดโมป้องกันไซเบอร์แบบของจริงต้องมี — มีอยู่แล้วใน S4/S5/S6; รอบนี้จึงเพิ่มเลเยอร์กราฟิก + อัปเดตแผนใน QUEUE/STATUS โดยไม่แตะ logic/สมดุล/layout

@@ -921,3 +921,28 @@
 .incident-wave b { font-weight: 600; opacity: 0.85; }
 .incident-wave.is-ok { border-color: rgba(52, 211, 153, 0.45); color: var(--cy-emerald); }
 .incident-wave.is-bad { border-color: rgba(251, 113, 133, 0.5); color: var(--cy-crimson); }
+
+/* ── S8: 3D depth layer behind the cyber bento (paint-only) ───────── */
+.war-view-cyber {
+  position: relative;
+  isolation: isolate;
+}
+.war-view-cyber .cyber-depth {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+  opacity: 0.92;
+}
+.war-view-cyber .cyber-hero { display: contents; }
+.war-view-cyber .card {
+  z-index: 1;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(56, 189, 248, 0.1), transparent 55%),
+    linear-gradient(180deg, rgba(11, 25, 48, 0.84), rgba(5, 10, 18, 0.88));
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+}

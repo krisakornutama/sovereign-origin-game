@@ -24,7 +24,7 @@
 | **P1 — Playable Skeleton** | OS Shell ถาวร, Time loop `PAUSE/1X/2X/4X`, แท็บ `COMMAND` + `ENERGY` + `FARM` เต็ม, แท็บ `WAR-ROOM`/`AI`/`LIFE & OPS` เป็นโครงพร้อมปุ่มพื้นฐาน, Rule Engine 4 กฎตั้งต้น, `localStorage` autosave, i18n TH/EN | 🟡 กำลังทำ | ดูข้อ "เฟส 1" ด้านล่าง | — |
 | **P2 — Crisis & Ops Loop** | `WAR-ROOM` (Canvas CCTV thermal + Alert Fanout + Countdown + Decision matrix), Crisis Event Deck 8 เหตุการณ์, Watchdog ทุก 1 ชม.เกม, Backup 03:00 + Restore Drill, Wellbeing/Skills เต็ม, เงื่อนไขชนะ/แพ้ครบ | ⬜ ยังไม่เริ่ม | เล่นถึง Day 30 และเกิดเงื่อนไขชนะ/แพ้ได้จริง | — |
 | **P3 — AI Node & Soundscape** | แท็บ `AI` เต็ม (3B/8B/14B + คิวงานที่กินวัตต์/RAM จริง), Rule Editor เพิ่ม–ลบ + Simulation Preview กัน oscillation, `audio.js` ครบ 6 กลุ่มเสียง + ปุ่ม Mute | ✅ เสร็จ | คิวงาน AI จริง + VRAM/RAM/วัตต์ตามงาน, Rule Editor 4→8→12 ช่อง + PREVIEW 3 ชม.จับ oscillation, เสียง 6 กลุ่ม + ambience day/night/storm, เทสต์/check/sim/QA ผ่าน | `tests/ai.test.mjs`, `tests/ruleEditor.test.mjs`, `tests/audio.test.mjs`, `.qa/run-p3.mjs` |
-| **P4 — Balance & Polish** | Balance Day 1–90, ตรวจสกรีนช็อต 1440×900 + 1920×1080, คีย์ลัด `1–6`/`Space`, โหมด TH/EN ครบทุกข้อความ, Deploy GitHub Pages | ⬜ ยังไม่เริ่ม | — | — |
+| **P4 — Balance & Polish** | Balance Day 1–90, ตรวจสกรีนช็อต 1440×900 + 1920×1080, คีย์ลัด `1–6`/`Space`, โหมด TH/EN ครบทุกข้อความ, Deploy GitHub Pages | ✅ เสร็จ (รอ commit/push) | sim 4 กลยุทธ์ × หลาย seed, คีย์ลัด + input/repeat guard ผ่าน QA, EN scan 6 แท็บไม่มีคีย์ดิบ/ไทยหลุด, README อัปเดต, Pages live 200 (workflow success) | `npm test` 56/56, `npm run check` 121/121, `npm run sim`, `.qa/run-p4.mjs` |
 
 ---
 
@@ -81,11 +81,11 @@
 
 ## เฟส 4 — Balance & Polish
 
-- [ ] Headless balance 90 วัน หลายกลยุทธ์ (do-nothing / manual / rule-based) ปรับตัวเลขให้ตึงมือ
-- [ ] ตรวจ 1440×900 + 1920×1080 ทุกแท็บ + responsive 1280
-- [ ] TH/EN ครบทุกข้อความ + รูปแบบเลข/วันที่แบบไทย
-- [ ] คีย์ลัด `1–6` สลับแท็บ, `Space` หยุดเวลา, ปุ่ม mute
-- [ ] README สมบูรณ์ + ลิงก์กลับ `sovereign-origin` + Deploy GitHub Pages
+- [x] Headless balance 90 วัน หลายกลยุทธ์ (idle / steward / farmer / careless) — default seed: idle defeat Day 5.1 (BURNOUT), careless Day 2.5 (cold chain), farmer Day 75.6 (STARVATION, 13 blackouts, ~111k kcal spoiled), steward victory Day 90 (runway 57.0d, 0 blackout); หลาย seed (1, 7, 12345, 424242, 999) steward victory ทุกครั้ง farmer แพ้ทุกครั้ง — ตัวเลขสมดุลแล้ว ไม่ต้องปรับ mechanic
+- [x] ตรวจ 1440×900 + 1920×1080 ทุกแท็บ + responsive 1280 — `.qa/run-layout.mjs` 6 แท็บ × 3 ขนาด `docOK=true`, `errors: []`; แก้ label ฟอร์ม Rule Editor เป็น 9px + contrast ขึ้น, view ภาพ `/qa/p4-1440-command-en.png`
+- [x] TH/EN ครบทุกข้อความ — แก้ Thai leak ในโหมด EN (`farm plot location` เป็น Zone A, `warRoom STANDBY`, `delete rule aria-label`), boot screen ตามภาษาที่บันทึก (`Booting subsystems…`), `check.mjs` เพิ่ม placeholder parity + Thai leak scan; EN scan 6 แท็บ `rawKeys [] bad [] thai []`
+- [x] คีย์ลัด `1–6` สลับแท็บ, `Space` หยุดเวลา, ปุ่ม mute — มีอยู่แล้ว + เพิ่ม guard `e.repeat`/modifier/shift, กันชน input/select/button; `.qa/run-p4.mjs`: TABS 1–6 ถูกต้อง, SPACE 1→0→1, hold Space toggle เดียว, พิมพ์ในช่อง name ไม่เปลี่ยนแท็บ/ความเร็ว
+- [x] README สมบูรณ์ + ลิงก์กลับ `sovereign-origin` + Deploy GitHub Pages — rewrite README ครอบคลุม P1–P4, ตัวเลขจริง, โครงสร้าง, QA, hosting; `.github/workflows/pages.yml` ทำงานสำเร็จล่าสุดที่ `8495d50`, เว็บ live HTTP 200 (deploy รอบใหม่อัตโนมัติเมื่อ push)
 
 ---
 

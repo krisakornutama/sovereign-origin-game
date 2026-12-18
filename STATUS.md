@@ -1,7 +1,7 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Phase 3 เสร็จ — รอ commit/push)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8 crisis events) · P3 = ✅ AI Node & Soundscape (ยังไม่ commit)** — commit ล่าสุดบน origin/main คือ `96fc67b`
+> อัปเดตล่าสุด: 2026-12-18 (Phase 4 เสร็จ — รอ commit/push)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ balance/shortcuts/TH-EN/README/Pages (ยังไม่ commit)** — commit ล่าสุดบน origin/main คือ `8495d50`
 
 ## TL;DR สำหรับ agent คนถัดไป
 
@@ -56,6 +56,17 @@
 - `hydrateState` เติม/ซ่อม `crisis.*` และ `energy.battery.tempC` สำหรับ save เก่า
 - ตรวจแล้ว: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway ~43.8d, 0 blackouts, crises 69), QA 6 แท็บ 1440/900/1280 ไม่มี console error; `.qa/run-p2.mjs` ยืนยัน active crisis ล้นจอ 0, เลือก manual แล้วจบวิกฤต, confirm modal หยุดเวลา (06:01→06:01) แล้วเดินต่อหลังยืนยัน
 - ยังไม่ทำรอบนี้: 4 เหตุการณ์ที่เหลือ (Perimeter Breach, Sensor Drift, Supply Freeze, Blight Outbreak)
+
+## อัปเดต 2026-12-18 — Phase 4 เสร็จ (balance หลายกลยุทธ์, คีย์ลัด, TH/EN ครบ, README + Pages)
+
+- `scripts/balance-sim.mjs`: เพิ่มกลยุทธ์ `farmer` (ดูแลฟาร์ม/วิกฤต/พักผ่อนเหมือน steward แต่ไม่จัดการโหลดและไม่ศึกษา) → 4 กลยุทธ์; default seed 90 วัน: idle defeat 5.1d BURNOUT, careless defeat 2.5d BURNOUT, farmer defeat 75.6d STARVATION (13 blackouts, freezer 22.7°C, 110,989 kcal spoiled), steward victory 89.8/90 (runway 57.0d, 0 blackout); seeds 1/7/12345/424242/999: steward victory ทุกครั้ง, farmer defeat ทุกครั้ง (55.2–83.3d)
+- `src/main.js`: คีย์ลัด `1–6` / `Space` เดิมมีอยู่แล้ว เพิ่ม guard `e.repeat`, `Ctrl/Cmd/Alt`, `Shift` กับตัวเลข, `preventDefault`; boot ตั้งภาษาและข้อความ boot ตาม save ก่อนโหลด seed
+- TH/EN: แก้ `src/ui/farm.js` แสดง `Zone A` ใน EN (ใช้ `farm.zone`), `src/ui/warRoom.js` ใช้ `t('war.clock.standby')` แทน `'STANDBY'` ดิบ, `src/ui/energy.js` aria-label ปุ่มลบกฎใช้ i18n (`rule.editor.delete`); `index.html` boot text ไม่ hardcode ไทยแล้ว (JS ตั้งจาก `t('boot.loading')`)
+- `styles/components.css`: ปรับ label/ hint ฟอร์ม Rule Editor เป็น 9px + สี `--text-dim` ให้อ่านง่ายขึ้น (คงไม่ล้น 1440×900)
+- `scripts/check.mjs`: เพิ่ม REQUIRED ไฟล์ P3/DEVLOG/tests, ตรวจ placeholder TH/EN ตรงกันทุกคีย์, ตรวจไม่มี Thai hardcode นอก i18n/seeded data, อัปเดต sim checks เป็น 4 กลยุทธ์ (`check: 121/121`)
+- `README.md`: เขียนใหม่ครอบคลุมฟีเจอร์ P1–P4, ตัวเลข balance จริง, controls, project layout, QA, hosting/Pages, licence
+- GitHub Pages: workflow ล่าสุด success ที่ `8495d50`, `HEAD` ตรง `origin/main`, เว็บ live HTTP 200 — push รอบถัดไปจะ deploy อัตโนมัติ
+- ตรวจแล้ว: `npm test` 56/56, `npm run check` 121/121, `npm run sim` PASS (4 กลยุทธ์), `.qa/run-p4.mjs`: TABS 1–6 ถูก, SPACE 1→0→1, Space hold toggle เดียว, typing guard ผ่าน, EN scan 6 แท็บ `rawKeys [] bad [] thai []`, BOOT_EN `lang=en bootSub="Booting subsystems…"`, errors 0; `.qa/run-p3.mjs` และ `.qa/run-layout.mjs` ยังผ่าน ไม่มี console error
 
 ## อัปเดต 2026-12-18 — Phase 3 เสร็จ (AI Node จริง + Rule Editor + Preview + เสียง 6 กลุ่ม)
 

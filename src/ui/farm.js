@@ -276,7 +276,7 @@ export function createFarm(container, ctx) {
         <div class="plot-row ${rowCls}">
           <div>
             <div class="plot-name">${esc(name)}</div>
-            <div class="plot-sub">${esc(t('farm.bedSub', { loc: p.location, area: p.areaSqm, ph: Number(p.ph).toFixed(1) }))}</div>
+            <div class="plot-sub">${esc(t('farm.bedSub', { loc: `${t('farm.zone')} ${String(p.location || '').trim().split(' ').pop() || ''}`, area: p.areaSqm, ph: Number(p.ph).toFixed(1) }))}</div>
           </div>
           <div class="plot-barcell">
             <div class="bar thin"><div class="bar-fill ${mCls}" style="width:${m.toFixed(0)}%"></div></div>

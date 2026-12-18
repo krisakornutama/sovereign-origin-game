@@ -414,7 +414,7 @@ export function createEnergy(container, ctx) {
             </div>
           </div>
           <div class="rule-row-tools">
-            ${rule.custom ? `<button class="btn btn-ghost btn-xs rule-del" data-action="delete-rule" data-id="${esc(rule.id)}" aria-label="delete ${esc(ruleLabelForId(rule.id, state))}">✕</button>` : ''}
+            ${rule.custom ? `<button class="btn btn-ghost btn-xs rule-del" data-action="delete-rule" data-id="${esc(rule.id)}" aria-label="${esc(t('rule.editor.delete'))} ${esc(ruleLabelForId(rule.id, state))}">✕</button>` : ''}
             <button class="toggle ${rule.enabled ? 'is-on' : ''}" data-action="toggle-rule" data-id="${esc(rule.id)}" aria-label="${esc(ruleLabelForId(rule.id, state))}"></button>
           </div>
         </div>`;

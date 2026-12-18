@@ -2,6 +2,39 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-18 — Phase 4: Balance หลายกลยุทธ์, คีย์ลัด, TH/EN ครบ, README + GitHub Pages
+
+**คิวงาน:** Phase 4 — balance 90 วันหลายกลยุทธ์, คีย์ลัด 1–6/Space, ตรวจ TH/EN ครบทุกข้อความ, README + GitHub Pages
+
+**Commit:** _(รอ commit/push — งานยังอยู่บน working tree)_; commit ล่าสุดบน `origin/main` คือ `8495d50`
+
+**ทำอะไร:**
+- `scripts/balance-sim.mjs`: เพิ่มกลยุทธ์ `farmer` (farm/crisis/wellbeing care แบบ steward แต่ไม่ shed โหลดและไม่ศึกษา) รวม 4 กลยุทธ์; อัปเดต help/usage
+- `src/main.js`: เพิ่ม guard `e.repeat`, `Ctrl/Cmd/Alt` และ `Shift` (ตัวเลข) ในคีย์ลัด `1–6`/`Space`; ตั้งภาษา + ข้อความ boot จาก saved language ก่อนโหลด seed
+- TH/EN: `src/ui/farm.js` ใช้ `farm.zone` (`Zone A` ใน EN), `src/ui/warRoom.js` ใช้ `t('war.clock.standby')`, `src/ui/energy.js` aria-label ปุ่มลบกฎใช้ `rule.editor.delete`, `index.html` boot text เปลี่ยนเป็น JS-driven `t('boot.loading')`, `styles/components.css` ขยาย label/hint Rule Editor เป็น 9px + contrast ขึ้น
+- `scripts/check.mjs`: REQUIRED ไฟล์ P3/DEVLOG/tests, placeholder parity TH/EN, Thai leak scan, sim checks 4 กลยุทธ์
+- `README.md`: เขียนใหม่ทั้งไฟล์ให้ตรงกับ P1–P4, ตัวเลข balance, controls, layout, QA, hosting, provenance
+- QA script ใหม่ `.qa/run-p4.mjs` (gitignored)
+
+**หลักฐาน (คำสั่งที่รัน + ผลจริง):**
+- `npm test` → `tests 56, pass 56, fail 0` (exit 0)
+- `npm run check` → `check: 121/121 passed`, `ALL CHECKS PASSED` (exit 0)
+- `npm run sim` → idle 5.1d BURNOUT, steward 89.8/90 victory (runway 57.0d, 0 blackout), farmer 75.6d STARVATION (13 blackouts, 22.7°C, 110989 kcal spoiled), careless 2.5d BURNOUT; `PASS — finite state, no exceptions`
+- หลาย seed (`--seed 1,7,12345,424242,999`): steward victory 89.75d ทุก seed (runway 55.4–57.2d), farmer defeat 55.2–83.3d ทุก seed, idle 5.7–6.5d, careless 2.6–2.7d
+- `.qa/run-p4.mjs`: `TABS ["1=command","2=energy","3=farm","4=warroom","5=ai","6=life"]`; `SPACE {s0:"1",s1:"0",s2:"1",toggled:true}`; `SPACE_REPEAT {afterHold:"0",singleToggle:true}`; `INPUT_GUARD {tab:"energy",speed:"0",focused:"name",guarded:true}`; EN scan 6 แท็บ `rawKeys [] bad [] thai []`; `BOOT_EN {lang:"en",dataLang:"en",bootSub:"Booting subsystems…"}`; `errors: []`
+- `.qa/run-p3.mjs` ผ่าน (AI/Rule Editor), `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 ไม่ล้นจอ `errors: []`
+- GitHub Pages: Actions run ล่าสุด `head_sha 8495d50` conclusion `success`; `curl -sI https://krisakornutama.github.io/sovereign-origin-game/` → `HTTP/1.1 200 OK`
+- ดูภาพ `.qa/p4-1440-command-en.png` แล้ว: COMMAND tab โหมด EN แสดงข้อความอังกฤษครบ ไม่มีคีย์ดิบ
+
+**ปัญหาที่พบ:**
+- EN scan รอบแรกพบ `โซน A` หลุดใน FARM (มาจาก seed `location`) → แปลงเป็น `Zone A` ด้วยคีย์ `farm.zone` แล้ว scan สะอาด
+- `check.mjs` รอบแรก fail Thai leak ที่ `index.html` boot text → ย้ายข้อความ boot ไปตั้งจาก `t('boot.loading')` ใน main.js หลังอ่าน saved language
+- ยังไม่ได้ทดสอบเสียงด้วยหูฟังเหมือนเดิม
+
+**ต่อไป:**
+- commit + push Phase 4 (รวม README, DEVLOG, QUEUE, STATUS) แล้วตรวจ GitHub Actions + หน้าเว็บรอบใหม่
+- ถ้าต้องการ polish เพิ่ม: ตรวจ responsive ที่แคบกว่า 1280 หรือรอ feedback จากเจ้าของ
+
 ## 2026-12-18 — Phase 3: AI Node จริง, Rule Editor, Simulation Preview และเสียง 6 กลุ่ม
 
 **คิวงาน:** Phase 3 — AI Node จริง (คิวงาน Forecasting/Diagnosis/Rule Suggest/Log Audit, VRAM/RAM/วัตต์จริง), Rule Editor เพิ่ม–ลบกฎ, Simulation Preview กัน oscillation และเสียงครบ 6 กลุ่ม พร้อมเทสต์และ QA

@@ -92,9 +92,16 @@ const REQUIRED = [
   'scripts/serve.mjs',
   'scripts/balance-sim.mjs',
   'scripts/check.mjs',
+  'src/ai.js',
+  'src/rulePreview.js',
+  'DEVLOG.md',
   'tests/simulation.test.mjs',
   'tests/rules.test.mjs',
   'tests/state.test.mjs',
+  'tests/events.test.mjs',
+  'tests/ai.test.mjs',
+  'tests/ruleEditor.test.mjs',
+  'tests/audio.test.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -163,6 +170,22 @@ ok(DICT.size >= 380, `dictionary is substantial (${DICT.size} keys)`);
 let emptyVal = 0;
 for (const [k, [th, en]] of DICT) if (!th.trim() || !en.trim()) emptyVal += 1;
 ok(emptyVal === 0, 'no empty TH/EN strings');
+// Placeholder parity: {name} tokens must match between TH and EN.
+const placeholderMismatch = [];
+for (const [k, [th, en]] of DICT) {
+  const names = (s) => [...s.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort().join(',');
+  if (names(th) !== names(en)) placeholderMismatch.push(k);
+}
+ok(placeholderMismatch.length === 0, 'TH/EN placeholders match for every key', placeholderMismatch.slice(0, 8).join(', '));
+// Hardcoded Thai text is only allowed in the dictionary and seeded data files (events/ai suggestions).
+const thaiLeak = [];
+for (const f of [...walk('src'), 'index.html']) {
+  if (!['.js', '.html'].includes(extname(f))) continue;
+  if (['src/i18n.js', 'src/events.js', 'src/ai.js'].includes(f)) continue;
+  const m = read(f).match(/[\u0E00-\u0E7F]+/g);
+  if (m) thaiLeak.push(`${f}: ${m[0].slice(0, 20)}`);
+}
+ok(thaiLeak.length === 0, 'no hardcoded Thai outside i18n.js / seeded data', thaiLeak.slice(0, 8).join(' | '));
 const dupes = [];
 {
   const seen = new Map();
@@ -296,15 +319,17 @@ try {
 }
 ok(simRun.status === 0 && sim && sim.ok === true, 'balance-sim --quick exits 0', simRun.status === 0 ? '' : (simRun.stderr || '').slice(0, 300));
 if (sim && Array.isArray(sim.results)) {
-  ok(sim.results.length === 3, 'three strategies ran (idle, steward, careless)');
+  ok(sim.results.length === 4, 'four strategies ran (idle, steward, farmer, careless)');
   for (const r of sim.results) {
     ok(!r.error, `strategy ${r.strategy}: no exception`);
     ok(Array.isArray(r.nan) && r.nan.length === 0, `strategy ${r.strategy}: all simulated numbers finite`);
     ok(r.daysLived > 0.5, `strategy ${r.strategy}: simulation advanced (${r.daysLived}d)`);
   }
   const steward = sim.results.find((r) => r.strategy === 'steward');
+  const farmer = sim.results.find((r) => r.strategy === 'farmer');
   const careless = sim.results.find((r) => r.strategy === 'careless');
   ok(steward && steward.status === 'playing' && steward.blackouts === 0, 'steward survives 10 days with zero blackouts');
+  ok(farmer && farmer.daysLived > 5, 'farmer (no load discipline) survives 10-day smoke');
   ok(careless && careless.maxFreezerC > seed.constants.freezer.criticalC, 'careless (freezer off) breaches the 12°C cold-chain limit');
   ok(careless && careless.spoiledKcal > 0, 'careless run spoils fresh food');
 } else {

@@ -670,6 +670,9 @@ document.addEventListener('keydown', (e) => {
   const target = e.target;
   const isTyping = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
   if (isTyping) return;
+  // Leave browser/OS shortcuts (Ctrl+R, Cmd+1, Alt+Tab…) alone and ignore key auto-repeat.
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat) return;
 
   if (e.key === 'Escape') {
     if (shell && shell.isModalOpen()) {
@@ -692,9 +695,12 @@ document.addEventListener('keydown', (e) => {
     actions.togglePause();
     return;
   }
-  if (e.key >= '1' && e.key <= '6' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.key >= '1' && e.key <= '6' && !e.shiftKey) {
     const tab = TABS[Number(e.key) - 1];
-    if (tab) actions.setTab(tab.id);
+    if (tab) {
+      actions.setTab(tab.id);
+      e.preventDefault();
+    }
   }
 });
 
@@ -776,6 +782,18 @@ function loop(now) {
 // ── boot ───────────────────────────────────────────────────────────────────────
 async function boot() {
   const bootEl = document.getElementById('boot');
+  // Apply the saved language before anything else so even the boot screen is localized.
+  try {
+    const early = loadRaw();
+    const earlyLang = early && early.settings && early.settings.lang === 'en' ? 'en' : 'th';
+    setLang(earlyLang);
+    document.documentElement.lang = earlyLang;
+    document.documentElement.dataset.lang = earlyLang;
+  } catch {
+    /* ignore corrupted storage before hydration */
+  }
+  const bootSubEarly = document.getElementById('boot-sub');
+  if (bootSubEarly) bootSubEarly.textContent = t('boot.loading');
   try {
     seed = await loadSeed();
     realMsPerMin = seed.constants?.sim?.realMsPerGameMinAt1x || 280;

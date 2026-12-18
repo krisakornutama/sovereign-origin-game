@@ -320,9 +320,9 @@
 .rule-input-wide { flex: 0 0 auto; width: 100%; }
 .rule-input-op { flex: 0 0 44px; width: 44px; padding: 0 2px; }
 .rule-input-num { flex: 0 0 56px; width: 56px; }
-.rule-lbl { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; font-family: var(--font-mono); font-size: 8px; color: var(--text-faint); white-space: nowrap; }
+.rule-lbl { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); white-space: nowrap; }
 .rule-lbl .rule-input { flex: 1 1 0; }
-.rule-editor-hint { font-size: 8.5px; line-height: 1.35; color: var(--text-faint); }
+.rule-editor-hint { font-size: 9px; line-height: 1.35; color: var(--text-dim); }
 .rule-editor-actions { display: flex; gap: 6px; }
 .rule-editor-actions .btn { flex: 1 1 0; }
 .rule-preview { font-family: var(--font-mono); font-size: 9px; line-height: 1.35; min-height: 0; }

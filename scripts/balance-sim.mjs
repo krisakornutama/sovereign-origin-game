@@ -3,7 +3,8 @@
 //
 // Strategies:
 //   idle     — never touches anything (shows the natural decline without a steward)
-//   steward  — auto-policy every 15 game-min: harvest/replant, compost, feed, drill, rest, study
+//   steward  — auto-policy every 15 game-min: harvest/replant, compost, feed, drill, rest, study + load discipline
+//   farmer   — same farm/crisis/wellbeing care as steward, but no load discipline and no studying (casual player)
 //   careless — switches the freezer off on Day 1 and does nothing else (cold-chain failure path)
 //
 // Usage:
@@ -33,7 +34,7 @@ import { resolveCrisis } from '../src/events.js';
 import { runRestoreDrill } from '../src/ops.js';
 import { dayOf, fmtHM, hourOf } from '../src/util.js';
 
-const STRATEGIES = ['idle', 'steward', 'careless'];
+const STRATEGIES = ['idle', 'steward', 'farmer', 'careless'];
 const ALLOWED = new Set(['--days', '--quick', '--strategy', '--json', '--seed', '--help', '--trace']);
 
 function parseArgs(argv) {
@@ -127,7 +128,7 @@ function stewardCrisisChoice(state, active) {
   return null;
 }
 
-function stewardPolicy(state, seed, acc) {
+function stewardPolicy(state, seed, acc, advanced = true) {
   const E = state.energy;
   const hour = hourOf(state.clockMin);
   const day = dayOf(state.clockMin);
@@ -183,7 +184,7 @@ function stewardPolicy(state, seed, acc) {
     meditate(state, seed);
     return;
   }
-  if (o.stress < 40 && o.stamina > 45 && o.sleepDebtH < 2 && hour >= 9 && hour < 18) {
+  if (advanced && o.stress < 40 && o.stamina > 45 && o.sleepDebtH < 2 && hour >= 9 && hour < 18) {
     if (state.clockMin - acc.lastStudy >= 180) {
       acc.lastStudy = state.clockMin;
       studySkill(state, seed);
@@ -193,6 +194,8 @@ function stewardPolicy(state, seed, acc) {
 
   // 6) Load discipline (the core energy-management lesson): shed non-essential loads at night
   //    and ahead of bad-weather days; restore them once the battery is healthy again.
+  //    The casual `farmer` strategy skips this step to show what happens without energy management.
+  if (!advanced) return;
   const soc = E.battery.soc;
   const wxNow = state.weather.current;
   const wxNext = (state.forecast && state.forecast[0] && state.forecast[0].weather) || 'SUNNY';
@@ -225,8 +228,8 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
 
   try {
     while (state.status === 'playing' && state.clockMin < endClock) {
-      if (name === 'steward' && state.clockMin >= nextThink) {
-        stewardPolicy(state, seed, acc);
+      if ((name === 'steward' || name === 'farmer') && state.clockMin >= nextThink) {
+        stewardPolicy(state, seed, acc, name === 'steward');
         nextThink = state.clockMin + 15;
         if (state.status !== 'playing') break;
       }
@@ -321,7 +324,7 @@ function fmtRow(r) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('Usage: node scripts/balance-sim.mjs [--days N] [--quick] [--strategy idle|steward|careless] [--seed N] [--json]');
+    console.log('Usage: node scripts/balance-sim.mjs [--days N] [--quick] [--strategy idle|steward|farmer|careless] [--seed N] [--json]');
     return 0;
   }
   const seed = await loadSeed();

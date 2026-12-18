@@ -3,43 +3,26 @@
 > **Play now:** <https://krisakornutama.github.io/sovereign-origin-game/>
 > **Main project / data source:** <https://github.com/krisakornutama/sovereign-origin> · `main` @ `1fe0ae2` (v1.3.10)
 
-A browser game that pretends to be the operating system of an off-grid smallholder homestead. You are the operator of a solar + LiFePO4 microgrid, five raised farm beds, a layer coop, a chest freezer full of the food you eat, a local AI node, and a tiny set of containers that hold the whole thing together. Keep the cold chain alive, keep the batteries above the cut-off, keep yourself from burning out, and reach **Day 90** with a Survival Runway of at least 30 days.
+A browser game that pretends to be the operating system of an off-grid smallholder homestead. You are the operator of a solar + LiFePO4 microgrid, five raised farm beds, a layer coop, a chest freezer full of the food you eat, a local AI node, and a tiny set of containers that hold the whole thing together. Keep the cold chain alive, keep the batteries above the cut-off, keep yourself from burning out, survive 8 kinds of crisis, and reach **Day 90** with a Survival Runway of at least 30 days.
 
-Everything is **Vanilla HTML + CSS + JavaScript (ES Modules)**, **zero runtime dependencies**, **no framework**, **no build step**. Every chart, schematic and camera feed is drawn live from simulation state with SVG / Canvas 2D / DOM — no PNG/JPG sprites or fake chart images exist in the repo.
+Everything is **Vanilla HTML + CSS + JavaScript (ES Modules)**, **zero runtime dependencies**, **no framework**, **no build step**. Every chart, schematic and camera feed is drawn live from simulation state with SVG / Canvas 2D / DOM — there are no PNG/JPG sprites or fake chart images in the repo.
 
 ---
 
 ## ภาษาไทย (สรุป)
 
-**Sovereign Origin OS** คือเกมจำลองการอยู่รอดในรูปแบบ "ระบบปฏิบัติการสมมติ" — คุณดูแลระบบไฟโซลาร์ + แบตเตอรี่ LiFePO4, แปลงปลูก 5 แปลง, เล้าไก่, ตู้แช่อาหาร, AI Node และคอนเทนเนอร์ต่าง ๆ ให้อยู่รอดถึง **วันที่ 90** โดยมี Food Runway เหลืออย่างน้อย 30 วัน
+**Sovereign Origin OS** คือเกมจำลองการอยู่รอดในรูปแบบ "ระบบปฏิบัติการสมมติ" — คุณดูแลระบบไฟโซลาร์ + แบตเตอรี่ LiFePO4, แปลงปลูก 5 แปลง, เล้าไก่, ตู้แช่อาหาร, AI Node และคอนเทนเนอร์ ให้อยู่รอดถึง **วันที่ 90** โดยมี Food Runway เหลืออย่างน้อย 30 วัน
 
-- ธีมมืด Obsidian/Slate Glass, ตัวเลข telemetry เป็น monospace, ทุกกราฟวาดสดจาก state จริง
-- 6 แท็บ: `COMMAND`, `ENERGY`, `FARM`, `WAR-ROOM`, `AI`, `LIFE & OPS` (เฟส 1: สามแท็บแรกเต็ม, ที่เหลือเป็นโครงที่ผูกค่าจริง + ปุ่มพื้นฐาน)
-- ภาษาไทยเป็นค่าเริ่มต้น สลับ TH/EN ได้จากปุ่มบนแถบด้านบน
-- บันทึกอัตโนมัติลง `localStorage` (คีย์ `sovereign-origin-os.save.v1`)
-- ทำงานออฟไลน์ได้เต็มที่หลังเปิดครั้งแรก (ทุกอย่างเป็นไฟล์ static), ไม่มี dependency, ไม่มีขั้นตอน build
+- 6 แท็บเต็ม: `COMMAND`, `ENERGY`, `FARM`, `WAR-ROOM`, `AI`, `LIFE & OPS` — ทุกค่าผูกกับ state จริง
+- **วิกฤต 8 เหตุการณ์** (Storm Outage, Perimeter Breach, Thermal Spike, Sensor Drift, Service Crash, Supply Freeze, Blight Outbreak, Battery Thermal) พร้อม Decision Matrix, Countdown, Crisis Log และกล้อง CAM-01 เปลี่ยนตามวิกฤต
+- **AI Node จริง**: เลือกโมเดล 3B/8B/14B, คิวงาน Forecasting / Crop Diagnosis / Auto-Rule Suggest / Log Audit ที่กินไฟและ RAM/VRAM จริง หยุดเมื่อรีเลย์ AI_NODE ปิด
+- **Rule Editor**: สร้าง/ลบกฎเองได้ (1–2 เงื่อนไข AND/OR + คำสั่ง 4 แบบ), ช่องกฎ 4→8→12 ตามสกิล SOLAR & IOT, **Simulation Preview 3 ชม.** จับ oscillation ก่อนสร้างกฎ
+- **เสียง 6 กลุ่ม** สังเคราะห์ด้วย Web Audio API (UI/รีเลย์, แจ้งเตือน, วิกฤต/ไซเรน/นับถอยหลัง, ฝน/ฟ้าร้อง, Backup/Level Up/งาน AI เสร็จ, Ambience day/night/storm) + ปุ่ม Mute
+- ภาษาไทยเป็นค่าเริ่มต้น สลับ TH/EN ได้จากปุ่มบนแถบด้านบน (ทุกข้อความผ่าน `src/i18n.js`)
+- บันทึกอัตโนมัติลง `localStorage` (คีย์ `sovereign-origin-os.save.v1`), ทำงานออฟไลน์ได้เต็มที่, ไม่มี dependency, ไม่มีขั้นตอน build
 - ข้อมูล seed/schema มาจากโปรเจกต์ `sovereign-origin` (v1.3.10) แบบ snapshot — ดูที่มาที่ [`data/seed/README.md`](data/seed/README.md)
 
-```bash
-npm run dev      # เปิดเซิร์ฟเวอร์ทดลองที่ http://localhost:5173
-npm test         # unit tests (node --test)
-npm run sim      # จำลอง 90 วันแบบ headless (สมดุล + ตรวจ NaN)
-npm run check    # ตรวจโครงสร้าง/ข้อจำกัด + tests + sim sanity
-```
-
 ---
-
-## Features (Phase 1 — Playable Skeleton)
-
-- **Persistent OS shell** — Top Status Bar (title, DAY / HH:MM, weather + temperature, RUNWAY, BATT%, HP, STRESS, `[PAUSE][1X][2X][4X]`, Mute, TH/EN), left rail with 6 tabs and alert dots, Bento stage, bottom container strip (API, DB, EMQX, VISION, MEM, WATCHDOG, SYS HEALTH %, AUTO-RECOVERY). Fits **1440×900 with no page scroll**; also checked at 1920×1080 and 1280 wide.
-- **Time loop** — 1 tick = 1 game minute. At `1X`, one game day takes ≈ 6.7 real minutes (280 ms per game minute); `2X` / `4X` scale that up; `Space` pauses/resumes.
-- **Weather** — 4 deterministic, seeded weather types (`SUNNY` 1.0, `CLOUDY` 0.55, `HEAVY_RAIN` 0.20, `STORM` 0.08 solar factor) with daily hi/lo temperatures and a 3-day forecast.
-- **COMMAND** — four KPI cards (Runway, Battery, Freezer, Containers), 24 h trend charts (solar vs load, SOC, freezer temperature), live alert feed, quick relay overrides, 3-day forecast, knowledge cards sourced from the upstream `knowledge/` articles.
-- **ENERGY** — SVG power-flow schematic (Solar 2.2 kW → MPPT → LiFePO4 48 V 5.0 kWh → Inverter 3.5 kW → 5 relays), live relay switches with anti-chatter guard (2 game-min cooldown, 10 rapid toggles → 10 game-min lock), 24 h Solar vs Load Canvas chart, **Rule Engine with the 4 default rules** (enable/disable each), manual override below the 10% SOC cut-off, surplus diversion to a water heater when SOC > 95% and rule-04 is enabled.
-- **FARM** — 5 plots with moisture / NPK / growth / health, water tank and pump, layer coop (12 hens: feed, stress, eggs), hot-compost batch loop, freezer temperature with spoilage above 8 °C, dry + fresh stores, and the Survival Runway gauge.
-- **WAR-ROOM / AI / LIFE & OPS** — themed Phase 1 structures with live-bound values: Canvas CCTV standby with real overlay, alert fanout log from real `AlertEvent`s, AI tier picker (3B / 8B / 14B — changes `AI_NODE` wattage immediately), operator wellbeing gauges and working REST / MEDITATE / STUDY actions, container tiles, restore-drill button, watchdog + backup status.
-- **Audio stub** — Web Audio API synthesised clicks, relay thunks, info/warn/critical chimes, sirens, rain/thunder and ambience; Mute toggle persists in the save.
-- **Autosave** — `localStorage` snapshot (debounced + on unload) with hydration guards, `NEW GAME` confirm modal, end-game modal (victory / defeat) with Endless Mode.
 
 ## Quick start
 
@@ -47,37 +30,56 @@ Requires **Node.js ≥ 20** (no `npm install` — there are no dependencies).
 
 ```bash
 npm run dev        # zero-dep static server → http://localhost:5173  (PORT=xxxx to override)
-npm test           # 27 unit tests (node --test) for simulation, rule engine, state/save/i18n
-npm run sim        # headless 90-day balance run: idle / steward / careless strategies
-npm run check      # required files, zero deps, no raster images, i18n coverage, seed sanity, tests, sim sanity
+npm test           # 56 unit tests (node --test): simulation, rules, crisis, AI, audio, state/save/i18n
+npm run sim        # headless 90-day balance run: idle / steward / farmer / careless
+npm run check      # structure, zero deps, no raster images, TH/EN parity, seed sanity, tests, sim sanity
 ```
 
 Useful simulation flags:
 
 ```bash
-node scripts/balance-sim.mjs --quick                       # 10-day smoke run (used by `npm run check`)
-node scripts/balance-sim.mjs --strategy steward --trace    # day-by-day trace of the careful policy
-node scripts/balance-sim.mjs --days 30 --seed 12345 --json # custom horizon / RNG seed, machine readable
+node scripts/balance-sim.mjs --quick                        # 10-day smoke run (used by `npm run check`)
+node scripts/balance-sim.mjs --strategy steward --trace     # day-by-day trace of the careful policy
+node scripts/balance-sim.mjs --strategy farmer --days 90    # casual player without load discipline
+node scripts/balance-sim.mjs --days 30 --seed 12345 --json  # custom horizon / RNG seed, machine readable
 ```
 
-Current 90-day balance snapshot:
+### Current 90-day balance snapshot (default seed)
 
-| Strategy | Result | Notes |
-|---|---|---|
-| `idle` | defeat (BURNOUT) ≈ Day 6.8 | never sleeps, never manages stress |
-| `steward` | **victory** at Day 90 | ≈ 19 harvests, 0 spoiled kcal, 0 blackouts, Runway ≈ 44 days |
-| `careless` | defeat (BURNOUT) ≈ Day 2.7 | freezer off → > 12 °C → cold chain collapses, food spoils |
+| Strategy | Result | What it does | Outcome |
+|---|---|---|---|
+| `idle` | defeat (BURNOUT) ≈ Day 5.1 | touches nothing | never sleeps or rests |
+| `careless` | defeat (BURNOUT) ≈ Day 2.5 | freezer off from Day 1 | > 12 °C, cold chain collapses, food spoils |
+| `farmer` | defeat (STARVATION) ≈ Day 75.6 | farms, feeds, treats crises, rests — but no load discipline and no studying | 13 blackouts, freezer peaks 22.7 °C, ~111k kcal spoiled |
+| `steward` | **victory** at Day 90 | full care: crops, compost, feed, drill, wellbeing, study + load discipline | 0 blackouts, 0 spoiled kcal, Runway ≈ 57 days |
+
+The spread is the design lesson: caring for crops and yourself is not enough — you also need to manage loads (lights/cameras at night and before bad weather) and keep studying. Results vary with `--seed`; `steward` wins and `farmer` loses on multi-seed checks, while `idle` and `careless` fail early on every seed.
 
 ## Controls
 
-- `Space` — pause / resume time
+- `Space` — pause / resume time (ignored while typing in a text field or when a button has focus so it can activate normally)
 - `1`–`6` — switch tabs (COMMAND, ENERGY, FARM, WAR-ROOM, AI, LIFE & OPS)
+- `Esc` — close the active modal
 - Top bar — speed `PAUSE / 1X / 2X / 4X`, Mute, language TH ⇄ EN
 - Click any relay row or quick-override tile to toggle the real relay (subject to the anti-chatter guard)
 
+## Features (Phase 1–3, Phase 4 polish)
+
+- **Persistent OS shell** — Top Status Bar (title, DAY / HH:MM, weather + temperature, RUNWAY, BATT%, HP, STRESS, speed controls, Mute, TH/EN), left rail with 6 tabs and alert dots, Bento stage, bottom container strip (API, DB, EMQX, VISION, MEM, WATCHDOG, SYS HEALTH %, AUTO-RECOVERY). Fits **1440×900 with no page scroll**; also checked at 1920×1080 and 1280 wide.
+- **Time loop** — 1 tick = 1 game minute. At `1X`, one game day takes ≈ 6.7 real minutes (280 ms per game minute); `2X` / `4X` scale that up. Modal dialogs (confirm/end) pause the simulation clock.
+- **Weather** — 4 deterministic, seeded weather types (`SUNNY` 1.0, `CLOUDY` 0.55, `HEAVY_RAIN` 0.20, `STORM` 0.08 solar factor) with daily hi/lo temperatures and a 3-day forecast.
+- **COMMAND** — four KPI cards (Runway, Battery, Freezer, Containers), 24 h trend charts (solar vs load, SOC, freezer temperature), live alert feed, quick relay overrides, 3-day forecast, knowledge cards sourced from the upstream `knowledge/` articles.
+- **ENERGY** — SVG power-flow schematic (Solar 2.2 kW → MPPT → LiFePO4 48 V 5.0 kWh → Inverter 3.5 kW → 5 relays), live relay switches with anti-chatter guard (2 game-min cooldown, 10 rapid toggles → 10 game-min lock), 24 h Solar vs Load Canvas chart, Rule Engine, **Rule Editor** (add/delete custom rules, 4→8→12 slots with SOLAR & IOT level, 1–2 conditions AND/OR, 4 action types, **3 h Simulation Preview** that flags oscillation before a rule can be added), manual override below the 10% SOC cut-off, surplus diversion to a water heater when SOC > 95%.
+- **FARM** — 5 plots with moisture / NPK / growth / health, water tank and pump, layer coop (12 hens: feed, stress, eggs), hot-compost batch loop, freezer temperature with spoilage above 8 °C, dry + fresh stores, and the Survival Runway gauge.
+- **WAR-ROOM** — 8 crisis events with Decision Matrix choices, countdown timer, timeout fallback (default choice), Crisis Log history, Canvas CAM-01 with thermal/night vision and per-crisis overlays, alert fanout log (`TELEGRAM` / `LINE` / `DISCORD`).
+- **AI** — local model tiers 3B / 8B / 14B bound to the real `AI_NODE` relay; real job queue (1 active + 3 pending) for Nightly Forecast, Crop Diagnosis, Auto-Rule Suggest and Log Audit; real VRAM / RAM / watt gauges (base tier + active-job surcharge); results feed the game (forecast, at-risk plots, rule suggestions you can add with one click, alert audit); jobs pause when `AI_NODE` is off or in a blackout.
+- **LIFE & OPS** — wellbeing gauges (Stamina, HP, Focus, Stress, Sleep Debt), REST 6H / MEDITATE / STUDY actions that consume game time, 4 skills with XP/levels (SOLAR & IOT unlocks more rule slots), container tiles, watchdog every game hour, auto-backup at 03:00, restore drill with Verified Backup, stress/sleep impairment modifiers.
+- **Audio** — Web Audio API synthesised sounds in 6 groups: UI click & relay, info/warn/critical chimes, crisis siren/countdown/freezer siren, rain & thunder, backup arpeggio/level-up/AI job done, and an ambience bed that follows day/night/storm. Mute persists in the save.
+- **Autosave** — `localStorage` snapshot (debounced + on unload) with hydration guards and save repair for older saves, `NEW GAME` confirm modal, end-game modal (victory / defeat) with Endless Mode.
+
 ## How the simulation works
 
-- **Energy:** PV follows a bell curve between 06:00 and 18:00 scaled by the weather factor and MPPT efficiency; the inverter feeds the relays and charges/drains the 5.0 kWh LFP battery; below **10% SOC** the inverter blacks out (all loads drop) and recovers at **12%** — or hold **Manual Override** to keep going at the cost of battery health.
+- **Energy:** PV follows a bell curve between 06:00 and 18:00 scaled by the weather factor and MPPT efficiency; the inverter feeds the relays and charges/drains the 5.0 kWh LFP battery; below **10% SOC** the inverter blacks out (all loads drop) and recovers at **12%** — or hold **Manual Override** to keep going at the cost of battery health. The AI node draws tier base watts plus a per-job surcharge.
 - **Freezer:** thermostat hysteresis 3.2–4.2 °C targeting 4.0 °C; compressor draws 120 W only while cooling, ~45% duty cycle; above **8 °C** fresh food starts to spoil, above **12 °C** it spoils fast and stress rises.
 - **Farm:** each bed has moisture, health and N-P-K. Rain and pump water fight evapotranspiration with field-capacity drainage at 84% so beds cannot drown. Growth slows when too dry or too wet; nutrients deplete with growth and are replenished by compost. Harvest adds fresh kcal to the freezer; replant and keep the rotation going.
 - **Rule engine:** 4 seed rules evaluated every minute — IF–THEN with AND/OR, timed relay actions, alert latching and a surplus-diversion load:
@@ -85,6 +87,7 @@ Current 90-day balance snapshot:
   2. `SOIL_MOISTURE < 35 AND BATT_SOC > 40` → run `WATER_PUMP` for 30 min
   3. `FREEZER_TEMP > 8` → send an alert
   4. `BATT_SOC > 95` → divert surplus to `WATER_HEATER` up to 600 W (disabled by default)
+- **Crisis loop:** `stepEvents` checks for a crisis every game hour (seeded, seasonal); an active crisis shows 2–3 choices with real effects (relay restore, cooling boost, charge throttle, container restart, ration, isolation, etc.). If the countdown reaches 0 the default choice is applied automatically. Service Crash always offers a manual repair fallback, so the game cannot dead-lock. Stress > 70 or Sleep Debt > 4 h slows repairs by ×1.4.
 - **Operator:** awake hours build sleep debt and stress; resting 6 h, meditating and studying recover them. Sleep debt > 4 h or sustained stress near 99.5 leads to burnout (defeat). Food runway is `(kcalDry + kcalFresh × (1 − spoilageRate)) / 2200 kcal/day`.
 - **Ops:** watchdog every game hour, auto-backup at 03:00, restore drill once per day when the last backup is OK, EMQX brown-out during blackouts.
 
@@ -95,17 +98,19 @@ index.html              persistent shell (top bar, rail, stage with 6 tab sectio
 styles/
   tokens.css            colours, fonts, spacing, radii
   layout.css            shell grid, bento grid, responsive breakpoints
-  components.css        cards, buttons, toggles, gauges, bars, feed, modal, toast
+  components.css        cards, buttons, toggles, gauges, bars, feed, rule editor, modal, toast
   crisis.css            alert/crisis border modes, scanline, animations
 src/
   main.js               boot, timer loop, keybindings, autosave, action wiring
   state.js              createInitialState(seed), hydrateState(), summarizeRun()
   simulation.js         stepMinute(state, seed) + all actions (pure, Node-safe)
-  rules.js              rule engine: evaluateRules, setRuleEnabled, diversionCapacityW
+  rules.js              rule engine, custom rule builder/validation, rule capacity
+  rulePreview.js        3h cloned-state simulation + oscillation detection
+  ai.js                 local AI node: job queue, real usage, results, suggestions
   weather.js            deterministic per-day weather + 3-day forecast
   ops.js                container health, watchdog, backup, restore drill, sys health
-  events.js             crisis event deck data (Phase 2 hooks)
-  audio.js              Web Audio API synth + mute
+  events.js             crisis event deck (8 events) + scheduler/resolver
+  audio.js              Web Audio API synth (6 sound groups) + mute + ambience
   i18n.js               TH/EN dictionary + t(), setLang, alertText, formatters
   store.js              injectable localStorage wrapper
   seed.js  alerts.js  util.js
@@ -113,15 +118,23 @@ src/
                         warRoom.js ai.js lifeOps.js
 data/seed/              sovereign-origin.seed.json + provenance/balance notes
 scripts/                serve.mjs (dev server) · balance-sim.mjs · check.mjs
-tests/                  simulation.test.mjs · rules.test.mjs · state.test.mjs
+tests/                  simulation · rules · state · events · ai · ruleEditor · audio
 .github/workflows/      pages.yml — test → check → deploy GitHub Pages
-QUEUE.md                phase checklist, rules, decision log, delivery log
-STATUS.md / AGENTS.md   handoff docs for the next agent/contributor
+QUEUE.md / STATUS.md    phase checklist, decision log, delivery log, handoff state
+DEVLOG.md               append-only development log (newest first)
+AGENTS.md               collaboration rules
 ```
+
+## QA
+
+- **Balance:** `npm run sim` runs idle / steward / farmer / careless for 90 days and fails on any non-finite value or exception. `--seed` and `--days` vary the run; `--json` gives machine-readable output.
+- **Unit tests:** `npm test` (56 tests) covers simulation, rule engine, crisis events, AI node, rule editor preview, audio safety, state/save/i18n.
+- **Structure & i18n:** `npm run check` (121 checks) validates required files, zero dependencies, no raster images, TH/EN dictionary shape, placeholder parity, every literal/dynamic i18n key, no hardcoded Thai outside the dictionary/seeded data, seed sanity, tests and a 10-day headless balance run.
+- **Browser QA:** helper scripts under `.qa/` (gitignored) drive headless Chromium over CDP for 6-tab layout checks at 1440×900 / 1920×1080 / 1280×800, Phase 2 crisis flows, Phase 3 AI + Rule Editor flows, and Phase 4 polish (keyboard shortcuts, EN mode, screenshots).
 
 ## Hosting / deploy
 
-There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `.git/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server.
+There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages at <https://krisakornutama.github.io/sovereign-origin-game/>. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `.git/`, `.qa/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server.
 
 ## Data provenance & licence
 
@@ -131,4 +144,4 @@ There is no build step: the repository **is** the artifact. `.github/workflows/p
 
 ## Contributing / continuing the project
 
-Read `AGENTS.md`, `STATUS.md` and `QUEUE.md` first. The queue rules require every phase to be committed and pushed to `main` with `QUEUE.md` / `STATUS.md` updated so another agent can pick up immediately.
+Read `AGENTS.md`, `STATUS.md`, `QUEUE.md` and `DEVLOG.md` first. The workflow requires a short work queue before edits, evidence-backed tests/QA, and a commit + push to `main` with updated docs so another agent can pick up immediately.

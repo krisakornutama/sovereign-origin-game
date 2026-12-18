@@ -253,7 +253,7 @@ export function createWarRoom(container, ctx) {
 
     refs.dmNote.textContent = t('war.matrix.note');
     if (!active || !ev) {
-      refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : 'STANDBY';
+      refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : t('war.clock.standby');
       refs.dmChip.className = `chip ${queueLen ? 'is-amber' : ''}`;
       refs.dmBody.innerHTML = `<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
       return;

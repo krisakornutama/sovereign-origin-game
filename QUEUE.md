@@ -140,3 +140,4 @@ npm run check   # ตรวจโครงสร้างไฟล์ + tests + 
 | วันที่ | Commit | เฟส | สรุป | ผู้ทำ |
 |---|---|---|---|---|
 | 2026-12-18 | _(initial)_ | scaffold | สร้าง repo ใหม่ `sovereign-origin-game`, วางคิวหลัก/กฎ push ทุกเฟส, AGENTS.md, seed snapshot | DeepSeek V4.1 Flash (opencode) |
+| 2026-12-18 | _(uncommitted)_ | p1-fix | แก้ปัญหา 8 จุด: Activity/Study Log แยกจาก Alert Feed, STUDY lock/cooldown/XP level/skill LV10, กราฟ LOAD smooth + แกน Y, FLOAT/CURTAILED + rule-04, ตาราง CULTIVATION PLOTS + ปุ่ม WATER, AI OFF = 0 GB/RESERVED, Field Manual path, กล้อง DAYLIGHT/NIGHT VISION, ไข่วันนี้จำนวนเต็ม; npm test + check + QA 6 แท็บ 1440×900 ผ่าน (ยังไม่ push) | Freebuff |

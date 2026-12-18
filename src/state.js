@@ -5,7 +5,7 @@
 import { normalizeRules } from './rules.js';
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
 import { ensureWeather, getForecast, weatherAt } from './weather.js';
-import { dayOf, mix32, round } from './util.js';
+import { dayOf, levelForXp, mix32, round } from './util.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -160,6 +160,7 @@ export function createInitialState(seed, opts = {}) {
       solarW: 0,
       mpptW: 0,
       netW: 0,
+      curtailedW: 0,
       pvVoltage: 0,
       pvCurrent: 0,
       relays,
@@ -200,7 +201,8 @@ export function createInitialState(seed, opts = {}) {
       stamina: 84,
       sleepDebtH: 0.2,
       xp: 180,
-      level: 1,
+      level: levelForXp(180),
+      studyCooldownUntil: 0,
       skills: {
         solar: { lv: 3, pct: 72 },
         soil: { lv: 2, pct: 48 },
@@ -240,6 +242,7 @@ export function createInitialState(seed, opts = {}) {
 
     rules: normalizeRules(seed.automationRules),
     alerts: [],
+    activityLog: [],
     alertState: {},
 
     counters: {
@@ -295,6 +298,11 @@ export function hydrateState(raw, seed) {
   if (!raw.alertState) raw.alertState = {};
   if (!raw.ai.queue) raw.ai.queue = [];
   if (!raw.stats) raw.stats = {};
+  if (!Array.isArray(raw.activityLog)) raw.activityLog = [];
+  if (!Number.isFinite(raw.operator.studyCooldownUntil)) raw.operator.studyCooldownUntil = 0;
+  if (!Number.isFinite(raw.energy.curtailedW)) raw.energy.curtailedW = 0;
+  // Keep old saves' LEVEL consistent with XP (e.g. XP 880 was stuck at LV 1).
+  raw.operator.level = levelForXp(raw.operator.xp);
   if (raw.settings) {
     if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
     if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';

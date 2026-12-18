@@ -3,8 +3,8 @@
 // fanout log, time-to-power-failure metrics and the Phase-2 decision-matrix preview.
 
 import { t, alertText, getLang } from '../i18n.js';
-import { dayOf, fmtHM, fmtW } from '../util.js';
-import { isAlertActive } from '../alerts.js';
+import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
+import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { computeRunway } from '../simulation.js';
 import { drawCctv } from './charts.js';
 import { icon, esc } from './dom.js';
@@ -38,7 +38,7 @@ export function createWarRoom(container, ctx) {
           <div class="card-head">
             <div class="card-head-main">
               <div class="card-title">${t('war.cctv.title')}</div>
-              <div class="card-sub">${t('war.cctv.sub')}</div>
+              <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
             </div>
             <div class="card-tools"><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
           </div>
@@ -53,7 +53,7 @@ export function createWarRoom(container, ctx) {
               <div class="cctv-corner br"></div>
               <div class="cctv-hud tl" data-b="cctvClock">CAM-01 · DAY 01 06:00</div>
               <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
-              <div class="cctv-hud bl">${t('war.cctv.ir')}</div>
+              <div class="cctv-hud bl" data-b="cctvMode">${t('war.cctv.ir')}</div>
               <div class="cctv-hud br" data-b="cctvVision">–</div>
               <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
             </div>
@@ -126,6 +126,8 @@ export function createWarRoom(container, ctx) {
     camChipText: $('[data-b="camChipText"]'),
     cctv: $('[data-b="cctv"]'),
     cctvClock: $('[data-b="cctvClock"]'),
+    cctvSub: $('[data-b="cctvSub"]'),
+    cctvMode: $('[data-b="cctvMode"]'),
     cctvRec: $('[data-b="cctvRec"]'),
     cctvVision: $('[data-b="cctvVision"]'),
     cctvMsg: $('[data-b="cctvMsg"]'),
@@ -148,9 +150,9 @@ export function createWarRoom(container, ctx) {
     const watch = !crit && (WATCH_KEYS.some((k) => isAlertActive(state, k, 360)) || state.weather.current === 'STORM');
     const level = crit ? 'critical' : watch ? 'watch' : 'clear';
 
-    // most recent alert whose condition is still latched
+    // most recent REAL alert whose condition is still latched (training log never drives the banner)
     let detail = '';
-    for (const a of state.alerts || []) {
+    for (const a of alertFeedAlerts(state)) {
       const st = state.alertState[a.event_key];
       if (st && st.active && state.clockMin - a.created_at <= 360) {
         detail = alertText(a, state);
@@ -176,11 +178,12 @@ export function createWarRoom(container, ctx) {
   }
 
   function renderFanout(state) {
-    const alerts = (state.alerts || []).slice(0, 14);
-    const sig = `${alerts.length}|${alerts[0]?.id || ''}|${alerts[alerts.length - 1]?.id || ''}|${getLang()}`;
+    const all = alertFeedAlerts(state);
+    const alerts = all.slice(0, 14);
+    const sig = `${all.length}|${alerts[0]?.id || ''}|${alerts[alerts.length - 1]?.id || ''}|${getLang()}`;
     if (sig === lastFanSig) return;
     lastFanSig = sig;
-    refs.fanCount.textContent = String((state.alerts || []).length);
+    refs.fanCount.textContent = String(all.length);
     if (!alerts.length) {
       refs.fanList.innerHTML = `<div class="empty">${icon('inbox')}<span>${esc(t('war.fanout.empty'))}</span></div>`;
       return;
@@ -219,6 +222,9 @@ export function createWarRoom(container, ctx) {
     refs.camChip.className = `chip ${camOn ? 'is-emerald is-pulse' : 'is-crimson'}`;
     refs.camChipText.textContent = camOn ? t('war.cctv.live') : t('war.cctv.standby');
     refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
+    const daylight = isDaylightClock(state.clockMin);
+    refs.cctvSub.textContent = t(daylight ? 'war.cctv.subDay' : 'war.cctv.subNight');
+    refs.cctvMode.textContent = t(daylight ? 'war.cctv.modeDay' : 'war.cctv.modeNight');
     refs.cctvRec.textContent = camOn ? t('war.cctv.rec') : t('war.cctv.noSignal');
     refs.cctvRec.classList.toggle('is-rec', camOn);
     refs.cctvVision.textContent = t('war.cctv.vision', {

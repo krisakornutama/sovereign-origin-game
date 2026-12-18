@@ -5,7 +5,7 @@
 
 import { pushAlert, clearAlert } from './alerts.js';
 import { worstContainerStatus } from './rules.js';
-import { clamp, dayOf, minuteOfDay, round } from './util.js';
+import { addOperatorXp, clamp, dayOf, minuteOfDay, round } from './util.js';
 
 export const CONTAINER_ORDER = ['API', 'DB', 'EMQX', 'VISION'];
 
@@ -143,7 +143,7 @@ export function runRestoreDrill(state, seed) {
   }
   ops.restoreDrill = { lastDrillDay: day, verified: true, lastDrillClock: state.clockMin };
   state.stats.drills += 1;
-  state.operator.xp += 30;
+  addOperatorXp(state, 30, events);
   pushAlert(state, events, {
     key: `DRILL_OK:${day}`,
     severity: 'info',

@@ -4,6 +4,7 @@
 import { t, alertText, getLang, fmtNum } from '../i18n.js';
 import { dayOf, fmtHM, fmtW } from '../util.js';
 import { computeRunway } from '../simulation.js';
+import { alertFeedAlerts } from '../alerts.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 
@@ -179,7 +180,7 @@ export function createCommand(container, ctx) {
   }
 
   function renderFeed(state) {
-    const alerts = state.alerts || [];
+    const alerts = alertFeedAlerts(state);
     const sig = `${alerts.length}|${alerts[0]?.id || ''}|${alerts[alerts.length - 1]?.id || ''}|${lang()}`;
     if (sig === lastFeedSig) return;
     lastFeedSig = sig;
@@ -322,7 +323,7 @@ export function createCommand(container, ctx) {
         const k = knowledge[idx];
         refs.knowTitle.textContent = k.title[lang()] || k.title.en || k.title.th;
         refs.knowText.textContent = k.text[lang()] || k.text.en || k.text.th;
-        refs.knowSrc.textContent = k.source || k.id;
+        refs.knowSrc.textContent = String(k.source || k.id).replace(/knowledge\/knowledge\//g, 'knowledge/');
       }
     }
   }

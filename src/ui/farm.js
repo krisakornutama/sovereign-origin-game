@@ -214,28 +214,30 @@ export function createFarm(container, ctx) {
   const lang = () => getLang();
 
   function plotAction(plot, compostReady, state) {
-    const name = esc(lang() === 'th' ? plot.name : plot.nameEn || plot.name);
+    const id = esc(plot.id);
+    const compost = compostReady
+      ? `<button class="btn btn-xs btn-ghost" data-action="apply-compost" data-id="${id}" title="${esc(t('farm.compostApply'))}">+${esc(t('farm.compostApply'))}</button>`
+      : '';
     if (plot.dead) {
-      return `<button class="btn btn-xs btn-danger" data-action="replant" data-id="${esc(plot.id)}">${esc(t('farm.replant'))}</button>`;
+      return `<button class="btn btn-xs btn-danger" data-action="replant" data-id="${id}">${esc(t('farm.replant'))}</button>`;
     }
     if (plot.status === 'ready') {
-      const c = compostReady
-        ? `<button class="btn btn-xs btn-ghost" data-action="apply-compost" data-id="${esc(plot.id)}" title="${esc(t('farm.compostApply'))}">+${esc(t('farm.compostApply'))}</button>`
-        : '';
-      return `${c}<button class="btn btn-xs btn-primary" data-action="harvest" data-id="${esc(plot.id)}">${esc(t('farm.harvest'))}</button>`;
+      return `${compost}<button class="btn btn-xs btn-primary" data-action="harvest" data-id="${id}">${esc(t('farm.harvest'))}</button>`;
     }
     if (plot.status === 'fallow') {
-      const c = compostReady
-        ? `<button class="btn btn-xs btn-ghost" data-action="apply-compost" data-id="${esc(plot.id)}" title="${esc(t('farm.compostApply'))}">+${esc(t('farm.compostApply'))}</button>`
-        : '';
-      return `${c}<button class="btn btn-xs" data-action="replant" data-id="${esc(plot.id)}">${esc(t('farm.replant'))}</button>`;
+      return `${compost}<button class="btn btn-xs" data-action="replant" data-id="${id}">${esc(t('farm.replant'))}</button>`;
     }
-    // growing
-    const left = Math.max(1, Math.ceil(((100 - plot.growth) / 100) * plot.growDays));
-    const c = compostReady
-      ? `<button class="btn btn-xs btn-ghost" data-action="apply-compost" data-id="${esc(plot.id)}" title="${esc(t('farm.compostApply'))}">+${esc(t('farm.compostApply'))}</button>`
-      : '';
-    return `${c}<span class="plot-eta" title="${name}">${esc(t('farm.readyIn', { d: left }))}</span>`;
+    // growing: real manage buttons only — remaining time lives in the GROWTH cell
+    const wet = plot.moisture >= 80;
+    const tankOk = state.farm.water.tankL >= 6;
+    const canWater = tankOk && !wet;
+    const waterTitle = wet
+      ? t('farm.waterFullTitle')
+      : !tankOk
+        ? t('farm.waterNoWaterTitle')
+        : t('farm.waterHint');
+    const water = `<button class="btn btn-xs btn-cyan" data-action="water" data-id="${id}" ${canWater ? '' : 'disabled'} title="${esc(waterTitle)}">${esc(t('farm.waterBtn'))}</button>`;
+    return `${water}${compost}`;
   }
 
   function renderPlots(state) {
@@ -248,7 +250,7 @@ export function createFarm(container, ctx) {
             `${p.id}:${p.status}:${p.dead ? 1 : 0}:${Math.round(p.growth)}:${Math.round(p.moisture)}:${Math.round(p.n)}:${Math.round(p.p)}:${Math.round(p.k)}:${Math.round(p.health)}`
         )
         .join('|') +
-      `|${compostReady ? 1 : 0}|${lang()}|${plots.length}`;
+      `|${compostReady ? 1 : 0}|${Math.round(state.farm.water.tankL)}|${lang()}|${plots.length}`;
     if (sig === lastPlotsSig) return;
     lastPlotsSig = sig;
 
@@ -267,6 +269,9 @@ export function createFarm(container, ctx) {
         const gCls = p.status === 'ready' ? 'is-emerald' : p.dead ? 'is-crimson' : 'is-cyan';
         const hCls = levelClass(h, 55, 30);
         const rowCls = p.dead ? 'is-dead' : p.status === 'ready' ? 'is-ready' : '';
+        const growing = p.status === 'growing' && !p.dead;
+        const left = Math.max(1, Math.ceil(((100 - g) / 100) * p.growDays));
+        const eta = growing ? `<div class="plot-eta">${esc(t('farm.readyIn', { d: left }))}</div>` : '';
         return `
         <div class="plot-row ${rowCls}">
           <div>
@@ -278,11 +283,14 @@ export function createFarm(container, ctx) {
             <span class="plot-num">${Math.round(m)}%</span>
           </div>
           <div class="plot-npk">N <b>${Math.round(p.n)}</b> P <b>${Math.round(p.p)}</b> K <b>${Math.round(p.k)}</b></div>
-          <div class="plot-barcell">
-            <div class="bar thin"><div class="bar-fill ${gCls}" style="width:${g.toFixed(0)}%"></div></div>
-            <span class="plot-num">${Math.round(g)}%</span>
+          <div class="plot-growth">
+            <div class="plot-barcell">
+              <div class="bar thin"><div class="bar-fill ${gCls}" style="width:${g.toFixed(0)}%"></div></div>
+              <span class="plot-num">${Math.round(g)}%</span>
+            </div>
+            ${eta}
           </div>
-          <div class="plot-barcell">
+          <div class="plot-barcell plot-health">
             <div class="bar thin"><div class="bar-fill ${hCls}" style="width:${h.toFixed(0)}%"></div></div>
             <span class="plot-num">${Math.round(h)}</span>
           </div>
@@ -330,7 +338,7 @@ export function createFarm(container, ctx) {
 
     // ── coop ──
     refs.coopSub.textContent = t('farm.coop.sub', { n: L.quantity, code: L.code });
-    refs.coopEggs.innerHTML = `${L.eggsToday.toFixed(1)} <small>· ${Math.round(L.eggsToday * L.kcalPerEgg)} kcal</small>`;
+    refs.coopEggs.innerHTML = `${Math.round(L.eggsToday)} <small>· ${Math.round(L.eggsToday * L.kcalPerEgg)} kcal</small>`;
     refs.coopFeed.innerHTML = `${L.feedKg.toFixed(1)} <small>/ ${L.feedMaxKg} kg</small>`;
     const feedPct = clamp((L.feedKg / L.feedMaxKg) * 100, 0, 100);
     refs.coopFeedBar.style.width = `${feedPct}%`;

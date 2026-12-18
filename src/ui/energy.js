@@ -131,7 +131,7 @@ export function createEnergy(container, ctx) {
     </section>
 
     <div class="energy-bottom">
-      <section class="card">
+      <section class="card rules-card">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('energy.rules.title')}</div>
@@ -304,13 +304,16 @@ export function createEnergy(container, ctx) {
       cell.setAttribute('class', fillCls);
     });
     refs.svBattMeta.textContent = t('energy.battMeta', { temp: B.tempC.toFixed(1), soh: Math.round(B.soh) });
+    const full = B.soc >= 99.95;
     const flow = inv.blackout
       ? { text: t('energy.blackout'), cls: 'sv-state c-crimson' }
-      : E.netW > 5
-        ? { text: t('energy.battCharge', { w: Math.round(E.netW) }), cls: 'sv-state c-cyan' }
-        : E.netW < -5
-          ? { text: t('energy.battDischarge', { w: Math.round(-E.netW) }), cls: 'sv-state c-amber' }
-          : { text: t('energy.battFloat'), cls: 'sv-state c-dim' };
+      : full && E.netW >= -5
+        ? { text: t('energy.battFloatCurtailed'), cls: 'sv-state c-dim' }
+        : E.netW > 5
+          ? { text: t('energy.battCharge', { w: Math.round(E.netW) }), cls: 'sv-state c-cyan' }
+          : E.netW < -5
+            ? { text: t('energy.battDischarge', { w: Math.round(-E.netW) }), cls: 'sv-state c-amber' }
+            : { text: t('energy.battFloat'), cls: 'sv-state c-dim' };
     refs.svBattFlow.textContent = flow.text;
     refs.svBattFlow.setAttribute('class', flow.cls);
 

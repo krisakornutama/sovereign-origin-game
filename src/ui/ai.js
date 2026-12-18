@@ -65,12 +65,12 @@ export function createAi(container, ctx) {
         <div class="card-body">
           <div class="ai-gauges">
             <div class="ai-gauge-row">
-              <span class="mini-label">${t('ai.gauges.vram')}</span>
+              <span class="mini-label" data-b="gVramLabel">${t('ai.gauges.vram')}</span>
               <div class="bar"><div class="bar-fill is-violet" data-b="gVram" style="width:0%"></div></div>
               <span class="plot-num" data-b="gVramVal">–</span>
             </div>
             <div class="ai-gauge-row">
-              <span class="mini-label">${t('ai.gauges.ram')}</span>
+              <span class="mini-label" data-b="gRamLabel">${t('ai.gauges.ram')}</span>
               <div class="bar"><div class="bar-fill is-cyan" data-b="gRam" style="width:0%"></div></div>
               <span class="plot-num" data-b="gRamVal">–</span>
             </div>
@@ -123,8 +123,10 @@ export function createAi(container, ctx) {
     tierChip: $('[data-b="tierChip"]'),
     gVram: $('[data-b="gVram"]'),
     gVramVal: $('[data-b="gVramVal"]'),
+    gVramLabel: $('[data-b="gVramLabel"]'),
     gRam: $('[data-b="gRam"]'),
     gRamVal: $('[data-b="gRamVal"]'),
+    gRamLabel: $('[data-b="gRamLabel"]'),
     gAcc: $('[data-b="gAcc"]'),
     gAccVal: $('[data-b="gAccVal"]'),
     queueList: $('[data-b="queueList"]'),
@@ -173,14 +175,23 @@ export function createAi(container, ctx) {
     refs.tierChip.className = `chip ${running ? 'is-cyan is-pulse' : 'is-amber'}`;
     refs.tierChip.textContent = running ? t('ai.tiers.nodeOn') : t('ai.tiers.nodeOff');
 
-    // gauges
-    const vramPct = clamp((ai.vramGB / VRAM_DEVICE_GB) * 100, 0, 100);
-    const ramPct = clamp((ai.ramGB / RAM_DEVICE_GB) * 100, 0, 100);
+    // gauges: when AI_NODE is OFF (0W), show real usage 0 GB and mark the tier footprint RESERVED
+    const reservedTag = t('ai.gauges.reserved');
+    const vramUsed = running ? ai.vramGB : 0;
+    const ramUsed = running ? ai.ramGB : 0;
+    const vramPct = clamp((vramUsed / VRAM_DEVICE_GB) * 100, 0, 100);
+    const ramPct = clamp((ramUsed / RAM_DEVICE_GB) * 100, 0, 100);
     const accPct = clamp(ai.accuracy * 100, 0, 100);
     refs.gVram.style.width = `${vramPct.toFixed(0)}%`;
-    refs.gVramVal.textContent = `${ai.vramGB.toFixed(1)} / ${VRAM_DEVICE_GB.toFixed(1)} GB`;
+    refs.gVram.classList.toggle('is-off', !running);
+    refs.gVramVal.textContent = `${vramUsed.toFixed(1)} / ${VRAM_DEVICE_GB.toFixed(1)} GB`;
+    refs.gVramVal.classList.toggle('is-reserved', !running);
+    refs.gVramLabel.textContent = running ? t('ai.gauges.vram') : `${t('ai.gauges.vram')} · ${reservedTag}`;
     refs.gRam.style.width = `${ramPct.toFixed(0)}%`;
-    refs.gRamVal.textContent = `${ai.ramGB.toFixed(1)} / ${RAM_DEVICE_GB} GB`;
+    refs.gRam.classList.toggle('is-off', !running);
+    refs.gRamVal.textContent = `${ramUsed.toFixed(1)} / ${RAM_DEVICE_GB} GB`;
+    refs.gRamVal.classList.toggle('is-reserved', !running);
+    refs.gRamLabel.textContent = running ? t('ai.gauges.ram') : `${t('ai.gauges.ram')} · ${reservedTag}`;
     refs.gAcc.style.width = `${accPct.toFixed(0)}%`;
     refs.gAccVal.textContent = `${Math.round(accPct)}%`;
 

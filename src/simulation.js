@@ -5,13 +5,39 @@
 // LivestockGroup, AlertEvent...) keep the upstream naming; simulation-only fields use game* or
 // are documented here. Real upstream constants come from data/seed/sovereign-origin.seed.json.
 
-import { clearAlert, pushAlert } from './alerts.js';
+import { clearAlert, pushActivity, pushAlert } from './alerts.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
-import { clamp, dayOf, hourOf, minuteOfDay, round } from './util.js';
+import { addOperatorXp, clamp, dayOf, hourOf, minuteOfDay, round } from './util.js';
 
 const FALLBACK_TIER = { id: '8B', label: 'LOCAL 8B', gamePowerW: 230, gameRamGB: 6.4, gameVramGB: 4.8, gameAccuracy: 0.86 };
+
+// SIM LAYER: STUDY balance + skill ceilings (all four skills share the same curve).
+export const SKILL_MAX_LEVEL = 10;
+export const STUDY_MIN_STAMINA = 20;
+export const STUDY_MIN_FOCUS = 25;
+export const STUDY_COOLDOWN_MIN = 90;
+
+/** Skill points needed to clear the current level (LV 1 = 100, +25 per level up to LV 10 = 325). */
+export function skillPctForNextLevel(lv) {
+  const level = Math.max(1, Math.min(SKILL_MAX_LEVEL, Number(lv) || 1));
+  return 100 + (level - 1) * 25;
+}
+
+/** Why STUDY can or cannot run right now (UI lock reason + pure guard in studySkill). */
+export function studyAvailability(state) {
+  const o = state && state.operator;
+  if (!o) return { ok: false, reason: 'stamina', cooldownMin: 0 };
+  const until = Number(o.studyCooldownUntil) || 0;
+  if (until > state.clockMin) return { ok: false, reason: 'cooldown', cooldownMin: until - state.clockMin };
+  if (o.stamina < STUDY_MIN_STAMINA) return { ok: false, reason: 'stamina', cooldownMin: 0 };
+  if (o.focus < STUDY_MIN_FOCUS) return { ok: false, reason: 'focus', cooldownMin: 0 };
+  const skills = o.skills || {};
+  const allMax = ['solar', 'soil', 'cold', 'crisis'].every((k) => !skills[k] || skills[k].lv >= SKILL_MAX_LEVEL);
+  if (allMax) return { ok: false, reason: 'maxed', cooldownMin: 0 };
+  return { ok: true, reason: null, cooldownMin: 0 };
+}
 
 export function getAiTier(seed, tierId) {
   return (seed.aiTiers || []).find((t) => t.id === tierId) || (seed.aiTiers || [])[0] || FALLBACK_TIER;
@@ -85,9 +111,10 @@ function stepEnergy(state, seed, wx, events) {
     loadW += w;
   }
 
-  // Net power and surplus diversion (only when the battery is full)
+  // Net power and surplus diversion (only when the battery is full and a diversion rule is enabled)
   let netW = mpptW - loadW;
   let diversionW = 0;
+  let curtailedW = 0;
   const surplusAvail = B.soc >= 99.95 && netW > 0 ? netW : 0;
   const divCap = diversionCapacityW(state);
   if (divCap > 0 && surplusAvail > 0) {
@@ -95,11 +122,18 @@ function stepEnergy(state, seed, wx, events) {
     netW -= diversionW;
   }
 
-  // Integrate battery energy: dSOC% = (netW / 60 Wh per min) / capacityWh * 100
+  // Integrate battery energy: dSOC% = (netW / 60 Wh per min) / capacityWh * 100.
+  // Charge current that would push SOC past 100% is curtailed, so battery current is 0 at full.
   const sohFactor = Math.max(0.5, B.soh / 100);
   const capacityWh = C.energyCapacityKwh * 1000 * sohFactor;
   const dSoc = (netW / 60 / capacityWh) * 100;
-  B.soc = clamp(B.soc + dSoc, 0, 100);
+  const nextSoc = B.soc + dSoc;
+  if (nextSoc > 100 && netW > 0) {
+    curtailedW = Math.min(netW, ((nextSoc - 100) / 100) * capacityWh * 60);
+    netW = Math.max(0, netW - curtailedW);
+    if (netW < 1e-6) netW = 0;
+  }
+  B.soc = clamp(nextSoc, 0, 100);
 
   // Manual override wears the cells when held below the cut-off
   if (E.inverter.manualOverride && B.soc < C.blackoutSocPct) {
@@ -142,6 +176,7 @@ function stepEnergy(state, seed, wx, events) {
   E.solarW = solarW;
   E.mpptW = mpptW;
   E.netW = netW;
+  E.curtailedW = curtailedW;
   E.pvVoltage = mpptW > 5 ? 74 + 8 * (mpptW / C.solarPeakW) : 0;
   E.pvCurrent = E.pvVoltage > 0 ? mpptW / E.pvVoltage : 0;
   E.inverter.loadW = loadW;
@@ -782,14 +817,40 @@ export function setAiTier(state, seed, tierId) {
 
 function gainSkill(state, key, amount, events) {
   const s = state.operator.skills[key];
-  if (!s) return;
-  s.pct += amount;
-  while (s.pct >= 100 && s.lv < 5) {
-    s.pct -= 100;
-    s.lv += 1;
-    events.push({ type: 'system', code: 'level_up', skill: key });
+  if (!s) return { gainedPct: 0, levelUps: 0 };
+  if (s.lv >= SKILL_MAX_LEVEL) {
+    s.lv = SKILL_MAX_LEVEL;
+    s.pct = 100;
+    return { gainedPct: 0, levelUps: 0 };
   }
-  if (s.lv >= 5) s.pct = Math.min(s.pct, 100);
+  s.pct = clamp(Number(s.pct) || 0, 0, 100);
+  let remaining = Math.max(0, amount);
+  let gainedPct = 0;
+  let levelUps = 0;
+  while (remaining > 1e-9 && s.lv < SKILL_MAX_LEVEL) {
+    const need = skillPctForNextLevel(s.lv);
+    const pointsToLevel = ((100 - s.pct) / 100) * need;
+    if (remaining >= pointsToLevel - 1e-9) {
+      remaining -= pointsToLevel;
+      gainedPct += 100 - s.pct;
+      s.pct = 0;
+      s.lv += 1;
+      levelUps += 1;
+      events.push({ type: 'system', code: 'level_up', skill: key, level: s.lv });
+    } else {
+      const dp = (remaining / need) * 100;
+      s.pct += dp;
+      gainedPct += dp;
+      remaining = 0;
+    }
+  }
+  if (s.lv >= SKILL_MAX_LEVEL) {
+    s.lv = SKILL_MAX_LEVEL;
+    s.pct = 100;
+  } else {
+    s.pct = clamp(s.pct, 0, 100);
+  }
+  return { gainedPct, levelUps };
 }
 
 /** Harvest a ready plot → fresh kcal into storage, plot becomes fallow. */
@@ -808,7 +869,7 @@ export function harvestPlot(state, seed, plotId) {
   plot.health = 70;
   plot.harvestedClock = state.clockMin;
   plot.lastYieldKcal = kcal;
-  state.operator.xp += 20;
+  addOperatorXp(state, 20, events);
   gainSkill(state, 'soil', 5, events);
   pushAlert(state, events, {
     key: `HARVEST:${plot.id}:${state.clockMin}`,
@@ -857,7 +918,7 @@ export function applyCompost(state, seed, plotId) {
   if (!plot.dead) plot.health = Math.min(100, plot.health + 8);
   c.batch = null;
   state.stats.compostApplied += 1;
-  state.operator.xp += 12;
+  addOperatorXp(state, 12, events);
   gainSkill(state, 'soil', 4, events);
   pushAlert(state, events, {
     key: `COMPOST_APPLIED:${plot.id}:${state.clockMin}`,
@@ -963,9 +1024,24 @@ export function meditate(state, seed) {
   return events;
 }
 
-/** STUDY SKILL — 45 game minutes, +16% progress on the lowest-level skill. */
+/** Manual watering for one growing bed: +12% moisture (cap 84), uses 6 L from the tank. */
+export function waterPlot(state, seed, plotId) {
+  const plot = state.farm.plots.find((p) => p.id === plotId);
+  if (!plot || plot.dead || plot.status !== 'growing') return [];
+  if (plot.moisture >= 80) return [{ type: 'toast', code: 'water_full' }];
+  const water = state.farm.water;
+  if (water.tankL < 6) return [{ type: 'toast', code: 'water_no_water' }];
+  plot.moisture = clamp(plot.moisture + 12, 0, 84);
+  water.tankL = Math.max(0, water.tankL - 6);
+  state.operator.stamina = clamp(state.operator.stamina - 1, 0, 100);
+  return [];
+}
+
+/** STUDY SKILL — 45 game minutes, +16 skill points on the lowest-level skill. */
 export function studySkill(state, seed) {
   if (state.status !== 'playing') return [];
+  const avail = studyAvailability(state);
+  if (!avail.ok) return [{ type: 'toast', code: `study_${avail.reason}`, reason: avail.reason }];
   const events = advanceMinutes(state, seed, 45);
   if (state.status !== 'playing') return events;
   const order = ['solar', 'soil', 'cold', 'crisis'];
@@ -974,17 +1050,16 @@ export function studySkill(state, seed) {
   for (const k of order) {
     if (skills[k].lv < skills[key].lv || (skills[k].lv === skills[key].lv && skills[k].pct < skills[key].pct)) key = k;
   }
-  gainSkill(state, key, 16, events);
+  const gained = gainSkill(state, key, 16, events);
   state.operator.stamina = clamp(state.operator.stamina - 3, 0, 100);
-  state.operator.xp += 10;
+  addOperatorXp(state, 10, events);
+  state.operator.studyCooldownUntil = state.clockMin + STUDY_COOLDOWN_MIN;
   state.operator.focus = computeFocus(state);
-  pushAlert(state, events, {
-    key: `STUDIED:${Math.floor(state.clockMin / 45)}`,
-    severity: 'info',
-    channel: 'SYSTEM',
-    titleKey: 'alert.studied',
-    titleParams: { skill: key },
-    cooldownMin: 0,
+  pushActivity(state, events, {
+    key: `STUDIED:${state.clockMin}`,
+    kind: 'study',
+    titleKey: 'activity.studied',
+    titleParams: { skill: key, pct: Math.max(1, Math.round(gained.gainedPct)), lv: skills[key].lv },
   });
   return events;
 }

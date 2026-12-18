@@ -2,9 +2,10 @@
 // sleep debt + REST / MEDITATE / STUDY), system operations (containers, watchdog, backup,
 // restore drill), skill matrix and AI node summary.
 
-import { t } from '../i18n.js';
+import { t, getLang, alertText } from '../i18n.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { CONTAINER_ORDER } from '../ops.js';
+import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability } from '../simulation.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
@@ -49,9 +50,9 @@ export function createLifeOps(container, ctx) {
         <div class="act-row">
           <button class="btn btn-primary btn-sm" data-action="rest">${icon('clock')}${t('life.act.rest')}</button>
           <button class="btn btn-cyan btn-sm" data-action="meditate">${icon('activity')}${t('life.act.meditate')}</button>
-          <button class="btn btn-amber btn-sm" data-action="study">${icon('book')}${t('life.act.study')}</button>
+          <button class="btn btn-amber btn-sm" data-action="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
         </div>
-        <div class="life-hint">${t('life.wellbeing.hint')}</div>
+        <div class="life-hint" data-b="studyHint">${t('life.wellbeing.hint')}</div>
       </div>
     </section>
 
@@ -111,6 +112,10 @@ export function createLifeOps(container, ctx) {
           <div class="life-kv"><span>${t('life.skills.level')}</span><b data-b="opLevel">–</b></div>
         </div>
         <div class="life-hint">${t('life.skills.hint')}</div>
+        <div class="study-log-wrap">
+          <span class="mini-label">${t('life.log.title')}</span>
+          <div class="study-log" data-b="studyLog"></div>
+        </div>
       </div>
     </section>
 
@@ -152,6 +157,10 @@ export function createLifeOps(container, ctx) {
     mStressVal: $('[data-b="mStressVal"]'),
     mSleepBar: $('[data-b="mSleepBar"]'),
     mSleepVal: $('[data-b="mSleepVal"]'),
+    studyBtn: $('[data-b="studyBtn"]'),
+    studyBtnLabel: $('[data-b="studyBtnLabel"]'),
+    studyHint: $('[data-b="studyHint"]'),
+    studyLog: $('[data-b="studyLog"]'),
     opsUptime: $('[data-b="opsUptime"]'),
     opsHealth: $('[data-b="opsHealth"]'),
     opsWatchdog: $('[data-b="opsWatchdog"]'),
@@ -183,6 +192,21 @@ export function createLifeOps(container, ctx) {
     el.className = `bar-fill ${cls}`;
   }
 
+  let lastLogSig = '';
+  function renderStudyLog(state) {
+    const entries = (state.activityLog || []).slice(0, 4);
+    const sig = entries.map((e) => `${e.id}:${e.titleParams?.pct ?? ''}:${e.titleParams?.lv ?? ''}`).join('|') + `|${getLang()}`;
+    if (sig === lastLogSig) return;
+    lastLogSig = sig;
+    if (!entries.length) {
+      refs.studyLog.innerHTML = `<div class="life-hint">${esc(t('life.log.empty'))}</div>`;
+      return;
+    }
+    refs.studyLog.innerHTML = entries
+      .map((e) => `<div class="log-row"><span class="log-when">D${dayOf(e.created_at)} ${fmtHM(e.created_at)}</span><span class="log-text">${esc(alertText(e, state))}</span></div>`)
+      .join('');
+  }
+
   function update(state) {
     const o = state.operator;
     const ops = state.ops;
@@ -201,6 +225,30 @@ export function createLifeOps(container, ctx) {
     refs.mStressVal.title = o.stress >= 70 ? t('life.stressWarn') : '';
     setBar(refs.mSleepBar, (o.sleepDebtH / 10) * 100, o.sleepDebtH >= 5 ? 'is-crimson' : o.sleepDebtH >= 2.5 ? 'is-amber' : 'is-cyan');
     refs.mSleepVal.textContent = t('life.sleepVal', { h: o.sleepDebtH.toFixed(1) });
+
+    // STUDY guard: lock the button with a concrete reason + game-time cooldown countdown
+    const avail = studyAvailability(state);
+    let studyHint = t('life.wellbeing.hint');
+    let studyLabel = t('life.act.study');
+    if (!avail.ok) {
+      if (avail.reason === 'cooldown') {
+        const m = Math.max(1, Math.ceil(avail.cooldownMin));
+        studyHint = t('life.study.cooldown', { m });
+        studyLabel = t('life.act.studyCooldown', { m });
+      } else if (avail.reason === 'stamina') {
+        studyHint = t('life.study.lowStamina', { min: STUDY_MIN_STAMINA });
+      } else if (avail.reason === 'focus') {
+        studyHint = t('life.study.lowFocus', { min: STUDY_MIN_FOCUS });
+      } else if (avail.reason === 'maxed') {
+        studyHint = t('life.study.maxed');
+      }
+    }
+    refs.studyBtn.disabled = !avail.ok;
+    refs.studyBtn.classList.toggle('is-disabled', !avail.ok);
+    refs.studyBtn.title = studyHint;
+    refs.studyBtnLabel.textContent = studyLabel;
+    refs.studyHint.textContent = studyHint;
+    refs.studyHint.title = studyHint;
 
     // ── system ops ──
     for (const c of CONTAINER_ORDER) {
@@ -235,7 +283,7 @@ export function createLifeOps(container, ctx) {
     refs.skillsSub.textContent = t('life.skills.sub', { xp: o.xp, lv: o.level });
     for (const key of SKILLS) {
       const s = o.skills[key];
-      const maxed = s.lv >= 5;
+      const maxed = s.lv >= SKILL_MAX_LEVEL;
       const pct = maxed ? 100 : s.pct;
       skillRefs[key].bar.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
       skillRefs[key].bar.className = `bar-fill ${maxed ? 'is-emerald' : pct >= 66 ? 'is-cyan' : pct >= 33 ? 'is-violet' : 'is-amber'}`;
@@ -244,16 +292,18 @@ export function createLifeOps(container, ctx) {
     }
     refs.opXp.textContent = String(o.xp);
     refs.opLevel.textContent = String(o.level);
+    renderStudyLog(state);
 
     // ── AI node summary ──
     const ai = state.ai;
     const relay = state.energy.relays.AI_NODE;
     const inv = state.energy.inverter;
     const running = !!(relay && relay.on && !inv.blackout);
+    const reservedTag = t('ai.gauges.reserved');
     refs.lnTier.textContent = ai.label;
     refs.lnAcc.textContent = `${Math.round(ai.accuracy * 100)}%`;
-    refs.lnVram.textContent = `${ai.vramGB.toFixed(1)} GB`;
-    refs.lnRam.textContent = `${ai.ramGB.toFixed(1)} GB`;
+    refs.lnVram.textContent = running ? `${ai.vramGB.toFixed(1)} GB` : `0.0 GB · ${reservedTag}`;
+    refs.lnRam.textContent = running ? `${ai.ramGB.toFixed(1)} GB` : `0.0 GB · ${reservedTag}`;
     refs.lnState.textContent = running
       ? t('life.node.relayOn', { w: Math.round(relay.drawW || relay.watts) })
       : t('life.node.relayOff');

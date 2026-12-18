@@ -4,6 +4,37 @@
 // i18n keys + params (translated at render time).
 
 export const MAX_ALERTS = 40;
+export const MAX_ACTIVITY = 40;
+
+/** Activity / Study Log entries live outside the alert fanout. */
+export function pushActivity(state, events, opts) {
+  const { key, kind = 'study', titleKey, titleParams = {} } = opts;
+  if (!Array.isArray(state.activityLog)) state.activityLog = [];
+  const clock = state.clockMin;
+  const entry = {
+    id: `${key}@${clock}#${state.activityLog.length}`,
+    created_at: clock,
+    kind,
+    event_key: key,
+    titleKey,
+    titleParams,
+  };
+  state.activityLog.unshift(entry);
+  if (state.activityLog.length > MAX_ACTIVITY) state.activityLog.length = MAX_ACTIVITY;
+  if (events) events.push({ type: 'activity', activity: entry });
+  return entry;
+}
+
+/** True for skill-training entries; these are never real alerts (also filters legacy saves). */
+export function isTrainingAlert(alert) {
+  if (!alert) return false;
+  return alert.source === 'training' || alert.titleKey === 'alert.studied' || String(alert.event_key || '').startsWith('STUDIED:');
+}
+
+/** Real alerts only: system, farm and crisis notifications for COMMAND feed / WAR-ROOM. */
+export function alertFeedAlerts(state) {
+  return (state?.alerts || []).filter((a) => !isTrainingAlert(a));
+}
 
 /** Default fanout channel by severity (mirrors the WAR-ROOM mockup: TELEGRAM / LINE / DISCORD). */
 export function defaultChannel(severity) {

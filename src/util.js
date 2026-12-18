@@ -68,3 +68,32 @@ export function hash32(str) {
 export const sum = (arr) => arr.reduce((a, b) => a + b, 0);
 
 export const pct = (v, digits = 0) => `${v.toFixed(digits)}%`;
+
+/** True during the game's daylight window (06:00–18:00). */
+export const isDaylightClock = (clockMin) => {
+  const h = hourOf(clockMin);
+  return h >= 6 && h < 18;
+};
+
+/** Operator level progression: 200 XP per level (XP 180 = LV 1, XP 880 = LV 5). */
+export const XP_PER_LEVEL = 200;
+
+export function levelForXp(xp) {
+  const v = Number(xp);
+  if (!Number.isFinite(v) || v <= 0) return 1;
+  return Math.floor(v / XP_PER_LEVEL) + 1;
+}
+
+/** Add operator XP and keep level in sync; emits a system event only when the level rises. */
+export function addOperatorXp(state, amount, events) {
+  const o = state.operator;
+  o.xp = Math.max(0, (Number(o.xp) || 0) + amount);
+  const level = levelForXp(o.xp);
+  if (level > (o.level || 1)) {
+    o.level = level;
+    if (events) events.push({ type: 'system', code: 'operator_level_up', level });
+  } else {
+    o.level = level;
+  }
+  return level;
+}

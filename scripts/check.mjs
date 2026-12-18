@@ -214,7 +214,7 @@ const families = [
   ['defeat', ['STARVATION', 'COLLAPSED', 'BURNOUT', 'SYSTEM_COLLAPSE']],
   ['ai.tierDesc', seed.aiTiers.map((t) => t.id)],
   ['farm.compost', ['stActive', 'stCuring', 'stReady']],
-  ['toast', ['relay_cooldown', 'relay_locked', 'relay_unknown', 'phase2', 'phase3', 'drill_today', 'compost_not_ready', 'compost_busy', 'compost_no_waste', 'feed_full', 'no_food_to_trade', 'level_up']],
+  ['toast', ['relay_cooldown', 'relay_locked', 'relay_unknown', 'phase2', 'phase3', 'drill_today', 'compost_not_ready', 'compost_busy', 'compost_no_waste', 'feed_full', 'no_food_to_trade', 'level_up', 'operator_level_up', 'study_cooldown', 'study_stamina', 'study_focus', 'study_maxed', 'water_full', 'water_no_water']],
 ];
 for (const k of relayKeys) families.push(['energy.relay', [k]], ['energy.relaySub', [k]]);
 // Rule names: `ruleName(id)` looks up `rule.<id>.name` for every seed rule.

@@ -2,7 +2,7 @@
 // Everything is drawn from live state (no static images). Each draw reads the canvas'
 // CSS size and scales for devicePixelRatio.
 
-import { dayOf, fmtHM, hourOf } from '../util.js';
+import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
 import { rgba } from './dom.js';
 
 const MONO = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
@@ -84,6 +84,21 @@ export function chartStats(history) {
   return stats(history);
 }
 
+/** Centered moving average (radius 3 = 7 samples / 70 game-min) used only for the LOAD line. */
+function movingAverage(values, radius = 3) {
+  const out = new Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - radius); j <= Math.min(values.length - 1, i + radius); j++) {
+      sum += values[j];
+      n += 1;
+    }
+    out[i] = sum / Math.max(1, n);
+  }
+  return out;
+}
+
 /**
  * 24h Solar vs Load chart with an SOC overlay on the right axis (ENERGY tab).
  */
@@ -100,6 +115,7 @@ export function drawPowerChart(canvas, history) {
   const t0 = history[0].t;
   const t1 = history[history.length - 1].t;
   const maxW = Math.max(2500, Math.ceil(Math.max(...history.map((p) => Math.max(p.solarW, p.loadW))) / 500) * 500);
+  const loadSeries = movingAverage(history.map((p) => p.loadW), 3);
   const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * pw;
   const Y = (v) => padT + ph - (Math.max(0, v) / maxW) * ph;
   const Ys = (s) => padT + ph - (Math.max(0, Math.min(100, s)) / 100) * ph;
@@ -119,7 +135,7 @@ export function drawPowerChart(canvas, history) {
     const wVal = maxW * (1 - i / rows);
     ctx.fillStyle = C.axis;
     ctx.textAlign = 'right';
-    ctx.fillText(`${(wVal / 1000).toFixed(wVal >= 1000 || wVal === 0 ? 0 : 1)}kW`, padL - 6, y);
+    ctx.fillText(`${(wVal / 1000).toFixed(1)}kW`, padL - 6, y);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#4f8f7c';
     ctx.fillText(`${Math.round(100 * (1 - i / rows))}%`, padL + pw + 6, y);
@@ -171,11 +187,11 @@ export function drawPowerChart(canvas, history) {
   ctx.lineJoin = 'round';
   ctx.stroke();
 
-  // load line
+  // load line (smoothed 7-sample moving average to remove freezer thermostat sawtooth)
   ctx.beginPath();
   history.forEach((p, i) => {
     const x = X(p.t);
-    const y = Y(p.loadW);
+    const y = Y(loadSeries[i]);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
@@ -200,7 +216,7 @@ export function drawPowerChart(canvas, history) {
   const last = history[history.length - 1];
   const marks = [
     { y: Y(last.solarW), c: C.amber2 },
-    { y: Y(last.loadW), c: C.cyan },
+    { y: Y(loadSeries[loadSeries.length - 1]), c: C.cyan },
     { y: Ys(last.soc), c: C.emerald },
   ];
   for (const m of marks) {
@@ -227,6 +243,7 @@ export function drawSocLoadChart(canvas, history) {
   const t0 = history[0].t;
   const t1 = history[history.length - 1].t;
   const maxW = Math.max(600, Math.ceil(Math.max(...history.map((p) => p.loadW)) / 300) * 300);
+  const loadSeries = movingAverage(history.map((p) => p.loadW), 3);
   const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * pw;
   const Ys = (s) => padT + ph - (Math.max(0, Math.min(100, s)) / 100) * ph;
   const Yw = (v) => padT + ph - (Math.max(0, v) / maxW) * ph;
@@ -267,11 +284,11 @@ export function drawSocLoadChart(canvas, history) {
   ctx.rect(padL, padT, pw, ph);
   ctx.clip();
 
-  // load area (cyan)
+  // load area (cyan) — smoothed 7-sample moving average to remove freezer sawtooth
   ctx.beginPath();
   history.forEach((p, i) => {
     const x = X(p.t);
-    const y = Yw(p.loadW);
+    const y = Yw(loadSeries[i]);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
@@ -286,7 +303,7 @@ export function drawSocLoadChart(canvas, history) {
   ctx.beginPath();
   history.forEach((p, i) => {
     const x = X(p.t);
-    const y = Yw(p.loadW);
+    const y = Yw(loadSeries[i]);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
@@ -338,7 +355,7 @@ export function drawSocLoadChart(canvas, history) {
   ctx.restore();
 
   const last = history[history.length - 1];
-  for (const [x, y, col] of [[X(last.t), Ys(last.soc), C.emerald], [X(last.t), Yw(last.loadW), C.cyan]]) {
+  for (const [x, y, col] of [[X(last.t), Ys(last.soc), C.emerald], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), C.cyan]]) {
     ctx.beginPath();
     ctx.arc(x, y, 3.4, 0, Math.PI * 2);
     ctx.fillStyle = col;
@@ -365,12 +382,19 @@ export function drawCctv(canvas, state, nowMs) {
   const weather = state.weather.current;
   const storm = weather === 'STORM';
   const rain = weather === 'HEAVY_RAIN' || storm;
+  const daylight = isDaylightClock(state.clockMin);
 
-  // base background
+  // base background (daylight sky vs green night-vision palette)
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#03130b');
-  bg.addColorStop(0.55, '#062015');
-  bg.addColorStop(1, '#03110a');
+  if (daylight) {
+    bg.addColorStop(0, '#5f8fb4');
+    bg.addColorStop(0.55, '#a9c6da');
+    bg.addColorStop(1, '#8fa57c');
+  } else {
+    bg.addColorStop(0, '#03130b');
+    bg.addColorStop(0.55, '#062015');
+    bg.addColorStop(1, '#03110a');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -388,13 +412,18 @@ export function drawCctv(canvas, state, nowMs) {
   const horizon = h * 0.56;
   // ground
   const gg = ctx.createLinearGradient(0, horizon, 0, h);
-  gg.addColorStop(0, 'rgba(40,120,80,0.28)');
-  gg.addColorStop(1, 'rgba(10,40,26,0.5)');
+  if (daylight) {
+    gg.addColorStop(0, 'rgba(118, 146, 88, 0.96)');
+    gg.addColorStop(1, 'rgba(66, 88, 52, 0.98)');
+  } else {
+    gg.addColorStop(0, 'rgba(40,120,80,0.28)');
+    gg.addColorStop(1, 'rgba(10,40,26,0.5)');
+  }
   ctx.fillStyle = gg;
   ctx.fillRect(0, horizon, w, h - horizon);
 
   // distant tree line
-  ctx.fillStyle = 'rgba(4, 24, 14, 0.9)';
+  ctx.fillStyle = daylight ? 'rgba(40, 70, 50, 0.95)' : 'rgba(4, 24, 14, 0.9)';
   ctx.beginPath();
   ctx.moveTo(0, horizon);
   for (let x = 0; x <= w; x += 18) {
@@ -407,8 +436,8 @@ export function drawCctv(canvas, state, nowMs) {
 
   // guard shed silhouette (right)
   ctx.save();
-  ctx.fillStyle = 'rgba(5, 26, 17, 0.95)';
-  ctx.strokeStyle = 'rgba(110, 255, 170, 0.25)';
+  ctx.fillStyle = daylight ? 'rgba(94, 78, 62, 0.98)' : 'rgba(5, 26, 17, 0.95)';
+  ctx.strokeStyle = daylight ? 'rgba(46, 42, 32, 0.55)' : 'rgba(110, 255, 170, 0.25)';
   ctx.lineWidth = 1;
   const sx = w * 0.74;
   const sw = w * 0.16;
@@ -422,14 +451,14 @@ export function drawCctv(canvas, state, nowMs) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // lit window flicker
+  // window: daylight reflection vs lit night flicker
   const flick = 0.55 + 0.25 * Math.sin(t * 2.3) + 0.12 * Math.sin(t * 13.7);
-  ctx.fillStyle = `rgba(255, 196, 92, ${0.35 * flick})`;
+  ctx.fillStyle = daylight ? 'rgba(168, 205, 224, 0.85)' : `rgba(255, 196, 92, ${0.35 * flick})`;
   ctx.fillRect(sx + sw * 0.2, horizon - sh * 0.62, sw * 0.22, sh * 0.26);
   ctx.restore();
 
   // perimeter fence
-  ctx.strokeStyle = 'rgba(120, 255, 175, 0.26)';
+  ctx.strokeStyle = daylight ? 'rgba(66, 72, 50, 0.62)' : 'rgba(120, 255, 175, 0.26)';
   ctx.lineWidth = 1;
   const posts = 11;
   const fenceTop = horizon - h * 0.22;
@@ -472,14 +501,20 @@ export function drawCctv(canvas, state, nowMs) {
   const visionActive = state.ops.containers.VISION.status === 'ACTIVE';
   for (const tg of targets) {
     const glow = ctx.createRadialGradient(tg.x, tg.y, 1, tg.x, tg.y, tg.r * 3.2);
-    glow.addColorStop(0, 'rgba(200, 255, 220, 0.95)');
-    glow.addColorStop(0.28, 'rgba(110, 255, 170, 0.6)');
-    glow.addColorStop(1, 'rgba(30, 120, 80, 0)');
+    if (daylight) {
+      glow.addColorStop(0, 'rgba(255, 245, 200, 0.55)');
+      glow.addColorStop(0.28, 'rgba(205, 180, 125, 0.3)');
+      glow.addColorStop(1, 'rgba(150, 130, 90, 0)');
+    } else {
+      glow.addColorStop(0, 'rgba(200, 255, 220, 0.95)');
+      glow.addColorStop(0.28, 'rgba(110, 255, 170, 0.6)');
+      glow.addColorStop(1, 'rgba(30, 120, 80, 0)');
+    }
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(tg.x, tg.y, tg.r * 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(230, 255, 240, 0.85)';
+    ctx.fillStyle = daylight ? 'rgba(80, 64, 44, 0.9)' : 'rgba(230, 255, 240, 0.85)';
     ctx.beginPath();
     ctx.ellipse(tg.x, tg.y, tg.r, tg.r * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -489,7 +524,7 @@ export function drawCctv(canvas, state, nowMs) {
       const bh = tg.r * 2.9;
       const bx = tg.x - bw / 2;
       const by = tg.y - bh / 2;
-      ctx.strokeStyle = 'rgba(140, 255, 190, 0.85)';
+      ctx.strokeStyle = daylight ? 'rgba(22, 82, 56, 0.9)' : 'rgba(140, 255, 190, 0.85)';
       ctx.lineWidth = 1.2;
       ctx.setLineDash([5, 3]);
       ctx.strokeRect(bx, by, bw, bh);
@@ -509,15 +544,15 @@ export function drawCctv(canvas, state, nowMs) {
       ctx.textBaseline = 'bottom';
       const label = `${tg.label}  ${tg.conf.toFixed(2)}`;
       const tw = ctx.measureText(label).width + 8;
-      ctx.fillStyle = 'rgba(3, 24, 14, 0.8)';
+      ctx.fillStyle = daylight ? 'rgba(246, 244, 231, 0.9)' : 'rgba(3, 24, 14, 0.8)';
       ctx.fillRect(bx, by - 14, tw, 13);
-      ctx.fillStyle = '#a7ffca';
+      ctx.fillStyle = daylight ? '#1f3a2b' : '#a7ffca';
       ctx.fillText(label, bx + 4, by - 2);
     }
   }
 
   // crosshair
-  ctx.strokeStyle = 'rgba(130, 255, 180, 0.22)';
+  ctx.strokeStyle = daylight ? 'rgba(30, 50, 40, 0.32)' : 'rgba(130, 255, 180, 0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(w / 2 - 10, h / 2);
@@ -577,7 +612,9 @@ export function drawCctv(canvas, state, nowMs) {
   // rain streaks
   if (rain) {
     const count = storm ? 120 : 70;
-    ctx.strokeStyle = `rgba(190, 240, 255, ${storm ? 0.3 : 0.2})`;
+    ctx.strokeStyle = daylight
+      ? `rgba(42, 74, 96, ${storm ? 0.42 : 0.32})`
+      : `rgba(190, 240, 255, ${storm ? 0.3 : 0.2})`;
     ctx.lineWidth = 1;
     const frame = Math.floor(nowMs / 40);
     for (let i = 0; i < count; i++) {
@@ -594,7 +631,7 @@ export function drawCctv(canvas, state, nowMs) {
     if (storm) {
       const flash = Math.sin(t * 1.7) * Math.sin(t * 5.3) > 0.86 ? 0.2 : 0;
       if (flash > 0) {
-        ctx.fillStyle = `rgba(200, 255, 230, ${flash})`;
+        ctx.fillStyle = daylight ? `rgba(245, 250, 255, ${flash})` : `rgba(200, 255, 230, ${flash})`;
         ctx.fillRect(0, 0, w, h);
       }
     }

@@ -18,6 +18,7 @@ import {
   rest6h,
   meditate,
   studySkill,
+  waterPlot,
 } from './simulation.js';
 import { setRuleEnabled } from './rules.js';
 import { runRestoreDrill } from './ops.js';
@@ -54,6 +55,7 @@ let lastAutosave = 0;
 let lastCritSound = 0;
 let realMsPerMin = 280;
 let booted = false;
+let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 
 // ── persistence ────────────────────────────────────────────────────────────────
 function saveNow() {
@@ -104,9 +106,12 @@ function setTab(id) {
 // ── end-game modal ─────────────────────────────────────────────────────────────
 function showEndModal() {
   if (!shell) return;
+  modalKind = 'end';
   const s = summarizeRun(state);
+  // Victory fires at the first tick after 90 full days (00:00 of Day 91); the run is still "Day 90".
+  const shownDay = state.status === 'victory' ? Math.min(s.day, seed.constants.victoryDay) : s.day;
   const stats = [
-    { label: t('modal.stat.day'), value: `D${s.day}`, cls: 'c-cyan' },
+    { label: t('modal.stat.day'), value: `D${shownDay}`, cls: 'c-cyan' },
     { label: t('modal.stat.runway'), value: `${s.runwayDays.toFixed(1)}d`, cls: s.runwayDays >= 30 ? 'c-emerald' : s.runwayDays < 7 ? 'c-crimson' : 'c-amber' },
     { label: t('modal.stat.harvests'), value: String(s.harvests) },
     { label: t('modal.stat.ruleFires'), value: String(s.ruleFires) },
@@ -181,6 +186,9 @@ function processEvents(events) {
         } else if (ev.code === 'level_up') {
           audio.play('levelup');
           if (shell) shell.toast(t('toast.level_up', { skill: hasKey(`skill.${ev.skill}`) ? t(`skill.${ev.skill}`) : ev.skill }), 'info');
+        } else if (ev.code === 'operator_level_up') {
+          audio.play('levelup');
+          if (shell) shell.toast(t('toast.operator_level_up', { lv: ev.level }), 'info');
         }
         break;
       }
@@ -214,6 +222,7 @@ function confirmNewGame() {
   audio.setMuted(keepMuted);
   lastSpeed = 1;
   acc = 0;
+  modalKind = null;
   if (shell) shell.closeModal();
   buildUI();
   saveNow();
@@ -334,6 +343,11 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  water(id) {
+    processEvents(waterPlot(state, seed, id));
+    dirty = true;
+    saveNow();
+  },
   runDrill() {
     processEvents(runRestoreDrill(state, seed));
     dirty = true;
@@ -350,6 +364,7 @@ const actions = {
   newGame() {
     if (!shell) return;
     audio.play('click');
+    modalKind = 'confirm';
     shell.openModal({
       kicker: t('modal.defeat.kicker'),
       title: t('modal.confirm.title'),
@@ -362,7 +377,18 @@ const actions = {
     });
   },
   closeModal() {
-    if (shell) shell.closeModal();
+    if (!shell) return;
+    if (modalKind === 'confirm') {
+      // Cancel returns to the end-of-run modal (the run is still over).
+      shell.closeModal();
+      modalKind = null;
+      if (state && state.status !== 'playing') showEndModal();
+    } else if (modalKind === 'end') {
+      // Backdrop / Esc must not leave a finished run without any way to start over.
+      return;
+    } else {
+      shell.closeModal();
+    }
   },
   confirmNewGame() {
     confirmNewGame();
@@ -372,6 +398,7 @@ const actions = {
     state.status = 'playing';
     state.defeatReason = null;
     acc = 0;
+    modalKind = null;
     if (shell) shell.closeModal();
     audio.play('levelup');
     dirty = true;
@@ -435,6 +462,9 @@ function dispatchClick(action, el) {
     case 'study':
       actions.study();
       break;
+    case 'water':
+      actions.water(el.dataset.id);
+      break;
     case 'run-drill':
       actions.runDrill();
       break;
@@ -478,7 +508,7 @@ document.addEventListener('keydown', (e) => {
 
   if (e.key === 'Escape') {
     if (shell && shell.isModalOpen()) {
-      shell.closeModal();
+      actions.closeModal();
       e.preventDefault();
     }
     return;

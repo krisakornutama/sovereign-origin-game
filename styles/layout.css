@@ -21,7 +21,7 @@
   align-items: center;
   gap: 14px;
   padding: 0 16px;
-  background: linear-gradient(180deg, #121a26 0%, #0c121b 100%);
+  background: var(--panel-2);
   border-bottom: 1px solid var(--line);
   position: relative;
   z-index: 20;
@@ -98,25 +98,25 @@
   min-width: 30px;
   padding: 0 7px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: var(--radius);
+  background: var(--panel);
   color: var(--text-2);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.icon-btn:hover { border-color: var(--line-strong); color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.icon-btn:hover { border-color: var(--line-strong); color: var(--text); background: var(--slate-2); }
 .icon-btn svg { width: 15px; height: 15px; }
 .icon-btn.is-off { color: var(--text-faint); }
-.icon-btn.is-on { color: var(--cyan-2); border-color: rgba(6, 182, 212, 0.45); }
+.icon-btn.is-on { color: var(--cyan-2); border-color: var(--cyan); }
 
 .speed-group {
   display: flex;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius);
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--panel);
 }
 .speed-btn {
   height: 28px;
@@ -130,16 +130,15 @@
   white-space: nowrap;
 }
 .speed-btn:last-child { border-right: none; }
-.speed-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.speed-btn:hover { color: var(--text); background: var(--slate-2); }
 .speed-btn.is-active {
-  color: #06131a;
-  background: linear-gradient(180deg, var(--cyan-2), var(--cyan));
-  box-shadow: 0 0 12px rgba(6, 182, 212, 0.35);
+  color: var(--ink-on-cyan);
+  background: var(--cyan);
+  font-weight: 700;
 }
 .speed-btn[data-speed='0'].is-active {
-  background: linear-gradient(180deg, var(--amber-2), var(--amber));
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
-  color: #1b1203;
+  background: var(--amber);
+  color: var(--ink-on-amber);
 }
 
 /* ── Left Sidebar Rail ──────────────────────────────────────────── */
@@ -147,7 +146,7 @@
   grid-area: rail;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #0f1620 0%, #0b1119 100%);
+  background: var(--panel);
   border-right: 1px solid var(--line);
   padding: 8px 0 10px;
   gap: 2px;
@@ -175,41 +174,38 @@
   text-align: center;
   line-height: 1.15;
 }
-.rail-btn:hover { color: var(--text-2); background: rgba(255, 255, 255, 0.025); }
+.rail-btn:hover { color: var(--text-2); background: var(--slate); }
 .rail-btn.is-active {
-  color: var(--tab-accent, var(--cyan-2));
-  background: linear-gradient(90deg, color-mix(in srgb, var(--tab-accent, var(--cyan)) 16%, transparent), transparent 85%);
+  color: var(--text);
+  background: var(--slate-2);
 }
 .rail-btn.is-active::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 12%;
-  bottom: 12%;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--tab-accent, var(--cyan));
-  box-shadow: 0 0 12px var(--tab-accent, var(--cyan));
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--steel-2);
 }
-.rail-btn[data-tab='command'] { --tab-accent: var(--emerald); }
-.rail-btn[data-tab='energy'] { --tab-accent: var(--cyan); }
-.rail-btn[data-tab='farm'] { --tab-accent: var(--emerald); }
-.rail-btn[data-tab='warroom'] { --tab-accent: var(--crimson); }
-.rail-btn[data-tab='ai'] { --tab-accent: var(--cyan); }
-.rail-btn[data-tab='life'] { --tab-accent: #a78bfa; }
+.rail-btn[data-tab='command'],
+.rail-btn[data-tab='energy'],
+.rail-btn[data-tab='farm'],
+.rail-btn[data-tab='warroom'],
+.rail-btn[data-tab='ai'],
+.rail-btn[data-tab='life'] { --tab-accent: var(--steel-2); }
 .rail-dot {
   position: absolute;
   top: 12px;
   right: 17px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
   background: var(--amber);
-  box-shadow: 0 0 8px var(--amber);
   animation: pulse-dot 1.2s ease-in-out infinite;
   display: none;
 }
-.rail-dot.is-crit { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
+.rail-dot.is-crit { background: var(--crimson); }
 .rail-btn.has-alert .rail-dot { display: block; }
 .rail-key {
   position: absolute;
@@ -345,7 +341,7 @@
   align-items: center;
   gap: 18px;
   padding: 0 16px;
-  background: linear-gradient(180deg, #0d131c, #090d13);
+  background: var(--panel);
   border-top: 1px solid var(--line);
   font-size: 11px;
   z-index: 20;

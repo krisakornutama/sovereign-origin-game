@@ -1,22 +1,107 @@
 // src/ui/charts.js — Canvas 2D renderers: 24h energy charts, SOC/load trend, procedural CCTV.
-// Everything is drawn from live state (no static images). Each draw reads the canvas'
-// CSS size and scales for devicePixelRatio.
+// All colours come from CSS custom properties (see styles/tokens.css) via the Canvas Theme Bridge.
+// Each draw reads the canvas' CSS size and scales for devicePixelRatio.
 
 import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
-import { rgba } from './dom.js';
 
-const MONO = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
-const C = {
-  amber: '#f59e0b',
-  amber2: '#fbbf24',
-  cyan: '#22d3ee',
-  cyanDim: '#0891b2',
-  emerald: '#34d399',
-  emeraldDim: '#059669',
-  grid: 'rgba(255,255,255,0.055)',
-  axis: '#5e7088',
-  text: '#93a4b8',
+const MONO = '"Cascadia Mono", "SF Mono", Consolas, "Courier New", monospace';
+
+/** CSS custom properties read by the Canvas Theme Bridge. */
+const THEME_VARS = {
+  // charts
+  grid: '--chart-grid',
+  gridMinor: '--chart-grid-minor',
+  axis: '--chart-axis',
+  socAxis: '--chart-soc-axis',
+  solar: '--chart-solar',
+  solar2: '--chart-solar-2',
+  load: '--chart-load',
+  load2: '--chart-load-2',
+  soc: '--chart-soc',
+  danger: '--chart-danger',
+  // CAM-01 daylight
+  daySkyTop: '--cam-day-sky-top',
+  daySkyMid: '--cam-day-sky-mid',
+  daySkyBottom: '--cam-day-sky-bottom',
+  dayGroundTop: '--cam-day-ground-top',
+  dayGroundBottom: '--cam-day-ground-bottom',
+  dayDark: '--cam-day-dark',
+  dayStroke: '--cam-day-stroke',
+  dayWindow: '--cam-day-window',
+  dayFence: '--cam-day-fence',
+  dayGlow: '--cam-day-glow',
+  dayTarget: '--cam-day-target',
+  dayBox: '--cam-day-box',
+  dayHudBg: '--cam-day-hud-bg',
+  dayHudText: '--cam-day-hud-text',
+  dayRain: '--cam-day-rain',
+  // CAM-01 night vision
+  nightSkyTop: '--cam-night-sky-top',
+  nightSkyMid: '--cam-night-sky-mid',
+  nightSkyBottom: '--cam-night-sky-bottom',
+  nightGroundTop: '--cam-night-ground-top',
+  nightGroundBottom: '--cam-night-ground-bottom',
+  nightDark: '--cam-night-dark',
+  nightLine: '--cam-night-line',
+  nightHot: '--cam-night-hot',
+  nightHudBg: '--cam-night-hud-bg',
+  nightHudText: '--cam-night-hud-text',
+  nightRain: '--cam-night-rain',
+  // CAM-01 crisis overlays
+  alert: '--cam-alert',
+  alert2: '--cam-alert-2',
+  heat: '--cam-heat',
+  amber: '--cam-amber',
+  cold: '--cam-cold',
+  blight: '--cam-blight',
+  glitch: '--cam-glitch',
+  darkFade: '--cam-dark-fade',
+  flash: '--cam-flash',
 };
+
+/** Read every canvas colour token from :root (CSS variables are the single source of truth). */
+export function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const theme = {};
+  for (const [key, cssVar] of Object.entries(THEME_VARS)) {
+    theme[key] = cs.getPropertyValue(cssVar).trim();
+  }
+  return theme;
+}
+
+let cachedTheme = null;
+let cachedAt = 0;
+/** Cached theme accessor (refreshes ~1×/s so runtime CSS changes are picked up). */
+export function getCanvasTheme() {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (!cachedTheme || now - cachedAt > 1000) {
+    cachedTheme = readTheme();
+    cachedAt = now;
+  }
+  return cachedTheme;
+}
+
+/** Apply alpha to a CSS colour string (hex or rgb/rgba) without hardcoding any colour value. */
+function withA(color, a) {
+  const c = String(color || '').trim();
+  if (c.startsWith('#')) {
+    let hex = c.slice(1);
+    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
+    const n = parseInt(hex, 16);
+    if (Number.isFinite(n)) {
+      const r = (n >> 16) & 255;
+      const g = (n >> 8) & 255;
+      const b = n & 255;
+      return `rgba(${r},${g},${b},${a})`;
+    }
+  }
+  const m = c.match(/rgba?\(([^)]+)\)/);
+  if (m) {
+    const p = m[1].split(',').map((s) => parseFloat(s));
+    if (p.length >= 3) return `rgba(${p[0]},${p[1]},${p[2]},${a})`;
+  }
+  return c;
+}
 
 function prepCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
@@ -105,6 +190,7 @@ function movingAverage(values, radius = 3) {
 export function drawPowerChart(canvas, history) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
+  const T = getCanvasTheme();
   const { ctx, w, h } = g;
   const padL = 42;
   const padR = 36;
@@ -126,18 +212,18 @@ export function drawPowerChart(canvas, history) {
   const rows = 5;
   for (let i = 0; i <= rows; i++) {
     const y = padT + (ph * i) / rows;
-    ctx.strokeStyle = C.grid;
+    ctx.strokeStyle = T.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padL, y + 0.5);
     ctx.lineTo(padL + pw, y + 0.5);
     ctx.stroke();
     const wVal = maxW * (1 - i / rows);
-    ctx.fillStyle = C.axis;
+    ctx.fillStyle = T.axis;
     ctx.textAlign = 'right';
     ctx.fillText(`${(wVal / 1000).toFixed(1)}kW`, padL - 6, y);
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#4f8f7c';
+    ctx.fillStyle = T.socAxis;
     ctx.fillText(`${Math.round(100 * (1 - i / rows))}%`, padL + pw + 6, y);
   }
   // x ticks
@@ -145,12 +231,12 @@ export function drawPowerChart(canvas, history) {
   ctx.textBaseline = 'top';
   for (const t of xTicks(t0, t1, 6)) {
     const x = X(t);
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = T.gridMinor;
     ctx.beginPath();
     ctx.moveTo(x + 0.5, padT);
     ctx.lineTo(x + 0.5, padT + ph);
     ctx.stroke();
-    ctx.fillStyle = C.axis;
+    ctx.fillStyle = T.axis;
     ctx.fillText(fmtTick(t), Math.min(Math.max(x, padL + 22), padL + pw - 22), padT + ph + 6);
   }
 
@@ -170,8 +256,8 @@ export function drawPowerChart(canvas, history) {
   ctx.lineTo(padL, padT + ph);
   ctx.closePath();
   const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
-  grad.addColorStop(0, rgba(C.amber, 0.34));
-  grad.addColorStop(1, rgba(C.amber, 0.02));
+  grad.addColorStop(0, withA(T.solar, 0.22));
+  grad.addColorStop(1, withA(T.solar, 0.01));
   ctx.fillStyle = grad;
   ctx.fill();
 
@@ -182,9 +268,9 @@ export function drawPowerChart(canvas, history) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = C.amber2;
-  ctx.lineWidth = 1.8;
-  ctx.lineJoin = 'round';
+  ctx.strokeStyle = T.solar2;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'miter';
   ctx.stroke();
 
   // load line (smoothed 7-sample moving average to remove freezer thermostat sawtooth)
@@ -195,8 +281,8 @@ export function drawPowerChart(canvas, history) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = C.cyan;
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = T.load2;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   // SOC line (right axis)
@@ -207,23 +293,21 @@ export function drawPowerChart(canvas, history) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = C.emerald;
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = T.soc;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.restore();
 
-  // end markers
+  // end markers (square, no glow)
   const last = history[history.length - 1];
   const marks = [
-    { y: Y(last.solarW), c: C.amber2 },
-    { y: Y(loadSeries[loadSeries.length - 1]), c: C.cyan },
-    { y: Ys(last.soc), c: C.emerald },
+    { y: Y(last.solarW), c: T.solar2 },
+    { y: Y(loadSeries[loadSeries.length - 1]), c: T.load2 },
+    { y: Ys(last.soc), c: T.soc },
   ];
   for (const m of marks) {
-    ctx.beginPath();
-    ctx.arc(X(last.t), m.y, 3.2, 0, Math.PI * 2);
     ctx.fillStyle = m.c;
-    ctx.fill();
+    ctx.fillRect(X(last.t) - 2.5, m.y - 2.5, 5, 5);
   }
 }
 
@@ -233,6 +317,7 @@ export function drawPowerChart(canvas, history) {
 export function drawSocLoadChart(canvas, history) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
+  const T = getCanvasTheme();
   const { ctx, w, h } = g;
   const padL = 38;
   const padR = 40;
@@ -253,16 +338,16 @@ export function drawSocLoadChart(canvas, history) {
   const rows = 4;
   for (let i = 0; i <= rows; i++) {
     const y = padT + (ph * i) / rows;
-    ctx.strokeStyle = C.grid;
+    ctx.strokeStyle = T.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padL, y + 0.5);
     ctx.lineTo(padL + pw, y + 0.5);
     ctx.stroke();
-    ctx.fillStyle = '#4f9c84';
+    ctx.fillStyle = T.socAxis;
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.round(100 * (1 - i / rows))}%`, padL - 6, y);
-    ctx.fillStyle = C.axis;
+    ctx.fillStyle = T.axis;
     ctx.textAlign = 'left';
     ctx.fillText(`${(maxW * (1 - i / rows) / 1000).toFixed(1)}kW`, padL + pw + 6, y);
   }
@@ -270,12 +355,12 @@ export function drawSocLoadChart(canvas, history) {
   ctx.textBaseline = 'top';
   for (const t of xTicks(t0, t1, 6)) {
     const x = X(t);
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = T.gridMinor;
     ctx.beginPath();
     ctx.moveTo(x + 0.5, padT);
     ctx.lineTo(x + 0.5, padT + ph);
     ctx.stroke();
-    ctx.fillStyle = C.axis;
+    ctx.fillStyle = T.axis;
     ctx.fillText(fmtTick(t), Math.min(Math.max(x, padL + 22), padL + pw - 22), padT + ph + 6);
   }
 
@@ -296,8 +381,8 @@ export function drawSocLoadChart(canvas, history) {
   ctx.lineTo(padL, padT + ph);
   ctx.closePath();
   const lg = ctx.createLinearGradient(0, padT, 0, padT + ph);
-  lg.addColorStop(0, rgba(C.cyan, 0.22));
-  lg.addColorStop(1, rgba(C.cyan, 0.01));
+  lg.addColorStop(0, withA(T.load, 0.16));
+  lg.addColorStop(1, withA(T.load, 0.01));
   ctx.fillStyle = lg;
   ctx.fill();
   ctx.beginPath();
@@ -307,8 +392,8 @@ export function drawSocLoadChart(canvas, history) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = rgba(C.cyan, 0.85);
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = T.load2;
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
   // SOC area + line (emerald)
@@ -323,8 +408,8 @@ export function drawSocLoadChart(canvas, history) {
   ctx.lineTo(padL, padT + ph);
   ctx.closePath();
   const eg = ctx.createLinearGradient(0, padT, 0, padT + ph);
-  eg.addColorStop(0, rgba(C.emerald, 0.20));
-  eg.addColorStop(1, rgba(C.emerald, 0.02));
+  eg.addColorStop(0, withA(T.soc, 0.14));
+  eg.addColorStop(1, withA(T.soc, 0.01));
   ctx.fillStyle = eg;
   ctx.fill();
 
@@ -335,17 +420,14 @@ export function drawSocLoadChart(canvas, history) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = C.emerald;
-  ctx.lineWidth = 2;
-  ctx.shadowColor = rgba(C.emerald, 0.55);
-  ctx.shadowBlur = 8;
+  ctx.strokeStyle = T.soc;
+  ctx.lineWidth = 1.8;
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   // 10% cut-off reference line
   const y10 = Ys(10);
   ctx.setLineDash([4, 5]);
-  ctx.strokeStyle = 'rgba(239,68,68,0.5)';
+  ctx.strokeStyle = T.danger;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padL, y10 + 0.5);
@@ -355,11 +437,9 @@ export function drawSocLoadChart(canvas, history) {
   ctx.restore();
 
   const last = history[history.length - 1];
-  for (const [x, y, col] of [[X(last.t), Ys(last.soc), C.emerald], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), C.cyan]]) {
-    ctx.beginPath();
-    ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+  for (const [x, y, col] of [[X(last.t), Ys(last.soc), T.soc], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), T.load2]]) {
     ctx.fillStyle = col;
-    ctx.fill();
+    ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
   }
 }
 
@@ -370,12 +450,14 @@ function prand(n) {
 }
 
 /**
- * Procedural night-vision perimeter camera bound to live game state:
+ * Procedural perimeter camera (CAM-01) bound to live game state:
  * weather (rain / storm), CAMERAS relay, inverter blackout, vision status.
+ * Colours come from the Canvas Theme Bridge (T = CSS tokens, optionally passed in by warRoom.js).
  */
-export function drawCctv(canvas, state, nowMs) {
+export function drawCctv(canvas, state, nowMs, theme) {
   const g = prepCanvas(canvas);
   if (!g) return;
+  const T = theme || getCanvasTheme();
   const { ctx, w, h } = g;
   const t = nowMs / 1000;
   const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
@@ -385,16 +467,16 @@ export function drawCctv(canvas, state, nowMs) {
   const rain = weather === 'HEAVY_RAIN' || storm || crisis === 'thermal_spike';
   const daylight = isDaylightClock(state.clockMin);
 
-  // base background (daylight sky vs green night-vision palette)
+  // base background (daylight vs green night-vision palette)
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   if (daylight) {
-    bg.addColorStop(0, '#5f8fb4');
-    bg.addColorStop(0.55, '#a9c6da');
-    bg.addColorStop(1, '#8fa57c');
+    bg.addColorStop(0, T.daySkyTop);
+    bg.addColorStop(0.55, T.daySkyMid);
+    bg.addColorStop(1, T.daySkyBottom);
   } else {
-    bg.addColorStop(0, '#03130b');
-    bg.addColorStop(0.55, '#062015');
-    bg.addColorStop(1, '#03110a');
+    bg.addColorStop(0, T.nightSkyTop);
+    bg.addColorStop(0.55, T.nightSkyMid);
+    bg.addColorStop(1, T.nightSkyBottom);
   }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
@@ -404,7 +486,7 @@ export function drawCctv(canvas, state, nowMs) {
     for (let i = 0; i < 900; i++) {
       const x = prand(i * 3.1 + Math.floor(nowMs / 60) * 0.37) * w;
       const y = prand(i * 7.7 + Math.floor(nowMs / 60) * 0.91) * h;
-      ctx.fillStyle = `rgba(150,255,195,${0.03 + prand(i + t) * 0.1})`;
+      ctx.fillStyle = withA(daylight ? T.dayFence : T.nightHot, 0.03 + prand(i + t) * 0.1);
       ctx.fillRect(x, y, 1.6, 1.6);
     }
     return;
@@ -414,17 +496,17 @@ export function drawCctv(canvas, state, nowMs) {
   // ground
   const gg = ctx.createLinearGradient(0, horizon, 0, h);
   if (daylight) {
-    gg.addColorStop(0, 'rgba(118, 146, 88, 0.96)');
-    gg.addColorStop(1, 'rgba(66, 88, 52, 0.98)');
+    gg.addColorStop(0, T.dayGroundTop);
+    gg.addColorStop(1, T.dayGroundBottom);
   } else {
-    gg.addColorStop(0, 'rgba(40,120,80,0.28)');
-    gg.addColorStop(1, 'rgba(10,40,26,0.5)');
+    gg.addColorStop(0, withA(T.nightGroundTop, 0.32));
+    gg.addColorStop(1, withA(T.nightGroundBottom, 0.55));
   }
   ctx.fillStyle = gg;
   ctx.fillRect(0, horizon, w, h - horizon);
 
   // distant tree line
-  ctx.fillStyle = daylight ? 'rgba(40, 70, 50, 0.95)' : 'rgba(4, 24, 14, 0.9)';
+  ctx.fillStyle = daylight ? T.dayDark : withA(T.nightDark, 0.92);
   ctx.beginPath();
   ctx.moveTo(0, horizon);
   for (let x = 0; x <= w; x += 18) {
@@ -437,8 +519,8 @@ export function drawCctv(canvas, state, nowMs) {
 
   // guard shed silhouette (right)
   ctx.save();
-  ctx.fillStyle = daylight ? 'rgba(94, 78, 62, 0.98)' : 'rgba(5, 26, 17, 0.95)';
-  ctx.strokeStyle = daylight ? 'rgba(46, 42, 32, 0.55)' : 'rgba(110, 255, 170, 0.25)';
+  ctx.fillStyle = daylight ? T.dayDark : withA(T.nightDark, 0.95);
+  ctx.strokeStyle = daylight ? withA(T.dayStroke, 0.55) : withA(T.nightLine, 0.25);
   ctx.lineWidth = 1;
   const sx = w * 0.74;
   const sw = w * 0.16;
@@ -454,12 +536,12 @@ export function drawCctv(canvas, state, nowMs) {
   ctx.stroke();
   // window: daylight reflection vs lit night flicker
   const flick = 0.55 + 0.25 * Math.sin(t * 2.3) + 0.12 * Math.sin(t * 13.7);
-  ctx.fillStyle = daylight ? 'rgba(168, 205, 224, 0.85)' : `rgba(255, 196, 92, ${0.35 * flick})`;
+  ctx.fillStyle = daylight ? withA(T.dayWindow, 0.85) : withA(T.amber, 0.35 * flick);
   ctx.fillRect(sx + sw * 0.2, horizon - sh * 0.62, sw * 0.22, sh * 0.26);
   ctx.restore();
 
   // perimeter fence
-  ctx.strokeStyle = daylight ? 'rgba(66, 72, 50, 0.62)' : 'rgba(120, 255, 175, 0.26)';
+  ctx.strokeStyle = daylight ? withA(T.dayFence, 0.62) : withA(T.nightLine, 0.26);
   ctx.lineWidth = 1;
   const posts = 11;
   const fenceTop = horizon - h * 0.22;
@@ -503,19 +585,19 @@ export function drawCctv(canvas, state, nowMs) {
   for (const tg of targets) {
     const glow = ctx.createRadialGradient(tg.x, tg.y, 1, tg.x, tg.y, tg.r * 3.2);
     if (daylight) {
-      glow.addColorStop(0, 'rgba(255, 245, 200, 0.55)');
-      glow.addColorStop(0.28, 'rgba(205, 180, 125, 0.3)');
-      glow.addColorStop(1, 'rgba(150, 130, 90, 0)');
+      glow.addColorStop(0, withA(T.dayGlow, 0.55));
+      glow.addColorStop(0.28, withA(T.dayGlow, 0.26));
+      glow.addColorStop(1, withA(T.dayGlow, 0));
     } else {
-      glow.addColorStop(0, 'rgba(200, 255, 220, 0.95)');
-      glow.addColorStop(0.28, 'rgba(110, 255, 170, 0.6)');
-      glow.addColorStop(1, 'rgba(30, 120, 80, 0)');
+      glow.addColorStop(0, withA(T.nightHot, 0.95));
+      glow.addColorStop(0.28, withA(T.nightLine, 0.6));
+      glow.addColorStop(1, withA(T.nightGroundTop, 0));
     }
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(tg.x, tg.y, tg.r * 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = daylight ? 'rgba(80, 64, 44, 0.9)' : 'rgba(230, 255, 240, 0.85)';
+    ctx.fillStyle = daylight ? withA(T.dayTarget, 0.9) : withA(T.nightHot, 0.85);
     ctx.beginPath();
     ctx.ellipse(tg.x, tg.y, tg.r, tg.r * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -525,7 +607,7 @@ export function drawCctv(canvas, state, nowMs) {
       const bh = tg.r * 2.9;
       const bx = tg.x - bw / 2;
       const by = tg.y - bh / 2;
-      ctx.strokeStyle = daylight ? 'rgba(22, 82, 56, 0.9)' : 'rgba(140, 255, 190, 0.85)';
+      ctx.strokeStyle = daylight ? withA(T.dayBox, 0.9) : withA(T.nightLine, 0.85);
       ctx.lineWidth = 1.2;
       ctx.setLineDash([5, 3]);
       ctx.strokeRect(bx, by, bw, bh);
@@ -545,15 +627,15 @@ export function drawCctv(canvas, state, nowMs) {
       ctx.textBaseline = 'bottom';
       const label = `${tg.label}  ${tg.conf.toFixed(2)}`;
       const tw = ctx.measureText(label).width + 8;
-      ctx.fillStyle = daylight ? 'rgba(246, 244, 231, 0.9)' : 'rgba(3, 24, 14, 0.8)';
+      ctx.fillStyle = daylight ? withA(T.dayHudBg, 0.9) : withA(T.nightHudBg, 0.8);
       ctx.fillRect(bx, by - 14, tw, 13);
-      ctx.fillStyle = daylight ? '#1f3a2b' : '#a7ffca';
+      ctx.fillStyle = daylight ? T.dayHudText : T.nightHudText;
       ctx.fillText(label, bx + 4, by - 2);
     }
   }
 
   // crosshair
-  ctx.strokeStyle = daylight ? 'rgba(30, 50, 40, 0.32)' : 'rgba(130, 255, 180, 0.22)';
+  ctx.strokeStyle = daylight ? withA(T.dayBox, 0.32) : withA(T.nightLine, 0.22);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(w / 2 - 10, h / 2);
@@ -567,7 +649,7 @@ export function drawCctv(canvas, state, nowMs) {
   const ry = Math.max(64, Math.min(88, h * 0.16));
   const rr = Math.max(30, Math.min(40, h * 0.085));
   ctx.save();
-  ctx.strokeStyle = 'rgba(120, 255, 170, 0.35)';
+  ctx.strokeStyle = withA(T.nightLine, daylight ? 0.3 : 0.35);
   ctx.lineWidth = 1;
   for (const k of [1, 0.66, 0.33]) {
     ctx.beginPath();
@@ -581,15 +663,14 @@ export function drawCctv(canvas, state, nowMs) {
   ctx.lineTo(rx, ry + rr);
   ctx.stroke();
   const ang = (t * 1.3) % (Math.PI * 2);
-  const sweep = ctx.createConicGradient ? null : null;
-  ctx.strokeStyle = 'rgba(160, 255, 200, 0.9)';
+  ctx.strokeStyle = withA(T.nightHot, 0.9);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(rx, ry);
   ctx.lineTo(rx + Math.cos(ang) * rr, ry + Math.sin(ang) * rr);
   ctx.stroke();
   // sweeping wedge
-  ctx.fillStyle = 'rgba(110, 255, 170, 0.12)';
+  ctx.fillStyle = withA(T.nightLine, 0.12);
   ctx.beginPath();
   ctx.moveTo(rx, ry);
   ctx.arc(rx, ry, rr, ang - 0.6, ang);
@@ -602,7 +683,7 @@ export function drawCctv(canvas, state, nowMs) {
     const dist = Math.hypot(bx - rx, by - ry);
     if (dist < rr - 2) {
       const blink = 0.5 + 0.5 * Math.sin(t * 4 + tg.conf * 10);
-      ctx.fillStyle = `rgba(200, 255, 220, ${0.5 + 0.5 * blink})`;
+      ctx.fillStyle = withA(T.nightHot, 0.5 + 0.5 * blink);
       ctx.beginPath();
       ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -614,8 +695,8 @@ export function drawCctv(canvas, state, nowMs) {
   if (rain) {
     const count = storm ? 120 : 70;
     ctx.strokeStyle = daylight
-      ? `rgba(42, 74, 96, ${storm ? 0.42 : 0.32})`
-      : `rgba(190, 240, 255, ${storm ? 0.3 : 0.2})`;
+      ? withA(T.dayRain, storm ? 0.42 : 0.32)
+      : withA(T.nightRain, storm ? 0.3 : 0.2);
     ctx.lineWidth = 1;
     const frame = Math.floor(nowMs / 40);
     for (let i = 0; i < count; i++) {
@@ -632,7 +713,7 @@ export function drawCctv(canvas, state, nowMs) {
     if (storm) {
       const flash = Math.sin(t * 1.7) * Math.sin(t * 5.3) > 0.86 ? 0.2 : 0;
       if (flash > 0) {
-        ctx.fillStyle = daylight ? `rgba(245, 250, 255, ${flash})` : `rgba(200, 255, 230, ${flash})`;
+        ctx.fillStyle = withA(daylight ? T.flash : T.nightHot, flash);
         ctx.fillRect(0, 0, w, h);
       }
     }
@@ -642,34 +723,33 @@ export function drawCctv(canvas, state, nowMs) {
   for (let i = 0; i < 70; i++) {
     const x = prand(i * 3.1 + Math.floor(nowMs / 80) * 0.53) * w;
     const y = prand(i * 7.7 + Math.floor(nowMs / 80) * 0.71) * h;
-    // sensor noise
-  ctx.fillStyle = `rgba(170,255,205,${0.03 + prand(i + frameSafe(nowMs)) * 0.06})`;
+    ctx.fillStyle = withA(daylight ? T.dayGlow : T.nightHot, 0.03 + prand(i + frameSafe(nowMs)) * 0.06);
     ctx.fillRect(x, y, 1.4, 1.4);
   }
 
-  if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis);
+  if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis, T);
 }
 
-/** Crisis-specific CAM-01 overlays (Phase 2): driven by the active crisis id. */
-function drawCrisisOverlay(ctx, w, h, t, crisis) {
+/** Crisis-specific CAM-01 overlays: driven by the active crisis id. */
+function drawCrisisOverlay(ctx, w, h, t, crisis, T) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 6);
   if (crisis === 'storm_outage') {
     // red alert frame + storm lightning flash
-    ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + 0.35 * pulse})`;
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = withA(T.alert, 0.55 + 0.35 * pulse);
+    ctx.lineWidth = 5;
     ctx.strokeRect(3, 3, w - 6, h - 6);
-    ctx.fillStyle = `rgba(239, 68, 68, ${0.08 + 0.08 * pulse})`;
+    ctx.fillStyle = withA(T.alert, 0.08 + 0.08 * pulse);
     ctx.fillRect(0, 0, w, h);
     const flash = Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.72 ? 0.28 : 0;
     if (flash > 0) {
-      ctx.fillStyle = `rgba(220, 240, 255, ${flash})`;
+      ctx.fillStyle = withA(T.flash, flash);
       ctx.fillRect(0, 0, w, h);
     }
   } else if (crisis === 'thermal_spike') {
     // orange heat haze: warm overlay + drifting shimmer bars
-    ctx.fillStyle = `rgba(249, 115, 22, ${0.12 + 0.05 * pulse})`;
+    ctx.fillStyle = withA(T.heat, 0.12 + 0.05 * pulse);
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.22)';
+    ctx.strokeStyle = withA(T.heat, 0.22);
     ctx.lineWidth = 2;
     for (let i = 0; i < 6; i++) {
       const y = ((t * 26 + i * h * 0.17) % (h + 20)) - 10;
@@ -678,8 +758,8 @@ function drawCrisisOverlay(ctx, w, h, t, crisis) {
       ctx.bezierCurveTo(w * 0.33, y + 10 * Math.sin(t * 2 + i), w * 0.66, y - 10 * Math.sin(t * 2 + i), w, y + 4 * Math.sin(t + i));
       ctx.stroke();
     }
-    ctx.strokeStyle = `rgba(249, 115, 22, ${0.45 + 0.3 * pulse})`;
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = withA(T.heat, 0.45 + 0.3 * pulse);
+    ctx.lineWidth = 4;
     ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
   } else if (crisis === 'service_crash') {
     // signal degraded: horizontal glitch bands + dark flicker
@@ -688,27 +768,27 @@ function drawCrisisOverlay(ctx, w, h, t, crisis) {
       const seedN = Math.floor(t * 9) + i * 13;
       const y = prand(seedN) * h;
       const bh = 2 + prand(seedN + 3) * 14;
-      ctx.fillStyle = `rgba(226, 232, 240, ${0.08 + prand(seedN + 5) * 0.16})`;
+      ctx.fillStyle = withA(T.glitch, 0.08 + prand(seedN + 5) * 0.16);
       ctx.fillRect(0, y, w, bh);
       const shift = (prand(seedN + 7) - 0.5) * 36;
       ctx.drawImage(ctx.canvas, 0, y * (ctx.canvas.height / h), ctx.canvas.width, bh * (ctx.canvas.height / h), shift, y, w, bh);
     }
     if (Math.sin(t * 17) > 0.86) {
-      ctx.fillStyle = 'rgba(2, 6, 12, 0.45)';
+      ctx.fillStyle = withA(T.darkFade, 0.45);
       ctx.fillRect(0, 0, w, h);
     }
-    ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + 0.25 * pulse})`;
+    ctx.strokeStyle = withA(T.alert2, 0.4 + 0.25 * pulse);
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, w - 4, h - 4);
   } else if (crisis === 'battery_thermal') {
-    // red overheat pulse + rising heat gradient from the bottom
+    // red overheat pulse + rising heat from the bottom
     const g = ctx.createLinearGradient(0, h * 0.45, 0, h);
-    g.addColorStop(0, 'rgba(239, 68, 68, 0)');
-    g.addColorStop(1, `rgba(239, 68, 68, ${0.3 + 0.12 * pulse})`);
+    g.addColorStop(0, withA(T.alert, 0));
+    g.addColorStop(1, withA(T.alert, 0.3 + 0.12 * pulse));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = `rgba(239, 68, 68, ${0.6 + 0.35 * pulse})`;
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = withA(T.alert, 0.6 + 0.35 * pulse);
+    ctx.lineWidth = 5;
     ctx.strokeRect(3.5, 3.5, w - 7, h - 7);
   } else if (crisis === 'perimeter_breach') {
     // amber motion-detection box sweeping across the yard + alert frame
@@ -716,42 +796,42 @@ function drawCrisisOverlay(ctx, w, h, t, crisis) {
     const by = h * 0.58 + Math.sin(t * 1.7) * 8;
     const bw = w * 0.16;
     const bh = h * 0.18;
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.7 + 0.3 * pulse})`;
+    ctx.strokeStyle = withA(T.amber, 0.7 + 0.3 * pulse);
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
     ctx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+    ctx.fillStyle = withA(T.amber, 0.85);
     ctx.font = `10px ${MONO}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(`MOTION ${(0.72 + 0.26 * pulse).toFixed(2)}`, bx - bw / 2, by - bh / 2 - 4);
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.5 + 0.3 * pulse})`;
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = withA(T.amber, 0.5 + 0.3 * pulse);
+    ctx.lineWidth = 4;
     ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
   } else if (crisis === 'sensor_drift') {
-    // unsynced telemetry: thin horizontal static lines + amber flicker
+    // unsynced readings: thin horizontal static lines + amber flicker
     for (let i = 0; i < 10; i++) {
       const y = prand(Math.floor(t * 5) + i * 7) * h;
-      ctx.fillStyle = `rgba(251, 191, 36, ${0.05 + prand(i + Math.floor(t * 5)) * 0.09})`;
+      ctx.fillStyle = withA(T.amber, 0.05 + prand(i + Math.floor(t * 5)) * 0.09);
       ctx.fillRect(0, y, w, 1.5);
     }
     if (Math.sin(t * 11) > 0.82) {
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
+      ctx.fillStyle = withA(T.amber, 0.08);
       ctx.fillRect(0, 0, w, h);
     }
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.35 + 0.25 * pulse})`;
+    ctx.strokeStyle = withA(T.amber, 0.35 + 0.25 * pulse);
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, w - 4, h - 4);
   } else if (crisis === 'supply_freeze') {
     // cold blue vignette: supply route cut, stores held
     const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, h * 0.85);
-    g.addColorStop(0, 'rgba(59, 130, 246, 0)');
-    g.addColorStop(1, `rgba(59, 130, 246, ${0.22 + 0.1 * pulse})`);
+    g.addColorStop(0, withA(T.cold, 0));
+    g.addColorStop(1, withA(T.cold, 0.22 + 0.1 * pulse));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = `rgba(96, 165, 250, ${0.45 + 0.25 * pulse})`;
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = withA(T.cold, 0.45 + 0.25 * pulse);
+    ctx.lineWidth = 4;
     ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
   } else if (crisis === 'blight_outbreak') {
     // sickly green patches drifting over the beds + amber watch frame
@@ -760,15 +840,15 @@ function drawCrisisOverlay(ctx, w, h, t, crisis) {
       const py = h * (0.6 + prand(i * 5.7 + Math.floor(t * 0.4)) * 0.3);
       const pr = Math.max(16, h * 0.07) * (0.8 + prand(i * 2.3) * 0.6);
       const g = ctx.createRadialGradient(px, py, 1, px, py, pr);
-      g.addColorStop(0, `rgba(132, 204, 22, ${0.28 + 0.1 * pulse})`);
-      g.addColorStop(1, 'rgba(132, 204, 22, 0)');
+      g.addColorStop(0, withA(T.blight, 0.28 + 0.1 * pulse));
+      g.addColorStop(1, withA(T.blight, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(px, py, pr, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = `rgba(250, 204, 21, ${0.45 + 0.3 * pulse})`;
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = withA(T.amber, 0.45 + 0.3 * pulse);
+    ctx.lineWidth = 4;
     ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
   }
 }

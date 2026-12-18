@@ -7,7 +7,7 @@ import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
-import { drawCctv } from './charts.js';
+import { drawCctv, getCanvasTheme } from './charts.js';
 import { icon, esc } from './dom.js';
 
 const CRIT_KEYS = ['INVERTER_BLACKOUT', 'FREEZER_CRIT', 'FOOD_CRITICAL', 'BATT_CRITICAL'];
@@ -389,7 +389,7 @@ export function createWarRoom(container, ctx) {
   function frame(state, nowMs) {
     const rect = refs.cctv.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
-    drawCctv(refs.cctv, state, nowMs);
+    drawCctv(refs.cctv, state, nowMs, getCanvasTheme());
   }
 
   return { update, frame };

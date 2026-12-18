@@ -33,7 +33,7 @@ export function bindText(root, values) {
 /** Toggle classes on all elements matching [data-b="key"] via a class string map. */
 export function setClasses(root, key, classes) {
   for (const n of root.querySelectorAll(`[data-b="${key}"]`)) {
-    n.classList.remove('is-emerald', 'is-cyan', 'is-amber', 'is-crimson', 'is-violet', 'is-idle', 'is-on', 'is-off', 'is-active', 'is-locked', 'is-live', 'is-dead', 'is-ready', 'is-warn', 'is-crit', 'is-blackout', 'is-override', 'is-ineffective', 'is-warning');
+    n.classList.remove('is-emerald', 'is-cyan', 'is-amber', 'is-crimson', 'is-steel', 'is-idle', 'is-violet', 'is-on', 'is-off', 'is-active', 'is-locked', 'is-live', 'is-dead', 'is-ready', 'is-warn', 'is-crit', 'is-blackout', 'is-override', 'is-ineffective', 'is-warning');
     for (const c of classes) n.classList.add(c);
   }
 }

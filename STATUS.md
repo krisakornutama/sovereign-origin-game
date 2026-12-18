@@ -1,7 +1,7 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Phase 4 เสร็จ — รอ commit/push)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ balance/shortcuts/TH-EN/README/Pages (ยังไม่ commit)** — commit ล่าสุดบน origin/main คือ `8495d50`
+> อัปเดตล่าสุด: 2026-12-18 (Minimal Industrial Console UI + push ขึ้น GitHub แล้ว)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (Phase 4 `ffa3580`, checklist `ab8bda2`, ownership note `7adf520`, UI commit ล่าสุด)
 
 ## TL;DR สำหรับ agent คนถัดไป
 
@@ -87,3 +87,13 @@
 - **Blight Outbreak** (monsoon/late_monsoon และมีแปลงกำลังโต): เลือกแปลงเป้าหมายแบบ deterministic, ระหว่างวิกฤตแปลงเสีย health −0.04/นาที; isolate health −6, compost ใช้ปุ๋ยหมักพร้อมใช้ (+10 NPK, +8 health, ปุ่มปิดถ้าไม่มี), burn ทำให้แปลงเป็น fallow + นับ cropsLost
 - CAM-01 overlay เพิ่ม 4 แบบตามวิกฤต; i18n TH/EN ครบ; `hydrateState` รองรับ `effects.sensorDriftUntil` และ `effects.diet`
 - ตรวจแล้ว: `npm test` 41/41, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway 57.0d, 0 blackout, crises 119, ไม่มี NaN); QA 6 แท็บ 1440×900 ไม่ล้นจอ ไม่มี console error; `.qa/run-p2.mjs` ยืนยัน blight แสดงชื่อแปลง + ปุ่ม compost ปิดพร้อมเหตุผล
+
+## อัปเดต 2026-12-18 — Minimal Industrial Console UI (เสร็จ + push แล้ว)
+
+- ธีมใหม่ใน `styles/tokens.css`: neutral ดำ–เทา–ขาวนวล ~90%, สีสถานะเฉพาะจุด (เขียว/Steel Cyan/อำพัน/แดง), ตัดม่วง/glow/gradient ฟุ้ง/radius ใหญ่/pill, `--radius: 2px`, `tabular-nums` ทั้งระบบ, ฟอนต์ system ออฟไลน์ 100%
+- Canvas Theme Bridge: `src/ui/charts.js` อ่าน `--chart-*`/`--cam-*` ผ่าน `readTheme()`/`getCanvasTheme()` + `withA()` ไม่มี hex/rgba literal ใน `src/ui/*.js`; `warRoom.js` ส่ง theme ให้ `drawCctv()`; `energy.js` ใช้คลาส `.sv-grid-line`
+- `components.css`, `layout.css`, `crisis.css` เขียนใหม่แบบแบน คม; ไม่มี hex นอก `tokens.css`; `ai.js`/`lifeOps.js`/`dom.js` เลิกใช้ `is-violet`
+- `src/i18n.js`: กวาดคำ dev/AI เป็นภาษาคนคุมระบบ TH/EN (ไม่พบอักษรภาษาอื่นหลุด), favicon เปลี่ยนเป็นสี neutral
+- ปรับ line-height/ขนาดตัวอักษรไทยกันซ้อนทับ; contrast ผ่านทุกข้อความใน 6 แท็บ
+- หลักฐาน: `npm test` 56/56, `npm run check` 121/121, layout 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []`, contrast `lowContrast=0` ทั้ง 1440×900 และ 1280×800, `.qa/run-p2/p3/p4.mjs` ผ่าน, ตรวจภาพ `.qa/1440-*.png`, `.qa/1280-*.png`, `.qa/zoom-*.png`
+- ไฟล์ที่แก้: `styles/tokens.css`, `styles/components.css`, `styles/layout.css`, `styles/crisis.css`, `src/ui/charts.js`, `src/ui/warRoom.js`, `src/ui/energy.js`, `src/ui/ai.js`, `src/ui/lifeOps.js`, `src/ui/dom.js`, `src/i18n.js`, `index.html`, `DEVLOG.md`, `STATUS.md`, `QUEUE.md`

@@ -1,55 +1,114 @@
-/* styles/tokens.css — design tokens, resets, base typography */
+/* styles/tokens.css — Minimal Industrial Console theme: flat neutral surfaces,
+   status colours only where they carry meaning, 0–2px radii, offline system fonts.
+   Every colour used by CSS and by the Canvas Theme Bridge (src/ui/charts.js) lives here. */
 
 :root {
-  /* core surfaces */
-  --obsidian: #0a0d12;
-  --bg-deep: #070a0f;
-  --slate: #131a24;
-  --slate-2: #172130;
-  --slate-3: #1c2839;
-  --line: #222e3d;
-  --line-soft: #19222f;
-  --line-strong: #2e3d52;
+  /* neutral surfaces ~90% of the UI: black / grey / off-white */
+  --obsidian: #0b0d0f;
+  --bg-deep: #08090a;
+  --panel: #111416;
+  --panel-2: #15191c;
+  --slate: #15191c;
+  --slate-2: #191e22;
+  --slate-3: #1f252a;
+  --line: #2a3036;
+  --line-soft: #1e2327;
+  --line-strong: #3a434b;
 
-  /* status colours */
-  --emerald: #10b981;
-  --emerald-2: #34d399;
-  --emerald-dim: rgba(16, 185, 129, 0.14);
-  --cyan: #06b6d4;
-  --cyan-2: #22d3ee;
-  --cyan-dim: rgba(6, 182, 212, 0.14);
-  --amber: #f59e0b;
-  --amber-2: #fbbf24;
-  --amber-dim: rgba(245, 158, 11, 0.14);
-  --crimson: #ef4444;
-  --crimson-2: #f87171;
-  --crimson-dim: rgba(239, 68, 68, 0.14);
-  --violet: #8b5cf6;
-  --violet-dim: rgba(139, 92, 246, 0.14);
+  /* status colours — used only for real state */
+  --emerald: #4f8f63;
+  --emerald-2: #7fb78f;
+  --emerald-dim: rgba(79, 143, 99, 0.16);
+  --cyan: #5a8fa3;
+  --cyan-2: #82b3c6;
+  --cyan-dim: rgba(90, 143, 163, 0.16);
+  --amber: #b98f45;
+  --amber-2: #d4af69;
+  --amber-dim: rgba(185, 143, 69, 0.16);
+  --crimson: #b95757;
+  --crimson-2: #d98282;
+  --crimson-dim: rgba(185, 87, 87, 0.16);
+  --steel: #7d8a96;
+  --steel-2: #a7b1bb;
+  --ink-on-status: #08120c;
+  --ink-on-cyan: #081216;
+  --ink-on-amber: #141005;
+  --ink-on-crimson: #140707;
+  --cctv-scan: rgba(0, 0, 0, 0.2);
 
   /* text */
-  --text: #e6edf5;
-  --text-2: #b7c5d6;
-  --text-dim: #8b9bb0;
-  --text-faint: #5e7088;
+  --text: #e6e9ec;
+  --text-2: #c2c8ce;
+  --text-dim: #8b949d;
+  --text-faint: #808a93;
 
-  /* type */
-  --font-sans: 'Inter', 'Noto Sans Thai', 'Sarabun', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  /* type — offline system stacks only (no CDN / webfont requests) */
+  --font-sans: 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', 'Courier New', monospace;
 
-  /* geometry */
-  --radius: 10px;
-  --radius-sm: 7px;
+  /* geometry — sharp industrial edges */
+  --radius: 2px;
+  --radius-sm: 2px;
   --rail-w: 88px;
-  --top-h: 54px;
-  --bottom-h: 34px;
-  --stage-pad: 12px 16px;
+  --top-h: 52px;
+  --bottom-h: 32px;
+  --stage-pad: 12px 14px;
 
-  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.025);
-  --glow-emerald: 0 0 14px rgba(16, 185, 129, 0.45);
-  --glow-cyan: 0 0 14px rgba(6, 182, 212, 0.4);
-  --glow-amber: 0 0 14px rgba(245, 158, 11, 0.45);
-  --glow-crimson: 0 0 16px rgba(239, 68, 68, 0.5);
+  --shadow-card: none;
+  --glow-emerald: none;
+  --glow-cyan: none;
+  --glow-amber: none;
+  --glow-crimson: none;
+
+  /* ── Canvas Theme Bridge: line charts (src/ui/charts.js) ── */
+  --chart-bg: transparent;
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --chart-grid-minor: rgba(255, 255, 255, 0.04);
+  --chart-axis: #737d87;
+  --chart-soc-axis: #7d968a;
+  --chart-solar: #b98f45;
+  --chart-solar-2: #d4af69;
+  --chart-load: #5a8fa3;
+  --chart-load-2: #82b3c6;
+  --chart-soc: #7fb78f;
+  --chart-danger: rgba(185, 87, 87, 0.65);
+
+  /* ── Canvas Theme Bridge: CAM-01 feed (src/ui/charts.js, driven by warRoom.js) ── */
+  --cam-day-sky-top: #6c7f8c;
+  --cam-day-sky-mid: #93a0a8;
+  --cam-day-sky-bottom: #7e8a78;
+  --cam-day-ground-top: #6d7a5e;
+  --cam-day-ground-bottom: #4f5a46;
+  --cam-day-dark: #3e4a42;
+  --cam-day-stroke: #2c332b;
+  --cam-day-window: #b7c4ca;
+  --cam-day-fence: #4a5044;
+  --cam-day-glow: #d8cfae;
+  --cam-day-target: #4b4335;
+  --cam-day-box: #2d4a3c;
+  --cam-day-hud-bg: #e8e6dc;
+  --cam-day-hud-text: #233a2e;
+  --cam-day-rain: #4b5f6c;
+  --cam-night-sky-top: #07100d;
+  --cam-night-sky-mid: #0c1a14;
+  --cam-night-sky-bottom: #08110d;
+  --cam-night-ground-top: #2b6a4a;
+  --cam-night-ground-bottom: #0c2a1c;
+  --cam-night-dark: #06150f;
+  --cam-night-line: #86b99d;
+  --cam-night-hot: #bfe0cc;
+  --cam-night-hud-bg: #07160f;
+  --cam-night-hud-text: #a8d4b8;
+  --cam-night-rain: #a9c4d0;
+  --cam-alert: #c25b5b;
+  --cam-alert-2: #d98282;
+  --cam-heat: #c47a3f;
+  --cam-amber: #d4af69;
+  --cam-cold: #6f9ab8;
+  --cam-blight: #8ba85a;
+  --cam-glitch: #cfd6dd;
+  --cam-dark-fade: #06090c;
+  --cam-flash: #eef4f8;
 }
 
 *,
@@ -66,14 +125,12 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 18% -10%, rgba(6, 182, 212, 0.07), transparent 60%),
-    radial-gradient(900px 500px at 95% 0%, rgba(16, 185, 129, 0.05), transparent 55%),
-    var(--obsidian);
+  background: var(--obsidian);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -94,8 +151,8 @@ button {
 
 button:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--cyan-2);
-  outline-offset: 2px;
+  outline: 1px solid var(--cyan-2);
+  outline-offset: 1px;
 }
 
 svg {
@@ -107,21 +164,21 @@ canvas {
 }
 
 ::selection {
-  background: rgba(6, 182, 212, 0.35);
+  background: rgba(90, 143, 163, 0.35);
 }
 
 /* scrollbars (inside cards only) */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2a3a4f transparent;
+  scrollbar-color: #343c44 transparent;
 }
 *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #2a3a4f;
-  border-radius: 6px;
+  background: #343c44;
+  border-radius: 0;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
@@ -131,7 +188,7 @@ canvas {
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 .dim { color: var(--text-dim); }
 .faint { color: var(--text-faint); }
@@ -139,15 +196,14 @@ canvas {
 .c-cyan { color: var(--cyan-2); }
 .c-amber { color: var(--amber-2); }
 .c-crimson { color: var(--crimson-2); }
-.c-violet { color: #a78bfa; }
 .c-text { color: var(--text); }
 .nowrap { white-space: nowrap; }
 .hidden { display: none !important; }
 
 /* keyframes shared across files */
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.82); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 @keyframes blink-alert {
   0%, 100% { opacity: 1; }
@@ -157,12 +213,12 @@ canvas {
   to { stroke-dashoffset: -24; }
 }
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes spin-slow {
   to { transform: rotate(360deg); }

@@ -2,11 +2,31 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-18 — Minimal Industrial Console UI (theme tokens + Canvas Theme Bridge + copy sweep)
+
+**คิวงาน:** เลือกเส้นทาง Minimal Industrial Console UI — รวมสีใน `styles/tokens.css`, Canvas Theme Bridge, ตัดม่วง/glow/radius/pill, tabular-nums, กวาด copy TH/EN, ตรวจ 1440×900 + 1280×800 (ห้ามแก้สูตรฟิสิกส์/state/logic วิกฤต)
+
+**Commit:** UI commit ถัดจาก `7adf520` (push ขึ้น `origin/main` แล้ว)
+
+**ทำอะไร:**
+- `styles/tokens.css` เขียนใหม่: พาเลต neutral ดำ–เทา–ขาวนวล (`--obsidian #0b0d0f`, `--panel #111416`, `--line`), สีสถานะเฉพาะจุด (เขียว/Steel Cyan/เหลืองอำพัน/แดง), ตัวแปร `--chart-*`/`--cam-*` สำหรับ Canvas, ตัดม่วง/glow/เงา, `--radius: 2px`, ฟอนต์ system stack ออฟไลน์ล้วน, `font-variant-numeric: tabular-nums` ที่ body
+- `styles/components.css`, `layout.css`, `crisis.css`: พื้นผิวแบน ไม่มี gradient ฟุ้ง/glow/box-shadow, radius 0–2px, `.chip` เลิก pill, toggle/bar/switch แบบฮาร์ดแวร์, rail active เป็นเส้น steel 2px, ไม่มี hex นอก `tokens.css`
+- Canvas Theme Bridge: `src/ui/charts.js` อ่าน `--chart-*`/`--cam-*` ผ่าน `readTheme()`/`getCanvasTheme()` + helper `withA()` (ไม่มี hex/rgba literal ในไฟล์), `drawCctv(canvas, state, nowMs, theme)` รับ theme จาก `warRoom.js` (`getCanvasTheme()`), ลบ shadowBlur และ inline `rgba()` ใน `energy.js` (ใช้ `.sv-grid-line`)
+- `src/ui/ai.js`, `lifeOps.js`, `dom.js`: เลิกใช้ `is-violet` → `is-steel`
+- `src/i18n.js`: กวาดคำ dev/AI (`PREVIEW/state จำลอง/oscillation`, `PHASE 3`, `SYSTEM NOMINAL`, `TELEMETRY`, `REAL-TIME`, `VISION AI`, `REAL POWER DRAW` ฯลฯ) เป็นภาษาคนคุมระบบ TH/EN; ตรวจไม่พบอักษรภาษาอื่นหลุด; favicon ใน `index.html` เปลี่ยนเป็นสี neutral
+- เพิ่ม/ปรับ line-height และขนาดตัวอักษรไทยที่เล็กเกิน (rule name, plot row, ตาราง, label) กันตัวอักษรซ้อนทับ; `--text-faint` เป็น `#808a93` ให้ contrast ≥ 4.5
+
+**หลักฐาน:** `npm test` 56/56 (exit 0); `npm run check` 121/121; `.qa/run-layout.mjs` 6 แท็บ × 1440×900/1920×1080/1280×800 `docOK=true` ทุกช่อง `outViewport`/`clipped` ว่าง, `errors: []`; `.qa/contrast.mjs` (ข้อความในแท็บ 6 แท็บ × 2 ขนาด) `lowContrast=0`; `.qa/run-p4.mjs`, `.qa/run-p2.mjs`, `.qa/run-p3.mjs` ผ่าน `errors: []`; `grep -rnE '#[0-9a-fA-F]{3,8}' src/ui/*.js` → ไม่พบ; ตรวจภาพ `.qa/1440-*.png`, `.qa/1280-*.png` และซумภาพไทย `.qa/zoom-*.png`
+
+**ปัญหาที่พบ:** ตัวอักษรไทยซ้อน/ถูกตัดในตารางแปลงและชื่อกฎเมื่อ line-height ต่ำและ font-size เล็ก — แก้ด้วย line-height 1.5+ และเพิ่มขนาดขั้นต่ำ 9.5–10px; กล้อง daytime ยังใช้ palette ตาม token ใหม่ (ไม่มี hardcode)
+
+**ต่อไป:** ตรวจภาพ EN เพิ่มถ้าต้องการ และ push เมื่อผู้ใช้สั่ง
+
 ## 2026-12-18 — Steam launch checklist (docs only)
 
 **คิวงาน:** ทำ checklist สำหรับลงขาย Steam (store assets, trailer, build/แพ็กเกจ, privacy/rating, AGPL-3.0) โดยไม่แก้โค้ดเกม
 
-**Commit:** _(ยังไม่ commit — ไฟล์ใหม่อยู่ใน `docs/`)_
+**Commit:** `ab8bda2` (checklist) + `7adf520` (โน้ต ownership)
 
 **ทำอะไร:**
 - เพิ่ม `docs/STEAM_LAUNCH_CHECKLIST.md`: สถานะปัจจุบัน (ยังไม่พร้อมขาย), onboarding/timeline ของ Steam Direct + Coming Soon + review, รายการ store asset ขนาดต่าง ๆ + ข้อความร้าน + Content Survey/AI disclosure, trailer, build Windows packaging (Electron/Tauri/Steamworks SDK) + SteamPipe, privacy policy/rating, AGPL-3.0 obligations (source offer, prominent notice, DRM, SDK compatibility), pre-launch QA และลำดับการทำงาน

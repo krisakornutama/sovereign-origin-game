@@ -78,7 +78,7 @@ export function createEnergy(container, ctx) {
     <svg class="schematic-svg" viewBox="0 0 1280 236" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(t('energy.flow.title'))}">
       <defs>
         <pattern id="svGrid" width="32" height="32" patternUnits="userSpaceOnUse">
-          <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+          <path class="sv-grid-line" d="M 32 0 L 0 0 0 32" fill="none" stroke-width="1"/>
         </pattern>
       </defs>
       <rect x="0" y="0" width="1280" height="236" fill="url(#svGrid)" opacity="0.55"/>

@@ -53,13 +53,13 @@ export function createAi(container, ctx) {
             <div class="card-title">${t('ai.queue.title')}</div>
             <div class="card-sub">${t('ai.queue.sub')}</div>
           </div>
-          <div class="card-tools"><span class="chip is-violet" data-b="queueChip">0/4</span></div>
+          <div class="card-tools"><span class="chip is-steel" data-b="queueChip">0/4</span></div>
         </div>
         <div class="card-body">
           <div class="ai-gauges">
             <div class="ai-gauge-row">
               <span class="mini-label" data-b="gVramLabel">${t('ai.gauges.vram')}</span>
-              <div class="bar"><div class="bar-fill is-violet" data-b="gVram" style="width:0%"></div></div>
+              <div class="bar"><div class="bar-fill is-steel" data-b="gVram" style="width:0%"></div></div>
               <span class="plot-num" data-b="gVramVal">–</span>
             </div>
             <div class="ai-gauge-row">
@@ -178,7 +178,7 @@ export function createAi(container, ctx) {
       <div class="queue-row ${isActive ? 'is-active' : ''} ${usage.running ? '' : 'is-off'}">
         <span class="queue-ico">${ICONS[j.id] || '◆'}</span>
         <div class="queue-main">
-          <div class="queue-name">${esc(t(j.nameKey))}${isActive ? ` <span class="chip is-violet is-pulse">${esc(t('ai.queue.running'))}</span>` : ''}</div>
+          <div class="queue-name">${esc(t(j.nameKey))}${isActive ? ` <span class="chip is-steel is-pulse">${esc(t('ai.queue.running'))}</span>` : ''}</div>
           <div class="queue-meta">${esc(t(j.subKey))} · ${esc(meta)}</div>
         </div>
         ${right}
@@ -211,7 +211,7 @@ export function createAi(container, ctx) {
       res.suggestions.forEach((s, idx) => {
         const nm = s.name && typeof s.name === 'object' ? (getLang() === 'th' ? s.name.th : s.name.en) : String(s.name || '');
         lines.push(`
-          <div class="ai-res-row is-violet">
+          <div class="ai-res-row is-steel">
             <span>${esc(t('ai.results.suggest', { name: nm }))}</span>
             <button class="btn btn-ghost btn-xs" data-action="ai-add-suggestion" data-idx="${idx}">${esc(t('ai.results.add'))}</button>
           </div>`);

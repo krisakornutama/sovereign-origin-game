@@ -35,7 +35,7 @@ export function createLifeOps(container, ctx) {
         </div>
         <div class="meter-row">
           <span class="meter-label">${t('life.focus')}</span>
-          <div class="bar"><div class="bar-fill is-violet" data-b="mFocusBar" style="width:0%"></div></div>
+          <div class="bar"><div class="bar-fill is-steel" data-b="mFocusBar" style="width:0%"></div></div>
           <span class="meter-val" data-b="mFocusVal">–</span>
         </div>
         <div class="meter-row">
@@ -292,7 +292,7 @@ export function createLifeOps(container, ctx) {
       const maxed = s.lv >= SKILL_MAX_LEVEL;
       const pct = maxed ? 100 : s.pct;
       skillRefs[key].bar.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
-      skillRefs[key].bar.className = `bar-fill ${maxed ? 'is-emerald' : pct >= 66 ? 'is-cyan' : pct >= 33 ? 'is-violet' : 'is-amber'}`;
+      skillRefs[key].bar.className = `bar-fill ${maxed ? 'is-emerald' : pct >= 66 ? 'is-cyan' : pct >= 33 ? 'is-steel' : 'is-amber'}`;
       skillRefs[key].lv.textContent = maxed ? t('life.skills.max') : t('life.skills.lv', { lv: s.lv });
       skillRefs[key].lv.className = `skill-lv ${maxed ? 'c-emerald' : ''}`;
     }

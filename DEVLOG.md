@@ -14,6 +14,7 @@
 - เติมหมายเหตุรอบตรวจ: (1) เปลี่ยน `localStorage` → save file JSON ใน `userData` ผ่าน save adapter ก่อนปล่อยบิลด์ Electron/Tauri เพื่อกันเซฟหายและรองรับ Steam Cloud ภายหลัง, (2) ยืนยันสถานะเจ้าของโค้ด/dependency (sole copyright vs third-party AGPL) + ทางเลือก DRM-free ไม่ใส่ SteamStub สำหรับ v1.0, (3) checklist offline 100% ไม่พึ่ง CDN, ทดสอบความอ่านง่าย 1280×800 และตรวจสเปกภาพ/เวลาล่าสุดใน Steamworks Partner ก่อนผลิตจริง
 
 **หลักฐาน:** ไฟล์ `docs/STEAM_LAUNCH_CHECKLIST.md` ถูกสร้าง/อัปเดตแล้ว; `git status` ก่อน commit มีแค่ `docs/` + `DEVLOG.md` — ไม่มีการแก้ `src/`, `styles/`, `index.html` หรือ tests; ไม่ได้รัน test/sim ใหม่เพราะไม่แตะโค้ดเกม
+- โน้ตเพิ่มหลังรีวิว `ab8bda2`: เพิ่ม subtask ในหัวข้อ ownership ให้ตรวจที่มาของ `seed/knowledge` (เขียนเองทั้งหมดหรือมี third-party ปน) ก่อนระบุ sole copyright vs third-party AGPL ใน license audit
 
 **ปัญหาที่พบ:** ไม่มี
 

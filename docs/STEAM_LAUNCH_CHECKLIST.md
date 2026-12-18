@@ -146,6 +146,7 @@
 > AGPL **อนุญาตให้ขาย** ได้ แต่ผู้ซื้อได้รับสิทธิ์ตาม AGPL เดิม
 
 - [ ] **ยืนยันสถานะความเป็นเจ้าของโค้ด/dependency ก่อนขาย:** ตรวจว่าใครเป็นเจ้าของลิขสิทธิ์แต่ละส่วน — โค้ดที่เขียนเอง (sole copyright holder) vs ส่วนที่มาจาก third-party AGPL (เช่น `sovereign-origin` seed/knowledge, runtime Electron/Tauri) — บันทึกเป็นตาราง ownership/dependency + license ให้ชัด และคง `LICENSE` + attribution ไว้
+  - [ ] **โน้ตตรวจเพิ่ม (ownership ของ `seed/knowledge`):** ก่อนระบุในตารางว่าเป็น third-party AGPL ให้ตรวจที่มาแต่ละรายการก่อน — เนื้อหา `data/seed/sovereign-origin.seed.json` (`knowledge[]`, `relays[]`, `farmPlots[]`) และ `sovereign-origin` repo เป็นงานที่เจ้าของโปรเจกต์เขียนเอง หรือมีข้อความ/ข้อมูลจากบุคคลที่สามปนอยู่ (ดู commit author, เอกสารอ้างอิงใน `knowledge/*.txt`, และ license ของ upstream) แล้วจึงระบุสถานะ sole copyright holder vs third-party AGPL ให้ตรงความจริง
 - [ ] **ทางเลือก DRM-free สำหรับ v1.0:** เลือกไม่ใส่ SteamStub/Steam DRM และไม่ผูก Steamworks SDK ถ้ายังไม่จำเป็น — ประกาศให้ชัดใน release notes ว่า v1.0 เป็น DRM-free
 - [ ] ไม่เพิ่มข้อจำกัดซ้อน เช่น DRM/EULA ที่ห้ามคัดลอก, ห้ามแก้, ห้ามแจก source — AGPL §10/§11 ห้าม additional restrictions
 - [ ] **Source offer สำหรับ build ที่ขาย**:

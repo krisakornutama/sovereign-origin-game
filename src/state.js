@@ -2,6 +2,7 @@
 // Field names for seeded entities follow sovereign-origin Prisma models; `game*`/SIM fields
 // are documented in QUEUE.md (Decision Log) and simulation.js.
 
+import { defaultAiState, MAX_AI_QUEUE, getAiJob } from './ai.js';
 import { defaultCrisisState, MAX_CRISIS_QUEUE, MAX_CRISIS_LOG, getCrisisEvent, IMPLEMENTED_EVENTS } from './events.js';
 import { normalizeRules } from './rules.js';
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
@@ -123,7 +124,7 @@ export function createInitialState(seed, opts = {}) {
       createdAt: startEpoch,
       savedAt: null,
     },
-    settings: { lang: 'th', muted: false, speed: 1 },
+    settings: { lang: 'th', muted: false, speed: 1, ruleEditorOpen: false },
     rng: mix32(seedInt, 0x1234),
     clockMin,
     status: 'playing',
@@ -212,15 +213,7 @@ export function createInitialState(seed, opts = {}) {
       },
     },
 
-    ai: {
-      tier: tier.id,
-      label: tier.label,
-      vramGB: tier.gameVramGB,
-      ramGB: tier.gameRamGB,
-      vramMaxGB: 8.0,
-      accuracy: tier.gameAccuracy,
-      queue: [],
-    },
+    ai: defaultAiState(tier),
 
     ops: {
       containers: {
@@ -271,6 +264,7 @@ export function createInitialState(seed, opts = {}) {
       daysCompleted: 0,
       readyPlots: 0,
       crises: 0,
+      aiJobs: 0,
     },
 
     crisis: defaultCrisisState(),
@@ -300,7 +294,19 @@ export function hydrateState(raw, seed) {
   // defensive fills for forward-compatible optional fields
   if (!Array.isArray(raw.alerts)) raw.alerts = [];
   if (!raw.alertState) raw.alertState = {};
-  if (!raw.ai.queue) raw.ai.queue = [];
+  // Phase 3 AI node fields: queue cap, active job, results
+  if (!raw.ai) raw.ai = {};
+  if (!Array.isArray(raw.ai.queue)) raw.ai.queue = [];
+  raw.ai.queue = raw.ai.queue.filter((q) => q && getAiJob(q.jobId)).slice(0, MAX_AI_QUEUE);
+  if (raw.ai.active && !getAiJob(raw.ai.active.jobId)) raw.ai.active = null;
+  if (raw.ai.active && (!Number.isFinite(raw.ai.active.remainingMin) || !Number.isFinite(raw.ai.active.totalMin) || raw.ai.active.totalMin <= 0)) raw.ai.active = null;
+  if (!raw.ai.results || typeof raw.ai.results !== 'object') {
+    raw.ai.results = { forecast: null, diagnosis: [], suggestions: [], audit: null };
+  }
+  if (!Array.isArray(raw.ai.results.diagnosis)) raw.ai.results.diagnosis = [];
+  if (!Array.isArray(raw.ai.results.suggestions)) raw.ai.results.suggestions = [];
+  if (!raw.ai.results.forecast) raw.ai.results.forecast = null;
+  if (!raw.ai.results.audit) raw.ai.results.audit = null;
   if (!raw.stats) raw.stats = {};
   if (!Array.isArray(raw.activityLog)) raw.activityLog = [];
   if (!Number.isFinite(raw.operator.studyCooldownUntil)) raw.operator.studyCooldownUntil = 0;
@@ -336,6 +342,7 @@ export function hydrateState(raw, seed) {
   if (raw.settings) {
     if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
     if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
+    if (typeof raw.settings.ruleEditorOpen !== 'boolean') raw.settings.ruleEditorOpen = false;
   }
   return raw;
 }

@@ -1,20 +1,13 @@
-// src/ui/ai.js — AI tab: local model tiers (3B / 8B / 14B) bound to the real AI_NODE relay
-// wattage, resource gauges, Phase-3 job queue preview and AI node power control.
+// src/ui/ai.js — AI tab: local model tiers (3B / 8B / 14B) bound to the real AI_NODE relay,
+// real VRAM/RAM/watt gauges, Phase-3 job queue with RUN/CANCEL, and latest job results.
 
 import { t, getLang } from '../i18n.js';
 import { getAiTier } from '../simulation.js';
+import { aiUsage, aiJobProgress, AI_JOBS, AI_RAM_DEVICE_GB, AI_VRAM_DEVICE_GB } from '../ai.js';
 import { clamp } from '../util.js';
-import { icon, esc } from './dom.js';
+import { esc } from './dom.js';
 
-const RAM_DEVICE_GB = 12;
-const VRAM_DEVICE_GB = 8.0;
-
-const JOBS = [
-  { id: 'forecast', icon: 'sun', nameKey: 'ai.queue.forecast', subKey: 'ai.queue.forecastSub', wFactor: 0.45, min: 12, accDelta: 0, cls: 'is-emerald' },
-  { id: 'diagnose', icon: 'farm', nameKey: 'ai.queue.diagnose', subKey: 'ai.queue.diagnoseSub', wFactor: 0.8, min: 20, accDelta: -0.02, cls: 'is-cyan' },
-  { id: 'ruleSuggest', icon: 'activity', nameKey: 'ai.queue.ruleSuggest', subKey: 'ai.queue.ruleSuggestSub', wFactor: 0.9, min: 25, accDelta: -0.04, cls: 'is-violet' },
-  { id: 'audit', icon: 'search', nameKey: 'ai.queue.audit', subKey: 'ai.queue.auditSub', wFactor: 0.35, min: 8, accDelta: 0.01, cls: 'is-amber' },
-];
+const ICONS = { forecast: '☀', diagnose: '❖', ruleSuggest: '⚙', audit: '⌕' };
 
 export function createAi(container, ctx) {
   const { seed } = ctx;
@@ -54,13 +47,13 @@ export function createAi(container, ctx) {
     </section>
 
     <div class="ai-right">
-      <section class="card">
+      <section class="card ai-queue-card">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('ai.queue.title')}</div>
             <div class="card-sub">${t('ai.queue.sub')}</div>
           </div>
-          <div class="card-tools"><span class="chip is-violet">${t('ai.queue.phase3')}</span></div>
+          <div class="card-tools"><span class="chip is-violet" data-b="queueChip">0/4</span></div>
         </div>
         <div class="card-body">
           <div class="ai-gauges">
@@ -81,6 +74,7 @@ export function createAi(container, ctx) {
             </div>
           </div>
           <div data-b="queueList"></div>
+          <div class="ai-results" data-b="aiResults"></div>
         </div>
       </section>
 
@@ -129,7 +123,9 @@ export function createAi(container, ctx) {
     gRamLabel: $('[data-b="gRamLabel"]'),
     gAcc: $('[data-b="gAcc"]'),
     gAccVal: $('[data-b="gAccVal"]'),
+    queueChip: $('[data-b="queueChip"]'),
     queueList: $('[data-b="queueList"]'),
+    aiResults: $('[data-b="aiResults"]'),
     nodeChip: $('[data-b="nodeChip"]'),
     nodeChipText: $('[data-b="nodeChipText"]'),
     nodeTier: $('[data-b="nodeTier"]'),
@@ -141,71 +137,146 @@ export function createAi(container, ctx) {
   for (const tier of tiers) tierBtns[tier.id] = $(`[data-b="tier-${tier.id}"]`);
 
   let lastQueueSig = '';
+  let lastResultsSig = '';
 
-  function renderQueue(tier) {
-    const sig = `${tier.id}|${getLang()}`;
+  function renderQueue(state, tier, usage) {
+    const ai = state.ai;
+    const activeJobId = ai.active ? ai.active.jobId : '';
+    const queueSig = ai.queue.map((q) => q.jobId).join(',');
+    const sig = `${tier.id}|${usage.running ? 1 : 0}|${activeJobId}|${ai.active ? ai.active.remainingMin : ''}|${queueSig}|${getLang()}`;
     if (sig === lastQueueSig) return;
     lastQueueSig = sig;
-    refs.queueList.innerHTML = JOBS.map((j) => {
+
+    const total = (ai.active ? 1 : 0) + ai.queue.length;
+    refs.queueChip.textContent = `${total}/4`;
+
+    refs.queueList.innerHTML = AI_JOBS.map((j) => {
       const w = Math.round(tier.gamePowerW * j.wFactor);
       const acc = Math.round(clamp(tier.gameAccuracy + j.accDelta, 0, 1) * 100);
+      const isActive = activeJobId === j.id;
+      const queued = ai.queue.filter((q) => q.jobId === j.id).length;
+      const meta = t('ai.queue.meta', { w, m: j.durationMin, acc });
+      let right;
+      if (isActive) {
+        const pct = Math.round(aiJobProgress(state) * 100);
+        const rem = Math.max(0, Math.ceil(ai.active.remainingMin));
+        right = `
+          <div class="queue-active">
+            <div class="queue-prog"><div class="queue-prog-fill" style="width:${pct}%"></div></div>
+            <div class="queue-active-meta"><span>${esc(t('ai.queue.progress', { m: rem }))}</span>
+              <button class="btn btn-ghost btn-xs" data-action="ai-cancel-job">${esc(t('ai.queue.cancel'))}</button>
+            </div>
+          </div>`;
+      } else {
+        right = `
+          <div class="queue-actions">
+            ${queued ? `<span class="chip is-cyan">${esc(t('ai.queue.queued'))}${queued > 1 ? ` ×${queued}` : ''}</span>` : ''}
+            <button class="btn btn-cyan btn-xs" data-action="ai-run-job" data-id="${esc(j.id)}">${esc(t('ai.queue.run'))}</button>
+          </div>`;
+      }
       return `
-      <div class="queue-row is-disabled">
-        <span class="queue-ico">${icon(j.icon)}</span>
+      <div class="queue-row ${isActive ? 'is-active' : ''} ${usage.running ? '' : 'is-off'}">
+        <span class="queue-ico">${ICONS[j.id] || '◆'}</span>
         <div class="queue-main">
-          <div class="queue-name">${esc(t(j.nameKey))}</div>
-          <div class="queue-meta">${esc(t(j.subKey))} · ${esc(t('ai.queue.meta', { w, m: j.min, acc }))}</div>
+          <div class="queue-name">${esc(t(j.nameKey))}${isActive ? ` <span class="chip is-violet is-pulse">${esc(t('ai.queue.running'))}</span>` : ''}</div>
+          <div class="queue-meta">${esc(t(j.subKey))} · ${esc(meta)}</div>
         </div>
-        <span class="chip is-violet">${esc(t('ai.queue.phase3'))}</span>
+        ${right}
       </div>`;
     }).join('');
+  }
+
+  function renderResults(state) {
+    const res = (state.ai && state.ai.results) || {};
+    const sig = `${getLang()}|${JSON.stringify(res)}`;
+    if (sig === lastResultsSig) return;
+    lastResultsSig = sig;
+    const lines = [];
+    if (res.forecast) {
+      const f = res.forecast;
+      const wLabel = f.weather ? t(`weather.${f.weather}`) : '–';
+      lines.push(
+        `<div class="ai-res-row is-emerald">${esc(
+          t('ai.results.forecast', { day: f.day ?? '–', weather: wLabel, lo: f.loC ?? '–', hi: f.hiC ?? '–', acc: Math.round((f.accuracy || 0) * 100) })
+        )}</div>`
+      );
+    }
+    if (res.diagnosis && res.diagnosis.length) {
+      for (const p of res.diagnosis) {
+        const issues = (p.issues || []).map((i) => t(`ai.issue.${i}`)).join(', ');
+        lines.push(`<div class="ai-res-row is-amber">${esc(t('ai.results.diag', { plot: `#${p.plotId}`, issues }))}</div>`);
+      }
+    }
+    if (res.suggestions && res.suggestions.length) {
+      res.suggestions.forEach((s, idx) => {
+        const nm = s.name && typeof s.name === 'object' ? (getLang() === 'th' ? s.name.th : s.name.en) : String(s.name || '');
+        lines.push(`
+          <div class="ai-res-row is-violet">
+            <span>${esc(t('ai.results.suggest', { name: nm }))}</span>
+            <button class="btn btn-ghost btn-xs" data-action="ai-add-suggestion" data-idx="${idx}">${esc(t('ai.results.add'))}</button>
+          </div>`);
+      });
+    }
+    if (res.audit) {
+      const a = res.audit;
+      lines.push(
+        `<div class="ai-res-row is-cyan">${esc(
+          t('ai.results.audit', { total: a.total, suppressed: a.suppressed, warns: a.warns, crits: a.crits })
+        )}</div>`
+      );
+    }
+    if (res.forecast && res.diagnosis && res.diagnosis.length === 0 && !(res.suggestions && res.suggestions.length) && res.audit) {
+      // keep audit visible; nothing extra
+    }
+    refs.aiResults.innerHTML = `
+      <div class="ai-res-title">${esc(t('ai.results.title'))}</div>
+      ${lines.length ? lines.join('') : `<div class="ai-res-empty">${esc(t('ai.results.empty'))}</div>`}
+      ${res.diagnosis && res.diagnosis.length === 0 && res.forecast === null && !(res.suggestions && res.suggestions.length) && !res.audit ? '' : ''}
+    `;
   }
 
   function update(state) {
     const ai = state.ai;
     const tier = getAiTier(seed, ai.tier);
-    const relay = state.energy.relays.AI_NODE;
-    const inv = state.energy.inverter;
-    const running = !!(relay && relay.on && !inv.blackout);
+    const usage = aiUsage(state, seed);
 
     for (const tr of tiers) {
       const btn = tierBtns[tr.id];
       if (btn) btn.classList.toggle('is-active', tr.id === ai.tier);
     }
-    refs.tierChip.className = `chip ${running ? 'is-cyan is-pulse' : 'is-amber'}`;
-    refs.tierChip.textContent = running ? t('ai.tiers.nodeOn') : t('ai.tiers.nodeOff');
+    refs.tierChip.className = `chip ${usage.running ? 'is-cyan is-pulse' : 'is-amber'}`;
+    refs.tierChip.textContent = usage.running ? t('ai.tiers.nodeOn') : t('ai.tiers.nodeOff');
 
-    // gauges: when AI_NODE is OFF (0W), show real usage 0 GB and mark the tier footprint RESERVED
+    // gauges: real tier + active-job usage; when AI_NODE is OFF (0W), show 0 GB and mark RESERVED
     const reservedTag = t('ai.gauges.reserved');
-    const vramUsed = running ? ai.vramGB : 0;
-    const ramUsed = running ? ai.ramGB : 0;
-    const vramPct = clamp((vramUsed / VRAM_DEVICE_GB) * 100, 0, 100);
-    const ramPct = clamp((ramUsed / RAM_DEVICE_GB) * 100, 0, 100);
-    const accPct = clamp(ai.accuracy * 100, 0, 100);
+    const vramPct = clamp((usage.vramGB / AI_VRAM_DEVICE_GB) * 100, 0, 100);
+    const ramPct = clamp((usage.ramGB / AI_RAM_DEVICE_GB) * 100, 0, 100);
+    const accPct = clamp(usage.accuracy * 100, 0, 100);
     refs.gVram.style.width = `${vramPct.toFixed(0)}%`;
-    refs.gVram.classList.toggle('is-off', !running);
-    refs.gVramVal.textContent = `${vramUsed.toFixed(1)} / ${VRAM_DEVICE_GB.toFixed(1)} GB`;
-    refs.gVramVal.classList.toggle('is-reserved', !running);
-    refs.gVramLabel.textContent = running ? t('ai.gauges.vram') : `${t('ai.gauges.vram')} · ${reservedTag}`;
+    refs.gVram.classList.toggle('is-off', !usage.running);
+    refs.gVramVal.textContent = `${usage.vramGB.toFixed(1)} / ${AI_VRAM_DEVICE_GB.toFixed(1)} GB`;
+    refs.gVramVal.classList.toggle('is-reserved', !usage.running);
+    refs.gVramLabel.textContent = usage.running ? t('ai.gauges.vram') : `${t('ai.gauges.vram')} · ${reservedTag}`;
     refs.gRam.style.width = `${ramPct.toFixed(0)}%`;
-    refs.gRam.classList.toggle('is-off', !running);
-    refs.gRamVal.textContent = `${ramUsed.toFixed(1)} / ${RAM_DEVICE_GB} GB`;
-    refs.gRamVal.classList.toggle('is-reserved', !running);
-    refs.gRamLabel.textContent = running ? t('ai.gauges.ram') : `${t('ai.gauges.ram')} · ${reservedTag}`;
+    refs.gRam.classList.toggle('is-off', !usage.running);
+    refs.gRamVal.textContent = `${usage.ramGB.toFixed(1)} / ${AI_RAM_DEVICE_GB} GB`;
+    refs.gRamVal.classList.toggle('is-reserved', !usage.running);
+    refs.gRamLabel.textContent = usage.running ? t('ai.gauges.ram') : `${t('ai.gauges.ram')} · ${reservedTag}`;
     refs.gAcc.style.width = `${accPct.toFixed(0)}%`;
     refs.gAccVal.textContent = `${Math.round(accPct)}%`;
 
-    renderQueue(tier);
+    renderQueue(state, tier, usage);
+    renderResults(state);
 
     // node control
-    const draw = running ? relay.drawW || tier.gamePowerW : 0;
-    refs.nodeChip.className = `chip ${running ? 'is-emerald is-pulse' : ''}`;
-    refs.nodeChipText.textContent = running ? t('ai.node.running') : t('ai.node.poweredOff');
+    const draw = usage.drawW;
+    refs.nodeChip.className = `chip ${usage.running ? 'is-emerald is-pulse' : ''}`;
+    refs.nodeChipText.textContent = usage.running ? t('ai.node.running') : t('ai.node.poweredOff');
     refs.nodeTier.textContent = tier.label;
     refs.nodeDraw.textContent = `${Math.round(draw)}W`;
-    refs.nodeDraw.className = `mini-value ${running ? 'c-cyan' : 'dim'}`;
-    refs.nodeState.textContent = running ? t('ai.node.running') : t('ai.node.poweredOff');
-    refs.nodeState.className = `mini-value ${running ? 'c-emerald' : 'c-amber'}`;
+    refs.nodeDraw.className = `mini-value ${usage.running ? 'c-cyan' : 'dim'}`;
+    refs.nodeState.textContent = usage.running ? t('ai.node.running') : t('ai.node.poweredOff');
+    refs.nodeState.className = `mini-value ${usage.running ? 'c-emerald' : 'c-amber'}`;
     refs.nodeState.style.fontSize = '14px';
     refs.nodeRated.textContent = `${tier.gamePowerW}W`;
   }

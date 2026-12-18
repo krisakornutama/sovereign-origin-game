@@ -100,6 +100,19 @@ const DICT = {
   'toast.study_maxed': ['ทักษะทั้ง 4 สายถึงเลเวลสูงสุดแล้ว', 'All four skills are already at max level'],
   'toast.water_full': ['แปลงนี้ชุ่มน้ำพอแล้ว', 'This bed already has enough moisture'],
   'toast.water_no_water': ['น้ำในถังไม่พอ (ต้องใช้ 6 ลิตร)', 'Not enough water in the tank (needs 6 L)'],
+  'toast.ai_node_off': ['AI_NODE ปิดหรือไฟดับ — เปิดรีเลย์ก่อนสั่งงาน', 'AI_NODE is off or in blackout — turn the relay on first'],
+  'toast.ai_full': ['คิว AI เต็มแล้ว (สูงสุด 4 งานรวมงานที่รัน)', 'AI queue is full (max 4 jobs including the running one)'],
+  'toast.ai_unknown': ['ไม่พบงาน AI นี้', 'Unknown AI job'],
+  'toast.ai_cancelled': ['ยกเลิกงาน AI แล้ว', 'AI job cancelled'],
+  'toast.ai_job_queued': ['เพิ่มงาน AI เข้าคิวแล้ว', 'AI job added to the queue'],
+  'toast.ai_suggestion_added': ['เพิ่มกฎจากข้อเสนอ AI แล้ว', 'Rule from AI suggestion added'],
+  'toast.ai_suggestion_missing': ['ไม่พบข้อเสนอ AI นี้', 'AI suggestion not found'],
+  'toast.rule_added': ['เพิ่มกฎใหม่แล้ว', 'New rule added'],
+  'toast.rule_deleted': ['ลบกฎแล้ว', 'Rule deleted'],
+  'toast.rule_slots_full': ['ช่องกฎเต็มแล้ว — ฝึก SOLAR & IOT เพื่อเพิ่มช่อง', 'Rule slots are full — train SOLAR & IOT to unlock more'],
+  'toast.rule_not_custom': ['กฎตั้งต้นลบไม่ได้ — ปิดสวิตช์แทนได้', 'Default rules cannot be deleted — toggle them off instead'],
+  'toast.rule_bad': ['ข้อมูลกฎไม่ครบหรือไม่ถูกต้อง', 'Rule input is incomplete or invalid'],
+  'toast.rule_oscillation': ['ตรวจพบ oscillation — ยังไม่เพิ่มกฎ ลองปรับเงื่อนไข', 'Oscillation detected — rule not added; adjust the conditions'],
 
   // ── COMMAND ────────────────────────────────────────────────────
   'cmd.kpi.runway': ['SURVIVAL RUNWAY', 'SURVIVAL RUNWAY'],
@@ -188,6 +201,29 @@ const DICT = {
   'rule.rule-02.name': ['รดน้ำอัตโนมัติเมื่อดินแห้ง', 'Auto-irrigate when soil is dry'],
   'rule.rule-03.name': ['แจ้งเตือนตู้แช่ร้อนเกิน 8°C', 'Alert when freezer exceeds 8°C'],
   'rule.rule-04.name': ['ระบายไฟส่วนเกินไป Water Heater', 'Divert surplus power to water heater'],
+  'rule.slots': ['กฎ {n}/{max}', 'RULES {n}/{max}'],
+  'rule.add': ['+ ADD RULE', '+ ADD RULE'],
+  'rule.editor.title': ['RULE EDITOR', 'RULE EDITOR'],
+  'rule.editor.name': ['ชื่อกฎ (ไม่บังคับ)', 'Rule name (optional)'],
+  'rule.editor.when': ['IF', 'IF'],
+  'rule.editor.then': ['THEN', 'THEN'],
+  'rule.editor.join': ['AND / OR', 'AND / OR'],
+  'rule.editor.cond2': ['เงื่อนไข 2', 'Condition 2'],
+  'rule.editor.target': ['เป้าหมาย', 'Target'],
+  'rule.editor.duration': ['เวลา (นาที)', 'Duration (min)'],
+  'rule.editor.severity': ['ระดับแจ้งเตือน', 'Severity'],
+  'rule.editor.maxw': ['กำลังไฟสูงสุด (W)', 'Max watts'],
+  'rule.editor.optNone': ['— ไม่ใช้ —', '— none —'],
+  'rule.editor.create': ['CREATE RULE', 'CREATE RULE'],
+  'rule.editor.preview': ['PREVIEW 3H', 'PREVIEW 3H'],
+  'rule.editor.close': ['CLOSE', 'CLOSE'],
+  'rule.editor.hint': ['เลือกเงื่อนไข 1–2 ข้อ (AND/OR) และคำสั่ง 1 อย่าง — PREVIEW รันบน state จำลอง 3 ชม. เพื่อจับ oscillation', 'Pick 1–2 conditions (AND/OR) and one action — PREVIEW runs 3h on a cloned state to catch oscillation'],
+  'rule.editor.custom': ['CUSTOM', 'CUSTOM'],
+  'rule.preview.result': ['Sim {m} นาที: ทำงาน {f} ครั้ง · toggles {t} — เสถียร', 'Sim {m} min: fired {f} · toggles {t} — stable'],
+  'rule.preview.osc': ['ตรวจพบ oscillation (toggles {t}) — ปรับเงื่อนไขก่อนสร้าง', 'Oscillation detected (toggles {t}) — adjust the conditions first'],
+  'rule.sev.info': ['INFO', 'INFO'],
+  'rule.sev.warn': ['WARN', 'WARN'],
+  'rule.sev.critical': ['CRITICAL', 'CRITICAL'],
   'action.SHED_LOAD': ['SHED_LOAD', 'SHED_LOAD'],
   'action.SET_RELAY': ['SET_RELAY', 'SET_RELAY'],
   'action.SEND_ALERT': ['SEND_ALERT', 'SEND_ALERT'],
@@ -384,7 +420,7 @@ const DICT = {
   'ai.node.toggle': ['TOGGLE AI_NODE RELAY', 'TOGGLE AI_NODE RELAY'],
   'ai.node.hint': ['ปิดรีเลย์ AI_NODE = ประหยัดไฟทันที แต่คิว AI หยุดทำงาน', 'Turning AI_NODE off saves power immediately, but queued AI jobs stop'],
   'ai.queue.title': ['AI JOB QUEUE', 'AI JOB QUEUE'],
-  'ai.queue.sub': ['PHASE 3 PREVIEW · งานในคิวจะกิน RAM และไฟจริง', 'PHASE 3 PREVIEW · queued jobs will draw real RAM and power'],
+  'ai.queue.sub': ['คิวงานจริง · กินไฟและ RAM ตามงานที่รัน · หยุดเมื่อ AI_NODE ปิด', 'Real job queue · draws power and RAM while running · pauses when AI_NODE is off'],
   'ai.queue.forecast': ['Nightly Forecast', 'Nightly Forecast'],
   'ai.queue.forecastSub': ['สรุปอากาศ + แนะนำแผนวันพรุ่งนี้', 'Weather digest + tomorrow plan'],
   'ai.queue.diagnose': ['Crop Diagnosis', 'Crop Diagnosis'],
@@ -400,6 +436,30 @@ const DICT = {
   'ai.gauges.ram': ['RAM', 'RAM'],
   'ai.gauges.acc': ['ACCURACY', 'ACCURACY'],
   'ai.gauges.reserved': ['RESERVED', 'RESERVED'],
+  'ai.queue.run': ['RUN', 'RUN'],
+  'ai.queue.running': ['RUNNING', 'RUNNING'],
+  'ai.queue.queued': ['QUEUED', 'QUEUED'],
+  'ai.queue.cancel': ['CANCEL', 'CANCEL'],
+  'ai.queue.progress': ['เหลือ {m} นาที', '{m} min left'],
+  'ai.queue.jobAcc': ['แม่น {acc}%', '{acc}% acc'],
+  'ai.results.title': ['LATEST RESULTS', 'LATEST RESULTS'],
+  'ai.results.empty': ['ยังไม่มีผลลัพธ์ — กด RUN ที่งานใดงานหนึ่ง', 'No results yet — press RUN on any job'],
+  'ai.results.forecast': ['พยากรณ์ Day {day}: {weather} {lo}–{hi}°C · แม่น {acc}%', 'Forecast Day {day}: {weather} {lo}–{hi}°C · {acc}% acc'],
+  'ai.results.diag': ['{plot}: {issues}', '{plot}: {issues}'],
+  'ai.results.diagNone': ['ไม่พบแปลงเสี่ยงจากค่าดินและความชื้น', 'No at-risk beds from soil and moisture data'],
+  'ai.results.suggest': ['ข้อเสนอ: {name}', 'Suggestion: {name}'],
+  'ai.results.add': ['ADD RULE', 'ADD RULE'],
+  'ai.results.audit': ['ตรวจ {total} alert · ระงับ {suppressed} · warn {warns} · crit {crits}', 'Audited {total} alerts · suppressed {suppressed} · warn {warns} · crit {crits}'],
+  'ai.issue.dry': ['ดินแห้ง', 'dry'],
+  'ai.issue.wet': ['น้ำเกิน', 'wet'],
+  'ai.issue.nutrient': ['ธาตุอาหารต่ำ', 'low nutrients'],
+  'ai.issue.health': ['สุขภาพต่ำ', 'low health'],
+  'alert.ai_job_done': ['งาน AI เสร็จแล้ว: {job}', 'AI job finished: {job}'],
+  'activity.ai_done': ['งาน AI เสร็จ: {job} (แม่น {acc}%)', 'AI job done: {job} ({acc}% acc)'],
+  'activity.ai_forecast': ['AI พยากรณ์ Day {day}: {weather} {lo}–{hi}°C (แม่น {acc}%)', 'AI forecast Day {day}: {weather} {lo}–{hi}°C ({acc}% acc)'],
+  'activity.ai_diagnose': ['AI ตรวจแปลง: พบ {n} แปลงเสี่ยง', 'AI diagnosis: {n} beds at risk'],
+  'activity.ai_suggest': ['AI เสนอกฎใหม่ {n} ข้อ', 'AI suggested {n} new rules'],
+  'activity.ai_audit': ['AI ตรวจ log: {total} รายการ · ถูกระงับ {suppressed}', 'AI log audit: {total} entries · {suppressed} suppressed'],
 
   // ── LIFE & OPS ─────────────────────────────────────────────────
   'life.wellbeing.title': ['OPERATOR WELLBEING', 'OPERATOR WELLBEING'],
@@ -557,6 +617,15 @@ export function ruleName(ruleId) {
   return hasKey(k) ? t(k) : String(ruleId);
 }
 
+/** Localized rule label: custom rules carry their own TH/EN name, seed rules use i18n. */
+export function ruleLabelForId(ruleId, state) {
+  const rule = state && Array.isArray(state.rules) ? state.rules.find((r) => r.id === ruleId) : null;
+  if (rule && rule.name && typeof rule.name === 'object') {
+    return currentLang === 'th' ? rule.name.th || rule.name.en || ruleId : rule.name.en || rule.name.th || ruleId;
+  }
+  return ruleName(ruleId);
+}
+
 /** Human label for a relay / action target key. */
 export function targetLabel(target) {
   if (!target) return '';
@@ -584,7 +653,7 @@ export function alertText(alert, state) {
   if (!hasKey(key)) return alert.event_key || key;
 
   if (key === 'alert.rule_fired') {
-    const rule = ruleName(p.rule);
+    const rule = ruleLabelForId(p.rule, state);
     let act = t(`action.${p.action}`);
     if (p.action === 'SET_RELAY') {
       const dur = p.value ? ` · ${t('energy.rules.timedLeft', { m: p.value })}` : '';
@@ -597,7 +666,7 @@ export function alertText(alert, state) {
   }
 
   if (key === 'alert.rule_alert') {
-    const rule = ruleName(p.rule);
+    const rule = ruleLabelForId(p.rule, state);
     const metric = hasKey(`metric.${p.metric}`) ? t(`metric.${p.metric}`) : String(p.metric);
     return t(key, { rule, metric, value: p.value });
   }
@@ -606,6 +675,9 @@ export function alertText(alert, state) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);
     const chName = p.choice && hasKey(`crisis.${p.event}.choice.${p.choice}`) ? t(`crisis.${p.event}.choice.${p.choice}`) : (p.choice || '');
     return t(key, { ...p, event: evName, choice: chName });
+  }
+  if (p.job && hasKey(`ai.queue.${p.job}`)) {
+    return t(key, { ...p, job: t(`ai.queue.${p.job}`) });
   }
   if (p.plot) {
     return t(key, { ...p, plot: plotName(p.plot, state), kcal: fmtNum(p.kcal), kg: fmtNum(p.kg) });

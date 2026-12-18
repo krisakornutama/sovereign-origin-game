@@ -1,7 +1,7 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Phase 2 ครบ 8 เหตุการณ์)
-> สถานะปัจจุบัน: **P1 = ✅ playable skeleton · P2 = ✅ Crisis & Ops Loop (8/8 crisis events)** — commit ล่าสุดขึ้น origin/main แล้ว
+> อัปเดตล่าสุด: 2026-12-18 (Phase 3 เสร็จ — รอ commit/push)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8 crisis events) · P3 = ✅ AI Node & Soundscape (ยังไม่ commit)** — commit ล่าสุดบน origin/main คือ `96fc67b`
 
 ## TL;DR สำหรับ agent คนถัดไป
 
@@ -56,6 +56,17 @@
 - `hydrateState` เติม/ซ่อม `crisis.*` และ `energy.battery.tempC` สำหรับ save เก่า
 - ตรวจแล้ว: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway ~43.8d, 0 blackouts, crises 69), QA 6 แท็บ 1440/900/1280 ไม่มี console error; `.qa/run-p2.mjs` ยืนยัน active crisis ล้นจอ 0, เลือก manual แล้วจบวิกฤต, confirm modal หยุดเวลา (06:01→06:01) แล้วเดินต่อหลังยืนยัน
 - ยังไม่ทำรอบนี้: 4 เหตุการณ์ที่เหลือ (Perimeter Breach, Sensor Drift, Supply Freeze, Blight Outbreak)
+
+## อัปเดต 2026-12-18 — Phase 3 เสร็จ (AI Node จริง + Rule Editor + Preview + เสียง 6 กลุ่ม)
+
+- `src/ai.js` (ใหม่): `AI_JOBS` 4 งาน (forecast 60m/xp8, diagnose 120m/xp10, ruleSuggest 150m/xp12, audit 45m/xp6), `MAX_AI_QUEUE=3`, `defaultAiState`, `aiUsage`/`aiNodePowerW` (base tier + active job surcharge W), `queueAiJob` (ต้อง AI_NODE on + ไม่ blackout), `cancelAiJob`, `stepAi` (หยุดเมื่อรีเลย์ปิด/ไฟดับ), `completeJob` เขียน `state.ai.results` + `stats.aiJobs` + XP + activity/alert
+- `src/simulation.js`: `stepEnergy` ใช้ `aiNodePowerW(state, seed)` แทน `tier.gamePowerW`; `stepMinute` เรียก `stepAi` หลัง `evaluateRules`; `src/ops.js` `memMiB` ใช้ RAM จาก `aiUsage`
+- `src/rules.js`: `ruleCapacity` (solar lv<3=4, ≥3=8, ≥6=12), `normalizeCustomSpec`, `addRule`, `removeRule` (เฉพาะ custom; seed rule toggle off เท่านั้น), id `rule-custom-N`; `src/rulePreview.js`: `previewRule` โคลน state + รัน `stepMinute` 180 นาที, นับ fires/toggles, oscillation เมื่อ relay toggle ≥4 หรือ fires ≥8
+- UI: `src/ui/energy.js` เพิ่มช่องกฎ `n/max` + ฟอร์ม Rule Editor (ชื่อ, เงื่อนไข 1–2, AND/OR, คำสั่ง 4 แบบ, PREVIEW 3H, CREATE, ลบ custom) — rules list เลื่อนได้เมื่อ editor เปิด; `src/ui/ai.js` เกจ VRAM/RAM/ACC จาก `aiUsage`, คิว RUN/CANCEL + progress, ผลลัพธ์ล่าสุด (forecast/diagnosis/audit) + ปุ่ม ADD RULE ให้ suggestion
+- `src/main.js`: actions `toggleRuleEditor/createRule/previewRuleForm/deleteRule/aiRunJob/aiCancelJob/aiAddSuggestion`; audio hooks (BACKUP_OK→backupArpeggio, CRISIS critical→siren, `FREEZER_CRIT`→freezerSiren, `AI_JOB`→jobDone, countdown ≤5 นาที, ambience day/night/storm) + `ctx.getState`
+- `src/audio.js`: เพิ่ม `jobDone`, `countdown`, `freezerSiren`, `setAmbience('day'|'night'|'storm')` ปรับ gain/frequency ของ ambience bed
+- `src/state.js`: `ai` ใช้ `defaultAiState(tier)`, `stats.aiJobs`, `settings.ruleEditorOpen`, `hydrateState` ซ่อม `ai.queue/active/results` + settings
+- ตรวจแล้ว: `npm test` 56/56 (เพิ่ม `tests/ai.test.mjs`, `tests/ruleEditor.test.mjs`, `tests/audio.test.mjs`), `npm run check` 108/108, `npm run sim` 90 วัน steward 89.8/90 victory (runway 57.0d, 0 blackout); QA `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 ไม่ล้นจอ, `.qa/run-p2.mjs` ผ่าน, `.qa/run-p3.mjs` ยืนยัน AI audit รันจบ + results, Rule Editor preview/create/delete, เอกสาร 1440×900 พอดี, console error 0
 
 ## อัปเดต 2026-12-18 — Phase 2 ครบ 8 เหตุการณ์ (ปิดเฟส 2)
 

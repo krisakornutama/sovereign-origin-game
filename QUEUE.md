@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | **P1 — Playable Skeleton** | OS Shell ถาวร, Time loop `PAUSE/1X/2X/4X`, แท็บ `COMMAND` + `ENERGY` + `FARM` เต็ม, แท็บ `WAR-ROOM`/`AI`/`LIFE & OPS` เป็นโครงพร้อมปุ่มพื้นฐาน, Rule Engine 4 กฎตั้งต้น, `localStorage` autosave, i18n TH/EN | 🟡 กำลังทำ | ดูข้อ "เฟส 1" ด้านล่าง | — |
 | **P2 — Crisis & Ops Loop** | `WAR-ROOM` (Canvas CCTV thermal + Alert Fanout + Countdown + Decision matrix), Crisis Event Deck 8 เหตุการณ์, Watchdog ทุก 1 ชม.เกม, Backup 03:00 + Restore Drill, Wellbeing/Skills เต็ม, เงื่อนไขชนะ/แพ้ครบ | ⬜ ยังไม่เริ่ม | เล่นถึง Day 30 และเกิดเงื่อนไขชนะ/แพ้ได้จริง | — |
-| **P3 — AI Node & Soundscape** | แท็บ `AI` เต็ม (3B/8B/14B + คิวงานที่กินวัตต์/RAM จริง), Rule Editor เพิ่ม–ลบ + Simulation Preview กัน oscillation, `audio.js` ครบ 6 กลุ่มเสียง + ปุ่ม Mute | ⬜ ยังไม่เริ่ม | — | — |
+| **P3 — AI Node & Soundscape** | แท็บ `AI` เต็ม (3B/8B/14B + คิวงานที่กินวัตต์/RAM จริง), Rule Editor เพิ่ม–ลบ + Simulation Preview กัน oscillation, `audio.js` ครบ 6 กลุ่มเสียง + ปุ่ม Mute | ✅ เสร็จ | คิวงาน AI จริง + VRAM/RAM/วัตต์ตามงาน, Rule Editor 4→8→12 ช่อง + PREVIEW 3 ชม.จับ oscillation, เสียง 6 กลุ่ม + ambience day/night/storm, เทสต์/check/sim/QA ผ่าน | `tests/ai.test.mjs`, `tests/ruleEditor.test.mjs`, `tests/audio.test.mjs`, `.qa/run-p3.mjs` |
 | **P4 — Balance & Polish** | Balance Day 1–90, ตรวจสกรีนช็อต 1440×900 + 1920×1080, คีย์ลัด `1–6`/`Space`, โหมด TH/EN ครบทุกข้อความ, Deploy GitHub Pages | ⬜ ยังไม่เริ่ม | — | — |
 
 ---
@@ -73,10 +73,11 @@
 
 ## เฟส 3 — AI Node & Soundscape
 
-- [ ] แท็บ `AI`: เลือก `3B / 8B / 14B`, คิวงาน (`Forecasting`, `Crop Diagnosis`, `Auto-Rule Suggest`, `Log Audit`), เกจ VRAM/RAM, วัตต์ไฟจริง (ผูกกับรีเลย์ `AI_NODE`), `adviceAccuracy`
-- [ ] Rule Editor เพิ่ม/แก้/ลบเองได้ (AND/OR, เงื่อนไข/คำสั่งครบตามสเปก) + ขยายช่องกฎ 4→8→12 ตามสกิล `SOLAR & IOT`
-- [ ] Simulation Preview ตรวจจับ oscillation (อิงแนวคิด `relay-guard` ของ repo จริง)
-- [ ] `audio.js` ครบ 6 กลุ่ม: Ambience, คลิกรีเลย์, Info/Warn/Critical, ไซเรนตู้แช่/นับถอยหลัง, ฝน/ฟ้าร้อง, Backup/Level Up
+- [x] แท็บ `AI`: เลือก `3B / 8B / 14B`, คิวงาน (`Forecasting`, `Crop Diagnosis`, `Auto-Rule Suggest`, `Log Audit`), เกจ VRAM/RAM, วัตต์ไฟจริง (ผูกกับรีเลย์ `AI_NODE`), `adviceAccuracy` — `src/ai.js` คิว 1 active + 3 pending, งานกินไฟ base×wFactor และ RAM/VRAM เพิ่มจริง melalui `aiUsage`, หยุดเมื่อ AI_NODE ปิด/ไฟดับ, ผลลัพธ์ forecast/diagnosis/suggestions/audit เขียนลง state + XP + activity/alert, ปุ่ม RUN/CANCEL/ADD RULE
+- [x] Rule Editor เพิ่ม/แก้/ลบเองได้ (AND/OR, เงื่อนไข/คำสั่งครบตามสเปก) + ขยายช่องกฎ 4→8→12 ตามสกิล `SOLAR & IOT` — ฟอร์มใน ENERGY (ชื่อ, 1–2 เงื่อนไข, AND/OR, 4 คำสั่ง), ลบได้เฉพาะ custom, `normalizeCustomSpec` ตรวจความถูกต้องครบ, capacity ตาม solar lv
+- [x] Simulation Preview ตรวจจับ oscillation (อิงแนวคิด `relay-guard` ของ repo จริง) — `src/rulePreview.js` โคลน state รัน `stepMinute` 180 นาที, นับ rule fires + relay toggles, ธง oscillation เมื่อ toggle ≥4 หรือ fires ≥8; ปุ่ม PREVIEW แสดงผล และ CREATE ปฏิเสธกฎที่ oscillation
+- [x] `audio.js` ครบ 6 กลุ่ม: Ambience, คลิกรีเลย์, Info/Warn/Critical, ไซเรนตู้แช่/นับถอยหลัง, ฝน/ฟ้าร้อง, Backup/Level Up — เพิ่ม `jobDone`, `countdown`, `freezerSiren`, `setAmbience(day/night/storm)` ตามเวลา/อากาศ, hooks ใน main (BACKUP_OK→backupArpeggio, CRISIS critical→siren, countdown ≤5 นาที, AI job→jobDone)
+- [x] DoD 2026-12-18: `npm test` 56/56, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway 57.0d, 0 blackout), QA 6 แท็บ 1440/1920/1280 ไม่ล้นจอ/no console error; `.qa/run-p3.mjs` ยืนยัน AI job audit (2/45 นาที) จบจริง + results แสดง, Rule Editor preview/create/delete ผ่าน, เอกสาร 1440×900 พอดี
 
 ## เฟส 4 — Balance & Polish
 
@@ -145,4 +146,5 @@ npm run check   # ตรวจโครงสร้างไฟล์ + tests + 
 |---|---|---|---|---|
 | 2026-12-18 | _(initial)_ | scaffold | สร้าง repo ใหม่ `sovereign-origin-game`, วางคิวหลัก/กฎ push ทุกเฟส, AGENTS.md, seed snapshot | DeepSeek V4.1 Flash (opencode) |
 | 2026-12-18 | `aef3f97` | p1-fix | แก้ปัญหา 8 จุด: Activity/Study Log แยกจาก Alert Feed, STUDY lock/cooldown/XP level/skill LV10, กราฟ LOAD smooth + แกน Y, FLOAT/CURTAILED + rule-04, ตาราง CULTIVATION PLOTS + ปุ่ม WATER, AI OFF = 0 GB/RESERVED, Field Manual path, กล้อง DAYLIGHT/NIGHT VISION, ไข่วันนี้จำนวนเต็ม; npm test + check + QA 6 แท็บ 1440×900 ผ่าน (push ขึ้น origin/main แล้ว) | Freebuff |
+| 2026-12-18 | _(รอ commit)_ | p3 | Phase 3: AI Node จริง (`src/ai.js` คิวงาน 4 แบบ + ไฟ/RAM/VRAM จริง + ผลลัพธ์/XP), Rule Editor เพิ่ม-ลบ + ช่องกฎ 4→8→12, Simulation Preview 180 นาทีกัน oscillation (`src/rulePreview.js`), เสียงครบ 6 กลุ่ม + ambience day/night/storm; `npm test` 56/56, `npm run check` 108/108, `npm run sim` steward 90 วัน victory, QA 6 แท็บ 3 ขนาด + `.qa/run-p3.mjs` ผ่าน ไม่มี console error | Freebuff |
 | 2026-12-18 | `e5784c3` | p2 | Phase 2 P2.1–P2.6 (4 เหตุการณ์หลัก): crisis engine + queue cap 2 + timeout fallback, WAR-ROOM decision matrix ต่อเหตุการณ์ + countdown, CAM-01 เอฟเฟกต์ตามวิกฤต, Service Crash มี manual repair สำรอง ไม่ล็อก, stress>70/sleepDebt>4h → ซ่อม +40%, confirm modal หยุดเวลา, hydrateState รองรับ crisis/battery.tempC; หลักฐาน: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (crises 69), QA 6 แท็บ 1440×900 ไม่มี console error | Freebuff |

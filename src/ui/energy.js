@@ -1,9 +1,20 @@
 // src/ui/energy.js — ENERGY tab: live SVG power-flow schematic (PV → MPPT → battery ↔ inverter →
 // bus → 5 relays), IF–THEN automation rule list, and 24h Solar vs Load chart.
 
-import { t, getLang, ruleName, targetLabel } from '../i18n.js';
+import { t, getLang, ruleLabelForId, targetLabel } from '../i18n.js';
 import { clamp, fmtW } from '../util.js';
-import { ruleRemainingMin, getMetric } from '../rules.js';
+import {
+  ruleRemainingMin,
+  getMetric,
+  addRule,
+  normalizeCustomSpec,
+  ruleCapacity,
+  NUMERIC_METRICS,
+  RULE_OPS,
+  RULE_RELAY_TARGETS,
+  RULE_ACTION_TYPES,
+} from '../rules.js';
+import { previewRule } from '../rulePreview.js';
 import { chartStats, drawPowerChart } from './charts.js';
 import { icon, esc } from './dom.js';
 
@@ -137,11 +148,68 @@ export function createEnergy(container, ctx) {
             <div class="card-title">${t('energy.rules.title')}</div>
             <div class="card-sub" data-b="rulesSub"></div>
           </div>
-          <div class="card-tools"><span class="chip" data-b="rulesChip">0</span></div>
+          <div class="card-tools">
+            <span class="chip" data-b="ruleSlots">0/4</span>
+            <span class="chip" data-b="rulesChip">0</span>
+          </div>
         </div>
         <div class="card-body">
           <div class="rules-list" data-b="rulesList"></div>
-          <button class="btn btn-ghost btn-sm btn-block rule-add" data-action="add-rule">${t('energy.rules.add')}</button>
+          <button class="btn btn-ghost btn-sm btn-block rule-add" data-action="toggle-rule-editor">${t('rule.add')}</button>
+          <div class="rule-editor" data-b="ruleEditor" hidden>
+            <div class="rule-editor-title">${t('rule.editor.title')}</div>
+            <input class="rule-input rule-input-wide" data-f="name" type="text" maxlength="48" placeholder="${esc(t('rule.editor.name'))}" />
+            <div class="rule-form-row">
+              <span class="rule-kw">${t('rule.editor.when')}</span>
+              <select class="rule-input" data-f="metric1">
+                ${NUMERIC_METRICS.map((m) => `<option value="${m}">${esc(t(`metric.${m}`))}</option>`).join('')}
+              </select>
+              <select class="rule-input rule-input-op" data-f="op1">
+                ${RULE_OPS.map((o) => `<option value="${o}">${o}</option>`).join('')}
+              </select>
+              <input class="rule-input rule-input-num" data-f="val1" type="number" step="any" value="30" />
+            </div>
+            <div class="rule-form-row">
+              <select class="rule-input rule-input-op" data-f="join">
+                <option value="AND">AND</option>
+                <option value="OR">OR</option>
+              </select>
+              <select class="rule-input" data-f="metric2">
+                <option value="NONE">${esc(t('rule.editor.optNone'))}</option>
+                ${NUMERIC_METRICS.map((m) => `<option value="${m}">${esc(t(`metric.${m}`))}</option>`).join('')}
+              </select>
+              <select class="rule-input rule-input-op" data-f="op2">
+                ${RULE_OPS.map((o) => `<option value="${o}">${o}</option>`).join('')}
+              </select>
+              <input class="rule-input rule-input-num" data-f="val2" type="number" step="any" value="0" />
+            </div>
+            <div class="rule-form-row">
+              <span class="rule-kw">${t('rule.editor.then')}</span>
+              <select class="rule-input" data-f="actionType">
+                ${RULE_ACTION_TYPES.map((a) => `<option value="${a}">${esc(t(`action.${a}`))}</option>`).join('')}
+              </select>
+              <select class="rule-input" data-f="target">
+                ${RULE_RELAY_TARGETS.map((k) => `<option value="${k}">${esc(targetLabel(k))}</option>`).join('')}
+              </select>
+            </div>
+            <div class="rule-form-row">
+              <label class="rule-lbl">${t('rule.editor.duration')}<input class="rule-input rule-input-num" data-f="duration" type="number" min="1" max="720" value="30" /></label>
+              <label class="rule-lbl">${t('rule.editor.severity')}
+                <select class="rule-input" data-f="severity">
+                  <option value="info">${esc(t('rule.sev.info'))}</option>
+                  <option value="warn" selected>${esc(t('rule.sev.warn'))}</option>
+                  <option value="critical">${esc(t('rule.sev.critical'))}</option>
+                </select>
+              </label>
+              <label class="rule-lbl">${t('rule.editor.maxw')}<input class="rule-input rule-input-num" data-f="maxW" type="number" min="100" max="2000" step="50" value="600" /></label>
+            </div>
+            <div class="rule-editor-hint">${esc(t('rule.editor.hint'))}</div>
+            <div class="rule-editor-actions">
+              <button class="btn btn-ghost btn-sm" data-action="preview-rule">${t('rule.editor.preview')}</button>
+              <button class="btn btn-primary btn-sm" data-action="create-rule">${t('rule.editor.create')}</button>
+            </div>
+            <div class="rule-preview" data-b="rulePreview"></div>
+          </div>
         </div>
       </section>
 
@@ -194,6 +262,9 @@ export function createEnergy(container, ctx) {
     cells: Array.from(container.querySelectorAll('[data-fill]')),
     rulesSub: $('[data-b="rulesSub"]'),
     rulesChip: $('[data-b="rulesChip"]'),
+    ruleSlots: $('[data-b="ruleSlots"]'),
+    ruleEditor: $('[data-b="ruleEditor"]'),
+    rulePreview: $('[data-b="rulePreview"]'),
     rulesList: $('[data-b="rulesList"]'),
     powerChart: $('[data-b="powerChart"]'),
     eStatNet: $('[data-b="eStatNet"]'),
@@ -213,6 +284,79 @@ export function createEnergy(container, ctx) {
 
   let lastRulesSig = '';
   let lastChartKey = '';
+  let lastPreview = null;
+  let lastPreviewKey = '';
+
+  function readSpec() {
+    const v = (name) => {
+      const el = container.querySelector(`[data-f="${name}"]`);
+      return el ? el.value : '';
+    };
+    const conditions = [{ metric: v('metric1'), op: v('op1'), value: Number(v('val1')) }];
+    if (v('metric2') && v('metric2') !== 'NONE') {
+      conditions.push({ metric: v('metric2'), op: v('op2'), value: Number(v('val2')) });
+    }
+    return {
+      name: v('name'),
+      join: v('join'),
+      conditions,
+      action: {
+        type: v('actionType'),
+        target: v('target'),
+        durationMin: Number(v('duration')),
+        severity: v('severity'),
+        maxW: Number(v('maxW')),
+      },
+    };
+  }
+
+  function renderPreview() {
+    if (!refs.rulePreview) return;
+    const key = lastPreview ? `${getLang()}|${lastPreview.msgKey}|${JSON.stringify(lastPreview.params || {})}` : 'none';
+    if (key === lastPreviewKey) return;
+    lastPreviewKey = key;
+    if (!lastPreview) {
+      refs.rulePreview.textContent = '';
+      refs.rulePreview.className = 'rule-preview';
+      return;
+    }
+    refs.rulePreview.textContent = t(lastPreview.msgKey, lastPreview.params || {});
+    refs.rulePreview.className = `rule-preview ${lastPreview.ok ? 'is-ok' : 'is-bad'}`;
+  }
+
+  function previewRuleForm() {
+    const state = ctx.getState ? ctx.getState() : null;
+    if (!state) return;
+    const spec = readSpec();
+    const res = previewRule(state, seed, spec, 180);
+    if (!res.ok) {
+      lastPreview = { ok: false, msgKey: 'toast.rule_bad', params: {} };
+    } else {
+      const totalToggles = Object.values(res.toggles).reduce((a, b) => a + b, 0);
+      lastPreview = res.oscillation
+        ? { ok: false, msgKey: 'rule.preview.osc', params: { t: totalToggles } }
+        : { ok: true, msgKey: 'rule.preview.result', params: { m: res.minutes, f: res.fires, t: totalToggles } };
+    }
+    renderPreview();
+    return lastPreview;
+  }
+
+  function submitRule() {
+    const state = ctx.getState ? ctx.getState() : null;
+    if (!state) return { ok: false, reason: 'bad_spec' };
+    const spec = readSpec();
+    const built = normalizeCustomSpec(state, spec);
+    if (!built.ok) return built;
+    const sim = previewRule(state, seed, spec, 120);
+    if (sim.ok && sim.oscillation) return { ok: false, reason: 'oscillation' };
+    const res = addRule(state, spec);
+    if (res.ok) {
+      state.settings.ruleEditorOpen = false;
+      lastPreview = null;
+      lastPreviewKey = '';
+    }
+    return res;
+  }
 
   function renderRules(state) {
     const rules = state.rules || [];
@@ -231,6 +375,9 @@ export function createEnergy(container, ctx) {
     refs.rulesSub.textContent = t('energy.rules.sub', { n: enabledCount, total: rules.length });
     refs.rulesChip.textContent = `${enabledCount}/${rules.length}`;
     refs.rulesChip.className = `chip ${enabledCount === rules.length ? 'is-emerald' : 'is-amber'}`;
+    const cap = ruleCapacity(state);
+    refs.ruleSlots.textContent = t('rule.slots', { n: rules.length, max: cap });
+    refs.ruleSlots.className = `chip ${rules.length >= cap ? 'is-amber' : 'is-cyan'}`;
 
     refs.rulesList.innerHTML = rules
       .map((rule, idx) => {
@@ -260,13 +407,16 @@ export function createEnergy(container, ctx) {
         <div class="rule-row ${rule.enabled ? '' : 'is-off'} ${live ? 'is-active' : ''}">
           <span class="rule-index">${String(idx + 1).padStart(2, '0')}</span>
           <div>
-            <div class="rule-name">${esc(ruleName(rule.id))}<span class="${stateCls}">${esc(stateText)}</span></div>
+            <div class="rule-name">${rule.custom ? `<span class="rule-custom-tag">${esc(t('rule.editor.custom'))}</span>` : ''}${esc(ruleLabelForId(rule.id, state))}<span class="${stateCls}">${esc(stateText)}</span></div>
             <div class="rule-expr">
               <span class="rule-kw">${esc(t('energy.rules.if'))}</span>${conds}
               <span class="rule-kw then">${esc(t('energy.rules.then'))}</span>${acts}
             </div>
           </div>
-          <button class="toggle ${rule.enabled ? 'is-on' : ''}" data-action="toggle-rule" data-id="${esc(rule.id)}" aria-label="${esc(ruleName(rule.id))}"></button>
+          <div class="rule-row-tools">
+            ${rule.custom ? `<button class="btn btn-ghost btn-xs rule-del" data-action="delete-rule" data-id="${esc(rule.id)}" aria-label="delete ${esc(ruleLabelForId(rule.id, state))}">✕</button>` : ''}
+            <button class="toggle ${rule.enabled ? 'is-on' : ''}" data-action="toggle-rule" data-id="${esc(rule.id)}" aria-label="${esc(ruleLabelForId(rule.id, state))}"></button>
+          </div>
         </div>`;
       })
       .join('');
@@ -357,6 +507,8 @@ export function createEnergy(container, ctx) {
 
     // ── rules ──
     renderRules(state);
+    if (refs.ruleEditor) refs.ruleEditor.hidden = !state.settings.ruleEditorOpen;
+    renderPreview();
 
     // ── chart ──
     const st = chartStats(E.history || []);
@@ -372,5 +524,5 @@ export function createEnergy(container, ctx) {
     }
   }
 
-  return { update };
+  return { update, submitRule, previewRuleForm };
 }

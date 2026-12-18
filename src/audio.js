@@ -9,6 +9,7 @@ export class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.ambience = null;
+    this.ambienceKind = 'day';
     this.muted = false;
     this.unlocked = false;
   }
@@ -18,6 +19,24 @@ export class AudioEngine {
     this.unlocked = true;
     const ctx = this._ctx();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    this.setAmbience(this.ambienceKind);
+  }
+
+  /** Ambience group: adjust the background bed for day / night / storm. */
+  setAmbience(kind) {
+    this.ambienceKind = kind === 'night' || kind === 'storm' ? kind : 'day';
+    if (!this.ambience || !this.ctx || this.muted) return;
+    try {
+      const { g, o1, o2 } = this.ambience;
+      const now = this.ctx.currentTime;
+      const gain = this.ambienceKind === 'storm' ? 0.05 : this.ambienceKind === 'night' ? 0.015 : 0.022;
+      const base = this.ambienceKind === 'storm' ? 44 : this.ambienceKind === 'night' ? 48 : 54;
+      g.gain.setTargetAtTime(gain, now, 1.2);
+      o1.frequency.setTargetAtTime(base, now, 1.2);
+      o2.frequency.setTargetAtTime(base * 2.008, now, 1.2);
+    } catch {
+      /* ambience is optional */
+    }
   }
 
   setMuted(muted) {
@@ -167,6 +186,29 @@ export class AudioEngine {
           [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
             this._tone({ freq: f, dur: 0.2, type: 'triangle', gain: 0.09, when: i * 0.07 })
           );
+          break;
+        case 'jobDone':
+          this._tone({ freq: 659.25, dur: 0.1, type: 'triangle', gain: 0.07 });
+          this._tone({ freq: 880, dur: 0.14, type: 'triangle', gain: 0.07, when: 0.09 });
+          break;
+        case 'countdown':
+          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06 });
+          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06, when: 0.12 });
+          break;
+        case 'freezerSiren':
+          for (let i = 0; i < 2; i++) {
+            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.07, when: i * 0.62, slideTo: 1120 });
+            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.07, when: i * 0.62 + 0.31, slideTo: 760 });
+          }
+          break;
+        case 'ambienceDay':
+          this.setAmbience('day');
+          break;
+        case 'ambienceNight':
+          this.setAmbience('night');
+          break;
+        case 'ambienceStorm':
+          this.setAmbience('storm');
           break;
         default:
           this._tone({ freq: 600, dur: 0.05, type: 'sine', gain: 0.05 });

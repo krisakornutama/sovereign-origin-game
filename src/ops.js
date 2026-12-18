@@ -3,6 +3,7 @@
 // game hour (Decision D1), daily 03:00 backup (OK / FAILED) and the Restore Drill buff.
 // Phase 2 extends this with real Service Crash / DB corruption crisis events.
 
+import { aiUsage } from './ai.js';
 import { pushAlert, clearAlert } from './alerts.js';
 import { worstContainerStatus } from './rules.js';
 import { addOperatorXp, clamp, dayOf, minuteOfDay, round } from './util.js';
@@ -110,10 +111,10 @@ export function stepOps(state, seed, events) {
   ops.uptimePct = round(100 * (1 - ops.downtimeMin / (ops.baseTicks + state.stats.ticks)), 2);
   ops.sysHealthPct = computeSysHealth(state, seed);
 
-  // MEM footprint (MiB) shown in the bottom strip — AI node RAM follows the selected model tier
-  const tier = (seed.aiTiers || []).find((t) => t.id === state.ai.tier);
+  // MEM footprint (MiB) shown in the bottom strip — AI node RAM follows tier + active job
+  const usage = aiUsage(state, seed);
   let mem = 372;
-  if (state.energy.relays.AI_NODE.on && !blackout && tier) mem += Math.round(tier.gameRamGB * 190);
+  if (usage.running) mem += Math.round(usage.ramGB * 190);
   if (blackout) mem -= 60;
   ops.memMiB = Math.max(120, mem);
 }

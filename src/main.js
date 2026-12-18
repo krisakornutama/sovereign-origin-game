@@ -20,9 +20,12 @@ import {
   studySkill,
   waterPlot,
 } from './simulation.js';
-import { setRuleEnabled } from './rules.js';
+import { addRule, removeRule, setRuleEnabled } from './rules.js';
+import { previewRule } from './rulePreview.js';
+import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
 import { runRestoreDrill } from './ops.js';
+import { isDaylightClock } from './util.js';
 import { AudioEngine } from './audio.js';
 import { createShell, TABS } from './ui/shell.js';
 import { createCommand } from './ui/command.js';
@@ -56,6 +59,8 @@ let lastAutosave = 0;
 let lastCritSound = 0;
 let realMsPerMin = 280;
 let booted = false;
+let lastCountdownKey = '';
+let lastAmbienceKey = '';
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 
@@ -89,7 +94,7 @@ function buildUI() {
 
   shell = createShell({ actions });
   modules = {};
-  const ctx = { seed, actions, audio };
+  const ctx = { seed, actions, audio, getState: () => state };
   for (const tab of TABS) {
     const section = document.getElementById(`tab-${tab.id}`);
     if (!section || !TAB_FACTORIES[tab.id]) continue;
@@ -172,6 +177,10 @@ function processEvents(events) {
         const key = ev.alert?.event_key || '';
         if (key.startsWith('STORM_START')) audio.play('thunder');
         else if (key.startsWith('RAIN_START')) audio.play('rain');
+        else if (key.startsWith('BACKUP_OK')) audio.play('backupArpeggio');
+        else if (key.startsWith('CRISIS:')) audio.play(sev === 'critical' ? 'siren' : 'warn');
+        else if (key.startsWith('FREEZER_CRIT')) audio.play('freezerSiren');
+        else if (key.startsWith('AI_JOB')) audio.play('jobDone');
         else if (sev === 'critical') {
           const now = performance.now();
           if (now - lastCritSound > 1500) {
@@ -330,6 +339,89 @@ const actions = {
     if (shell) shell.toast(t('toast.phase3'), 'info');
     audio.play('click');
   },
+  toggleRuleEditor() {
+    state.settings.ruleEditorOpen = !state.settings.ruleEditorOpen;
+    audio.play('click');
+    dirty = true;
+  },
+  createRule() {
+    const mod = modules.energy;
+    if (!mod || !mod.submitRule) return;
+    const res = mod.submitRule();
+    if (!res) return;
+    dirty = true;
+    if (!res.ok) {
+      const k = `toast.rule_${res.reason}`;
+      if (shell) shell.toast(hasKey(k) ? t(k) : t('toast.rule_bad'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    if (shell) shell.toast(t('toast.rule_added'), 'info');
+    audio.play('relay');
+    saveNow();
+  },
+  previewRuleForm() {
+    const mod = modules.energy;
+    if (mod && mod.previewRuleForm) mod.previewRuleForm();
+    audio.play('click');
+    dirty = true;
+  },
+  deleteRule(id) {
+    const res = removeRule(state, id);
+    dirty = true;
+    if (!res.ok) {
+      const k = `toast.rule_${res.reason}`;
+      if (shell) shell.toast(hasKey(k) ? t(k) : res.reason, 'warn');
+      audio.play('warn');
+      return;
+    }
+    processEvents(res.events);
+    if (shell) shell.toast(t('toast.rule_deleted'), 'info');
+    audio.play('relay');
+    saveNow();
+  },
+  aiRunJob(id) {
+    const res = queueAiJob(state, seed, id);
+    dirty = true;
+    if (!res.ok) {
+      const k = `toast.ai_${res.reason}`;
+      if (shell) shell.toast(hasKey(k) ? t(k) : res.reason, 'warn');
+      audio.play('warn');
+      return;
+    }
+    if (shell) shell.toast(t('toast.ai_job_queued'), 'info');
+    audio.play('click');
+    saveNow();
+  },
+  aiCancelJob() {
+    const res = cancelAiJob(state);
+    if (!res.ok) return;
+    if (shell) shell.toast(t('toast.ai_cancelled'), 'info');
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
+  aiAddSuggestion(idx) {
+    const n = Number(idx);
+    const sug = suggestionToRule(state, seed, n);
+    if (!sug.ok) {
+      if (shell) shell.toast(t('toast.ai_suggestion_missing'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    const res = addRule(state, sug.spec);
+    dirty = true;
+    if (!res.ok) {
+      const k = `toast.rule_${res.reason}`;
+      if (shell) shell.toast(hasKey(k) ? t(k) : t('toast.rule_bad'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    sug.remove();
+    if (shell) shell.toast(t('toast.ai_suggestion_added'), 'info');
+    audio.play('relay');
+    saveNow();
+  },
   harvest(id) {
     processEvents(harvestPlot(state, seed, id));
     dirty = true;
@@ -484,6 +576,27 @@ function dispatchClick(action, el) {
     case 'add-rule':
       actions.addRule();
       break;
+    case 'toggle-rule-editor':
+      actions.toggleRuleEditor();
+      break;
+    case 'create-rule':
+      actions.createRule();
+      break;
+    case 'preview-rule':
+      actions.previewRuleForm();
+      break;
+    case 'delete-rule':
+      actions.deleteRule(el.dataset.id);
+      break;
+    case 'ai-run-job':
+      actions.aiRunJob(el.dataset.id);
+      break;
+    case 'ai-cancel-job':
+      actions.aiCancelJob();
+      break;
+    case 'ai-add-suggestion':
+      actions.aiAddSuggestion(el.dataset.idx);
+      break;
     case 'harvest':
       actions.harvest(el.dataset.id);
       break;
@@ -631,6 +744,24 @@ function loop(now) {
   if (dirty) {
     dirty = false;
     refresh();
+  }
+
+  // Audio group hooks: ambience bed follows weather/daylight, countdown beeps near a crisis deadline.
+  if (audio) {
+    const aKey = state.weather.current === 'STORM' ? 'storm' : isDaylightClock(state.clockMin) ? 'day' : 'night';
+    if (aKey !== lastAmbienceKey) {
+      lastAmbienceKey = aKey;
+      audio.setAmbience(aKey);
+    }
+    const act = state.crisis && state.crisis.active;
+    if (act) {
+      const rem = Math.max(0, Math.ceil(act.deadlineClock - state.clockMin));
+      const cKey = `${act.id}:${rem}`;
+      if (cKey !== lastCountdownKey) {
+        lastCountdownKey = cKey;
+        if (state.status === 'playing' && state.settings.speed > 0 && rem <= 5 && rem >= 1) audio.play('countdown');
+      }
+    }
   }
 
   const mod = modules[activeTab];

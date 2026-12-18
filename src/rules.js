@@ -327,3 +327,123 @@ export function ruleRemainingMin(state, rule) {
   if (rt.untilClock == null) return 0;
   return Math.max(0, rt.untilClock - state.clockMin);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 3 Rule Editor: capacity grows with the SOLAR & IOT skill (4 → 8 → 12).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const NUMERIC_METRICS = ['BATT_SOC', 'SOIL_MOISTURE', 'FREEZER_TEMP', 'SOLAR_W', 'TIME_HOUR', 'STRESS'];
+export const RULE_OPS = ['<', '<=', '>', '>=', '=='];
+export const RULE_RELAY_TARGETS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
+export const RULE_ACTION_TYPES = ['SHED_LOAD', 'SET_RELAY', 'SEND_ALERT', 'ENABLE_DIVERSION_LOAD'];
+export const MAX_CUSTOM_CONDITIONS = 2;
+
+/** How many automation rules the operator can hold right now. */
+export function ruleCapacity(state) {
+  const lv = state.operator && state.operator.skills && state.operator.skills.solar ? state.operator.skills.solar.lv : 1;
+  if (lv >= 6) return 12;
+  if (lv >= 3) return 8;
+  return 4;
+}
+
+function nextCustomRuleId(state) {
+  let max = 0;
+  for (const r of state.rules || []) {
+    const m = /^rule-custom-(\d+)$/.exec(r.id || '');
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `rule-custom-${max + 1}`;
+}
+
+/**
+ * Validate a rule-editor spec and build a runtime rule object without mutating state.
+ * spec: { name, join, conditions:[{metric,op,value}], action:{type,target,value,durationMin,severity,channel,maxW} }
+ * (an `actions` array is also accepted for AI suggestions).
+ */
+export function normalizeCustomSpec(state, spec) {
+  if (!spec || typeof spec !== 'object') return { ok: false, reason: 'bad_spec' };
+  if ((state.rules || []).length >= ruleCapacity(state)) return { ok: false, reason: 'slots_full' };
+  const rawConds = Array.isArray(spec.conditions) ? spec.conditions : [];
+  const conditions = [];
+  for (const c of rawConds.slice(0, MAX_CUSTOM_CONDITIONS)) {
+    if (!c || c.metric == null || c.metric === '' || c.metric === 'NONE') continue;
+    if (!NUMERIC_METRICS.includes(c.metric)) return { ok: false, reason: 'bad_metric' };
+    if (!RULE_OPS.includes(c.op)) return { ok: false, reason: 'bad_op' };
+    const value = Number(c.value);
+    if (!Number.isFinite(value)) return { ok: false, reason: 'bad_value' };
+    conditions.push({ metric: c.metric, op: c.op, value });
+  }
+  if (!conditions.length) return { ok: false, reason: 'bad_condition' };
+
+  const action = Array.isArray(spec.actions) ? spec.actions[0] : spec.action;
+  if (!action || !RULE_ACTION_TYPES.includes(action.type)) return { ok: false, reason: 'bad_action' };
+  let act;
+  if (action.type === 'SHED_LOAD') {
+    if (!RULE_RELAY_TARGETS.includes(action.target)) return { ok: false, reason: 'bad_target' };
+    act = { type: 'SHED_LOAD', target: action.target };
+  } else if (action.type === 'SET_RELAY') {
+    if (!RULE_RELAY_TARGETS.includes(action.target)) return { ok: false, reason: 'bad_target' };
+    const dur = Number(action.durationMin);
+    if (!Number.isFinite(dur) || dur < 1 || dur > 720) return { ok: false, reason: 'bad_duration' };
+    act = { type: 'SET_RELAY', target: action.target, value: 'ON', durationMin: Math.round(dur) };
+  } else if (action.type === 'SEND_ALERT') {
+    const sev = ['info', 'warn', 'critical'].includes(action.severity) ? action.severity : 'warn';
+    act = { type: 'SEND_ALERT', severity: sev, channel: action.channel || 'TELEGRAM' };
+  } else {
+    const maxW = Number(action.maxW);
+    if (!Number.isFinite(maxW) || maxW < 100 || maxW > 2000) return { ok: false, reason: 'bad_maxw' };
+    act = { type: 'ENABLE_DIVERSION_LOAD', target: 'WATER_HEATER', maxW: Math.round(maxW) };
+  }
+
+  const join = spec.join === 'OR' ? 'OR' : 'AND';
+  let nameObj;
+  if (spec.name && typeof spec.name === 'object') {
+    const th = String(spec.name.th || '').trim();
+    const en = String(spec.name.en || '').trim();
+    nameObj = th || en ? { th: th || en, en: en || th } : null;
+  } else {
+    const n = String(spec.name || '').trim().slice(0, 48);
+    nameObj = n ? { th: n, en: n } : null;
+  }
+  const expr = `${conditions.map((c) => `${c.metric} ${c.op} ${c.value}`).join(` ${join} `)} → ${act.type}${act.target ? ` ${act.target}` : ''}${act.durationMin ? ` (${act.durationMin}m)` : ''}${act.severity ? ` (${act.severity})` : ''}`;
+  if (!nameObj) nameObj = { th: expr, en: expr };
+
+  return {
+    ok: true,
+    reason: null,
+    rule: {
+      id: nextCustomRuleId(state),
+      name: nameObj,
+      message: expr,
+      enabled: true,
+      priority: 50,
+      join,
+      conditions,
+      actions: [act],
+      sourceSeverity: act.severity || (act.type === 'SHED_LOAD' ? 'warn' : 'info'),
+      is_default: false,
+      custom: true,
+      runtime: { lastFiredClock: null, untilClock: null, timedRelay: null, diverting: false, alertLatched: false },
+    },
+  };
+}
+
+/** Add a custom rule to the live state (Rule Editor / AI suggestions). */
+export function addRule(state, spec) {
+  const res = normalizeCustomSpec(state, spec);
+  if (!res.ok) return { ok: false, reason: res.reason, rule: null };
+  if (!Array.isArray(state.rules)) state.rules = [];
+  state.rules.push(res.rule);
+  return { ok: true, rule: res.rule };
+}
+
+/** Delete a custom rule (default seed rules can only be toggled off). */
+export function removeRule(state, ruleId) {
+  const idx = (state.rules || []).findIndex((r) => r.id === ruleId);
+  if (idx < 0) return { ok: false, reason: 'missing', events: [] };
+  const rule = state.rules[idx];
+  if (!rule.custom) return { ok: false, reason: 'not_custom', events: [] };
+  const events = setRuleEnabled(state, ruleId, false);
+  state.rules.splice(idx, 1);
+  return { ok: true, events };
+}

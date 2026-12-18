@@ -5,6 +5,7 @@
 // LivestockGroup, AlertEvent...) keep the upstream naming; simulation-only fields use game* or
 // are documented here. Real upstream constants come from data/seed/sovereign-origin.seed.json.
 
+import { aiNodePowerW, stepAi } from './ai.js';
 import { clearAlert, pushActivity, pushAlert } from './alerts.js';
 import { stepEvents } from './events.js';
 import { computeRunwayDays, stepOps } from './ops.js';
@@ -108,7 +109,8 @@ function stepEnergy(state, seed, wx, events) {
     r.effectiveOn = true;
     let w = r.watts;
     if (key === 'AI_NODE') {
-      w = tier.gamePowerW;
+      // Phase 3: base tier wattage + active AI job surcharge (paused jobs draw only base)
+      w = aiNodePowerW(state, seed);
       r.watts = w;
     }
     if (key === 'FREEZER') w = cooling ? r.nominalWatts ?? r.watts : 0;
@@ -653,6 +655,7 @@ export function stepMinute(state, seed) {
   stepFarm(state, seed, wx, hour, events);
   stepOperator(state, seed, hour, events);
   evaluateRules(state, seed, events);
+  stepAi(state, seed, events);
   stepOps(state, seed, events);
   stepEvents(state, seed, events);
   updateHistory(state, seed, clock);

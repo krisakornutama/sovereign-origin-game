@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-18 — Steam launch checklist (docs only)
+
+**คิวงาน:** ทำ checklist สำหรับลงขาย Steam (store assets, trailer, build/แพ็กเกจ, privacy/rating, AGPL-3.0) โดยไม่แก้โค้ดเกม
+
+**Commit:** _(ยังไม่ commit — ไฟล์ใหม่อยู่ใน `docs/`)_
+
+**ทำอะไร:**
+- เพิ่ม `docs/STEAM_LAUNCH_CHECKLIST.md`: สถานะปัจจุบัน (ยังไม่พร้อมขาย), onboarding/timeline ของ Steam Direct + Coming Soon + review, รายการ store asset ขนาดต่าง ๆ + ข้อความร้าน + Content Survey/AI disclosure, trailer, build Windows packaging (Electron/Tauri/Steamworks SDK) + SteamPipe, privacy policy/rating, AGPL-3.0 obligations (source offer, prominent notice, DRM, SDK compatibility), pre-launch QA และลำดับการทำงาน
+- อ้างอิง Steamworks docs (Steam Direct, Coming Soon, Review Process, Content Survey) และ GNU AGPL-3.0 FAQ; ระบุว่าไม่ใช่คำแนะนำทางกฎหมาย
+- เติมหมายเหตุรอบตรวจ: (1) เปลี่ยน `localStorage` → save file JSON ใน `userData` ผ่าน save adapter ก่อนปล่อยบิลด์ Electron/Tauri เพื่อกันเซฟหายและรองรับ Steam Cloud ภายหลัง, (2) ยืนยันสถานะเจ้าของโค้ด/dependency (sole copyright vs third-party AGPL) + ทางเลือก DRM-free ไม่ใส่ SteamStub สำหรับ v1.0, (3) checklist offline 100% ไม่พึ่ง CDN, ทดสอบความอ่านง่าย 1280×800 และตรวจสเปกภาพ/เวลาล่าสุดใน Steamworks Partner ก่อนผลิตจริง
+
+**หลักฐาน:** ไฟล์ `docs/STEAM_LAUNCH_CHECKLIST.md` ถูกสร้าง/อัปเดตแล้ว; `git status` ก่อน commit มีแค่ `docs/` + `DEVLOG.md` — ไม่มีการแก้ `src/`, `styles/`, `index.html` หรือ tests; ไม่ได้รัน test/sim ใหม่เพราะไม่แตะโค้ดเกม
+
+**ปัญหาที่พบ:** ไม่มี
+
+**ต่อไป:** ตัดสินใจ AGPL/Steamworks SDK + เลือก Electron/Tauri, ทำ privacy policy + About/Source link ในเกม, สร้าง build Windows, store assets และ trailer ตามลำดับในเอกสาร
+
 ## 2026-12-18 — Phase 4: Balance หลายกลยุทธ์, คีย์ลัด, TH/EN ครบ, README + GitHub Pages
 
 **คิวงาน:** Phase 4 — balance 90 วันหลายกลยุทธ์, คีย์ลัด 1–6/Space, ตรวจ TH/EN ครบทุกข้อความ, README + GitHub Pages

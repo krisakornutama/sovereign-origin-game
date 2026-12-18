@@ -117,6 +117,13 @@ function stewardCrisisChoice(state, active) {
   if (active.id === 'thermal_spike') return 'cool';
   if (active.id === 'service_crash') return state.ops.restoreDrill.verified ? 'rollback' : 'restart';
   if (active.id === 'battery_thermal') return 'shade';
+  if (active.id === 'perimeter_breach') return 'lights';
+  if (active.id === 'sensor_drift') return 'recalibrate';
+  if (active.id === 'supply_freeze') return 'ration';
+  if (active.id === 'blight_outbreak') {
+    const b = state.farm.compost && state.farm.compost.batch;
+    return b && b.status === 'ready' ? 'compost' : 'isolate';
+  }
   return null;
 }
 

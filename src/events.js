@@ -4,7 +4,8 @@
 // Pure logic: no DOM, Node-testable. Effects can be inspected in state.crisis.
 
 import { pushAlert } from './alerts.js';
-import { addOperatorXp, clamp, hourOf, mix32, mulberry32, hash32 } from './util.js';
+import { seasonForDay } from './weather.js';
+import { addOperatorXp, clamp, dayOf, hourOf, mix32, mulberry32, hash32 } from './util.js';
 
 export const MAX_CRISIS_QUEUE = 2;
 export const MAX_CRISIS_LOG = 20;
@@ -31,6 +32,8 @@ export const CRISIS_EVENTS = [
     name: { th: 'พบการบุกรุกรอบรั้ว', en: 'Perimeter Breach' },
     season: ['dry_heat', 'heat_wave', 'late_monsoon'],
     severity: 'warn',
+    durationMin: 60,
+    defaultChoice: 'ignore',
     trigger: { kind: 'night', hourFrom: 0, hourTo: 5, chancePerHour: 0.05 },
     choices: [
       { id: 'lights', label: { th: 'เปิดไฟ floodlight ทั้งคืน', en: 'Floodlights on all night (+80W)' } },
@@ -57,6 +60,8 @@ export const CRISIS_EVENTS = [
     name: { th: 'เซนเซอร์คลาดเคลื่อน', en: 'Sensor Drift' },
     season: ['monsoon', 'early_dry'],
     severity: 'warn',
+    durationMin: 60,
+    defaultChoice: 'ignore',
     trigger: { kind: 'random', chancePerHour: 0.04 },
     choices: [
       { id: 'recalibrate', label: { th: 'สอบเทียบใหม่ (ใช้เวลา 45 นาที)', en: 'Recalibrate (takes 45 min)' } },
@@ -80,13 +85,15 @@ export const CRISIS_EVENTS = [
   {
     id: 'supply_freeze',
     name: { th: 'เสบียงถูกตัด', en: 'Supply Freeze' },
-    season: ['storm_season', 'flood'],
+    season: ['storm_season', 'late_monsoon'],
     severity: 'warn',
+    durationMin: 90,
+    defaultChoice: 'ration',
     trigger: { kind: 'random', chancePerHour: 0.03 },
     choices: [
       { id: 'ration', label: { th: 'ลดปันส่วนอาหาร 7 วัน', en: 'Ration food for 7 days' } },
       { id: 'trade', label: { th: 'แลกอาหารแห้งกับอาหารไก่', en: 'Trade dry stores for feed' } },
-      { id: 'hunt', label: { th: 'ออกหาอาหารป่า', en: 'Forage outside' } },
+      { id: 'forage', label: { th: 'ออกหาอาหารป่า', en: 'Forage outside' } },
     ],
   },
   {
@@ -94,6 +101,8 @@ export const CRISIS_EVENTS = [
     name: { th: 'โรคพืชระบาด', en: 'Blight Outbreak' },
     season: ['monsoon', 'late_monsoon'],
     severity: 'warn',
+    durationMin: 75,
+    defaultChoice: 'isolate',
     trigger: { kind: 'farm', humidityHigh: true, chancePerHour: 0.035 },
     choices: [
       { id: 'isolate', label: { th: 'กักแปลงที่ติดเชื้อ', en: 'Isolate the infected bed' } },
@@ -117,8 +126,17 @@ export const CRISIS_EVENTS = [
   },
 ];
 
-/** Events wired for Phase 2 (the rest of the deck is data-only until the next round). */
-export const IMPLEMENTED_EVENTS = new Set(['storm_outage', 'thermal_spike', 'service_crash', 'battery_thermal']);
+/** All eight crisis events are wired end-to-end as of Phase 2 completion. */
+export const IMPLEMENTED_EVENTS = new Set([
+  'storm_outage',
+  'perimeter_breach',
+  'thermal_spike',
+  'sensor_drift',
+  'service_crash',
+  'supply_freeze',
+  'blight_outbreak',
+  'battery_thermal',
+]);
 
 /** Fresh crisis state (also used by hydrateState for old saves). */
 export function defaultCrisisState() {
@@ -132,6 +150,8 @@ export function defaultCrisisState() {
       containerRestore: [],
       chargeThrottleUntil: 0,
       coolBoostUntil: 0,
+      sensorDriftUntil: 0,
+      diet: null,
     },
   };
 }
@@ -158,9 +178,34 @@ function triggerConditionMet(state, ev, clock) {
       return true;
     case 'battery_thermal':
       return state.energy.battery.tempC >= 42;
+    case 'perimeter_breach': {
+      const season = seasonForDay(dayOf(clock)).id;
+      return hour >= 0 && hour < 5 && ['dry_heat', 'heat_wave', 'late_monsoon'].includes(season);
+    }
+    case 'sensor_drift': {
+      const season = seasonForDay(dayOf(clock)).id;
+      return ['monsoon', 'early_dry'].includes(season);
+    }
+    case 'supply_freeze': {
+      const season = seasonForDay(dayOf(clock)).id;
+      return ['storm_season', 'late_monsoon'].includes(season);
+    }
+    case 'blight_outbreak': {
+      const season = seasonForDay(dayOf(clock)).id;
+      if (!['monsoon', 'late_monsoon'].includes(season)) return false;
+      return state.farm.plots.some((p) => !p.dead && p.status === 'growing');
+    }
     default:
       return false;
   }
+}
+
+/** Deterministic target bed for Blight Outbreak (wettest growing bed). */
+function pickBlightPlot(state, clock) {
+  const growing = state.farm.plots.filter((p) => !p.dead && p.status === 'growing');
+  if (!growing.length) return null;
+  const s = mix32(state.meta?.worldSeed >>> 0 || 0, mix32(clock, 0xb11647));
+  return growing[s % growing.length].id;
 }
 
 function rollCrisis(state, ev, clock) {
@@ -186,6 +231,8 @@ export function startCrisis(state, seed, id, events, queued) {
   const clock = state.clockMin;
   const meta = queued?.meta || {};
   if (id === 'service_crash' && !meta.container) meta.container = pickCrashContainer(state, clock);
+  if (id === 'blight_outbreak' && !meta.plotId) meta.plotId = pickBlightPlot(state, clock);
+  if (id === 'sensor_drift') C.effects.sensorDriftUntil = Math.max(C.effects.sensorDriftUntil || 0, clock + 180);
   const durationMin = queued?.durationMin || ev.durationMin || 60;
   C.active = {
     id,
@@ -224,19 +271,25 @@ function enqueueCrisis(state, seed, id, events) {
     if (C.queue.length >= MAX_CRISIS_QUEUE) return false;
     const entry = { id, meta: {} };
     if (id === 'service_crash') entry.meta.container = pickCrashContainer(state, state.clockMin);
+    if (id === 'blight_outbreak') entry.meta.plotId = pickBlightPlot(state, state.clockMin);
     C.queue.push(entry);
     return true;
   }
   return !!startCrisis(state, seed, id, events, null);
 }
 
-function pushRestore(state, key, durationMin) {
+/** Force a relay to `on` for durationMin, then restore its previous state. */
+function scheduleRelay(state, key, on, durationMin) {
   const r = state.energy.relays[key];
-  if (!r || !r.on) return;
+  if (!r || r.on === on) return;
   const list = state.crisis.effects.relayRestore;
   if (list.some((e) => e.key === key)) return;
-  list.push({ key, on: true, untilClock: state.clockMin + durationMin });
-  r.on = false;
+  list.push({ key, on: r.on, untilClock: state.clockMin + durationMin });
+  r.on = on;
+}
+
+function pushRestore(state, key, durationMin) {
+  scheduleRelay(state, key, false, durationMin);
 }
 
 function scheduleContainerRestore(state, name, durationMin) {
@@ -257,6 +310,10 @@ export function choiceAvailability(state, active, choiceId) {
   if (active.id === 'service_crash' && choiceId === 'rollback') {
     const verified = !!(state.ops.restoreDrill && state.ops.restoreDrill.verified);
     if (!verified) return { ok: false, reason: 'not_verified' };
+  }
+  if (active.id === 'blight_outbreak' && choiceId === 'compost') {
+    const b = state.farm.compost && state.farm.compost.batch;
+    if (!b || b.status !== 'ready') return { ok: false, reason: 'no_compost' };
   }
   return { ok: true, reason: null };
 }
@@ -323,6 +380,75 @@ function applyChoice(state, seed, ev, active, choice, events) {
     } else if (choice === 'shade') {
       C.effects.chargeThrottleUntil = clock + 240;
       state.energy.battery.tempC = clamp(state.energy.battery.tempC - 2, 5, 70);
+    }
+    return;
+  }
+
+  if (ev.id === 'perimeter_breach') {
+    if (choice === 'lights') {
+      scheduleRelay(state, 'LIGHTS', true, 240);
+    } else if (choice === 'cameras') {
+      scheduleRelay(state, 'CAMERAS', true, 240);
+      state.operator.stamina = clamp(state.operator.stamina - 1, 0, 100);
+    }
+    return;
+  }
+
+  if (ev.id === 'sensor_drift') {
+    if (choice === 'recalibrate') {
+      C.effects.sensorDriftUntil = 0;
+      state.operator.stamina = clamp(state.operator.stamina - 2, 0, 100);
+      addOperatorXp(state, 8, events);
+    }
+    return;
+  }
+
+  if (ev.id === 'supply_freeze') {
+    if (choice === 'ration') {
+      const existing = C.effects.diet;
+      if (existing && existing.untilClock > clock) {
+        existing.untilClock = clock + 7 * 1440;
+      } else {
+        C.effects.diet = { untilClock: clock + 7 * 1440, kcal: state.food.dailyBurnKcal };
+        state.food.dailyBurnKcal = Math.round(state.food.dailyBurnKcal * 0.85);
+      }
+      state.operator.stress = clamp(state.operator.stress + 4, 0, 100);
+    } else if (choice === 'trade') {
+      const L = state.farm.livestock;
+      state.food.kcalDry = Math.max(0, state.food.kcalDry - 2000);
+      L.feedKg = Math.min(L.feedMaxKg, L.feedKg + 8);
+    } else if (choice === 'forage') {
+      state.food.kcalDry += 3600;
+      state.operator.stamina = clamp(state.operator.stamina - 18, 0, 100);
+      state.operator.stress = clamp(state.operator.stress + 8, 0, 100);
+      state.operator.focus = clamp(state.operator.focus - 4, 5, 100);
+    }
+    return;
+  }
+
+  if (ev.id === 'blight_outbreak') {
+    const plot = state.farm.plots.find((p) => p.id === active.meta.plotId);
+    if (choice === 'isolate') {
+      if (plot && !plot.dead) plot.health = clamp(plot.health - 6, 0, 100);
+      state.operator.stamina = clamp(state.operator.stamina - 3, 0, 100);
+    } else if (choice === 'compost') {
+      if (plot && !plot.dead) {
+        plot.n = Math.min(100, plot.n + 10);
+        plot.p = Math.min(100, plot.p + 10);
+        plot.k = Math.min(100, plot.k + 10);
+        plot.health = Math.min(100, plot.health + 8);
+      }
+      state.farm.compost.batch = null;
+      state.stats.compostApplied = (state.stats.compostApplied || 0) + 1;
+    } else if (choice === 'burn') {
+      if (plot) {
+        plot.status = 'fallow';
+        plot.dead = false;
+        plot.growth = 0;
+        plot.health = 70;
+        plot.harvestedClock = clock;
+      }
+      state.stats.cropsLost = (state.stats.cropsLost || 0) + 1;
     }
   }
 }
@@ -403,6 +529,12 @@ export function stepEvents(state, seed, events) {
   if (C.active && clock >= C.active.deadlineClock) {
     const res = resolveCrisis(state, seed, C.active.defaultChoice, { timeout: true });
     for (const e of res.events) if (events) events.push(e);
+  }
+
+  // 2b) restore the normal diet after a rationing period ends
+  if (fx.diet && clock >= fx.diet.untilClock) {
+    if (Number.isFinite(fx.diet.kcal)) state.food.dailyBurnKcal = fx.diet.kcal;
+    fx.diet = null;
   }
 
   // 3) promote the next queued incident when idle

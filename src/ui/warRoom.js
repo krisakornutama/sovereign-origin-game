@@ -2,7 +2,7 @@
 // night-vision CCTV bound to live state (CAMERAS relay, blackout, weather), live alert
 // fanout log, time-to-power-failure metrics and the Phase-2 decision-matrix preview.
 
-import { t, alertText, getLang } from '../i18n.js';
+import { t, alertText, getLang, plotName } from '../i18n.js';
 import { dayOf, fmtHM, fmtW, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
@@ -148,9 +148,12 @@ export function createWarRoom(container, ctx) {
   let lastMatrixSig = '';
 
   function crisisDesc(state, ev, active) {
-    const params = { container: (active && active.meta && active.meta.container) || '—' };
-    const k = `crisis.${ev.id}.desc`;
-    return t(k, params);
+    const meta = (active && active.meta) || {};
+    const params = {
+      container: meta.container || '—',
+      plot: meta.plotId ? plotName(meta.plotId, state) : '—',
+    };
+    return t(`crisis.${ev.id}.desc`, params);
   }
 
   function computeBanner(state) {
@@ -217,7 +220,7 @@ export function createWarRoom(container, ctx) {
         const avail = choiceAvailability(state, active, c.id);
         const unavailable = !avail.ok;
         const icoName = CHOICE_ICONS[c.id] || 'arrow';
-        const hint = unavailable ? t('war.matrix.needVerified') : '';
+        const hint = unavailable ? t(avail.reason === 'no_compost' ? 'war.matrix.needCompost' : 'war.matrix.needVerified') : '';
         return `
           <button class="dm-btn ${unavailable ? 'is-disabled' : ''}" data-action="crisis-choice" data-id="${esc(c.id)}" ${unavailable ? 'disabled' : ''} title="${esc(hint)}${esc(hint ? '' : t('war.crisis.resolve'))}">
             <span class="dm-ico">${icon(icoName)}</span>

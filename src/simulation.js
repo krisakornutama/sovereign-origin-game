@@ -448,9 +448,14 @@ function stepFarm(state, seed, wx, hour, events) {
   }
 
   // Crop growth, nutrient consumption, health
+  const blightPlot = state.crisis && state.crisis.active && state.crisis.active.id === 'blight_outbreak'
+    ? state.crisis.active.meta && state.crisis.active.meta.plotId
+    : null;
   for (const plot of farm.plots) {
     if (plot.dead) continue;
     if (plot.status === 'growing') {
+      // Blight Outbreak: the infected bed keeps losing health until the player responds (or it times out).
+      if (blightPlot && plot.id === blightPlot) plot.health = Math.max(0, plot.health - 0.04);
       const m = plot.moisture;
       let comfort;
       if (m < 28) comfort = 0.1; // severe drought — crop dies within ~1.5 days unless watered

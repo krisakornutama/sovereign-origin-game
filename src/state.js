@@ -328,6 +328,9 @@ export function hydrateState(raw, seed) {
   if (!Array.isArray(cr.effects.containerRestore)) cr.effects.containerRestore = [];
   if (!Number.isFinite(cr.effects.chargeThrottleUntil)) cr.effects.chargeThrottleUntil = fxDef.chargeThrottleUntil;
   if (!Number.isFinite(cr.effects.coolBoostUntil)) cr.effects.coolBoostUntil = fxDef.coolBoostUntil;
+  if (!Number.isFinite(cr.effects.sensorDriftUntil)) cr.effects.sensorDriftUntil = fxDef.sensorDriftUntil;
+  if (cr.effects.diet && (!Number.isFinite(cr.effects.diet.untilClock) || !Number.isFinite(cr.effects.diet.kcal))) cr.effects.diet = null;
+  if (cr.effects.diet === undefined) cr.effects.diet = null;
   // Keep old saves' LEVEL consistent with XP (e.g. XP 880 was stuck at LV 1).
   raw.operator.level = levelForXp(raw.operator.xp);
   if (raw.settings) {

@@ -710,6 +710,66 @@ function drawCrisisOverlay(ctx, w, h, t, crisis) {
     ctx.strokeStyle = `rgba(239, 68, 68, ${0.6 + 0.35 * pulse})`;
     ctx.lineWidth = 7;
     ctx.strokeRect(3.5, 3.5, w - 7, h - 7);
+  } else if (crisis === 'perimeter_breach') {
+    // amber motion-detection box sweeping across the yard + alert frame
+    const bx = w * (0.18 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.9)));
+    const by = h * 0.58 + Math.sin(t * 1.7) * 8;
+    const bw = w * 0.16;
+    const bh = h * 0.18;
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.7 + 0.3 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+    ctx.font = `10px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`MOTION ${(0.72 + 0.26 * pulse).toFixed(2)}`, bx - bw / 2, by - bh / 2 - 4);
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.5 + 0.3 * pulse})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+  } else if (crisis === 'sensor_drift') {
+    // unsynced telemetry: thin horizontal static lines + amber flicker
+    for (let i = 0; i < 10; i++) {
+      const y = prand(Math.floor(t * 5) + i * 7) * h;
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.05 + prand(i + Math.floor(t * 5)) * 0.09})`;
+      ctx.fillRect(0, y, w, 1.5);
+    }
+    if (Math.sin(t * 11) > 0.82) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.35 + 0.25 * pulse})`;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+  } else if (crisis === 'supply_freeze') {
+    // cold blue vignette: supply route cut, stores held
+    const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, h * 0.85);
+    g.addColorStop(0, 'rgba(59, 130, 246, 0)');
+    g.addColorStop(1, `rgba(59, 130, 246, ${0.22 + 0.1 * pulse})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = `rgba(96, 165, 250, ${0.45 + 0.25 * pulse})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+  } else if (crisis === 'blight_outbreak') {
+    // sickly green patches drifting over the beds + amber watch frame
+    for (let i = 0; i < 5; i++) {
+      const px = w * (0.1 + prand(i * 3.1 + Math.floor(t * 0.4)) * 0.8);
+      const py = h * (0.6 + prand(i * 5.7 + Math.floor(t * 0.4)) * 0.3);
+      const pr = Math.max(16, h * 0.07) * (0.8 + prand(i * 2.3) * 0.6);
+      const g = ctx.createRadialGradient(px, py, 1, px, py, pr);
+      g.addColorStop(0, `rgba(132, 204, 22, ${0.28 + 0.1 * pulse})`);
+      g.addColorStop(1, 'rgba(132, 204, 22, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(250, 204, 21, ${0.45 + 0.3 * pulse})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
   }
 }
 

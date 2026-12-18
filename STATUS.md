@@ -1,7 +1,7 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Phase 2 P2.1–P2.6 — 4 เหตุการณ์หลัก)
-> สถานะปัจจุบัน: **P1 = ✅ playable skeleton · P2 = 🟡 กำลังทำ (4/8 crisis events)** — `aef3f97` ขึ้น origin/main แล้ว; งาน P2 อยู่ใน working tree (ยังไม่ commit)
+> อัปเดตล่าสุด: 2026-12-18 (Phase 2 ครบ 8 เหตุการณ์)
+> สถานะปัจจุบัน: **P1 = ✅ playable skeleton · P2 = ✅ Crisis & Ops Loop (8/8 crisis events)** — commit ล่าสุดขึ้น origin/main แล้ว
 
 ## TL;DR สำหรับ agent คนถัดไป
 
@@ -56,3 +56,12 @@
 - `hydrateState` เติม/ซ่อม `crisis.*` และ `energy.battery.tempC` สำหรับ save เก่า
 - ตรวจแล้ว: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway ~43.8d, 0 blackouts, crises 69), QA 6 แท็บ 1440/900/1280 ไม่มี console error; `.qa/run-p2.mjs` ยืนยัน active crisis ล้นจอ 0, เลือก manual แล้วจบวิกฤต, confirm modal หยุดเวลา (06:01→06:01) แล้วเดินต่อหลังยืนยัน
 - ยังไม่ทำรอบนี้: 4 เหตุการณ์ที่เหลือ (Perimeter Breach, Sensor Drift, Supply Freeze, Blight Outbreak)
+
+## อัปเดต 2026-12-18 — Phase 2 ครบ 8 เหตุการณ์ (ปิดเฟส 2)
+
+- **Perimeter Breach** (กลางคืน 00:00–05:00 ฤดู dry_heat/heat_wave/late_monsoon): เปิดไฟ LIGHTS หรือ CAMERAS บังคับ 240 นาที แล้วคืนสถานะเดิม; ignore = ไม่ทำอะไร
+- **Sensor Drift** (ฤดู monsoon/early_dry): ค่า `SOIL_MOISTURE` ที่ rule engine อ่านสูงกว่าจริง +8% จนถึง 180 นาที หรือจนกว่าจะ recalibrate (ได้ XP +8); ignore ปล่อยให้หมดเอง
+- **Supply Freeze** (storm_season/late_monsoon): ration ลด `dailyBurnKcal` 15% เป็นเวลา 7 วันแล้วคืนค่าเดิม; trade แลกอาหารแห้ง 2,000 kcal เป็นอาหารไก่ 8 กก.; forage เพิ่มอาหารแห้ง 3,600 kcal แต่ stamina −18, stress +8
+- **Blight Outbreak** (monsoon/late_monsoon และมีแปลงกำลังโต): เลือกแปลงเป้าหมายแบบ deterministic, ระหว่างวิกฤตแปลงเสีย health −0.04/นาที; isolate health −6, compost ใช้ปุ๋ยหมักพร้อมใช้ (+10 NPK, +8 health, ปุ่มปิดถ้าไม่มี), burn ทำให้แปลงเป็น fallow + นับ cropsLost
+- CAM-01 overlay เพิ่ม 4 แบบตามวิกฤต; i18n TH/EN ครบ; `hydrateState` รองรับ `effects.sensorDriftUntil` และ `effects.diet`
+- ตรวจแล้ว: `npm test` 41/41, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (runway 57.0d, 0 blackout, crises 119, ไม่มี NaN); QA 6 แท็บ 1440×900 ไม่ล้นจอ ไม่มี console error; `.qa/run-p2.mjs` ยืนยัน blight แสดงชื่อแปลง + ปุ่ม compost ปิดพร้อมเหตุผล

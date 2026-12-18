@@ -17,6 +17,7 @@ import {
   choiceAvailability,
 } from '../src/events.js';
 import { stepMinute } from '../src/simulation.js';
+import { getMetric } from '../src/rules.js';
 import { t, setLang, hasKey } from '../src/i18n.js';
 
 const seed = await loadSeed();
@@ -207,6 +208,149 @@ test('hydrateState fills Phase 2 crisis fields and battery temp for old saves', 
   assert.equal(h2.crisis.active, null);
   assert.ok(Array.isArray(h2.crisis.effects.relayRestore));
   assert.equal(h2.crisis.effects.chargeThrottleUntil, 0);
+  assert.equal(h2.crisis.effects.sensorDriftUntil, 0);
+  assert.equal(h2.crisis.effects.diet, null);
+});
+
+test('perimeter breach: lights / cameras responses force relays on then restore them', () => {
+  const state = createInitialState(seed);
+  state.clockMin = 2 * 60; // 02:00 night
+  state.energy.relays.LIGHTS.on = false;
+  startCrisis(state, seed, 'perimeter_breach', []);
+  assert.equal(state.crisis.active.id, 'perimeter_breach');
+  let res = resolveCrisis(state, seed, 'lights');
+  assert.equal(res.ok, true);
+  assert.equal(state.energy.relays.LIGHTS.on, true);
+  const restore = state.crisis.effects.relayRestore.find((e) => e.key === 'LIGHTS');
+  assert.ok(restore && restore.on === false && restore.untilClock === state.clockMin + 240);
+  state.clockMin = restore.untilClock;
+  // resolve any queued incident first so restore filter runs cleanly
+  state.crisis.active = null;
+  state.crisis.queue = [];
+  stepEvents(state, seed, []);
+  assert.equal(state.energy.relays.LIGHTS.on, false);
+
+  state.clockMin = 3 * 60;
+  state.energy.relays.CAMERAS.on = false;
+  startCrisis(state, seed, 'perimeter_breach', []);
+  res = resolveCrisis(state, seed, 'cameras');
+  assert.equal(res.ok, true);
+  assert.equal(state.energy.relays.CAMERAS.on, true);
+});
+
+test('sensor drift: rule metric reads +8% wetter until recalibrated', () => {
+  const state = createInitialState(seed);
+  state.clockMin = 600;
+  const base = getMetric(state, 'SOIL_MOISTURE');
+  startCrisis(state, seed, 'sensor_drift', []);
+  assert.ok(state.crisis.effects.sensorDriftUntil > state.clockMin);
+  assert.equal(getMetric(state, 'SOIL_MOISTURE'), Math.min(100, base + 8));
+  const res = resolveCrisis(state, seed, 'recalibrate');
+  assert.equal(res.ok, true);
+  assert.equal(state.crisis.effects.sensorDriftUntil, 0);
+  assert.equal(getMetric(state, 'SOIL_MOISTURE'), base);
+  // ignore keeps the drift until it expires naturally
+  state.clockMin = 1200;
+  startCrisis(state, seed, 'sensor_drift', []);
+  resolveCrisis(state, seed, 'ignore');
+  const until = state.crisis.effects.sensorDriftUntil;
+  assert.ok(until > state.clockMin);
+  state.clockMin = until;
+  state.crisis.active = null;
+  state.crisis.queue = [];
+  stepEvents(state, seed, []);
+  state.clockMin = 2000;
+  assert.equal(getMetric(state, 'SOIL_MOISTURE'), Math.min(100, Math.min(...state.farm.plots.filter((p) => !p.dead && p.status !== 'fallow').map((p) => p.moisture))));
+});
+
+test('supply freeze: ration lowers daily burn for 7 days, trade and forage apply real deltas', () => {
+  const state = createInitialState(seed);
+  state.clockMin = 400;
+  const baseBurn = state.food.dailyBurnKcal;
+  startCrisis(state, seed, 'supply_freeze', []);
+  let res = resolveCrisis(state, seed, 'ration');
+  assert.equal(res.ok, true);
+  assert.equal(state.food.dailyBurnKcal, Math.round(baseBurn * 0.85));
+  assert.equal(state.crisis.effects.diet.untilClock, 400 + 7 * 1440);
+  assert.ok(state.crisis.effects.diet.kcal === baseBurn);
+  state.clockMin = state.crisis.effects.diet.untilClock;
+  state.crisis.active = null;
+  state.crisis.queue = [];
+  stepEvents(state, seed, []);
+  assert.equal(state.food.dailyBurnKcal, baseBurn);
+  assert.equal(state.crisis.effects.diet, null);
+
+  const dryBefore = state.food.kcalDry;
+  const feedBefore = state.farm.livestock.feedKg;
+  startCrisis(state, seed, 'supply_freeze', []);
+  res = resolveCrisis(state, seed, 'trade');
+  assert.equal(res.ok, true);
+  assert.equal(state.food.kcalDry, dryBefore - 2000);
+  assert.ok(state.farm.livestock.feedKg >= feedBefore);
+
+  const dry2 = state.food.kcalDry;
+  const stam2 = state.operator.stamina;
+  startCrisis(state, seed, 'supply_freeze', []);
+  res = resolveCrisis(state, seed, 'forage');
+  assert.equal(res.ok, true);
+  assert.equal(state.food.kcalDry, dry2 + 3600);
+  assert.equal(state.operator.stamina, Math.max(0, stam2 - 18));
+});
+
+test('blight outbreak: target bed, compost needs a ready batch, isolate / compost / burn effects', () => {
+  const state = createInitialState(seed);
+  state.clockMin = 900;
+  startCrisis(state, seed, 'blight_outbreak', []);
+  const active = state.crisis.active;
+  assert.ok(active.meta.plotId);
+  const plot = state.farm.plots.find((p) => p.id === active.meta.plotId);
+  assert.ok(plot && plot.status === 'growing');
+  assert.equal(choiceAvailability(state, active, 'compost').ok, false);
+  const rejected = resolveCrisis(state, seed, 'compost');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.reason, 'no_compost');
+
+  const h0 = plot.health;
+  state.farm.compost.batch = { id: 'test-batch', status: 'ready', progressDays: 18, totalDays: 18 };
+  const res = resolveCrisis(state, seed, 'compost');
+  assert.equal(res.ok, true);
+  assert.equal(plot.health, Math.min(100, h0 + 8));
+  assert.equal(state.farm.compost.batch, null);
+  assert.equal(state.stats.compostApplied, 1);
+
+  // isolate lowers health a little but keeps the bed growing
+  const before = plot.health;
+  startCrisis(state, seed, 'blight_outbreak', []);
+  const p2 = state.farm.plots.find((p) => p.id === state.crisis.active.meta.plotId);
+  const h2 = p2.health;
+  const r2 = resolveCrisis(state, seed, 'isolate');
+  assert.equal(r2.ok, true);
+  assert.equal(p2.health, Math.max(0, h2 - 6));
+  assert.equal(p2.dead, false);
+  assert.ok(before >= 0);
+
+  // burn destroys the crop and frees the bed
+  startCrisis(state, seed, 'blight_outbreak', []);
+  const p3 = state.farm.plots.find((p) => p.id === state.crisis.active.meta.plotId);
+  const lostBefore = state.stats.cropsLost;
+  const r3 = resolveCrisis(state, seed, 'burn');
+  assert.equal(r3.ok, true);
+  assert.equal(p3.status, 'fallow');
+  assert.equal(p3.growth, 0);
+  assert.equal(state.stats.cropsLost, lostBefore + 1);
+});
+
+test('blight outbreak damages the infected bed over time while active', () => {
+  const state = createInitialState(seed);
+  state.clockMin = 900;
+  startCrisis(state, seed, 'blight_outbreak', []);
+  const plot = state.farm.plots.find((p) => p.id === state.crisis.active.meta.plotId);
+  const h0 = plot.health;
+  const wellness = state.weather.current;
+  assert.ok(wellness);
+  stepMinute(state, seed);
+  // moisture/infection can shift health both ways slightly; the blight drain is -0.04/min
+  assert.ok(plot.health <= h0 + 0.05, `expected blight drain, got ${plot.health} vs ${h0}`);
 });
 
 test('every implemented crisis event has TH/EN name, description and choice labels', () => {

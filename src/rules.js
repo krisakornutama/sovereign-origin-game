@@ -84,7 +84,11 @@ export function getMetric(state, metric) {
     case 'SOIL_MOISTURE': {
       const plots = state.farm.plots.filter((p) => !p.dead && p.status !== 'fallow');
       if (!plots.length) return 100;
-      return Math.min(...plots.map((p) => p.moisture));
+      let m = Math.min(...plots.map((p) => p.moisture));
+      // Sensor Drift crisis: the rule engine reads wetter soil than reality (+8%) until recalibrated.
+      const fx = state.crisis && state.crisis.effects;
+      if (fx && Number(fx.sensorDriftUntil) > state.clockMin) m = Math.min(100, m + 8);
+      return m;
     }
     case 'TIME_HOUR':
       return ((state.clockMin % 1440) + 1440) % 1440 / 60;

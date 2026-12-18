@@ -42,6 +42,7 @@ const DICT = {
   'top.mute': ['ปิดเสียง', 'Mute'],
   'top.unmute': ['เปิดเสียง', 'Unmute'],
   'top.lang': ['ภาษา', 'Language'],
+  'top.about': ['เกี่ยวกับเกม', 'About'],
   'top.dayUnit': ['ว.', 'd'],
   'weather.SUNNY': ['แดดจัด', 'SUNNY'],
   'weather.CLOUDY': ['มีเมฆ', 'CLOUDY'],
@@ -113,6 +114,11 @@ const DICT = {
   'toast.rule_not_custom': ['กฎตั้งต้นลบไม่ได้ — ปิดสวิตช์แทนได้', 'Default rules cannot be deleted — toggle them off instead'],
   'toast.rule_bad': ['ข้อมูลกฎไม่ครบหรือไม่ถูกต้อง', 'Rule input is incomplete or invalid'],
   'toast.rule_oscillation': ['กฎสลับรีเลย์ไปมาถี่เกินไป — ยังไม่บันทึก ปรับเงื่อนไขก่อน', 'Rule switches relays too often — not saved; adjust the conditions'],
+  'toast.save_exported': ['ดาวน์โหลดไฟล์เซฟแล้ว — เก็บไว้สำรองหรือย้ายเครื่องได้', 'Save file downloaded — keep it as a backup or move it to another device'],
+  'toast.save_export_failed': ['ส่งออกไฟล์เซฟไม่สำเร็จ', 'Could not export the save file'],
+  'toast.save_imported': ['นำเข้าเซฟแล้ว — เล่นต่อจากวันที่บันทึกไว้', 'Save imported — continuing from the saved day'],
+  'toast.save_import_bad': ['ไฟล์เซฟไม่ถูกต้อง เกมไม่รองรับ หรือข้อมูลเสียหาย', 'Invalid save file, unsupported version or corrupted data'],
+  'toast.gamepad_connected': ['เชื่อมต่อเกมแพดแล้ว — A ยืนยัน · B ถอยกลับ · START พักเกม · LB/RB สลับแท็บ', 'Gamepad connected — A confirm · B back · START pause · LB/RB switch tabs'],
 
   // ── COMMAND ────────────────────────────────────────────────────
   'cmd.kpi.runway': ['SURVIVAL RUNWAY', 'SURVIVAL RUNWAY'],
@@ -594,14 +600,16 @@ const DICT = {
 
   // ── Settings + achievements ────────────────────────────────────
   'life.settings.title': ['SYSTEM SETTINGS', 'SYSTEM SETTINGS'],
-  'life.settings.sub': ['SEED · VOLUME · MOTION', 'SEED · VOLUME · MOTION'],
+  'life.settings.sub': ['SEED · VOLUME · MOTION · SAVE', 'SEED · VOLUME · MOTION · SAVE'],
   'life.settings.seed': ['RUN SEED', 'RUN SEED'],
   'life.settings.seedHint': ['seed ประจำรอบนี้ — สุ่มใหม่ทุกครั้งที่เริ่มเกมใหม่ (อากาศและวิกฤตจะต่างกัน)', 'Seed for this run — rerolled on every New Game (weather and crises differ)'],
   'life.settings.volume': ['VOLUME', 'VOLUME'],
   'life.settings.motion': ['REDUCE MOTION', 'REDUCE MOTION'],
   'life.settings.motionOn': ['ON', 'ON'],
   'life.settings.motionOff': ['OFF', 'OFF'],
-  'life.settings.hint': ['เสียงเป็นคลื่นสังเคราะห์ ตั้งระดับเสียงได้ที่นี่ · ลดการเคลื่อนไหวจะปิดแอนิเมชันและทรานซิชัน · บันทึกอัตโนมัติ', 'Audio is synthesized; set its level here. Reduce motion disables animations and transitions. Saved automatically.'],
+  'life.settings.export': ['EXPORT SAVE', 'EXPORT SAVE'],
+  'life.settings.import': ['IMPORT SAVE', 'IMPORT SAVE'],
+  'life.settings.hint': ['เสียงเป็นคลื่นสังเคราะห์ ตั้งระดับเสียงได้ที่นี่ · ลดการเคลื่อนไหวจะปิดแอนิเมชันและทรานซิชัน · ส่งออกหรือนำเข้าเซฟเป็นไฟล์ JSON ได้ · บันทึกอัตโนมัติ', 'Audio is synthesized; set its level here. Reduce motion disables animations and transitions. Export or import the run as a JSON file. Saved automatically.'],
   'life.ach.title': ['ACHIEVEMENTS', 'ACHIEVEMENTS'],
   'life.ach.sub': ['{n}/{total} UNLOCKED', '{n}/{total} UNLOCKED'],
   'ach.unlocked': ['ปลดล็อกความสำเร็จ: {name}', 'Achievement unlocked: {name}'],
@@ -646,6 +654,23 @@ const DICT = {
   'ach.blackout_free_30.desc': ['ผ่าน Day 30 โดยไม่เคยมีไฟดับ', 'Reach Day 30 with zero blackouts'],
   'ach.max_skill.name': ['ผู้เชี่ยวชาญ', 'Master Operator'],
   'ach.max_skill.desc': ['ฝึกทักษะใดทักษะหนึ่งจนถึงเลเวลสูงสุด', 'Max out any operator skill'],
+
+  // ── About / Privacy / License modal ────────────────────────────
+  'about.kicker': ['SOVEREIGN ORIGIN OS', 'SOVEREIGN ORIGIN OS'],
+  'about.title': ['เกี่ยวกับเกม', 'About'],
+  'about.close': ['ปิด', 'Close'],
+  'about.version': ['เวอร์ชัน', 'Version'],
+  'about.platform': ['แพลตฟอร์ม', 'Platform'],
+  'about.game.h': ['เกม', 'The game'],
+  'about.game.p': ['เกมจำลองการเอาชีวิตรอดแบบ Diegetic OS — บริหารพลังงานโซลาร์และแบตเตอรี่ ตู้แช่แข็ง ฟาร์ม ปศุสัตว์ ระบบแจ้งเตือน วิกฤตแปดแบบ AI Node และสุขภาวะผู้ควบคุม ให้อยู่รอดครบ 90 วัน ทุกกราฟ แผนผัง และหน้าจอกล้องวาดสดจากข้อมูลจริงใน state ของเกม', 'A diegetic OS survival-simulation — manage solar and battery power, the freezer cold chain, farm beds and livestock, alert fanout, eight crisis events, the local AI Node and operator wellbeing to survive 90 days. Every chart, schematic and camera view is drawn live from real game state.'],
+  'about.controls.p': ['คีย์บอร์ด: 1–6 สลับแท็บ · Space พักหรือเล่นต่อ · Esc ปิดหน้าต่าง · เกมแพด: A ยืนยัน · B ถอยกลับ · START พักเกม · LB/RB สลับแท็บ · D-pad หรืออนาล็อกซ้ายเลื่อนโฟกัส', 'Keyboard: 1–6 switch tabs · Space pause or resume · Esc close dialogs · Gamepad: A confirm · B back · START pause · LB/RB switch tabs · D-pad or left stick move focus'],
+  'about.privacy.h': ['ข้อมูลและความเป็นส่วนตัว', 'Data and privacy'],
+  'about.privacy.p': ['ไม่มีการเก็บ telemetry บัญชี หรือข้อมูลส่วนตัว และเกมไม่เรียกเซิร์ฟเวอร์ภายนอก — เซฟเกมและความสำเร็จเก็บในที่เก็บข้อมูลของเบราว์เซอร์หรือเครื่องนี้เท่านั้น ส่งออกเซฟเป็นไฟล์ JSON เพื่อสำรองหรือย้ายเครื่องได้จากแท็บ LIFE & OPS', 'No telemetry, accounts or personal data are collected, and the game makes no external network requests. Saves and achievements live only in this browser or device storage. Export a JSON save file from the LIFE & OPS tab to back up or move your run.'],
+  'about.license.h': ['สัญญาอนุญาตและซอร์สโค้ด', 'License and source'],
+  'about.license.p': ['Sovereign Origin OS เป็นซอฟต์แวร์อิสระภายใต้สัญญาอนุญาต AGPL-3.0-only — คุณตรวจสอบ แก้ไข และเผยแพร่ต่อได้ภายใต้เงื่อนไขเดียวกัน ซอร์สโค้ดเต็มเปิดเผยสาธารณะ และเกมทำงานออฟไลน์ได้โดยไม่ต้องพึ่งบริการภายนอก', 'Sovereign Origin OS is free software under the AGPL-3.0-only license — you may inspect, modify and redistribute it under the same terms. The full source is public, and the game runs fully offline with no external services.'],
+  'about.license.source': ['ซอร์สโค้ดบน GitHub', 'Source code on GitHub'],
+  'about.license.agpl': ['ข้อความสัญญาอนุญาต AGPL-3.0', 'AGPL-3.0 license text'],
+  'about.license.upstream': ['โปรเจกต์ต้นทาง sovereign-origin', 'Upstream project sovereign-origin'],
 };
 
 export function hasKey(key) {

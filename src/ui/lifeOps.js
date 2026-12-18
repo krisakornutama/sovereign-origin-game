@@ -166,6 +166,11 @@ export function createLifeOps(container, ctx) {
           <span class="set-label">${t('life.settings.motion')}</span>
           <button class="btn btn-sm set-toggle" data-action="toggle-reduce-motion" data-b="setMotionBtn" aria-pressed="false">–</button>
         </div>
+        <div class="set-save-row">
+          <button class="btn btn-sm btn-cyan" data-action="export-save">${icon('download')}${t('life.settings.export')}</button>
+          <button class="btn btn-sm" data-action="import-save">${icon('upload')}${t('life.settings.import')}</button>
+          <input type="file" data-input="import-save" accept=".json,application/json" hidden />
+        </div>
         <div class="life-hint">${t('life.settings.hint')}</div>
       </div>
     </section>

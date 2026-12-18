@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Sovereign Origin OS",
+  "short_name": "Sovereign Origin",
+  "description": "Diegetic OS survival-simulation dashboard: solar + battery microgrid, freezer cold chain, farm beds, alert fanout, local AI node and operator wellbeing. Offline-first, zero dependencies.",
+  "lang": "th",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0b0d0f",
+  "theme_color": "#0b0d0f",
+  "categories": ["games", "simulation"],
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

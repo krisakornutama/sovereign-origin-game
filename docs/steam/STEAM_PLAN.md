@@ -1,6 +1,6 @@
 # Steam Commercial Release Plan — Sovereign Origin OS
 
-> เจ้าของแผน: Project Manager (AI) · เริ่ม: 2026-12-18 · สถานะ: **Sprint S1 เสร็จ (พร้อม commit)**
+> เจ้าของแผน: Project Manager (AI) · เริ่ม: 2026-12-18 · สถานะ: **Sprint S2 เสร็จ (commit `feat(s2)`) — ถัดไป S3 Desktop wrapper**
 > เอกสารประกอบ: `docs/STEAM_LAUNCH_CHECKLIST.md` (checklist ลงลึกทุกขั้นตอน), `QUEUE.md` (คิวงาน), `STATUS.md` (สถานะล่าสุด)
 > เป้าหมาย: นำเกมเว็บ static ที่เสร็จแล้ว (P1–P4 + Minimal Industrial Console UI) ขึ้นขายบน **Steam** แบบเชิงพาณิชย์ โดยคงข้อจำกัดหลักของเกม — vanilla HTML/CSS/JS ES Modules, runtime 0 dependency, ไม่มี build step สำหรับตัวเกม, ไม่มีภาพ raster ในเกม
 
@@ -25,11 +25,12 @@
 | Random seed ต่อรอบ | ✅ S1 | `randomSeedInt()` ทุก New Game, แสดง `RUN SEED` + ใน end modal (อากาศ/วิกฤต/สุ่มเหตุการณ์ต่างกันทุกครั้ง) |
 | Settings (volume / reduce motion) | ✅ S1 | การ์ด SYSTEM SETTINGS, persist ใน save, `AudioEngine.setVolume`, `data-reduce-motion` |
 | เอกสารแผน/ร้านค้า | ✅ S1 | เอกสารนี้ + `docs/STEAM_LAUNCH_CHECKLIST.md` |
-| Save export/import | ⏳ S2 | ยังไม่มี — ต้องมีก่อนเปิด public demo/Steam Next Fest |
-| PWA + CSP | ⏳ S2 | service worker + `<meta http-equiv="Content-Security-Policy">` |
-| Gamepad / Steam Deck | ⏳ S2 | ยังเล่นได้ด้วยคีย์บอร์ด/เมาส์เท่านั้น |
-| Wrapper เดสก์ท็อป (`.exe`) | ⏳ S3 | ยังไม่มี |
-| Privacy policy / About-Source page | ⏳ S3 | ต้องมีหน้าในเกม + URL สาธารณะ |
+| Save export/import | ✅ S2 | `src/saveio.js`: envelope `sovereign-origin-save` v1 + รับ bare save, ตรวจด้วย `hydrateState`/`hydrateAchievements`, ไฟล์เสียไม่แตะ state |
+| PWA + CSP | ✅ S2 | `manifest.webmanifest` + SVG icon, `sw.js` cache `sovereign-origin-os-v1` 39 รายการ (stale-while-revalidate), CSP meta 11 directive; ออฟไลน์ reload ได้ |
+| Gamepad / Steam Deck | ✅ S2 | `src/gamepad.js` standard mapping: A ยืนยัน · B ถอยกลับ/ปิด modal · START pause · LB/RB สลับแท็บ · D-pad/อนาล็อกโฟกัส (ring `.is-gp-focus`), ทดสอบ 1280×800 |
+| About / Privacy / License modal | ✅ S2 | ปุ่ม info บน top bar (`src/ui/about.js`, `src/version.js`): หยุดเวลา, ลิงก์ source/LICENSE/upstream, TH/EN |
+| Privacy policy URL สาธารณะ | ⏳ S4 | ทำตอน store page ให้ตรงกับข้อมูลของ wrapper/Steam (ในเกมมีข้อความ privacy ใน About แล้ว) |
+| Wrapper เดสก์ท็อป (`.exe`) | ⏳ S3 | ยังไม่มี — แนะนำ Electron |
 | Store assets / trailer | ⏳ S4 | capsule/logo/screenshot/trailer ยังไม่มี |
 | Steamworks account/depot | ⏳ S4–S5 | ยังไม่เริ่ม |
 
@@ -38,7 +39,7 @@
 ### M0 — Baseline (เสร็จก่อนหน้า)
 - P1–P4 + Minimal Industrial Console UI pushed ที่ `origin/main` (baseline `4acc348`)
 
-### M1 — S1: Platform-ready game core ✅ (Sprint นี้)
+### M1 — S1: Platform-ready game core ✅ (2026-12-18)
 - [x] `src/achievements.js`: 20 achievements, predicate จาก stat/state จริง, global store แยกคีย์ `sovereign-origin-os.achievements.v1` (ไม่ถูกล้างตอน New Game), toast + เสียง
 - [x] `src/platform.js`: bridge `window.SovereignPlatform` v1 (`ready`, `unlockAchievement`, `setStat`, `quit`) แบบ no-op บนเว็บ, กัน exception
 - [x] seed สุ่มต่อ New Game + แสดงใน LIFE & OPS และ end modal
@@ -48,16 +49,16 @@
 - [x] tests `tests/achievements.test.mjs`
 - **Exit criteria:** `npm test` ผ่าน, `npm run check` ผ่าน, layout 6 แท็บ × 3 ขนาดไม่ล้นจอ, ไม่มี console error
 
-### M2 — S2: Web release polish
-- [ ] Save export/import (ดาวน์โหลด/อัปโหลด JSON, ตรวจ schema ผ่าน `hydrateState`)
-- [ ] PWA: `manifest.webmanifest`, service worker cache-first, ไอคอน vector/data-URI, CSP (`default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'`)
-- [ ] Gamepad API + Steam Deck: โฟกัส/นำทางด้วยปุ่มอนาล็อก, A=pick, B=close modal, bumpers=สลับแท็บ; ทดสอบ 1280×800 อ่านง่ายบนจอ 7"
-- [ ] About / Privacy / License modal ในเกม (ลิงก์ source, `LICENSE`, privacy policy)
-- [ ] `STATUS.md` หัวไฟล์ใหม่ + commit QA harness (.qa scripts) เข้า repo หรือ `scripts/qa/`
-- **Exit criteria:** Lighthouse PWA installable, เล่นจบด้วยเกมแพดได้, export/import round-trip ผ่าน
+### M2 — S2: Web release polish ✅ (2026-12-18)
+- [x] Save export/import: `src/saveio.js` — export envelope `{format:'sovereign-origin-save', formatVersion:1, appVersion, exportedAt, save, achievements}` ดาวน์โหลดเป็น `sovereign-origin-save-0x<SEED>-dayNN.json`; import รับได้ทั้ง envelope และ bare save, validate ผ่าน `hydrateState()`/`hydrateAchievements()`, merge achievements (ไม่ลบของเดิม), ไฟล์ผิดรูปแบบ → toast + state เดิมไม่เปลี่ยน
+- [x] PWA: `manifest.webmanifest` (standalone, relative `./`), `assets/icon.svg` (vector), `sw.js` precache 39 รายการใน cache `sovereign-origin-os-v1` + stale-while-revalidate, CSP meta 11 directive (`default-src 'self'` … `worker-src 'self'`), ลงทะเบียน SW เฉพาะ http/https; offline reload ผ่าน SW, request ที่ไม่ถูก cache → 503
+- [x] Gamepad API + Steam Deck: `src/gamepad.js` (`readGamepadActions`, `createGamepadNav`) poll ต่อ animation frame — standard mapping A=ยืนยัน, B=ถอยกลับ/ปิด modal, START=pause, LB/RB=สลับแท็บ (วน), D-pad/left stick=เลื่อนโฟกัสแบบทิศทาง (deadzone 0.55, repeat 420/130ms), ring `.is-gp-focus` และ A ครั้งแรกใน modal แค่เลื่อนโฟกัสก่อน; ทดสอบ 1280×800
+- [x] About / Data & Privacy / License modal ในเกม: ปุ่ม info บน top bar → `src/ui/about.js` + `src/version.js` (`APP_VERSION` ตรง `package.json`, `SOURCE_URL`, `LICENSE_URL`, `UPSTREAM_URL`), หยุดเวลาเกมขณะเปิด, ลิงก์เปิดแท็บใหม่ `noopener noreferrer`, TH/EN ครบ, พอดี 1440×900 + 1280×800; หน้า privacy สาธารณะย้ายไป M4 ตอน store page
+- [x] `STATUS.md` หัวไฟล์ตรงสถานะ + QA harness เข้า repo ที่ `scripts/qa/` (`cdp.mjs` zero-dep CDP driver, `run-layout.mjs`, `run-s1.mjs`, `run-s2.mjs`); artifact (profile/ภาพ/ดาวน์โหลด) อยู่ `.qa/` ซึ่ง gitignore
+- **Exit criteria:** `npm test` **80/80** (10 ไฟล์) · `npm run check` **176/176** · `npm run sim` PASS · `scripts/qa/run-s2.mjs` **59/59** · `scripts/qa/run-s1.mjs` **26/26** · layout 6 แท็บ × 1440/1920/1280 `docOK=true`, `errors: []` · offline reload + cache 39 รายการ · CSP violations 0 · export→mutate→import round-trip ผ่าน
 
-### M3 — S3: Desktop wrapper + Steamworks integration
-- [ ] ตัดสินใจ wrapper: **Electron (แนะนำ)** vs Tauri — ดู §4
+### M3 — S3: Desktop wrapper + Steamworks integration ⬜ (ถัดไป)
+- [ ] ตัดสินใจ wrapper ครั้งสุดท้าย: **Electron (แนะนำ)** vs Tauri — ดู §4 (เริ่ม skeleton ด้วย Electron ได้ทันที)
 - [ ] โครง `desktop/` แยก build script (ไม่แตะ artifact เว็บ), preload สร้าง `window.SovereignPlatform` ก่อน `main.js`
 - [ ] Save adapter ไฟล์ JSON (`userData`) + migration จาก `localStorage` เดิม
 - [ ] Steamworks: achievements mapping (`ach.*` → API name), stats mapping, Cloud Save (ถ้าเลือกใช้)
@@ -84,7 +85,7 @@
 | AGPL license รวม | ต้องรวม `LICENSE` Electron + `LICENSES.chromium.html` | ต้องรวม license ของ Tauri/WebView2 |
 
 **คำแนะนำ:** เริ่มด้วย **Electron** เพราะเป็น static game ที่พึ่ง Canvas/WebAudio/DOM และ save ผ่าน `localStorage` — Electron ให้ runtime เดียวกันทุกเครื่อง ลดความเสี่ยง save หาย/หน้าตาเพี้ยน; ยอมรับขนาดไฟล์ที่ใหญ่ขึ้นเพื่อความเสถียรก่อนขาย (ประเมิน Tauri ใหม่หลัง v1.0 ถ้าต้องการลดขนาด)
-**Deadline ตัดสินใจ:** ก่อนเริ่ม S3 (หลัง S2 ปิด)
+**Deadline ตัดสินใจ:** ก่อนเริ่ม S3 (หลัง S2 ปิด) — S2 ปิดแล้ว 2026-12-18; เริ่ม S3 ด้วย Electron skeleton ก่อน
 
 ## 5. Pricing & Regional Strategy
 
@@ -128,8 +129,9 @@ window.SovereignPlatform = {
 - Save run อยู่ที่ `localStorage['sovereign-origin-os.save.v1']`, `SAVE_VERSION = 1`, hydrate ซ่อมฟิลด์ใหม่ให้อัตโนมัติ
 - Achievements แยกคีย์ `sovereign-origin-os.achievements.v1` (global, รอดจาก New Game)
 - Settings ใหม่อยู่ใน `state.settings`: `volume` (0–1, default 0.7), `reduceMotion` (bool, default false) — save เก่าจะถูกเติมค่า default
-- **S2:** export/import JSON ของ save + achievements (ตรวจ schema ด้วย `hydrateState`/`hydrateAchievements`)
-- **S3:** wrapper ย้าย save เป็นไฟล์ JSON ใน `userData` พร้อม migration จาก `localStorage` และรองรับ Steam Cloud ภายหลัง
+- **S2 (ทำแล้ว):** export/import JSON (`src/saveio.js`) — envelope `{format:'sovereign-origin-save', formatVersion:1, appVersion, exportedAt, save, achievements}` รับ bare run save ได้ด้วย; ตรวจ/repaired ผ่าน `hydrateState` + `hydrateAchievements`; error code `empty|json|format|formatVersion|newer|invalid`; `mergeAchievements` รวม unlock เก่า+ใหม่ (เก็บ stamp เดิมถ้ามี); ชื่อไฟล์ `sovereign-origin-save-0x<SEED>-dayNN.json`
+- **S2 (ทำแล้ว):** PWA — `manifest.webmanifest`, `assets/icon.svg`, `sw.js` (cache `sovereign-origin-os-v1` 39 รายการ, stale-while-revalidate, uncached offline → 503, navigate → `index.html`), CSP meta ใน `index.html` 11 directive (`style-src 'self' 'unsafe-inline'` เพราะ inline style attribute; ไม่มี `unsafe-eval`, ไม่มี external origin)
+- **S3:** wrapper ย้าย save เป็นไฟล์ JSON ใน `userData` พร้อม migration จาก `localStorage` (ใช้ `buildExport`/`parseImport` ใน `src/saveio.js` เป็นฐาน) และรองรับ Steam Cloud ภายหลัง
 
 ## 9. QA Matrix (ก่อนขายทุก milestone)
 
@@ -141,9 +143,9 @@ window.SovereignPlatform = {
 | Seed | New Game ได้ seed ใหม่ทุกครั้ง, แสดงใน LIFE & OPS + modal, รีโหลดได้ seed เดิม |
 | Settings | volume เปลี่ยนแล้วมีผลกับ master gain + persist; reduce motion ปิด animation + persist |
 | Audio | Mute ชนะ volume, autoplay ต้องมี user gesture, ไม่ throw ใน Node |
-| Save | reload ต่อเนื่อง, save เก่า hydrate ได้, corrupt JSON ไม่ crash |
-| Controller/Deck | (S2) เล่นจบ/สลับแท็บ/ปิด modal ด้วยเกมแพด, ตัวอักษรอ่านได้ที่ 1280×800 |
-| Offline | ไม่มี request ออกเน็ต (ตรวจใน build wrapper), เปิดจาก `file://`/asar ได้ |
+| Save | reload ต่อเนื่อง, save เก่า hydrate ได้, corrupt JSON ไม่ crash, export→import round-trip คืน seed/clock/settings/rules, ไฟล์ผิดไม่แตะ state (ผ่าน S2) |
+| Controller/Deck | standard gamepad: A ยืนยัน · B ปิด/ถอย · START pause · LB/RB สลับแท็บ · D-pad/อนาล็อกเลื่อน ring, ตัวอักษรอ่านได้ที่ 1280×800 (ผ่าน S2 ด้วย fake pad CDP) |
+| Offline | PWA: reload ออฟไลน์จาก SW cache 39 รายการ, uncached → 503, ไม่มี request ออกนอก origin; wrapper: ตรวจใน Electron build (S3) |
 | Performance | 60fps บนเครื่องสเปกต่ำสุด (CPU อ่อน), ไม่มี memory leak จาก RAF/interval |
 
 ## 10. Marketing Calendar (หลัง M3 เริ่ม)
@@ -171,8 +173,13 @@ window.SovereignPlatform = {
 - ใหม่: `src/achievements.js`, `src/platform.js`, `tests/achievements.test.mjs`, `docs/steam/STEAM_PLAN.md`
 - แก้: `src/util.js` (`randomSeedInt`, `formatSeedInt`), `src/state.js` (`DEFAULT_SETTINGS`, `stats.victories`, hydrate), `src/simulation.js` (นับ victories), `src/audio.js` (`setVolume`, `BASE_GAIN`), `src/main.js` (wire achievements/seed/settings/platform), `src/ui/lifeOps.js` (การ์ด Settings + Achievements), `src/ui/dom.js` (ไอคอน), `src/i18n.js` (คีย์ใหม่ TH/EN), `styles/tokens.css` / `layout.css` / `components.css`, `scripts/check.mjs`, `STATUS.md`, `QUEUE.md`, `DEVLOG.md`
 
+## 13. Sprint S2 — Deliverables & Files
+
+- ใหม่: `src/saveio.js`, `src/gamepad.js`, `src/version.js`, `src/ui/about.js`, `manifest.webmanifest`, `assets/icon.svg`, `sw.js`, `tests/saveio.test.mjs` (7 tests), `tests/gamepad.test.mjs` (8 tests), `scripts/qa/cdp.mjs`, `scripts/qa/run-layout.mjs`, `scripts/qa/run-s1.mjs`, `scripts/qa/run-s2.mjs`
+- แก้: `index.html` (manifest link, CSP, theme-color), `src/i18n.js` (`about.*`, `life.settings.*`, `toast.save_*`, `toast.gamepad_connected`, `top.about`), `src/ui/dom.js` (`download`, `upload`), `src/ui/lifeOps.js` (ปุ่ม EXPORT/IMPORT + hidden file input), `src/ui/shell.js` (ปุ่ม About บน top bar), `src/main.js` (export/import, About modal, gamepad poll + focus ring, SW register), `styles/components.css` (`.set-save-row`, `.about*`, `.is-gp-focus`), `scripts/check.mjs` (group 9 PWA/CSP/S2 wiring), `package.json` (`qa:layout`, `qa:s1`, `qa:s2`), `README.md`, `STATUS.md`, `QUEUE.md`, `DEVLOG.md`
+- **หลักฐาน:** `npm test` **80/80** · `npm run check` **176/176** · `npm run sim` PASS (idle 5.1d, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d, careless 2.5d) · `scripts/qa/run-s2.mjs` **59/59** (PWA/CSP/SW 39 cache, About TH/EN + หยุดเวลา + พอดี 1440/1280, export→fresh run→import round-trip, invalid import, fake gamepad A/B/LB/RB/START/D-pad, offline reload + probe 503, CSP violations 0, console errors 0) · `scripts/qa/run-s1.mjs` **26/26** · `scripts/qa/run-layout.mjs` 6 แท็บ × 3 ขนาด `docOK=true`, `errors: []`
+
 **Sprint ถัดไป (เรียงลำดับ):**
-1. **S2** Save export/import → PWA + CSP → Gamepad/Deck → About/Privacy page → ฟื้น `STATUS.md` หัวไฟล์ + commit QA harness
-2. **S3** Electron wrapper skeleton + `window.SovereignPlatform` preload + save file adapter + Steamworks mapping (เมื่อตัดสินใจเรื่อง SDK)
-3. **S4** Store assets + trailer + ข้อความร้าน + Privacy URL
-4. **S5** Steamworks onboarding / build review / launch
+1. **S3** Electron wrapper skeleton (`desktop/`) + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`, ใช้ `src/saveio.js`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK)
+2. **S4** Store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
+3. **S5** Steamworks onboarding / build review / ตั้งราคา / เปิดขาย

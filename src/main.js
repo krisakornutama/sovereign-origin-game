@@ -34,7 +34,11 @@ import {
   loadAchievements,
   saveAchievements,
 } from './achievements.js';
-import { platformReady, platformUnlockAchievement } from './platform.js';
+import { platformReady, platformUnlockAchievement, platformName } from './platform.js';
+import { APP_VERSION } from './version.js';
+import { serializeExport, parseImport, mergeAchievements, exportFileName } from './saveio.js';
+import { createGamepadNav } from './gamepad.js';
+import { aboutHtml } from './ui/about.js';
 import { createShell, TABS } from './ui/shell.js';
 import { createCommand } from './ui/command.js';
 import { createEnergy } from './ui/energy.js';
@@ -72,6 +76,8 @@ let lastAmbienceKey = '';
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
+const gamepadNav = createGamepadNav(); // standard gamepad → UI actions, polled once per frame
+let gamepadFocusEl = null; // element carrying the .is-gp-focus ring (DOM focus stays where the player left it)
 
 function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
   if (!shell) return;
@@ -100,6 +106,7 @@ function buildUI() {
   const lang = state.settings.lang;
   document.documentElement.lang = lang;
   document.documentElement.dataset.lang = lang;
+  setGamepadFocus(null);
 
   shell = createShell({ actions });
   modules = {};
@@ -158,6 +165,7 @@ function updateAll() {
 function setTab(id) {
   if (!TAB_FACTORIES[id] || id === activeTab) return;
   activeTab = id;
+  setGamepadFocus(null);
   if (shell) shell.setActiveTab(id);
   const mod = modules[id];
   if (mod) mod.update(state);
@@ -264,6 +272,128 @@ function processEvents(events) {
   }
 }
 
+// ── gamepad navigation (standard mapping, polled once per frame) ─────────────
+function gamepadFocusables() {
+  const modalRoot = document.getElementById('modal-root');
+  const modalOpen = !!(modalRoot && modalRoot.firstElementChild);
+  const scope = modalOpen ? modalRoot : document.querySelector('.tab.is-active');
+  if (!scope) return [];
+  const nodes = Array.from(scope.querySelectorAll('button, [role="button"], a[href]'));
+  return nodes.filter((el) => {
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+    if (el.classList.contains('is-disabled') || el.closest('.hidden')) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none';
+  });
+}
+
+function setGamepadFocus(el) {
+  if (gamepadFocusEl && gamepadFocusEl !== el) gamepadFocusEl.classList.remove('is-gp-focus');
+  gamepadFocusEl = el || null;
+  if (!gamepadFocusEl) return;
+  gamepadFocusEl.classList.add('is-gp-focus');
+  try {
+    gamepadFocusEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  } catch {
+    /* scrollIntoView options unsupported */
+  }
+}
+
+/** Move the gamepad focus ring to the nearest visible control in a direction. */
+function moveGamepadFocus(dir) {
+  const items = gamepadFocusables();
+  if (!items.length) return;
+  const cur = gamepadFocusEl && items.includes(gamepadFocusEl) ? gamepadFocusEl : null;
+  if (!cur) {
+    setGamepadFocus(items[0]);
+    return;
+  }
+  const cr = cur.getBoundingClientRect();
+  const cx = cr.left + cr.width / 2;
+  const cy = cr.top + cr.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const el of items) {
+    if (el === cur) continue;
+    const r = el.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - cx;
+    const dy = r.top + r.height / 2 - cy;
+    let primary;
+    let secondary;
+    if (dir === 'right') {
+      if (dx <= 4) continue;
+      primary = dx;
+      secondary = Math.abs(dy);
+    } else if (dir === 'left') {
+      if (dx >= -4) continue;
+      primary = -dx;
+      secondary = Math.abs(dy);
+    } else if (dir === 'down') {
+      if (dy <= 4) continue;
+      primary = dy;
+      secondary = Math.abs(dx);
+    } else {
+      if (dy >= -4) continue;
+      primary = -dy;
+      secondary = Math.abs(dx);
+    }
+    const score = primary + secondary * 2.2;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  if (best) setGamepadFocus(best);
+}
+
+function handleGamepadAction(act) {
+  if (!booted || !state || !shell) return;
+  const modalOpen = shell.isModalOpen();
+  switch (act) {
+    case 'confirm': {
+      const items = gamepadFocusables();
+      if (!items.length) return;
+      const target = gamepadFocusEl && items.includes(gamepadFocusEl) ? gamepadFocusEl : null;
+      if (!target) {
+        // First press reveals the ring on the first control; the next A activates it.
+        setGamepadFocus(items[0]);
+        audio.play('click');
+        return;
+      }
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+      break;
+    }
+    case 'back':
+      if (modalOpen) actions.closeModal();
+      else setGamepadFocus(null);
+      break;
+    case 'pause':
+      if (modalOpen) actions.closeModal();
+      else actions.togglePause();
+      break;
+    case 'tabPrev':
+    case 'tabNext': {
+      if (modalOpen) return;
+      const ids = TABS.map((tb) => tb.id);
+      const i = ids.indexOf(activeTab);
+      const next = ids[(i + (act === 'tabNext' ? 1 : ids.length - 1)) % ids.length];
+      actions.setTab(next);
+      audio.play('click');
+      break;
+    }
+    case 'up':
+    case 'down':
+    case 'left':
+    case 'right':
+      moveGamepadFocus(act);
+      break;
+    default:
+      break;
+  }
+}
+
 // ── actions (delegated from data-action attributes) ────────────────────────────
 function togglePause() {
   if (state.settings.speed === 0) {
@@ -339,6 +469,75 @@ const actions = {
     audio.play('click');
     dirty = true;
     saveNow();
+  },
+  exportSave() {
+    if (!state) return;
+    audio.play('click');
+    try {
+      const text = serializeExport(state, achievementStore, { appVersion: APP_VERSION });
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = exportFileName(state);
+      a.hidden = true;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (shell) shell.toast(t('toast.save_exported'), 'info');
+    } catch {
+      if (shell) shell.toast(t('toast.save_export_failed'), 'warn');
+      audio.play('warn');
+    }
+  },
+  importSavePick() {
+    const input = document.querySelector('[data-input="import-save"]');
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+    audio.play('click');
+  },
+  async importSaveText(text) {
+    const res = parseImport(text, seed);
+    if (!res.ok) {
+      if (shell) shell.toast(t('toast.save_import_bad'), 'warn');
+      audio.play('warn');
+      return false;
+    }
+    state = res.state;
+    if (state.status === 'victory' && state.endless) state.status = 'playing';
+    setLang(state.settings.lang || 'th');
+    achievementStore = mergeAchievements(achievementStore, res.achievements);
+    saveAchievements(achievementStore);
+    if (audio) {
+      audio.setMuted(!!state.settings.muted);
+      audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
+    }
+    applyReduceMotion();
+    lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;
+    acc = 0;
+    modalKind = null;
+    if (shell) shell.closeModal();
+    buildUI();
+    updateAll();
+    saveNow();
+    if (state.status !== 'playing') showEndModal();
+    if (shell) shell.toast(t('toast.save_imported'), 'info');
+    audio.play('jobDone');
+    return true;
+  },
+  openAbout() {
+    if (!shell) return;
+    audio.play('click');
+    modalKind = 'about';
+    shell.openModal({
+      kicker: t('about.kicker'),
+      title: t('about.title'),
+      extraHtml: aboutHtml({ version: APP_VERSION, platform: platformName() }),
+      actions: [{ label: t('about.close'), action: 'close-modal', kind: 'btn-primary' }],
+    });
   },
   setLang(lang) {
     if (!['th', 'en'].includes(lang) || state.settings.lang === lang) return;
@@ -584,6 +783,7 @@ const actions = {
       return;
     } else {
       shell.closeModal();
+      modalKind = null;
     }
   },
   confirmNewGame() {
@@ -714,6 +914,15 @@ function dispatchClick(action, el) {
     case 'endless':
       actions.endless();
       break;
+    case 'export-save':
+      actions.exportSave();
+      break;
+    case 'import-save':
+      actions.importSavePick();
+      break;
+    case 'open-about':
+      actions.openAbout();
+      break;
     default:
       break;
   }
@@ -736,6 +945,36 @@ document.addEventListener('input', (e) => {
   const el = e.target && e.target.closest ? e.target.closest('[data-input]') : null;
   if (!el) return;
   if (el.dataset.input === 'volume') actions.setVolume(el.value);
+});
+
+document.addEventListener('change', (e) => {
+  if (!booted) return;
+  const el = e.target && e.target.closest ? e.target.closest('[data-input="import-save"]') : null;
+  if (!el) return;
+  const file = el.files && el.files[0];
+  el.value = '';
+  if (!file) return;
+  const fail = () => {
+    if (shell) shell.toast(t('toast.save_import_bad'), 'warn');
+    audio.play('warn');
+  };
+  if (typeof file.text === 'function') {
+    file.text().then((text) => actions.importSaveText(text)).catch(fail);
+  } else {
+    const reader = new FileReader();
+    reader.onload = () => actions.importSaveText(String(reader.result || ''));
+    reader.onerror = fail;
+    reader.readAsText(file);
+  }
+});
+
+window.addEventListener('gamepadconnected', () => {
+  if (!booted || !shell) return;
+  shell.toast(t('toast.gamepad_connected'), 'info', 5200);
+});
+window.addEventListener('gamepaddisconnected', () => {
+  setGamepadFocus(null);
+  gamepadNav.reset();
 });
 
 document.addEventListener('keydown', (e) => {
@@ -799,6 +1038,16 @@ function loop(now) {
   const dt = lastFrame ? Math.min(500, now - lastFrame) : 0;
   lastFrame = now;
 
+  // Standard gamepad → confirm / back / pause / tabs / d-pad focus (no-op without a pad).
+  try {
+    if (typeof navigator.getGamepads === 'function') {
+      const acts = gamepadNav.poll(navigator.getGamepads(), now);
+      for (const act of acts) handleGamepadAction(act);
+    }
+  } catch {
+    /* Gamepad API unavailable (permissions / insecure context) */
+  }
+
   // Any open modal (confirm dialogs included) pauses the simulation so timers/countdowns cannot run out.
   const modalPaused = !!(shell && shell.isModalOpen());
   if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
@@ -852,6 +1101,19 @@ function loop(now) {
   }
 }
 
+// ── service worker (offline-first PWA; skipped on file:// for desktop wrappers) ──
+function registerServiceWorker() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return;
+  try {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('[sovereign-origin] service worker registration failed', err);
+    });
+  } catch {
+    /* registration blocked */
+  }
+}
+
 // ── boot ───────────────────────────────────────────────────────────────────────
 async function boot() {
   const bootEl = document.getElementById('boot');
@@ -894,6 +1156,7 @@ async function boot() {
     if (bootEl) bootEl.classList.add('hidden');
     lastAutosave = performance.now();
     requestAnimationFrame(loop);
+    registerServiceWorker();
   } catch (err) {
     console.error('[sovereign-origin] boot failed', err);
     if (bootEl) {

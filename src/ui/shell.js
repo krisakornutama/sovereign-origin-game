@@ -118,6 +118,7 @@ export function createShell({ actions }) {
       <button class="speed-btn" data-action="set-lang" data-lang="th">TH</button>
       <button class="speed-btn" data-action="set-lang" data-lang="en">EN</button>
     </div>
+    <button class="icon-btn" data-action="open-about" data-b="aboutBtn" title="${t('top.about')}" aria-label="${t('top.about')}">${icon('info')}</button>
   `;
 
   rail.innerHTML = TABS.map(

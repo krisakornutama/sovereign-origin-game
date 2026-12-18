@@ -1,0 +1,100 @@
+// sw.js — offline-first service worker for Sovereign Origin OS (zero dependencies, no build step).
+// Precaches the full static app shell on install, then serves stale-while-revalidate for
+// same-origin GET requests: cached files answer instantly (works offline) while the network
+// copy refreshes the cache in the background. Navigation requests fall back to index.html.
+
+const CACHE = 'sovereign-origin-os-v1';
+
+const PRECACHE = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './assets/icon.svg',
+  './styles/tokens.css',
+  './styles/layout.css',
+  './styles/components.css',
+  './styles/crisis.css',
+  './data/seed/sovereign-origin.seed.json',
+  './src/achievements.js',
+  './src/ai.js',
+  './src/alerts.js',
+  './src/audio.js',
+  './src/events.js',
+  './src/gamepad.js',
+  './src/i18n.js',
+  './src/main.js',
+  './src/ops.js',
+  './src/platform.js',
+  './src/rulePreview.js',
+  './src/rules.js',
+  './src/saveio.js',
+  './src/seed.js',
+  './src/simulation.js',
+  './src/state.js',
+  './src/store.js',
+  './src/util.js',
+  './src/version.js',
+  './src/weather.js',
+  './src/ui/about.js',
+  './src/ui/ai.js',
+  './src/ui/charts.js',
+  './src/ui/command.js',
+  './src/ui/dom.js',
+  './src/ui/energy.js',
+  './src/ui/farm.js',
+  './src/ui/lifeOps.js',
+  './src/ui/shell.js',
+  './src/ui/warRoom.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(req, { ignoreSearch: true });
+      if (cached) {
+        // Stale-while-revalidate: answer from cache, refresh it in the background.
+        fetch(req)
+          .then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+          })
+          .catch(() => {});
+        return cached;
+      }
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone());
+        return res;
+      } catch {
+        if (req.mode === 'navigate') {
+          const shell = await cache.match('./index.html');
+          if (shell) return shell;
+        }
+        return new Response('', { status: 503, statusText: 'offline' });
+      }
+    })()
+  );
+});

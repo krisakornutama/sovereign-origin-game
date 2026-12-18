@@ -1,13 +1,13 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-18 (Steam Sprint S1: แผน Steam, Achievements 20 รายการ + platform bridge, seed สุ่มต่อรอบ, volume + reduce motion — push ขึ้น GitHub แล้ว)
-> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline ก่อนหน้า `4acc348`; S1 = commit `feat(s1)` ถัดจาก `4acc348`)
+> อัปเดตล่าสุด: 2026-12-18 (Steam Sprint S2: save export/import, PWA + CSP + service worker ออฟไลน์, About / Privacy / License modal, gamepad + Steam Deck, QA harness ใน `scripts/qa/` — push ขึ้น GitHub แล้ว)
+> สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (baseline `2adaa70`; S2 = commit `feat(s2)` ถัดจาก `2adaa70`)
 
 ## TL;DR สำหรับ agent คนถัดไป
 
 1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว) และแผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` + `docs/STEAM_LAUNCH_CHECKLIST.md`
-2. งานที่ต้องทำต่อ: **Steam S2 — Web release polish** (ดูหัวข้อ "Next up" ด้านล่าง)
-3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (65) · `npm run sim` · `npm run check` (126)
+2. งานที่ต้องทำต่อ: **Steam S3 — Desktop wrapper (Electron) + save adapter + Steamworks mapping** (ดูหัวข้อ "Next up" ด้านล่าง)
+3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (80) · `npm run sim` · `npm run check` (176) · `npm run qa:s2` / `qa:s1` / `qa:layout` (ต้องเปิด dev server + มี Chrome)
 
 ## สิ่งที่ทำเสร็จแล้ว
 
@@ -17,27 +17,34 @@
 - [x] **Minimal Industrial Console UI:** theme tokens ใหม่ + Canvas Theme Bridge, คอนทราสต์ผ่านทุกข้อความ 1440/1280
 - [x] **Steam S1 (platform-ready core):** `src/achievements.js` (20 รายการ, global store แยกคีย์, toast), `src/platform.js` (`window.SovereignPlatform` v1), seed สุ่มทุก New Game + แสดงใน LIFE & OPS/end modal, settings `volume` + `reduceMotion`, การ์ด SYSTEM SETTINGS + ACHIEVEMENTS (LIFE & OPS 3×2)
 - [x] `docs/steam/STEAM_PLAN.md` (แผน M0–M5, ตัวเลือก wrapper Electron, pricing, AGPL/DRM stance, bridge contract, QA matrix, marketing calendar) + `docs/STEAM_LAUNCH_CHECKLIST.md`
+- [x] **Steam S2 (web release polish):** `src/saveio.js` (export/import JSON envelope `sovereign-origin-save` v1 ตรวจด้วย `hydrateState`/`hydrateAchievements` + merge achievements), `src/version.js` + `src/ui/about.js` (About / Privacy / License modal หยุดเวลา, TH/EN), `manifest.webmanifest` + `assets/icon.svg` + `sw.js` (cache `sovereign-origin-os-v1` 39 รายการ, stale-while-revalidate) + CSP meta 11 directive, `src/gamepad.js` (standard mapping: A/B/START/LB/RB/D-pad + focus ring), QA harness ใน `scripts/qa/` (`cdp.mjs`, `run-layout/s1/s2.mjs`)
 
-## กำลังทำ / ค้าง (Steam S2 ตาม `docs/steam/STEAM_PLAN.md` §3)
+## Steam S2 — เสร็จแล้ว (2026-12-18)
 
-- [ ] Save export/import (JSON ผ่าน `hydrateState`/`hydrateAchievements`)
-- [ ] PWA: `manifest.webmanifest` + service worker + CSP meta (ออฟไลน์ 100%, ไม่มี build step)
-- [ ] Gamepad API + Steam Deck (1280×800): นำทาง/เลือก/ปิด modal/สลับแท็บด้วยเกมแพด
-- [ ] About / Privacy / License modal ในเกม + หน้า privacy สาธารณะ
-- [ ] ฟื้น `STATUS.md` หัวไฟล์ให้ตรง + commit QA harness (`.qa/`) เข้า repo (เช่น `scripts/qa/`)
+- [x] Save export/import (ดาวน์โหลด/อัปโหลด JSON, ตรวจด้วย `hydrateState`/`hydrateAchievements`, ไฟล์เสียไม่แตะ state)
+- [x] PWA: `manifest.webmanifest` + service worker (offline reload, cache 39 รายการ) + CSP meta (ออฟไลน์ 100%, ไม่มี build step)
+- [x] Gamepad API + Steam Deck (1280×800): นำทาง/เลือก/ปิด modal/สลับแท็บ/START pause ด้วยเกมแพด
+- [x] About / Privacy / License modal ในเกม (หน้า privacy สาธารณะ + URL → S4 ตอนทำ store page)
+- [x] ฟื้น `STATUS.md` หัวไฟล์ให้ตรง + commit QA harness เข้า `scripts/qa/` (`.qa/` ยัง gitignore สำหรับ profile/ภาพ/ดาวน์โหลด)
+
+## กำลังทำ / ค้าง (Steam S3 ตาม `docs/steam/STEAM_PLAN.md` §3)
+
+- [ ] ตัดสินใจ wrapper ครั้งสุดท้าย (แนะนำ Electron) + โครง `desktop/` แยกจาก artifact เว็บ
+- [ ] `preload` ฉีด `window.SovereignPlatform` ก่อน `main.js`
+- [ ] Save adapter ไฟล์ JSON (`userData`) + migration จาก `localStorage` (ใช้ `src/saveio.js`)
+- [ ] Steamworks mapping (achievements/stats/Cloud ถ้าใช้) — ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free
+- [ ] installer Windows + icon + version info + SteamPipe depot
 
 ## Next up (เรียงลำดับ)
 
-1. Save export/import (ดาวน์โหลด/อัปโหลด JSON + validate) — ทำก่อนเปิด public demo
-2. PWA + CSP (`manifest.webmanifest`, service worker cache-first, ไอคอน vector/data-URI)
-3. Gamepad + Steam Deck (1280×800 อ่านง่าย)
-4. About / Privacy / License page ในเกม
-5. ต่อ **S3:** Electron wrapper skeleton + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+1. **S3:** Electron wrapper skeleton (`desktop/`) + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+2. **S4:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
+3. **S5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
 
-## ตัวเลข/การตัดสินใจล่าสุด (S1)
+## ตัวเลข/การตัดสินใจล่าสุด (S2)
 
-- ดู Decision Log D1–D14 ใน `QUEUE.md`; AGPL-3.0-only · DRM-free ไม่ใส่ SteamStub · Steamworks SDK ไม่อยู่ในโค้ดเกม (bridged ผ่าน `window.SovereignPlatform`) · wrapper แนะนำ Electron (ตัดสินใจก่อน S3)
-- ล่าสุด: `npm test` **65/65** (8 ไฟล์), `npm run check` **126/126**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `.qa/run-s1.mjs` **26/26**, `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE เดิมล้น → หายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920)
+- ดู Decision Log D1–D17 ใน `QUEUE.md`; AGPL-3.0-only · DRM-free ไม่ใส่ SteamStub · Steamworks SDK ไม่อยู่ในโค้ดเกม (bridged ผ่าน `window.SovereignPlatform`) · wrapper แนะนำ Electron (ยืนยันก่อน S3)
+- ล่าสุด: `npm test` **80/80** (10 ไฟล์), `npm run check` **176/176**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `scripts/qa/run-s2.mjs` **59/59**, `scripts/qa/run-s1.mjs` **26/26**, `scripts/qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE เดิมล้น → หายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920)
 
 ## อัปเดต 2026-12-18 — แก้ปัญหา 8 จุด (QA ผ่าน)
 
@@ -117,3 +124,25 @@
 - **ไฟล์ที่แก้:** ใหม่ `src/achievements.js`, `src/platform.js`, `tests/achievements.test.mjs`, `docs/steam/STEAM_PLAN.md`; แก้ `src/util.js`, `src/state.js`, `src/simulation.js`, `src/audio.js`, `src/main.js`, `src/ui/lifeOps.js`, `src/ui/dom.js`, `src/i18n.js`, `styles/tokens.css`, `styles/layout.css`, `styles/components.css`, `scripts/check.mjs`, `STATUS.md`, `QUEUE.md`, `DEVLOG.md`
 - **หลักฐาน:** `npm test` **65/65** (8 ไฟล์ รวม `tests/achievements.test.mjs`), `npm run check` **126/126**, `npm run sim` PASS (idle 5.1d BURNOUT, steward 89.8/90 victory runway 57.0d 0 blackout, farmer 75.6d STARVATION, careless 2.5d BURNOUT), `.qa/run-s1.mjs` **26/26** (fresh seed `0x…` ไม่ใช่ `0x0050C0A1`; volume 45% + reduce motion ON ข้าม reload; `0.18s → 1e-06s`; victory modal 7 stats มี `SEED 0x0BADF00D`; retro-grant เงียบ `first_harvest`; live unlock 7/20 (`victory`, `perfect_victory`, `day_7/30/60`, `blackout_free_30`); New Game เปลี่ยน seed `0x0BADF00D → 0x82D44E01` คง 7/20 + settings; สร้าง custom rule → `custom_rule` 8/20 + badge + toast; EN LIFE ไม่มีไทย/คีย์ดิบ/ล้น; bridge ได้ `ready({apiVersion:1,saveVersion:1,lang:"th",runSeed})` + `unlock drill_verified`; `errors: []`), `.qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true` `errors: []` (LIFE overflow เดิมหายแล้ว; ที่เหลือเป็นของเดิม farm `thermo-tick`, energy text 1920); ตรวจภาพ `.qa/1440-life.png`, `.qa/1280-life.png`, `.qa/s1-1440-life-unlocked.png`, `.qa/s1-1440-life-en.png` — คลีน ไม่ทับ/ไม่ตัด
 - **ต่อไป (S2):** save export/import → PWA + CSP → gamepad/Steam Deck → About/Privacy/License → commit QA harness; ต่อ S3 Electron wrapper + save file adapter + Steamworks mapping (ดู `docs/steam/STEAM_PLAN.md` §3)
+
+## อัปเดต 2026-12-18 — Steam Sprint S2 เสร็จ (PWA/CSP/ออฟไลน์, Save Export/Import, About, Gamepad, QA Harness)
+
+> Commit: `feat(s2)` ถัดจาก `2adaa70` (push ขึ้น `origin/main` แล้ว) · แผนเต็ม: `docs/steam/STEAM_PLAN.md`
+
+- **Save export/import (`src/saveio.js`, ใหม่):** `EXPORT_FORMAT='sovereign-origin-save'`, `EXPORT_VERSION=1`; `buildExport`/`serializeExport` สร้าง `{format, formatVersion, appVersion, exportedAt, save, achievements}`; `exportFileName` → `sovereign-origin-save-0x<SEED>-dayNN.json`; `parseImport` รับ envelope หรือ bare run save, validate ผ่าน `hydrateState`/`hydrateAchievements` (error `empty|json|format|formatVersion|newer|invalid`), `mergeAchievements` รวม unlock เก่า+ใหม่; ปุ่ม EXPORT SAVE / IMPORT SAVE + hidden file input ในการ์ด SYSTEM SETTINGS (`src/ui/lifeOps.js`, `src/ui/dom.js` ไอคอน download/upload); ไฟล์ผิด → toast `toast.save_import_bad` + state/localStorage เดิมไม่เปลี่ยน
+- **PWA + CSP:** `manifest.webmanifest` (standalone, `start_url`/`scope` relative `./`, icon SVG `assets/icon.svg`), `sw.js` cache `sovereign-origin-os-v1` 39 รายการ (index, manifest, icon, seed, 4 CSS, 20 `src/*.js`, 10 `src/ui/*.js`) แบบ stale-while-revalidate + navigate fallback + uncached offline → 503; ลงทะเบียนเฉพาะ http/https; `index.html` เพิ่ม CSP meta 11 directive (`default-src 'self'` … `worker-src 'self'`; `style-src 'self' 'unsafe-inline'`), `theme-color` `#0b0d0f`, manifest link
+- **About / Privacy / License modal (`src/ui/about.js`, `src/version.js`, ใหม่):** ปุ่ม info บน top bar → modal 3 หัวข้อ (เกม/controls, ข้อมูลและความเป็นส่วนตัว, สัญญาอนุญาตและซอร์สโค้ด), meta เวอร์ชัน `0.1.0` + platform `web`, ลิงก์ source / `LICENSE` / upstream เปิดแท็บใหม่ `noopener noreferrer`; เปิด modal แล้วเวลาเกมหยุด, ปิดแล้วเดินต่อ; TH/EN ครบ; พอดี 1440×900 และ 1280×800 ไม่มี scroll ใน modal
+- **Gamepad / Steam Deck (`src/gamepad.js`, ใหม่):** `readGamepadActions`/`createGamepadNav` poll ต่อ frame; standard mapping A=ยืนยัน (ครั้งแรกแบบไม่มีโฟกัส = โชว์ ring `.is-gp-focus` ก่อน, ครั้งถัดไปคลิก), B=ปิด modal/ล้าง ring, START=pause, LB/RB=สลับแท็บวน, D-pad/left stick=เลือกปุ่มควบคุมที่ใกล้ที่สุดตามทิศ (deadzone 0.55, repeat 420/130ms); ล้าง ring เมื่อเปลี่ยนแท็บ/`buildUI`; toast `toast.gamepad_connected`
+- **QA harness เข้า repo (`scripts/qa/`, ใหม่):** `cdp.mjs` (zero-dep Chrome DevTools Protocol driver, รองรับ flattened session สำหรับ SW target), `run-layout.mjs`, `run-s1.mjs`, `run-s2.mjs` (S2 full browser QA 59 checks); artifact ทั้งหมด (profile, screenshot, download) อยู่ `.qa/` ที่ gitignore; เพิ่ม `npm run qa:layout|qa:s1|qa:s2`
+- **Check:** `scripts/check.mjs` เพิ่ม group 9 (manifest/PWA/SW PRECACHE/CSP/S2 wiring) + REQUIRED ไฟล์ใหม่ + tests ใหม่ → 176 checks; สแกน literal `t()`/`hasKey()` ใน `scripts/` รวม QA scripts ด้วย
+- **หลักฐาน (รันจริง):**
+  - `npm test` **80/80** (10 ไฟล์; เพิ่ม `tests/saveio.test.mjs` 7 + `tests/gamepad.test.mjs` 8)
+  - `npm run check` **176/176** `ALL CHECKS PASSED`
+  - `npm run sim` PASS (idle 5.1d BURNOUT · steward 89.8/90 victory runway 57.0d 0 blackout · farmer 75.6d STARVATION · careless 2.5d BURNOUT)
+  - `scripts/qa/run-s2.mjs` **59/59**, `errors: []` (CSP violations 0): manifest served `application/manifest+json` + installable, CSP 11 directive, SW activated + controller, cache 39 entries, clock เดินก่อนเปิด About → About หยุดเวลา (06:04 → 06:04) → ปิดแล้วเดินต่อ, TH/EN heads+meta+links, พอดี 1440/1280, Esc ปิด, สร้าง custom rule ปลด `custom_rule` สด, ตั้ง volume 45% + pause, export `sovereign-origin-save-0x<SEED>-day01.json` (envelope ถูกต้อง), fresh run (seed ใหม่, EN, 70%, 1/20 คงอยู่, ไม่มี custom rule), import คืน seed/clock/settings/rule/TH + toast, invalid file → toast + storage/state เท่าเดิม, fake pad: LB/RB วนแท็บ, ring REST→MEDITATE, A meditate (clock +20, stress 22→10, stamina 83.8→87.7), B ล้าง ring, A ใน About โฟกัสลิงก์ก่อนไม่เปิดลิงก์, D-pad ลงถึง Close + A ปิด, B ปิด modal, START pause 0→1→0, offline reload boots จาก SW + cached manifest/icon 200 + uncached probe 503, กลับออนไลน์ได้
+  - `scripts/qa/run-s1.mjs` **26/26**, `errors: []`
+  - `scripts/qa/run-layout.mjs` 6 แท็บ × 1440/1920/1280 `docOK=true`, `errors: []` (เหลือเฉพาะของเดิม: farm `thermo-tick`, energy text @1920)
+  - ตรวจภาพ `.qa/s2-1440-about-th.png`, `.qa/s2-1440-about-en.png`, `.qa/s2-1280-about-en.png`, `.qa/s2-1440-life-save.png`, `.qa/s2-1440-offline-life.png` — คลีน ไม่ทับ/ไม่ตัด
+- **Problems ที่เจอ (ฝั่ง QA ไม่ใช่บั๊กเกม):** `Network.emulateNetworkConditions` บน page ไม่คลุม fetch ของ service worker → attach SW target (`Target.attachToTarget` flatten + sessionId) แล้ว emulate offline ที่ SW ด้วย; `rules[i].name` เป็น object `{th,en}`; New Game trigger อยู่ใน end modal เท่านั้น → จำลอง fresh run ด้วยการลบ `SAVE_KEY` ตอนเริ่ม document ถัดไปผ่าน init script (คง `ACH_KEY`); MEDITATE ขยับ 20 นาทีเกม (ไม่ใช่ 1200); probe 503 โดยตั้งใจทำให้มี browser network error 1 รายการ → กรองเฉพาะ URL นั้นใน console-error check
+- **ไฟล์ที่แก้/เพิ่ม:** ใหม่ `src/saveio.js`, `src/gamepad.js`, `src/version.js`, `src/ui/about.js`, `manifest.webmanifest`, `assets/icon.svg`, `sw.js`, `tests/saveio.test.mjs`, `tests/gamepad.test.mjs`, `scripts/qa/*`; แก้ `index.html`, `src/i18n.js`, `src/main.js`, `src/ui/dom.js`, `src/ui/lifeOps.js`, `src/ui/shell.js`, `styles/components.css`, `scripts/check.mjs`, `package.json`, `docs/steam/STEAM_PLAN.md`, `README.md`, `STATUS.md`, `QUEUE.md`, `DEVLOG.md`
+- **ต่อไป (S3):** Electron wrapper skeleton (`desktop/`) + `preload` ฉีด `window.SovereignPlatform` + save adapter ไฟล์ JSON (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)

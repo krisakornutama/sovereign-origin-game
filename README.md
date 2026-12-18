@@ -19,7 +19,9 @@ Everything is **Vanilla HTML + CSS + JavaScript (ES Modules)**, **zero runtime d
 - **Rule Editor**: สร้าง/ลบกฎเองได้ (1–2 เงื่อนไข AND/OR + คำสั่ง 4 แบบ), ช่องกฎ 4→8→12 ตามสกิล SOLAR & IOT, **Simulation Preview 3 ชม.** จับ oscillation ก่อนสร้างกฎ
 - **เสียง 6 กลุ่ม** สังเคราะห์ด้วย Web Audio API (UI/รีเลย์, แจ้งเตือน, วิกฤต/ไซเรน/นับถอยหลัง, ฝน/ฟ้าร้อง, Backup/Level Up/งาน AI เสร็จ, Ambience day/night/storm) + ปุ่ม Mute
 - ภาษาไทยเป็นค่าเริ่มต้น สลับ TH/EN ได้จากปุ่มบนแถบด้านบน (ทุกข้อความผ่าน `src/i18n.js`)
-- บันทึกอัตโนมัติลง `localStorage` (คีย์ `sovereign-origin-os.save.v1`), ทำงานออฟไลน์ได้เต็มที่, ไม่มี dependency, ไม่มีขั้นตอน build
+- บันทึกอัตโนมัติลง `localStorage` (คีย์ `sovereign-origin-os.save.v1`), **ส่งออก/นำเข้าเซฟเป็นไฟล์ JSON ได้** (`sovereign-origin-save` v1 ผ่านการตรวจ `hydrateState`/`hydrateAchievements`), ทำงานออฟไลน์ได้เต็มที่ (PWA manifest + service worker cache 39 รายการ + CSP), ไม่มี dependency, ไม่มีขั้นตอน build
+- **เกมแพด / Steam Deck:** standard mapping — A ยืนยัน · B ปิด/ถอย · START pause · LB/RB สลับแท็บ · D-pad/อนาล็อกเลื่อนโฟกัสที่มี ring `.is-gp-focus`
+- **About / ข้อมูลและความเป็นส่วนตัว / สัญญาอนุญาต:** ปุ่ม info บน top bar → modal (หยุดเวลาเกม, ลิงก์ source/LICENSE/upstream, TH/EN)
 - ข้อมูล seed/schema มาจากโปรเจกต์ `sovereign-origin` (v1.3.10) แบบ snapshot — ดูที่มาที่ [`data/seed/README.md`](data/seed/README.md)
 
 ---
@@ -30,10 +32,20 @@ Requires **Node.js ≥ 20** (no `npm install` — there are no dependencies).
 
 ```bash
 npm run dev        # zero-dep static server → http://localhost:5173  (PORT=xxxx to override)
-npm test           # 56 unit tests (node --test): simulation, rules, crisis, AI, audio, state/save/i18n
+npm test           # 80 unit tests (node --test): simulation, rules, crisis, AI, audio, state/save/i18n, save I/O, gamepad
 npm run sim        # headless 90-day balance run: idle / steward / farmer / careless
-npm run check      # structure, zero deps, no raster images, TH/EN parity, seed sanity, tests, sim sanity
+npm run check      # structure, zero deps, no raster images, TH/EN parity, PWA/CSP wiring, seed sanity, tests, sim sanity
 ```
+
+Browser QA (needs `npm run dev` running and Chrome/Edge installed; screenshots, downloads and profiles are written to the gitignored `.qa/` folder):
+
+```bash
+npm run qa:layout  # 6 tabs × 1440×900 / 1920×1080 / 1280×800 overflow + screenshot audit
+npm run qa:s1      # random seed, settings persistence, achievements, platform bridge
+npm run qa:s2      # PWA/CSP/SW cache, About modal, export/import round-trip, gamepad, offline reload
+```
+
+The QA scripts target `http://localhost:5173/` by default (set `QA_URL` to target another origin).
 
 Useful simulation flags:
 
@@ -60,8 +72,9 @@ The spread is the design lesson: caring for crops and yourself is not enough —
 - `Space` — pause / resume time (ignored while typing in a text field or when a button has focus so it can activate normally)
 - `1`–`6` — switch tabs (COMMAND, ENERGY, FARM, WAR-ROOM, AI, LIFE & OPS)
 - `Esc` — close the active modal
-- Top bar — speed `PAUSE / 1X / 2X / 4X`, Mute, language TH ⇄ EN
+- Top bar — speed `PAUSE / 1X / 2X / 4X`, Mute, language TH ⇄ EN, About / Privacy / License (info button)
 - Click any relay row or quick-override tile to toggle the real relay (subject to the anti-chatter guard)
+- **Gamepad (standard mapping / Steam Deck):** A confirm (first press on a screen or modal only shows the focus ring), B back / close modal / clear ring, START pause / resume, LB / RB previous / next tab (wraps), D-pad or left stick move the focus ring to the nearest control in that direction. The LIFE & OPS tab has **EXPORT SAVE** / **IMPORT SAVE** (JSON) next to the seed, volume and reduce-motion settings.
 
 ## Features (Phase 1–3, Phase 4 polish)
 
@@ -76,6 +89,10 @@ The spread is the design lesson: caring for crops and yourself is not enough —
 - **LIFE & OPS** — wellbeing gauges (Stamina, HP, Focus, Stress, Sleep Debt), REST 6H / MEDITATE / STUDY actions that consume game time, 4 skills with XP/levels (SOLAR & IOT unlocks more rule slots), container tiles, watchdog every game hour, auto-backup at 03:00, restore drill with Verified Backup, stress/sleep impairment modifiers.
 - **Audio** — Web Audio API synthesised sounds in 6 groups: UI click & relay, info/warn/critical chimes, crisis siren/countdown/freezer siren, rain & thunder, backup arpeggio/level-up/AI job done, and an ambience bed that follows day/night/storm. Mute persists in the save.
 - **Autosave** — `localStorage` snapshot (debounced + on unload) with hydration guards and save repair for older saves, `NEW GAME` confirm modal, end-game modal (victory / defeat) with Endless Mode.
+- **Save export / import** — LIFE & OPS → SYSTEM SETTINGS → `EXPORT SAVE` downloads `sovereign-origin-save-0x<SEED>-dayNN.json`, an envelope holding the run save, the global achievement unlocks, app version and timestamp (`format: "sovereign-origin-save"`, `formatVersion: 1`). `IMPORT SAVE` accepts that envelope or a bare run save, validates it through `hydrateState()` / `hydrateAchievements()`, merges achievements with the local ones and rebuilds the UI. Invalid or newer-format files are rejected with a toast and leave the current run untouched.
+- **PWA & offline-first** — `manifest.webmanifest` (standalone, vector `assets/icon.svg`), a Content-Security-Policy meta tag (self-only, 11 directives, no `unsafe-eval`), and `sw.js` precaching 39 entries in `sovereign-origin-os-v1` with stale-while-revalidate. Reloading offline still boots the whole game from cache; uncached requests fail cleanly with 503. The service worker is registered only over http/https.
+- **About / Data & Privacy / License modal** — the top-bar info button opens a TH/EN modal (pauses the simulation clock while open) with controls, a plain-language privacy statement (no telemetry, accounts or external network requests), and links to the public source repository, the AGPL-3.0 license text and the upstream `sovereign-origin` project.
+- **Gamepad / Steam Deck** — a standard-mapping gamepad polled once per animation frame: A confirm, B back, START pause, LB/RB tab cycling, D-pad / left stick spatial focus navigation with a `.is-gp-focus` ring. Focused controls are activated with a real click, so the same buttons drive the relays, Rule Editor and modals. Verified against 1280×800 (Deck resolution) and 1440×900.
 
 ## How the simulation works
 
@@ -94,14 +111,18 @@ The spread is the design lesson: caring for crops and yourself is not enough —
 ## Project layout
 
 ```
-index.html              persistent shell (top bar, rail, stage with 6 tab sections, bottom strip)
+index.html              persistent shell (top bar, rail, stage with 6 tab sections, bottom strip),
+                        CSP meta, manifest link, theme-color
+manifest.webmanifest    PWA manifest (standalone, relative ./ scope, SVG icon)
+sw.js                   service worker — precache 39 entries, stale-while-revalidate, offline fallback
+assets/icon.svg         vector app icon (no raster)
 styles/
-  tokens.css            colours, fonts, spacing, radii
+  tokens.css            colours, fonts, spacing, radii, reduce-motion override
   layout.css            shell grid, bento grid, responsive breakpoints
-  components.css        cards, buttons, toggles, gauges, bars, feed, rule editor, modal, toast
+  components.css        cards, buttons, toggles, gauges, bars, feed, rule editor, settings/save row, modal, toast, about, gamepad ring
   crisis.css            alert/crisis border modes, scanline, animations
 src/
-  main.js               boot, timer loop, keybindings, autosave, action wiring
+  main.js               boot, timer loop, keybindings, autosave, action wiring, modals, gamepad polling, SW registration
   state.js              createInitialState(seed), hydrateState(), summarizeRun()
   simulation.js         stepMinute(state, seed) + all actions (pure, Node-safe)
   rules.js              rule engine, custom rule builder/validation, rule capacity
@@ -111,15 +132,22 @@ src/
   ops.js                container health, watchdog, backup, restore drill, sys health
   events.js             crisis event deck (8 events) + scheduler/resolver
   audio.js              Web Audio API synth (6 sound groups) + mute + ambience
+  achievements.js       20 achievements, predicates, global store, toast copy keys
+  platform.js           window.SovereignPlatform bridge v1 (no-op on the web)
+  saveio.js             save export envelope, import validation, achievement merge, filename
+  gamepad.js            pure standard-gamepad → UI action mapping + poller
+  version.js            APP_VERSION + public source / license / upstream URLs
   i18n.js               TH/EN dictionary + t(), setLang, alertText, formatters
   store.js              injectable localStorage wrapper
   seed.js  alerts.js  util.js
   ui/                   dom.js charts.js shell.js command.js energy.js farm.js
-                        warRoom.js ai.js lifeOps.js
+                        warRoom.js ai.js lifeOps.js about.js
 data/seed/              sovereign-origin.seed.json + provenance/balance notes
 scripts/                serve.mjs (dev server) · balance-sim.mjs · check.mjs
-tests/                  simulation · rules · state · events · ai · ruleEditor · audio
+scripts/qa/             cdp.mjs (zero-dep CDP driver) · run-layout.mjs · run-s1.mjs · run-s2.mjs
+tests/                  simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad
 .github/workflows/      pages.yml — test → check → deploy GitHub Pages
+.qa/                    gitignored QA artifacts (browser profiles, screenshots, downloads)
 QUEUE.md / STATUS.md    phase checklist, decision log, delivery log, handoff state
 DEVLOG.md               append-only development log (newest first)
 AGENTS.md               collaboration rules
@@ -127,14 +155,14 @@ AGENTS.md               collaboration rules
 
 ## QA
 
-- **Balance:** `npm run sim` runs idle / steward / farmer / careless for 90 days and fails on any non-finite value or exception. `--seed` and `--days` vary the run; `--json` gives machine-readable output.
-- **Unit tests:** `npm test` (56 tests) covers simulation, rule engine, crisis events, AI node, rule editor preview, audio safety, state/save/i18n.
-- **Structure & i18n:** `npm run check` (121 checks) validates required files, zero dependencies, no raster images, TH/EN dictionary shape, placeholder parity, every literal/dynamic i18n key, no hardcoded Thai outside the dictionary/seeded data, seed sanity, tests and a 10-day headless balance run.
-- **Browser QA:** helper scripts under `.qa/` (gitignored) drive headless Chromium over CDP for 6-tab layout checks at 1440×900 / 1920×1080 / 1280×800, Phase 2 crisis flows, Phase 3 AI + Rule Editor flows, and Phase 4 polish (keyboard shortcuts, EN mode, screenshots).
+- **Balance:** `npm run sim` runs idle / steward / farmer / careless for 90 days and fails on any non-finite value or exception. `--seed` and `--days` vary the run; `--json` gives machine-readable output. Current default-seed snapshot: idle defeat Day 5.1 (BURNOUT), careless defeat Day 2.5, farmer defeat Day 75.6 (STARVATION), steward victory at Day 90 (Runway ≈57 days, 0 blackouts).
+- **Unit tests:** `npm test` (80 tests in 10 files) covers simulation, rule engine, crisis events, AI node, rule editor preview, audio safety, state/save/i18n, save I/O (export/import validation, achievement merge) and gamepad mapping.
+- **Structure & i18n:** `npm run check` (176 checks) validates required files, zero dependencies, no raster images, TH/EN dictionary shape, placeholder parity, every literal/dynamic i18n key, no hardcoded Thai outside the dictionary/seeded data, PWA manifest / service worker precache / CSP wiring, seed sanity, tests and a 10-day headless balance run.
+- **Browser QA:** zero-dependency CDP scripts in `scripts/qa/` drive headless Chrome/Edge (start `npm run dev` first): `run-layout.mjs` (6 tabs × 3 viewport sizes, overflow + screenshot audit), `run-s1.mjs` (random seed, settings, achievements, platform bridge), `run-s2.mjs` (manifest/CSP/SW cache, About modal TH/EN, export → fresh run → import round-trip, invalid import rejection, fake gamepad navigation, offline reload). Profiles, exports and screenshots go to the gitignored `.qa/` folder. All three suites pass with zero console errors and zero CSP violations.
 
 ## Hosting / deploy
 
-There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages at <https://krisakornutama.github.io/sovereign-origin-game/>. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `.git/`, `.qa/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server.
+There is no build step: the repository **is** the artifact. `.github/workflows/pages.yml` runs `npm test` and `npm run check` on every push to `main` and then publishes the tree to GitHub Pages at <https://krisakornutama.github.io/sovereign-origin-game/>. To host elsewhere, copy the static files (excluding `tests/`, `scripts/`, `.git/`, `.qa/`) to any static host; `scripts/serve.mjs` works locally as a minimal zero-dependency server. The service worker and installable PWA features activate over http(s) (or localhost); everything still runs over `file://` without them.
 
 ## Data provenance & licence
 

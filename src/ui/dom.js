@@ -107,6 +107,8 @@ const ICONS = {
   trophy: '<path d="M8 3h8v6a4 4 0 0 1-8 0V3z"/><path d="M8 5H5a3 3 0 0 0 3 4M16 5h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/>',
   egg: '<path d="M12 3c-3.5 0-6.5 5.5-6.5 10a6.5 6.5 0 0 0 13 0C18.5 8.5 15.5 3 12 3z"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
 };
 
 /** Inline SVG icon (stroke = currentColor). */

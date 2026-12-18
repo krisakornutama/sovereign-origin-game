@@ -27,7 +27,8 @@
 | **UI — Minimal Industrial Console** | ธีม industrial ใน `styles/tokens.css`, Canvas Theme Bridge, ตัดม่วง/glow/pill, `tabular-nums`, กวาด copy TH/EN, QA 1440×900 + 1280×800 | ✅ เสร็จ (push แล้ว) | test/check ผ่าน, layout 6 แท็บ 3 ขนาด docOK, contrast 0 ต่ำ, ไม่มี hex ใน `src/ui/` | `npm test` 56/56, `npm run check` 121/121, `.qa/run-layout.mjs`, `.qa/contrast.mjs`, `.qa/run-p2/p3/p4.mjs` |
 | **P4 — Balance & Polish** | Balance Day 1–90, ตรวจสกรีนช็อต 1440×900 + 1920×1080, คีย์ลัด `1–6`/`Space`, โหมด TH/EN ครบทุกข้อความ, Deploy GitHub Pages | ✅ เสร็จ (push แล้ว `ffa3580`) | sim 4 กลยุทธ์ × หลาย seed, คีย์ลัด + input/repeat guard ผ่าน QA, EN scan 6 แท็บไม่มีคีย์ดิบ/ไทยหลุด, README อัปเดต, Pages live 200 (workflow success) | `npm test` 56/56, `npm run check` 121/121, `npm run sim`, `.qa/run-p4.mjs` |
 | **Steam — S1 Platform-ready Core** | Achievement 20 รายการ (global store), `window.SovereignPlatform` bridge v1, random seed ต่อ New Game, settings volume + reduce motion, แผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` | ✅ เสร็จ (S1 commit ถัดจาก `4acc348`) | test/check/sim/QA ผ่าน, LIFE & OPS 3×2 ไม่ล้น, bridge ได้ `ready` + `unlock`, seed ใหม่ทุก New Game + persist, settings persist ข้าม reload/New Game | `tests/achievements.test.mjs`, `npm test` 65/65, `npm run check` 126/126, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` |
-| **Steam — S2..S5** | S2 web polish (export/import, PWA+CSP, gamepad/Deck, About/Privacy/License), S3 Electron wrapper + save adapter + Steamworks mapping, S4 store assets/trailer, S5 launch | ⬜ ยังไม่เริ่ม | ดู `docs/steam/STEAM_PLAN.md` §3 | — |
+| **Steam — S2 Web Release Polish** | Save export/import JSON, PWA (`manifest.webmanifest` + `sw.js` + CSP), gamepad/Steam Deck, About/Privacy/License modal, QA harness ใน `scripts/qa/` | ✅ เสร็จ (S2 commit ถัดจาก `2adaa70`) | test/check/sim/QA ผ่าน, export→fresh run→import round-trip, invalid import ไม่แตะ state, service worker ออฟไลน์ reload ได้, gamepad A/B/START/LB/RB/D-pad ทำงาน, About หยุดเวลา + พอดี 1440/1280 | `tests/saveio.test.mjs`, `tests/gamepad.test.mjs`, `npm test` 80/80, `npm run check` 176/176, `scripts/qa/run-s2.mjs` 59/59, `scripts/qa/run-s1.mjs` 26/26, `scripts/qa/run-layout.mjs` |
+| **Steam — S3..S5** | S3 Electron wrapper + save adapter + Steamworks mapping, S4 store assets/trailer + public privacy URL, S5 launch | ⬜ ยังไม่เริ่ม | ดู `docs/steam/STEAM_PLAN.md` §3 | — |
 
 ---
 
@@ -35,8 +36,8 @@
 
 > อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `docs/steam/STEAM_PLAN.md` → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในส่วนที่ยังไม่ ✅
 
-1. **Steam S2 (ทำต่อทันที):** save export/import → PWA + CSP → gamepad/Steam Deck → About/Privacy/License → commit QA harness
-2. **Steam S3:** Electron wrapper skeleton + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+1. **Steam S3 (ทำต่อทันที):** Electron wrapper skeleton (`desktop/`) + `preload` ฉีด `window.SovereignPlatform` + save file adapter (`userData`, ใช้ `src/saveio.js`) + Steamworks mapping (ปรึกษาทนายก่อนผูก SDK; v1.0 DRM-free)
+2. **Steam S4–S5:** store assets/trailer + ข้อความร้าน + public privacy policy URL + Coming Soon → Build Review → ตั้งราคา → เปิดขาย
 3. ทุกครั้งที่จบงานก้อนใหญ่: รัน `npm test` + `npm run check` → commit → push → อัปเดต `QUEUE.md`/`STATUS.md` → push อีกครั้ง (หรือ commit รวม)
 4. รายงาน URL ของ GitHub Pages: <https://krisakornutama.github.io/sovereign-origin-game/> · แผนเต็ม: `docs/steam/STEAM_PLAN.md` · checklist: `docs/STEAM_LAUNCH_CHECKLIST.md`
 
@@ -106,15 +107,16 @@
 - [x] `docs/steam/STEAM_PLAN.md` (M0–M5, pricing, AGPL stance, bridge contract, QA matrix, marketing calendar)
 - **DoD:** `npm test` 65/65 · `npm run check` 126/126 · `npm run sim` PASS · `.qa/run-s1.mjs` 26/26 · layout 6 แท็บ × 3 ขนาด `docOK=true`, `errors: []`
 
-### S2 — Web release polish ⬜ (ถัดไป)
+### S2 — Web release polish ✅ (2026-12-18, commit `feat(s2)` ถัดจาก `2adaa70`)
 
-- [ ] Save export/import (ดาวน์โหลด/อัปโหลด JSON, ตรวจด้วย `hydrateState`/`hydrateAchievements`)
-- [ ] PWA: `manifest.webmanifest` + service worker cache-first + CSP meta (ออฟไลน์ 100%)
-- [ ] Gamepad API + Steam Deck (1280×800 อ่านง่าย): นำทาง/เลือก/ปิด modal/สลับแท็บ
-- [ ] About / Privacy / License modal ในเกม + หน้า privacy สาธารณะ
-- [ ] commit QA harness (`.qa/`) เข้า repo (เช่น `scripts/qa/`)
+- [x] Save export/import (`src/saveio.js`): envelope `sovereign-origin-save` v1 (`format`, `formatVersion`, `appVersion`, `exportedAt`, `save`, `achievements`) + รับ bare save, ตรวจ/repaired ด้วย `hydrateState`/`hydrateAchievements`, merge achievements, ไฟล์ผิด → toast + state เดิมไม่เปลี่ยน, ชื่อไฟล์ `sovereign-origin-save-0x<SEED>-dayNN.json`
+- [x] PWA: `manifest.webmanifest` + `assets/icon.svg` + `sw.js` (cache `sovereign-origin-os-v1` 39 รายการ, stale-while-revalidate, offline uncached → 503) + CSP meta 11 directive (`default-src 'self'` … `worker-src 'self'`)
+- [x] Gamepad API + Steam Deck (1280×800): `src/gamepad.js` standard mapping — A ยืนยัน · B ปิด/ถอย · START pause · LB/RB สลับแท็บวน · D-pad/left stick เลื่อน focus ring (deadzone 0.55, repeat 420/130ms)
+- [x] About / Privacy / License modal ในเกม (`src/ui/about.js`, `src/version.js`): ปุ่ม info บน top bar, หยุดเวลา, TH/EN, ลิงก์ source/LICENSE/upstream `noopener noreferrer`; หน้า privacy สาธารณะ + URL → S4 ตอน store page
+- [x] commit QA harness เข้า `scripts/qa/` (`cdp.mjs`, `run-layout.mjs`, `run-s1.mjs`, `run-s2.mjs`) + `npm run qa:layout|qa:s1|qa:s2`; artifact อยู่ `.qa/` (gitignore)
+- **DoD:** `npm test` **80/80** · `npm run check` **176/176** · `npm run sim` PASS · `scripts/qa/run-s2.mjs` **59/59** · `scripts/qa/run-s1.mjs` **26/26** · layout 6 แท็บ × 3 ขนาด `docOK=true`, `errors: []`
 
-### S3 — Desktop wrapper + Steamworks integration ⬜
+### S3 — Desktop wrapper + Steamworks integration ⬜ (ถัดไป)
 
 - [ ] ตัดสินใจ wrapper ก่อนเริ่ม (แนะนำ Electron) + โครง `desktop/` แยก (ไม่แตะ artifact เว็บ)
 - [ ] `preload` ฉีด `window.SovereignPlatform` ก่อน `main.js` + save adapter ไฟล์ JSON (`userData`) + migration จาก `localStorage`
@@ -146,22 +148,30 @@
 | D12 | DRM / Steamworks SDK | v1.0 **DRM-free** ไม่ใส่ SteamStub และไม่ผูก SDK เข้ากับโค้ดเกม; เชื่อมผ่าน `window.SovereignPlatform` v1 ที่ wrapper ฉีด | AGPL-3.0 §10/§11 ห้าม additional restrictions; ตัวเกมต้อง build/รันได้จาก source สาธารณะ |
 | D13 | Wrapper เดสก์ท็อป | แนะนำ **Electron** (ตัดสินใจสุดท้ายก่อน S3) | คงพฤติกรรม Canvas/WebAudio/`localStorage` เดียวกับเว็บ ลดความเสี่ยง save หาย; ยอมรับขนาดไฟล์ที่ใหญ่ขึ้น |
 | D14 | Run seed | สุ่ม 32-bit ใหม่ทุก New Game (`randomSeedInt`) แสดง `0x` hex; save เก่าได้ `DEFAULT_SEED_INT` | อากาศ/วิกฤต/สุ่มเหตุการณ์ต่างกันทุกรอบ; ใช้ร่วมกับ daily/seed challenge ในอนาคต |
+| D15 | PWA / cache | `sw.js` cache `sovereign-origin-os-v1` + stale-while-revalidate; PRECACHE 39 รายการ (index, manifest, icon, seed, CSS, `src/**/*.js` ทั้งหมด) relative paths; uncached offline → 503, navigate → `index.html`; register เฉพาะ http/https; CSP meta 11 directive รวม `style-src 'self' 'unsafe-inline'` | sub-path GitHub Pages ปลอดภัย, เปิด offline ได้จริง, ไม่มี external origin; inline style attribute จำเป็นต่อ UI เดิม |
+| D16 | Gamepad | standard mapping: A confirm · B back · START pause · LB/RB tab prev/next (wrap) · D-pad/left stick directional focus; deadzone 0.55, repeat 420ms แรก/130ms; A ครั้งแรกที่ยังไม่มี focus = โชว์ ring `.is-gp-focus` (ไม่คลิก), ครั้งถัดไป dispatch click; ring ล้างเมื่อเปลี่ยนแท็บ/`buildUI` | เล่นด้วย Steam Deck ได้โดยไม่ต้องแก้ UI เดิม; กันกดพลาดตอนเปิด modal |
+| D17 | Save export format | envelope `{format:'sovereign-origin-save', formatVersion:1, appVersion, exportedAt, save, achievements}`; import รับ envelope หรือ bare save, validate ด้วย `hydrateState`/`hydrateAchievements`, merge achievements (ไม่แทนที่), error code `empty/json/format/formatVersion/newer/invalid`; ไฟล์ `sovereign-origin-save-0x<SEED>-dayNN.json` | ย้ายเครื่อง/สำรองได้, ตรวจไฟล์เสียก่อนแตะ state, ใช้ต่อเป็น save adapter ของ Electron ใน S3 |
 
 ---
 
 ## แผนที่ไฟล์ (สรุป — รายละเอียดใน `AGENTS.md`)
 
 ```
-index.html            Shell ถาวร
+index.html            Shell ถาวร + CSP meta + manifest link
+manifest.webmanifest  PWA manifest (standalone, relative ./)
+sw.js                 service worker — precache 39 รายการ + stale-while-revalidate
+assets/icon.svg       vector app icon (ไม่มี raster)
 styles/               tokens.css · layout.css · components.css · crisis.css
 data/seed/            sovereign-origin.seed.json (schema + seed + knowledge จาก repo จริง)
 src/                  main.js · state.js · simulation.js · rules.js · events.js · ops.js · audio.js · i18n.js · store.js · util.js
                       seed.js · weather.js · food.js · ai.js · rulePreview.js · achievements.js · platform.js
-src/ui/               shell.js · command.js · energy.js · farm.js · warRoom.js · ai.js · lifeOps.js · charts.js · dom.js
+                      saveio.js (export/import JSON) · gamepad.js · version.js
+src/ui/               shell.js · command.js · energy.js · farm.js · warRoom.js · ai.js · lifeOps.js · charts.js · dom.js · about.js
 docs/steam/           STEAM_PLAN.md — แผนเชิงพาณิชย์ Steam M0–M5, bridge contract, pricing, AGPL stance
 docs/                 STEAM_LAUNCH_CHECKLIST.md
-tests/                simulation · rules · state · events · ai · ruleEditor · audio · achievements (.test.mjs)
+tests/                simulation · rules · state · events · ai · ruleEditor · audio · achievements · saveio · gamepad (.test.mjs)
 scripts/              serve.mjs · balance-sim.mjs · check.mjs
+scripts/qa/           cdp.mjs · run-layout.mjs · run-s1.mjs · run-s2.mjs (browser QA; artifact → .qa/ ที่ gitignore)
 .github/workflows/    pages.yml (deploy GitHub Pages อัตโนมัติเมื่อ push main)
 ```
 
@@ -172,6 +182,7 @@ npm run dev     # เสิร์ฟที่ http://localhost:5173 (static, zer
 npm test        # unit tests (node --test)
 npm run sim     # headless 90 วัน พิมพ์สรุปสมดุล
 npm run check   # ตรวจโครงสร้างไฟล์ + tests + sim sanity
+npm run qa:s2   # S2 browser QA (ต้อง npm run dev + Chrome; artifact → .qa/)
 ```
 
 ---
@@ -196,3 +207,4 @@ npm run check   # ตรวจโครงสร้างไฟล์ + tests + 
 | 2026-12-18 | `e5784c3` | p2 | Phase 2 P2.1–P2.6 (4 เหตุการณ์หลัก): crisis engine + queue cap 2 + timeout fallback, WAR-ROOM decision matrix ต่อเหตุการณ์ + countdown, CAM-01 เอฟเฟกต์ตามวิกฤต, Service Crash มี manual repair สำรอง ไม่ล็อก, stress>70/sleepDebt>4h → ซ่อม +40%, confirm modal หยุดเวลา, hydrateState รองรับ crisis/battery.tempC; หลักฐาน: `npm test` 36/36, `npm run check` 108/108, `npm run sim` 90 วัน steward victory (crises 69), QA 6 แท็บ 1440×900 ไม่มี console error | Freebuff |
 | 2026-12-18 | UI commit ถัดจาก `7adf520` | ui | Minimal Industrial Console UI: tokens ใหม่ + Canvas Theme Bridge (charts/warRoom อ่าน CSS vars), ตัดม่วง/glow/radius/pill, tabular-nums, กวาด copy TH/EN, fix ตัวอักษรไทยซ้อน; test 56/56, check 121/121, layout 6 แท็บ 1440/1920/1280 docOK errors [], contrast 0 ต่ำ (1440×900 + 1280×800), p2/p3/p4 ผ่าน | Freebuff |
 | 2026-12-18 | `feat(s1)` ถัดจาก `4acc348` | steam-s1 | Steam S1: แผน `docs/steam/STEAM_PLAN.md` (M0–M5, Electron, pricing, DRM-free/AGPL stance, bridge contract), Achievements 20 รายการ + global store + toast (`src/achievements.js`), platform bridge v1 (`src/platform.js`), random seed ต่อ New Game + แสดงใน LIFE & OPS/end modal, settings volume + reduce motion, LIFE & OPS 3×2 (SYSTEM SETTINGS + ACHIEVEMENTS); `npm test` 65/65, `npm run check` 126/126, `npm run sim` PASS, `.qa/run-s1.mjs` 26/26, `.qa/run-layout.mjs` docOK errors [] | DeepSeek V4.1 Flash (opencode) |
+| 2026-12-18 | `feat(s2)` ถัดจาก `2adaa70` | steam-s2 | Steam S2: save export/import JSON + validation (`src/saveio.js`), PWA manifest + `sw.js` cache 39 (stale-while-revalidate, offline) + CSP 11 directive, About/Privacy/License modal (`src/ui/about.js`, `src/version.js`) หยุดเวลา, gamepad/Steam Deck (`src/gamepad.js` + focus ring), QA harness `scripts/qa/` (`cdp.mjs`, `run-layout/s1/s2.mjs`) + `npm run qa:*`; `npm test` 80/80, `npm run check` 176/176, `npm run sim` PASS, `scripts/qa/run-s2.mjs` 59/59, `run-s1.mjs` 26/26, layout 6 แท็บ×3 ขนาด docOK errors [] | DeepSeek V4.1 Flash (opencode) |

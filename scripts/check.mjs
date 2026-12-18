@@ -11,6 +11,7 @@
 //   6. HTML wiring (module script, styles, required mounts)
 //   7. unit tests (node --test)
 //   8. headless balance sanity (`balance-sim.mjs --quick --json`: finite state, no exceptions)
+//   9. web release (PWA manifest + icon, service worker precache coverage, CSP, S2 wiring)
 //
 // Exit code 0 only when every group passes.
 
@@ -96,6 +97,13 @@ const REQUIRED = [
   'src/rulePreview.js',
   'src/achievements.js',
   'src/platform.js',
+  'src/version.js',
+  'src/saveio.js',
+  'src/gamepad.js',
+  'src/ui/about.js',
+  'manifest.webmanifest',
+  'assets/icon.svg',
+  'sw.js',
   'DEVLOG.md',
   'docs/steam/STEAM_PLAN.md',
   'tests/simulation.test.mjs',
@@ -106,6 +114,8 @@ const REQUIRED = [
   'tests/ruleEditor.test.mjs',
   'tests/audio.test.mjs',
   'tests/achievements.test.mjs',
+  'tests/saveio.test.mjs',
+  'tests/gamepad.test.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -120,8 +130,8 @@ ok(pkg.license === 'AGPL-3.0-only', 'license AGPL-3.0-only');
 
 // ── 3. No external images / raster assets ────────────────────────────────────
 console.log('\n[3] no external raster images');
-const shipped = ['index.html', ...walk('styles'), ...walk('src')].filter((f) =>
-  ['.html', '.css', '.js', '.mjs'].includes(extname(f))
+const shipped = ['index.html', 'sw.js', 'manifest.webmanifest', ...walk('styles'), ...walk('src')].filter((f) =>
+  ['.html', '.css', '.js', '.mjs', '.webmanifest'].includes(extname(f))
 );
 ok(shipped.length > 10, `scanned ${shipped.length} shipped files`);
 const imgPatterns = [
@@ -348,6 +358,109 @@ if (sim && Array.isArray(sim.results)) {
 } else {
   ok(false, 'balance-sim --json output parses');
 }
+
+// ── 9. Web release (PWA / offline / CSP / S2 wiring) ──────────────────────────
+console.log('\n[9] web release (PWA, offline cache, CSP, S2 wiring)');
+const manifestRaw = read('manifest.webmanifest');
+let manifest = null;
+try {
+  manifest = JSON.parse(manifestRaw);
+} catch {
+  manifest = null;
+}
+ok(!!manifest && typeof manifest.name === 'string' && manifest.name.length > 0, 'manifest.webmanifest parses with a name');
+ok(!!manifest && typeof manifest.short_name === 'string' && manifest.short_name.length > 0 && manifest.short_name.length <= 24, 'manifest short_name fits launcher');
+ok(!!manifest && manifest.display === 'standalone', 'manifest display=standalone');
+ok(!!manifest && typeof manifest.start_url === 'string' && manifest.start_url.startsWith('./'), 'manifest start_url is relative (sub-path deploy safe)');
+ok(!!manifest && typeof manifest.scope === 'string' && manifest.scope.startsWith('./'), 'manifest scope is relative');
+ok(!/https?:\/\//.test(manifestRaw), 'manifest references no remote URLs');
+const mIcons = manifest && Array.isArray(manifest.icons) ? manifest.icons : [];
+ok(mIcons.length > 0, `manifest lists ${mIcons.length} icon(s)`);
+const svgIcon = mIcons.find((ic) => ic && /image\/svg\+xml/.test(ic.type || '') && ic.sizes === 'any');
+ok(!!svgIcon, 'manifest has an SVG vector icon (sizes:"any")');
+let iconsOk = true;
+for (const ic of mIcons) {
+  const p = String((ic && ic.src) || '').replace(/^\.\//, '');
+  const exists = !!p && existsSync(join(ROOT, p));
+  if (!exists) {
+    iconsOk = false;
+    ok(false, `manifest icon exists: ${p}`);
+  }
+}
+if (iconsOk && mIcons.length) ok(true, 'every manifest icon exists on disk');
+const svgIconSrc = read('assets/icon.svg');
+ok(/<svg\b[^>]*viewBox=/i.test(svgIconSrc) && !/<image\b/i.test(svgIconSrc), 'assets/icon.svg is vector-only (no embedded raster)');
+ok(!/\.(png|jpe?g|gif|webp|bmp|avif|ico)\b/i.test(svgIconSrc), 'assets/icon.svg embeds no raster reference');
+
+const sw = read('sw.js');
+const preM = sw.match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+const precache = preM ? [...preM[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+ok(precache.length > 20, `sw.js declares ${precache.length} PRECACHE entries`);
+const precacheSet = new Set(precache);
+const preMissing = [];
+for (const entry of precache) {
+  if (!entry.startsWith('./')) {
+    preMissing.push(`${entry} (not relative)`);
+    continue;
+  }
+  const p = entry === './' ? 'index.html' : entry.slice(2);
+  if (!existsSync(join(ROOT, p))) preMissing.push(entry);
+}
+ok(preMissing.length === 0, 'every PRECACHE entry exists on disk', preMissing.slice(0, 8).join(', '));
+const styleFiles = walk('styles').filter((f) => f.endsWith('.css'));
+const srcFiles = walk('src').filter((f) => f.endsWith('.js'));
+const mustCache = [
+  './index.html',
+  './manifest.webmanifest',
+  './assets/icon.svg',
+  './data/seed/sovereign-origin.seed.json',
+  ...styleFiles.map((f) => `./${f}`),
+  ...srcFiles.map((f) => `./${f}`),
+];
+const notCached = mustCache.filter((e) => !precacheSet.has(e));
+ok(notCached.length === 0, `PRECACHE covers index, manifest, icon, seed, ${styleFiles.length} CSS + ${srcFiles.length} JS modules`, notCached.slice(0, 8).join(', '));
+ok(/addEventListener\(\s*'install'/.test(sw) && /addEventListener\(\s*'activate'/.test(sw) && /addEventListener\(\s*'fetch'/.test(sw), 'sw.js handles install / activate / fetch');
+ok(/cache\.addAll\(\s*PRECACHE\s*\)/.test(sw) && /caches\.open\(\s*CACHE\s*\)/.test(sw), 'sw.js precaches PRECACHE and serves from the named cache');
+ok(/self\.skipWaiting\(\)/.test(sw) && /clients\.claim\(\)/.test(sw), 'sw.js takes over open tabs on update');
+
+const htmlS2 = read('index.html');
+ok(/<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"\s*\/?>/.test(htmlS2), 'index.html links ./manifest.webmanifest');
+const cspM = htmlS2.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
+const csp = cspM ? cspM[1] : '';
+ok(!!csp, 'index.html sets a Content-Security-Policy meta tag');
+for (const directive of [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+]) {
+  ok(csp.includes(directive), `CSP has ${directive}`);
+}
+ok(/<meta\s+name="theme-color"\s+content="#[0-9a-fA-F]{6}"/.test(htmlS2), 'index.html sets theme-color');
+
+const mainSrc = read('src/main.js');
+const lifeSrc = read('src/ui/lifeOps.js');
+const shellSrc = read('src/ui/shell.js');
+const aboutSrc = read('src/ui/about.js');
+const versionSrc = read('src/version.js');
+ok(/serviceWorker\.register\(\s*'\.\/sw\.js'\s*\)/.test(mainSrc), 'main.js registers ./sw.js');
+ok(/data-action="export-save"/.test(lifeSrc) && /data-action="import-save"/.test(lifeSrc) && /data-input="import-save"/.test(lifeSrc), 'LIFE settings card has export/import controls + file input');
+ok(/\bserializeExport\b/.test(mainSrc) && /\bparseImport\b/.test(mainSrc) && /\bmergeAchievements\b/.test(mainSrc) && /\bexportFileName\b/.test(mainSrc), 'main.js wires save export/import helpers');
+ok(/case 'export-save'/.test(mainSrc) && /case 'import-save'/.test(mainSrc), 'delegated click handles export-save / import-save');
+ok(/data-action="open-about"/.test(shellSrc) && /case 'open-about'/.test(mainSrc) && /aboutHtml/.test(mainSrc), 'About modal is wired (topbar button + action)');
+ok(/SOURCE_URL/.test(aboutSrc) && /LICENSE_URL/.test(versionSrc) && /UPSTREAM_URL/.test(versionSrc), 'About modal links source / license / upstream');
+ok(new RegExp(`APP_VERSION\\s*=\\s*'${pkg.version.replace(/\./g, '\\.')}'`).test(versionSrc), `APP_VERSION matches package.json (${pkg.version})`);
+ok(/\bcreateGamepadNav\b/.test(mainSrc) && /navigator\.getGamepads/.test(mainSrc) && /gamepadconnected/.test(mainSrc), 'main.js polls standard gamepads + handles gamepadconnected');
+const gpSrc = read('src/gamepad.js');
+ok(/export function readGamepadActions/.test(gpSrc) && /export function createGamepadNav/.test(gpSrc), 'gamepad.js exports pure mapping + poller');
+ok(/https:\/\/github\.com\/krisakornutama\/sovereign-origin-game/.test(versionSrc), 'version.js points at the public source repository');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

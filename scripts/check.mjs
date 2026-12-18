@@ -103,6 +103,7 @@ const REQUIRED = [
   'src/gamepad.js',
   'src/cyber.js',
   'src/cyberImpact.js',
+  'src/incidentZero.js',
   'src/ui/about.js',
   'src/ui/cyber.js',
   'src/ui/sentinel.js',
@@ -110,6 +111,8 @@ const REQUIRED = [
   'tests/cyber.test.mjs',
   'tests/cyberImpact.test.mjs',
   'scripts/qa/run-cyber-impact.mjs',
+  'tests/incidentZero.test.mjs',
+  'scripts/qa/run-incident-zero.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -582,6 +585,24 @@ ok(/data-b="impactLine"/.test(cyberUiSrc) && /data-b="breachChip"/.test(cyberUiS
 ok(/\[data-b="impactLine"\]|cyber\.impact\.line/.test(cyberUiSrc + cyberCss), 'cyber CSS/UI wires the impact line');
 ok(/cyber\.impact\.line/.test(read('src/i18n.js')) && /cyber\.effect\.tamper/.test(read('src/i18n.js')) && /alert\.cyber_breach/.test(read('src/i18n.js')) && /export function cyberEffectText/.test(read('src/i18n.js')), 'i18n has impact, effect and alert copy (TH/EN)');
 ok(/cyberBlocked: 0/.test(read('src/state.js')) && /cyberBreaches: 0/.test(read('src/state.js')), 'stats carry cyberBlocked / cyberBreaches / cyberLossKcal');
+
+// ── S6: Incident Zero opening demo ──
+console.log('\n[13] Incident Zero opening demo (S6 wiring)');
+const izSrc = read('src/incidentZero.js');
+const izSpec = await import('../src/incidentZero.js');
+ok(/export function armIncidentZero/.test(izSrc) && /export function resolveIncidentZero/.test(izSrc) && /export function stepIncidentZero/.test(izSrc) && /export function skipIncidentZero/.test(izSrc) && /export function hydrateIncident/.test(izSrc), 'incidentZero.js exposes arm / resolve / step / skip / hydrate');
+const izNoComments = izSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+ok(!/\bdocument\b|\bwindow\b|\blocalStorage\b/.test(izNoComments), 'incidentZero.js is Node-safe (no DOM / window / localStorage)');
+ok(izSpec.INCIDENT_ZERO_WAVES.length === 4 && izSpec.INCIDENT_ZERO_DURATION_MIN === 240 && izSpec.defaultIncidentState().status === 'idle', 'incident catalogue: 4 waves, 240-minute deadline, idle default');
+ok(/hydrateIncident/.test(izSpec ? '' : izSrc) === false && /import \{ defaultIncidentState, hydrateIncident, armIncidentZero \} from '\.\/incidentZero\.js'/.test(read('src/state.js')) && /incident: defaultIncidentState\(\)/.test(read('src/state.js')) && /raw\.incident = hydrateIncident\(raw\.incident\)/.test(read('src/state.js')), 'state.js defaults + hydrates state.incident');
+ok(/if \(opts\.incidentZero === true\) armIncidentZero\(state, seed, null\)/.test(read('src/state.js')), 'createInitialState arms Incident Zero only when opts.incidentZero is true');
+ok(/stepIncidentZero\(state, seed, events\)/.test(read('src/simulation.js')) && /state\.incident && state\.incident\.status === 'active'/.test(read('src/cyberImpact.js')), 'simulation.js ticks the incident deadline and pauses random hourly attacks while it is live');
+ok(/import \{ CYBER_ATTACKS, applyCyberBreach, simulateAttack \} from '\.\/cyberImpact\.js'/.test(izSrc) && /applyCyberBreach\(state, attack/.test(izSrc) && /simulateAttack\(def, wave\.attackId\)/.test(izSrc), 'incident waves reuse simulateAttack + applyCyberBreach (S5 penalties)');
+ok(/function incidentIntercept|incidentIntercept\(\)/.test(mainSrc) && /incidentSkip\(\)/.test(mainSrc) && /case 'incident-intercept':/.test(mainSrc) && /case 'incident-skip':/.test(mainSrc), 'main.js dispatches the incident intercept / skip actions');
+ok(/INCIDENT_ZERO_ON/.test(mainSrc) && /incidentZero: INCIDENT_ZERO_ON/.test(mainSrc) && /toast\.incident_zero_start/.test(mainSrc), 'new-game flow arms Incident Zero and announces it (?incident=0 bypasses it)');
+ok(/data-b="incidentStrip"/.test(cyberUiSrc) && /data-action="incident-intercept"/.test(cyberUiSrc) && /data-action="incident-skip"/.test(cyberUiSrc) && /renderIncidentWaves\(/.test(cyberUiSrc) && /tickIncident\(/.test(cyberUiSrc), 'cyber UI renders the Incident Zero strip (wave chips, countdown, intercept / skip)');
+ok(/\.incident-strip/.test(cyberCss) && /\.incident-wave/.test(cyberCss), 'styles/cyber.css styles the Incident Zero strip + wave chips');
+ok(/'incident\.won':/.test(read('src/i18n.js')) && /'alert\.incident_zero_start':/.test(read('src/i18n.js')) && /'toast\.incident_zero_won':/.test(read('src/i18n.js')) && /'incident\.waveBreach':/.test(read('src/i18n.js')), 'i18n has Incident Zero copy (TH/EN)');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

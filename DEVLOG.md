@@ -2,6 +2,34 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S6: Incident Zero (the first-10-minutes demo — arm the defense stack, block 4 real waves)
+
+**Commit:** `feat(s6): incident zero opening demo` (ถัดจาก `2016b51`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/incidentZero.js` (ใหม่, Node-safe, zero-dep): `INCIDENT_ZERO_DURATION_MIN = 240`, `INCIDENT_ZERO_WAVES` 4 คลื่น (`traversal`, `sqli`, `forged`, `burst`), `INCIDENT_ZERO_REWARD_XP = 40`; `defaultIncidentState()` / `hydrateIncident()` (เซฟเก่าได้ idle, sanitize wave/effect); `armIncidentZero(state, seed, events)` — ตั้ง `state.incident` active, deadline = clockMin + 240, ปิด `state.cyber.defenses` ทั้ง 5 ชั้น (cold start) + reset rate window + push alert `alert.incident_zero_start` (critical, force); `resolveIncidentZero(state, seed, events)` — ตัดสินทุกคลื่นด้วย `simulateAttack(def, attackId)` ตัวเดียวกับเกม, คลื่นที่ทะลุเรียก `applyCyberBreach(state, attack, { source:'auto', clock, events })` (ผลจริง S5), ชนะครบ → `addOperatorXp(state, 40)` + `stats.incidentZeroWins` + alert/toast, แพ้ → `stats.incidentZeroLost` + alert/toast; `skipIncidentZero`; `stepIncidentZero` (ครบ deadline → resolve อัตโนมัติ); `incidentWavePreview(defenses)`, `incidentRealSecondsLeft()`
+- `src/state.js`: `incident: defaultIncidentState()` + `stats.incidentZeroWins/Lost/Skipped`; `if (opts.incidentZero === true) armIncidentZero(state, seed, null)` ก่อน return (ค่าเริ่มต้น `createInitialState(seed)` ไม่เปลี่ยน); `hydrateState` → `raw.incident = hydrateIncident(raw.incident)`
+- `src/simulation.js`: เรียก `stepIncidentZero(state, seed, events)` หลัง `stepEvents` ก่อน `stepCyberThreat`; `src/cyberImpact.js`: `stepCyberThreat` return `null` เมื่อ `state.incident.status === 'active'` (กันสุ่มซ้อนระหว่างเดโม)
+- `src/main.js`: `INCIDENT_ZERO_ON = ?incident !== '0'`; `confirmNewGame()` + boot ที่ไม่มีเซฟส่ง `incidentZero: INCIDENT_ZERO_ON`; toast `toast.incident_zero_start` + `audio.play('critical')` ตอนเริ่มเกมใหม่; `processEvents` case `'toast'` รองรับ `ev.params` + `ev.tone`; actions `incidentIntercept()` / `incidentSkip()`; dispatchClick `case 'incident-intercept' | 'incident-skip'`
+- `src/ui/cyber.js`: แถบ `.incident-strip` บนสุดของ `.card-body.fire-body` (tag, ข้อความ, clock, ปุ่ม INTERCEPT/SKIP, `.incident-waves` 4 chips จาก `renderIncidentWaves(def, inc)` — ระหว่าง active ใช้ `simulateAttack` ปัจจุบัน, หลังจบใช้ผลจริงใน `inc.result.waves`), `once('incident', …)`, `tickIncident(state)` อัปเดตนับถอยหลังทุก frame; `styles/cyber.css` เพิ่ม `.incident-strip/.incident-row/.incident-tag/.incident-text/.incident-clock/.incident-waves/.incident-wave.is-ok/.is-bad`; `src/i18n.js` คีย์ `incident.*` (9), `alert.incident_zero_start/won/lost`, `toast.incident_zero_start/won/lost/skip`
+- `sw.js` PRECACHE เพิ่ม `./src/incidentZero.js` (45 รายการ); `package.json` `qa:incident`; `scripts/check.mjs` REQUIRED + ส่วน `[13]` (12 checks); QA เดิม 5 ไฟล์ต่อ `?incident=0` (`run-s2.mjs` แก้ fetch sw.js ให้ตัด query ด้วย)
+- `tests/incidentZero.test.mjs` 14 tests: default idle/ค่าเริ่มต้นไม่เปลี่ยน, arm cold-start + alert, wave preview ต่อชั้น, all-on ชนะ +40 XP ไม่เสียหาย, all-off แพ้ 4 คลื่นลงโทษจริง (`exfil/tamper/command/flood`), partial (ขาด rateLimit → burst เดียวทะลุ), WAF ปิด+param เปิด → neutralized นับว่ากันได้, skip, deadline ผ่าน `stepMinute` ทั้งแพ้/ชนะ (ไม่ทะลุก่อน deadline), `stepCyberThreat` หยุดระหว่าง active แล้วกลับมาหลังจบ, hydrate round-trip/sanitize/repair, hydrateState เซฟเก่า/เซฟ armed, real-time helper, sim 2 วันไม่แตะ incident และ stats/biome เดิม
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → **155/155 pass** (เพิ่ม 14)
+- `npm run check` → **277/277 passed** `ALL CHECKS PASSED`
+- `npm run sim` → PASS เลขเดิมทุกตัว (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:incident` → **19/19 passed**, `errors: []` — new game: active 360→600, ป้องกัน 0/5, alert+toast; cyber view: strip active, 4 chips "จะทะลุ", 1440×900 ไม่ล้น/ไม่ clip; INTERCEPT ตอน 0 ชั้น → lost 4/4, น้ำ 620→470 L, อาหารแห้ง 65,999→60,720 kcal, stress ขึ้น, รีเลย์ 3 ตัวถูกตัด, breaches 4, toast+alert, reload คงผล; new game ที่ 2 เปิดทั้ง 5 ชั้น (chips เขียวทีละใบ 1→2→2→3→4), INTERCEPT → won 4/4, XP 180→220, breaches 0, toast+alert; 1280×800 ไม่ล้น; new game ที่ 3 SKIP → strip ซ่อน, ไม่มีผลใด ๆ
+- `npm run qa:cyber` **130/130** · `npm run qa:cyber-impact` **19/19** · `npm run qa:layout` 18/18 `docOK=true` · `npm run qa:s1` 26/26 · `npm run qa:s2` 59/59 (รันซ้ำหลังแก้ fetch sw.js; รอบแรกล้มเพราะ flake favicon/download ชั่วคราว)
+
+**ปัญหาที่พบ:**
+- `beforeunload` เขียนเซฟกลับทันทีที่ reload ทำให้ QA ที่ `localStorage.clear()` แล้ว `reload()` ยังได้เซฟเก่า → เปลี่ยน `freshBoot()` ไปเปิดหน้า `manifest.webmanifest` (ไม่มีแอป) ก่อนล้าง storage แล้วค่อย `goto(BASE)` และรอเซฟใหม่ถูกเขียน (คลิก pause)
+- เซฟใหม่ยังไม่ถูกเขียนทันทีตอน boot (autosave ~10 วิ) → QA รอ save active หลังจากคลิก pause
+- `b.errors` มี 404 `favicon.ico` จาก `127.0.0.1` → กรองเฉพาะ favicon ออกจาก error check (ยังเข้มกับ error อื่นทั้งหมด)
+- `hydrateIncident` ตัด `detail` ที่ไม่ใช่ string เป็น `''` และ clamp `blockedCount` กับจำนวน wave ที่รอดหลัง sanitize
+
+**ต่อไป:** งานเกมที่ทำได้ต่อ — ชุดหน้าร้าน Steam (capsule/logo/screenshots), cinematic boot, 3D depth layer ของ cyber view; งานที่ต้องมีบัญชี/เครื่องมือภายนอก — S3b (installer/SteamPipe/Steamworks), M4 store presence, M5 launch
+
 ## 2026-12-19 — Sprint S5: Cyber Defense Consequences (attacks now cost real food, water, relays, containers, battery)
 
 **คิวงาน:** ทำให้ผลของแท็บ CYBER DEFENSE ส่งผลต่อเกมจริง — ปิดแนวป้องกันหรือยิงคำขอที่ทะลุถึง origin ต้องเสียทรัพยากร/ระบบจริง และมีความเสี่ยงโจมตีอัตโนมัติรายชั่วโมงตามคะแนน posture

@@ -6,7 +6,7 @@
 
 import { launch, sleep } from './cdp.mjs';
 
-const BASE = process.env.QA_URL || 'http://localhost:5173/';
+const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
 const results = [];
 function check(name, cond, detail = '') {

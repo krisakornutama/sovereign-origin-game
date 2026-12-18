@@ -9,7 +9,7 @@ import { createDecipheriv, createHash, createHmac, pbkdf2Sync } from 'node:crypt
 import { launch, sleep } from './cdp.mjs';
 import { commandSecret, CYBER_CRYPTO } from '../../src/cyber.js';
 
-const BASE = process.env.QA_URL || 'http://localhost:5173/';
+const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
 const THAI_RE = /[\u0E00-\u0E7F]/;
 const HEX64 = /^[0-9a-f]{64}$/;

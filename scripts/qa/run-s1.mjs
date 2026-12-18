@@ -4,7 +4,7 @@ import { loadSeed } from '../../src/seed.js';
 import { createInitialState } from '../../src/state.js';
 import { launch, sleep } from './cdp.mjs';
 
-const URL = process.env.QA_URL || 'http://localhost:5173/';
+const URL = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
 const ACH_KEY = 'sovereign-origin-os.achievements.v1';
 const seed = await loadSeed();

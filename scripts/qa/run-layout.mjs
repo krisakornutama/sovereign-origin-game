@@ -2,7 +2,7 @@
 // Usage: start `npm run dev` (or set QA_URL), then `node scripts/qa/run-layout.mjs`.
 import { launch, sleep } from './cdp.mjs';
 
-const URL = process.env.QA_URL || 'http://localhost:5173/';
+const URL = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SIZES = [
   { w: 1440, h: 900, tag: '1440' },
   { w: 1920, h: 1080, tag: '1920' },

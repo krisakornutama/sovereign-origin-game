@@ -841,3 +841,83 @@
 .fr-impact svg { width: 12px; height: 12px; flex-shrink: 0; color: var(--cy-crimson); }
 .posture-card .card-tools { gap: 4px; }
 .posture-card [data-b="breachChip"].is-crimson { box-shadow: 0 0 10px rgba(251, 113, 133, 0.35); }
+
+/* ── S6: Incident Zero strip (inside the live-fire card) ─────────── */
+.incident-strip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+  border: 1px solid rgba(251, 113, 133, 0.5);
+  background: rgba(251, 113, 133, 0.08);
+}
+.incident-strip.hidden { display: none !important; }
+.incident-strip.is-active { border-color: rgba(251, 113, 133, 0.6); box-shadow: inset 0 0 14px rgba(251, 113, 133, 0.08); }
+.incident-strip.is-won { border-color: rgba(52, 211, 153, 0.55); background: rgba(52, 211, 153, 0.08); box-shadow: none; }
+.incident-strip.is-lost { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.06); box-shadow: none; }
+.incident-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.incident-tag {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid rgba(251, 113, 133, 0.6);
+  background: rgba(251, 113, 133, 0.14);
+  color: #ffb3bf;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.incident-strip.is-won .incident-tag { border-color: rgba(52, 211, 153, 0.6); background: rgba(52, 211, 153, 0.14); color: var(--cy-emerald); }
+.incident-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--cy-text);
+  font-size: 9.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.incident-clock {
+  flex: 0 0 auto;
+  color: var(--cy-amber);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.incident-go, .incident-skip {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.incident-go {
+  border-color: rgba(251, 113, 133, 0.65);
+  background: linear-gradient(180deg, rgba(251, 113, 133, 0.3), rgba(190, 40, 70, 0.25));
+  color: #ffe3e7;
+}
+.incident-go:hover:not(:disabled) { background: rgba(251, 113, 113, 0.4); }
+.incident-go:disabled, .incident-skip:disabled { opacity: 0.45; }
+.incident-waves { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.incident-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border: 1px solid var(--cy-line-soft);
+  background: rgba(5, 12, 24, 0.7);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: var(--cy-dim);
+}
+.incident-wave i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.incident-wave b { font-weight: 600; opacity: 0.85; }
+.incident-wave.is-ok { border-color: rgba(52, 211, 153, 0.45); color: var(--cy-emerald); }
+.incident-wave.is-bad { border-color: rgba(251, 113, 133, 0.5); color: var(--cy-crimson); }

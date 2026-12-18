@@ -41,6 +41,7 @@ import {
   tamperSignedCommand,
 } from './cyber.js';
 import { applyBenchBreach } from './cyberImpact.js';
+import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine } from './audio.js';
 import {
@@ -86,6 +87,8 @@ let lastFrame = 0;
 let lastAutosave = 0;
 let lastCritSound = 0;
 let realMsPerMin = 280;
+// Sprint S6: ?incident=0 disables the Incident Zero opening demo (QA / screenshot runs).
+const INCIDENT_ZERO_ON = new URLSearchParams(window.location.search).get('incident') !== '0';
 let booted = false;
 let lastCountdownKey = '';
 let lastAmbienceKey = '';
@@ -262,8 +265,8 @@ function processEvents(events) {
         break;
       case 'toast': {
         const k = `toast.${ev.code}`;
-        if (shell) shell.toast(hasKey(k) ? t(k) : String(ev.code), 'warn');
-        audio.play('warn');
+        if (shell) shell.toast(hasKey(k) ? t(k, ev.params || {}) : String(ev.code), ev.tone || 'warn');
+        audio.play(ev.tone === 'info' ? 'info' : 'warn');
         break;
       }
       case 'system': {
@@ -431,7 +434,7 @@ function confirmNewGame() {
   };
   clearSave();
   // Every new run gets a fresh random 32-bit world seed → different weather + event RNG arc.
-  state = createInitialState(seed, { seedInt: randomSeedInt() });
+  state = createInitialState(seed, { seedInt: randomSeedInt(), incidentZero: INCIDENT_ZERO_ON });
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
@@ -448,6 +451,10 @@ function confirmNewGame() {
   buildUI();
   saveNow();
   audio.play('click');
+  if (state.incident && state.incident.status === 'active') {
+    if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
+    audio.play('critical');
+  }
 }
 
 // ── S4 cyber-defense bench helpers ───────────────────────────────────────────
@@ -950,6 +957,23 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  incidentIntercept() {
+    if (!state || !state.incident || state.incident.status !== 'active') return;
+    const evs = [];
+    const res = resolveIncidentZero(state, seed, evs);
+    if (evs.length) processEvents(evs);
+    if (res && res.blockedCount === res.total) audio.play('backupArpeggio');
+    dirty = true;
+    saveNow();
+  },
+  incidentSkip() {
+    if (!state || !state.incident || state.incident.status !== 'active') return;
+    if (!skipIncidentZero(state, seed, [])) return;
+    if (shell) shell.toast(t('toast.incident_zero_skip'), 'info');
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
   newGame() {
     if (!shell) return;
     audio.play('click');
@@ -1161,6 +1185,12 @@ function dispatchClick(action, el) {
     case 'cyber-sweep':
       actions.cyberSweep();
       break;
+    case 'incident-intercept':
+      actions.incidentIntercept();
+      break;
+    case 'incident-skip':
+      actions.incidentSkip();
+      break;
     default:
       break;
   }
@@ -1371,8 +1401,12 @@ async function boot() {
     seed = await loadSeed();
     realMsPerMin = seed.constants?.sim?.realMsPerGameMinAt1x || 280;
     const raw = loadRaw();
+    let freshRun = false;
     state = hydrateState(raw, seed);
-    if (!state) state = createInitialState(seed, { seedInt: randomSeedInt() });
+    if (!state) {
+      state = createInitialState(seed, { seedInt: randomSeedInt(), incidentZero: INCIDENT_ZERO_ON });
+      freshRun = true;
+    }
     setLang(state.settings.lang || 'th');
     audio = new AudioEngine();
     audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
@@ -1392,6 +1426,10 @@ async function boot() {
     updateAll();
     if (state.status !== 'playing') showEndModal();
     if (bootEl) bootEl.classList.add('hidden');
+    if (freshRun && state.incident && state.incident.status === 'active') {
+      if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
+      audio.play('critical');
+    }
     lastAutosave = performance.now();
     requestAnimationFrame(loop);
     registerServiceWorker();

@@ -6,6 +6,7 @@ import { defaultAiState, MAX_AI_QUEUE, getAiJob } from './ai.js';
 import { defaultCrisisState, MAX_CRISIS_QUEUE, MAX_CRISIS_LOG, getCrisisEvent, IMPLEMENTED_EVENTS } from './events.js';
 import { normalizeRules } from './rules.js';
 import { defaultCyberState, hydrateCyber } from './cyber.js';
+import { defaultIncidentState, hydrateIncident, armIncidentZero } from './incidentZero.js';
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
 import { ensureWeather, getForecast, weatherAt } from './weather.js';
 import { dayOf, levelForXp, mix32, round } from './util.js';
@@ -281,10 +282,14 @@ export function createInitialState(seed, opts = {}) {
       cyberBlocked: 0,
       cyberBreaches: 0,
       cyberLossKcal: 0,
+      incidentZeroWins: 0,
+      incidentZeroLost: 0,
+      incidentZeroSkipped: 0,
     },
 
     crisis: defaultCrisisState(),
     cyber: defaultCyberState(),
+    incident: defaultIncidentState(),
   };
 
   // Weather schedule + first forecast, without emitting alerts
@@ -299,6 +304,10 @@ export function createInitialState(seed, opts = {}) {
 
   // Day-1 24H chart history (cosmetic pre-roll ending at the current SOC)
   buildInitialHistory(state, seed);
+
+  // Sprint S6: the opening demo arms only when the caller asks for it (the UI new-game flow),
+  // so headless sims, balance tests and plain createInitialState(seed) keep the S4/S5 defaults.
+  if (opts.incidentZero === true) armIncidentZero(state, seed, null);
 
   return state;
 }
@@ -366,6 +375,8 @@ export function hydrateState(raw, seed) {
   if (raw.settings.warView !== 'cyber' && raw.settings.warView !== 'ops') raw.settings.warView = 'ops';
   // S4 cyber-defense bench: rebuilt field-by-field so older saves hydrate with all defenses on.
   raw.cyber = hydrateCyber(raw.cyber);
+  // S6 Incident Zero: older saves get an idle block; active deadlines are repaired.
+  raw.incident = hydrateIncident(raw.incident);
   return raw;
 }
 

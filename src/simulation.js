@@ -9,6 +9,7 @@ import { aiNodePowerW, stepAi } from './ai.js';
 import { clearAlert, pushActivity, pushAlert } from './alerts.js';
 import { stepEvents } from './events.js';
 import { stepCyberThreat } from './cyberImpact.js';
+import { stepIncidentZero } from './incidentZero.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -660,6 +661,7 @@ export function stepMinute(state, seed) {
   stepAi(state, seed, events);
   stepOps(state, seed, events);
   stepEvents(state, seed, events);
+  stepIncidentZero(state, seed, events);
   stepCyberThreat(state, seed, events);
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);

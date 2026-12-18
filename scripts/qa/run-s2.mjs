@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './cdp.mjs';
 import { APP_VERSION, SOURCE_URL, LICENSE_URL, UPSTREAM_URL } from '../../src/version.js';
 
-const BASE = process.env.QA_URL || 'http://localhost:5173/';
+const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
 const ACH_KEY = 'sovereign-origin-os.achievements.v1';
 const CACHE_NAME = 'sovereign-origin-os-v1';
@@ -200,7 +200,7 @@ try {
   let swType = '';
   let swStatus = 0;
   try {
-    const swRes = await fetch(BASE.replace(/\/?$/, '/') + 'sw.js');
+    const swRes = await fetch(BASE.replace(/\?.*$/, '') + 'sw.js');
     swStatus = swRes.status;
     swType = swRes.headers.get('content-type') || '';
   } catch (e) {

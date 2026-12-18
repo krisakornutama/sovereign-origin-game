@@ -871,6 +871,25 @@ const DICT = {
   'cyber.effect.flood': ['โหลดถล่ม: แบตเตอรี่ลด {value}% · ความเครียด +{extra}', 'request flood: battery −{value}% · stress +{extra}'],
 
   'alert.cyber_breach': ['การโจมตีไซเบอร์สำเร็จ ({attack}) — {effect}', 'Cyber attack succeeded ({attack}) — {effect}'],
+  'incident.zero': ['INCIDENT ZERO', 'INCIDENT ZERO'],
+  'incident.active': ['เปิดแนวป้องกัน {on}/{total} ชั้น แล้วกด INTERCEPT ก่อนการโจมตีมาถึง', '{on}/{total} layers on — enable defenses, then press INTERCEPT before the attack lands'],
+  'incident.won': ['บล็อกได้ครบ {blocked}/{total} — ระบบปลอดภัย (+40 XP)', 'Blocked all {blocked}/{total} — systems safe (+40 XP)'],
+  'incident.lost': ['ทะลุ {breach} จาก {total} คลื่น — ทรัพยากรเสียหายจริง', '{breach} of {total} waves breached — real resources lost'],
+  'incident.timer': ['เหลือ {h} ชม. {m} นาที', '{h}h {m}m left'],
+  'incident.go': ['สกัดกั้นทันที', 'INTERCEPT NOW'],
+  'incident.skip': ['ข้าม', 'SKIP'],
+  'incident.waveBlocked': ['กันได้', 'BLOCKED'],
+  'incident.waveBreach': ['จะทะลุ', 'WOULD BREACH'],
+
+  'alert.incident_zero_start': ['INCIDENT ZERO: การโจมตีไซเบอร์จะมาถึงใน {min} นาทีเกม — เปิดแนวป้องกันใน WAR-ROOM ▸ CYBER DEFENSE', 'INCIDENT ZERO: a cyber attack arrives in {min} game minutes — enable defenses in WAR-ROOM ▸ CYBER DEFENSE'],
+  'alert.incident_zero_won': ['INCIDENT ZERO ผ่าน: บล็อกได้ {blocked}/{total} คลื่น', 'INCIDENT ZERO passed: blocked {blocked}/{total} waves'],
+  'alert.incident_zero_lost': ['INCIDENT ZERO ล้มเหลว: ทะลุ {breach}/{total} คลื่น — ระบบเสียหายจริง', 'INCIDENT ZERO failed: {breach}/{total} waves breached — real damage taken'],
+
+  'toast.incident_zero_start': ['INCIDENT ZERO: เปิดแนวป้องกันใน WAR-ROOM ▸ CYBER DEFENSE ก่อนการโจมตีมาถึง', 'INCIDENT ZERO: enable defenses in WAR-ROOM ▸ CYBER DEFENSE before the attack lands'],
+  'toast.incident_zero_won': ['INCIDENT ZERO: บล็อกได้ครบ {blocked}/{total} — ระบบปลอดภัย', 'INCIDENT ZERO: blocked all {blocked}/{total} — systems safe'],
+  'toast.incident_zero_lost': ['INCIDENT ZERO: ทะลุ {breach}/{total} — เสียทรัพยากรจริง', 'INCIDENT ZERO: {breach}/{total} breached — real resources lost'],
+  'toast.incident_zero_skip': ['ข้าม Incident Zero แล้ว', 'Incident Zero skipped'],
+
   'toast.cyber_breach': ['คำขอทะลุถึงระบบหลังบ้าน! {effect}', 'Request reached the backend! {effect}'],
 
   'toast.cyber_rate_reset': ['รีเซ็ตหน้าต่าง rate limiter แล้ว', 'Rate limiter window reset'],

@@ -14,7 +14,8 @@ import {
   presetRaw,
   rateSnapshot,
 } from '../cyber.js';
-import { cyberRisk } from '../cyberImpact.js';
+import { cyberRisk, simulateAttack } from '../cyberImpact.js';
+import { INCIDENT_ZERO_WAVES } from '../incidentZero.js';
 
 const GRADE_KEY = { A: 'cyber.grade.A', B: 'cyber.grade.B', C: 'cyber.grade.C', D: 'cyber.grade.D', F: 'cyber.grade.F' };
 const VERDICT_KEY = { allowed: 'cyber.verdict.allowed', blocked: 'cyber.verdict.blocked', neutralized: 'cyber.verdict.neutralized' };
@@ -126,6 +127,30 @@ function gradeTone(score) {
   if (score >= 65) return 'cyan';
   if (score >= 45) return 'amber';
   return 'crimson';
+}
+
+const WAVE_NAME = {
+  traversal: 'cyber.kind.traversal',
+  sqli: 'cyber.kind.sqli',
+  forged: 'cyber.kind.forged',
+  burst: 'cyber.kind.burst',
+};
+
+function renderIncidentWaves(def, inc) {
+  const done = inc && (inc.status === 'won' || inc.status === 'lost') && inc.result && Array.isArray(inc.result.waves);
+  return INCIDENT_ZERO_WAVES.map((w) => {
+    let stopped;
+    if (done) {
+      const row = inc.result.waves.find((r) => r.attackId === w.attackId);
+      stopped = row ? !!row.blocked : false;
+    } else {
+      const v = simulateAttack(def, w.attackId);
+      stopped = !v || !v.breach;
+    }
+    const name = t(WAVE_NAME[w.attackId] || 'cyber.kind.clean');
+    const st = t(stopped ? 'incident.waveBlocked' : 'incident.waveBreach');
+    return `<span class="incident-wave ${stopped ? 'is-ok' : 'is-bad'}" title="${esc(name)} · ${esc(st)}"><i></i>${esc(name)}<b>${esc(st)}</b></span>`;
+  }).join('');
 }
 
 const tKey = (map, id, fallback) => t(map[id] || fallback);
@@ -274,6 +299,16 @@ export function createCyber(container, ctx) {
           </div>
         </div>
         <div class="card-body fire-body">
+          <div class="incident-strip hidden" data-b="incidentStrip">
+            <div class="incident-row">
+              <span class="incident-tag" data-b="incidentTag">${esc(t('incident.zero'))}</span>
+              <span class="incident-text" data-b="incidentText">–</span>
+              <span class="incident-clock mono" data-b="incidentClock">–</span>
+              <button type="button" class="btn btn-sm incident-go" data-action="incident-intercept" data-b="incidentGo">${esc(t('incident.go'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm incident-skip" data-action="incident-skip" data-b="incidentSkip">${esc(t('incident.skip'))}</button>
+            </div>
+            <div class="incident-waves" data-b="incidentWaves"></div>
+          </div>
           <div class="preset-row">
             ${CYBER_PRESET_IDS.map(
               (id) =>
@@ -376,6 +411,12 @@ export function createCyber(container, ctx) {
     activeChip: $('[data-b="activeChip"]'),
     breachChip: $('[data-b="breachChip"]'),
     impactLine: $('[data-b="impactLine"]'),
+    incidentStrip: $('[data-b="incidentStrip"]'),
+    incidentText: $('[data-b="incidentText"]'),
+    incidentClock: $('[data-b="incidentClock"]'),
+    incidentWaves: $('[data-b="incidentWaves"]'),
+    incidentGo: $('[data-b="incidentGo"]'),
+    incidentSkip: $('[data-b="incidentSkip"]'),
     defs: {},
     rateChip: $('[data-b="rateChip"]'),
     fireResult: $('[data-b="fireResult"]'),
@@ -561,6 +602,36 @@ export function createCyber(container, ctx) {
       refs.rateChip.className = rate.count >= rate.max ? 'chip is-crimson is-pulse' : rate.count > 0 ? 'chip is-amber' : 'chip';
     });
 
+    // ── S6: Incident Zero strip (opening attack — intercept / skip / live wave chips) ──
+    const inc = state.incident || { status: 'idle' };
+    const onLayers = CYBER_DEFENSES.filter((id) => !!def[id]).length;
+    const incShown = inc.status === 'active' || inc.status === 'won' || inc.status === 'lost';
+    const incRes = inc.result ? `${inc.result.blockedCount}:${inc.result.total}` : 'x';
+    once('incident', `${lang}|${inc.status}|${onLayers}|${incRes}`, () => {
+      refs.incidentStrip.classList.toggle('hidden', !incShown);
+      refs.incidentStrip.classList.toggle('is-active', inc.status === 'active');
+      refs.incidentStrip.classList.toggle('is-won', inc.status === 'won');
+      refs.incidentStrip.classList.toggle('is-lost', inc.status === 'lost');
+      refs.incidentGo.disabled = inc.status !== 'active';
+      refs.incidentSkip.disabled = inc.status !== 'active';
+      if (!incShown) {
+        refs.incidentWaves.innerHTML = '';
+        return;
+      }
+      if (inc.status === 'active') {
+        refs.incidentText.textContent = t('incident.active', { on: onLayers, total: CYBER_DEFENSES.length });
+      } else if (inc.status === 'won') {
+        const r = inc.result || { blockedCount: 0, total: INCIDENT_ZERO_WAVES.length };
+        refs.incidentText.textContent = t('incident.won', { blocked: r.blockedCount, total: r.total });
+        refs.incidentClock.textContent = '—';
+      } else {
+        const r = inc.result || { blockedCount: 0, total: INCIDENT_ZERO_WAVES.length };
+        refs.incidentText.textContent = t('incident.lost', { breach: r.total - r.blockedCount, total: r.total });
+        refs.incidentClock.textContent = '—';
+      }
+      refs.incidentWaves.innerHTML = renderIncidentWaves(def, inc);
+    });
+
     // ── live-fire result + incident feed ──
     const res = cyber.lastResult;
     const resSig = `${lang}|${cyber.seq}|${
@@ -630,11 +701,26 @@ export function createCyber(container, ctx) {
     }
   }
 
+  let lastIncClock = '';
+  /** Live countdown for the Incident Zero deadline (called per frame while visible). */
+  function tickIncident(state) {
+    const inc = state.incident;
+    if (!inc || inc.status !== 'active') return;
+    const remain = Math.max(0, (inc.deadlineClock || 0) - state.clockMin);
+    const h = Math.floor(remain / 60);
+    const m = String(Math.floor(remain % 60)).padStart(2, '0');
+    const key = `${h}:${m}|${getLang()}`;
+    if (key === lastIncClock) return;
+    lastIncClock = key;
+    refs.incidentClock.textContent = t('incident.timer', { h, m });
+  }
+
   /** Per-animation-frame hook: only draws while the cyber sub-view is visible. */
   function frame(state, nowMs) {
     if (!canvasModel) return;
     if (!state.cyber || state.settings.warView !== 'cyber') return;
     tickRate(state);
+    tickIncident(state);
     drawSentinelGrid(refs.sentinel, canvasModel, nowMs);
   }
 

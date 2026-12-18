@@ -296,6 +296,8 @@ export function applyBenchBreach(state, result, events, raw) {
 export function stepCyberThreat(state, seed, events) {
   const cyber = state && state.cyber;
   if (!cyber || !cyber.threat || state.status !== 'playing') return null;
+  // S6: while Incident Zero is live the scripted waves are the only attack (no random double hit).
+  if (state.incident && state.incident.status === 'active') return null;
   const clock = state.clockMin;
   if (clock % 60 !== 0) return null;
   const def = cyber.defenses || {};

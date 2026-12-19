@@ -2,6 +2,37 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S13: Cinematic Boot + Title Screen (boot 1.65 วิ + title gate z-150)
+
+**คิวงาน:** ต่อจาก S12 ที่ overhaul ธีมทั้งเกม — ผู้ใช้สั่งโฟกัสเกม/กราฟิกให้เสร็จก่อนงานแพ็ก/ร้านค้า และ "push ขึ้น github แล้วดำเนินการต่อ" → ชู boot overlay ของ S12 ให้เป็นลำดับ cinematic จริง (ข้ามได้/reduce-motion ข้ามทันที/ไม่ค้าง) + เพิ่ม Title gate ครั้งแรกของเกม (silhouette compound, ชื่อเกม, NEW GAME / CONTINUE / SETTINGS) โดยไม่แตะ logic/สมดุล/state/save schema
+
+**Commit:** `feat(s13): cinematic boot and title screen` (ถัดจาก `d206254`, push ขึ้น `origin/main`) + `docs(s13): delivery notes and progress for cinematic boot and title`
+
+**ทำอะไร:**
+- `src/ui/bootIntro.js` (ใหม่, Node-safe): `BOOT_INTRO_MS = 1650`, `bootIntroSteps()` (5 บรรทัด TH/EN ผ่าน `t('boot.log.*')`), `planBootSteps(count, totalMs, leadIn=140, tail=160)` pure (monotonic, clamp ≤ totalMs — unit test จับ bug เคส totalMs=0 แล้วแก้), `armBootSkip()` (pointerdown/keydown capture), `playBootIntro({ steps, reduceMotion, totalMs })` — log reveal ทีละบรรทัด, progress bar → 100 %, `is-done`; ข้ามได้ทุก input; reduce-motion (OS หรือในเกม) จบทันที; hard cap `totalMs + 140`
+- `src/ui/title.js` (ใหม่): `titleVisible`, `titleGateFresh`, `renderTitle`, `syncTitle`, `showTitle({ freshRun })`, `hideTitle`, `toggleTitleSettings`; `renderTitle` เรียกหลัง `announceIncidentZero(freshRun)` เพื่อให้ CONTINUE ตรงกับ save จริง
+- `styles/title.css` (ใหม่, paint-only, ไม่มี `url()`/raster, โหลดหลัง `holo.css`): boot emblem SVG (hex/bolt/rings/ticks) วาดเส้น+โคจร, log reveal, gradient bar, skip pulse; `#title` z-index **150** (เหนือ crisis 60, ใต้ modal 220 / toast 300 / boot 500): backdrop ออโรรา+ดาว, scan line, silhouette compound แบบวาดเส้น (`stroke-dashoffset`), moon/beacon/twinkle, ชื่อ SOVEREIGN ORIGIN gradient, glass settings panel; reduced-motion ปิด animation/transition ทั้งหมด (OS `prefers-reduced-motion` + `html[data-reduce-motion='on']`)
+- `index.html`: `#boot` คง anatomy เดิมของ S12 (`.boot-spinner/.boot-title/.boot-sub` ที่ `qa:holo` pin ค่า computed style) + `.boot-emblem` SVG, `.boot-log`, `.boot-bar > i#boot-fill`, `.boot-skip`; `#title.hidden` overlay + แผงตั้งค่า inline (`set-lang`, `toggle-mute`, `toggle-reduce-motion`) + hint + Esc; link `./styles/title.css` หลัง `holo.css`
+- `src/main.js`: `QA_PARAMS` กลาง, `TITLE_PARAM` (`?title=1` บังคับเปิด, `?title=0` ข้าม, default = fresh run + `INCIDENT_ZERO_ON`), `announceIncidentZero(freshRun)` เลื่อนไปยิงหลังออกจาก gate (`incidentToastShown`), `titleStart` (fresh → `enterGame`; save จริง → `actions.newGame()` เปิด confirm modal ซ้อนเหนือ gate) / `titleContinue` / `openTitle`, loop หยุดเมื่อ `titleVisible()`, keydown/gamepad เคารพ gate (Esc = resume; ปุ่ม gameplay ถูกกลืนระหว่าง gate), `setLang` → `renderTitle()/syncTitle()`; `confirmNewGame` ปิด gate และ reset toast flag; actions + dispatch cases `title-start/title-continue/title-settings/open-title`
+- Wiring อื่น: `src/ui/shell.js` ปุ่ม title (`open-title`) บน topbar, `src/ui/dom.js` ไอคอน `home`, `src/audio.js` chime `'boot'` (synth), `src/i18n.js` คีย์ `boot.log.*`/`boot.skip`/`title.*`/`top.title` TH/EN; `sw.js` PRECACHE **53** (+ title.css, bootIntro.js, title.js); `package.json` `qa:title`; `scripts/check.mjs` REQUIRED + ส่วน `[20]` (18 checks → 404/404); `tests/intro.test.mjs` 5; `scripts/qa/run-title.mjs` (ใหม่, port 9360 / profile-s13, 23 checks) + `.qa/title-{fresh,boot,1920,1280}.png`; `AGENTS.md` แผนที่ไฟล์/คำสั่ง
+- QA helpers: `run-incident-zero.mjs` กด NEW GAME ผ่าน gate เหมือนผู้เล่นจริง; `run-holo.mjs` ยอมให้ `title.css` โหลดหลัง `holo.css` (ยังยืนยัน holo หลัง fx); `run-motion.mjs` รอ posture ถึง 100 ก่อน poll (กัน race กับ render catch-up หลังคลิก 5 toggles — ไม่ใช่ tween frame)
+- เอกสาร: `QUEUE.md` (แถว Sprint S13, แผนกราฟิก S9–S13 ✅, งานด่วน, หัวข้อ S13, D34, แผนที่ไฟล์/คำสั่ง, บันทึกการส่งมอบ), `STATUS.md`, `DEVLOG.md`, `docs/steam/GRAPHICS_PLAN.md`
+
+**ผลตรวจ (รันจริง 2026-12-19):**
+- `npm test` → 160/160 (0 fail; +5 `tests/intro.test.mjs`)
+- `npm run check` → 404/404 ALL CHECKS PASSED (ส่วน `[20]` 18 checks)
+- `npm run sim` → PASS เลขเดิม: idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5
+- `npm run qa:title` → 23/23 (`errors: []`): boot emblem/log/bar/skip/<2.5 s, reduce-motion ข้ามทันที, fresh gate (NEW GAME enabled, CONTINUE disabled), SETTINGS panel, layout 1440×900 + 1920×1080 + 1280×800 ไม่มี scroll, save จริง → CONTINUE → confirm modal, `?title=0` ข้าม, `?title=1` เปิดกับ save, Esc resume, sim นิ่งระหว่าง gate
+- regression: `qa:incident` 19/19 · `qa:holo` 25/25 · `qa:layout` 18/18 `errors: []` · `qa:s1` 26/26 · `qa:s2` 59/59 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 · `qa:motion` 10/10 · `qa:cam` 13/13 · `qa:dataviz` 26/26
+- ตรวจภาพด้วยตา: `.qa/title-fresh.png`, `.qa/title-boot.png` (หลัง boot — เกมปกติไม่พัง), `.qa/title-1920.png`, `.qa/title-1280.png`
+
+**ข้อจำกัด / หนี้ทางเทคนิค:**
+- boot ~1.65 วิ (hard cap 2.4 วิ) — QA เดิมที่รอ `#boot.hidden` ภายใน 15 วิ ผ่าน; title gate แสดงเฉพาะ fresh run (ไม่มี `?title=0`) — `?title=1` ใช้เปิดกับ save จริงใน QA/เดโม
+- `qa:title` บน `?title=0` ต้องกด pause (speed 0) เพื่อให้ save ถูกเขียนทันที แล้วคืน speed 1 ก่อนทดสอบ Esc resume; ภาพจาก headless Chrome
+- `run-motion` เคย fail 1 ครั้งจาก poll ไปเห็นค่า render catch-up — แก้ที่ QA ให้รอ final ก่อน (logic motion/state ไม่เปลี่ยน)
+
+**ต่อไป:** ตรวจเกม/ภาพรวมรอบสุดท้าย (ทุกแท็บ TH/EN, วิกฤต/ชนะ/แพ้, ความสม่ำเสมอของกราฟิก) → S3b/M4/S14 (store/trailer) พักไว้ตามคำสั่งผู้ใช้จนกว่าเกม/กราฟิกจะเสร็จ
+
 ## 2026-12-19 — Sprint S12: Holographic Command (deep-space glass + neon HUD overhaul ทั้งเกม)
 
 **คิวงาน:** ผู้ใช้สั่งหยุดงานแพ็ก/ร้านค้า แล้วโฟกัสเกม/กราฟิกให้เสร็จ โดยบอกว่าภาพยังเหมือนเดิมและต้องการให้ "ล้ำกว่านี้" → overhaul ผิว/ธีมทั้งเกมเป็นศูนย์บัญชาการ Sci-Fi (deep-space navy glass + neon HUD) แบบ CSS paint-only ไม่แตะ layout/logic/สมดุล/state/save schema พร้อม QA ใหม่ + ภาพหน้าจอ + regression ครบ

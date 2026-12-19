@@ -52,11 +52,12 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 - **ความเสี่ยง:** ต่ำ–กลาง; CSS override อาจกระทบ layout/contrast หรือทับสไตล์ cyber → คุมด้วย `qa:layout` + `qa:holo` + `qa:cyber*` + ตรวจภาพจริง
 - **สถานะ ✅ (2026-12-19, `feat(s12)`):** ส่งมอบแล้ว — `styles/holo.css` (ใหม่), `styles/tokens.css` (Holographic Command palette), `index.html` link หลัง `fx.css`, `sw.js` PRECACHE 50, `package.json` `qa:holo`, `scripts/qa/run-holo.mjs` 25 checks (`errors: []`), `scripts/check.mjs` ส่วน `[19]`; แก้บั๊ก rendering S8 (`src/ui/cyberDepth.js` ล้าง in-flight verdict pulses ทันทีเมื่อ reduce-motion เปิด เพื่อให้เฟรมนิ่งจริง); `qa:holo` 25/25 · `check` 371/371 · sim เลขเดิม · `qa:layout` 18/18 · regression เขียวทั้งหมด; ภาพ `.qa/holo-*.png` (1440/1920/1280 ทุกแท็บ, about, cyber, boot, reduced)
 
-### S13 — Cinematic Boot + Title Screen (เดิมเป็น S12 ในแผนแรก — เลื่อนหลังเพิ่ม S12 Holographic Command)
+### S13 — Cinematic Boot + Title Screen (เดิมเป็น S12 ในแผนแรก — เลื่อนหลังเพิ่ม S12 Holographic Command) ✅ (2026-12-19, `feat(s13)`)
 - **ทำอะไร:** boot sequence ~1.5–2.5 วินาที (ข้ามได้ด้วยคลิก/ปุ่ม): โลโก้ SVG วาดเส้น, grid sweep, บรรทัด system-check วิ่ง, ตัวอักษรโหลด, เสียง synth สั้น; หน้า Title/New Game overlay (เมื่อเปิดเกมครั้งแรกหรือกดเมนู): ฉากหลังเป็น silhouette ของ compound + แสงเรือง + ชื่อเกม + ปุ่ม NEW GAME / CONTINUE / SETTINGS
 - **เทคนิค:** CSS/Canvas2D + SVG, ทำงานคู่กับ boot เดิม (ไม่เพิ่มเวลาโหลดจริง), เคารพ reduce-motion (ข้ามไปเลย)
 - **DoD:** boot จบ < 2.5 วิ และข้ามได้, QA ตรวจว่าไม่บล็อกการเริ่มเกม, `qa:s2` (PWA offline) ยังผ่าน, screenshot 2 ภาพ (boot/title)
 - **ความเสี่ยง:** กลาง; ระวัง boot ค้างระหว่าง QA → ต้องมี timeout/ข้ามอัตโนมัติ
+- **สถานะ ✅ (2026-12-19, `feat(s13)`):** ส่งมอบแล้ว — `src/ui/bootIntro.js` (boot 1.65 วิ, 5 บรรทัด TH/EN, ข้ามได้ทุก input, reduce-motion ข้ามทันที, hard cap กันค้าง), `src/ui/title.js` + `styles/title.css` (`#title` gate z-150: silhouette compound วาดเส้น, ชื่อเกม gradient, NEW GAME / CONTINUE / SETTINGS inline + TH/EN/mute/reduce-motion), `index.html`, `src/main.js` (`?title=1/0`, pause loop ระหว่าง gate, Esc resume, Toast Incident Zero รอหลัง gate), `src/ui/shell.js` ปุ่ม home/title, `src/audio.js` chime `'boot'`, `src/i18n.js`, `sw.js` PRECACHE 53, `tests/intro.test.mjs` 5, `scripts/check.mjs` `[20]` (404/404), `scripts/qa/run-title.mjs` 23/23 (`errors: []`); `qa:s2` offline 59/59, layout 3 ขนาด, save ไม่เปลี่ยน; ภาพ `.qa/title-*.png`
 
 ### S14 — Steam Store Kit & Trailer Pipeline (ต้องใช้เครื่องมือ/บัญชีภายนอกบางส่วน · เดิมเป็น S13)
 - **ทำอะไร:** (1) `scripts/qa/shots.mjs` ถ่าย screenshot 1920×1080 ชุดขายร้านค้าแบบ deterministic (ตั้ง state/เวลา/วิกฤตผ่าน seed/flag เฉพาะ QA โดยไม่แตะ logic): ≥5 ภาพ (COMMAND, ENERGY flow, WAR-ROOM CAM, CYBER DEFENSE, Incident Zero) + ภาพประกอบ/แคปชัน (2) Capsule/Logo/Icon master เป็น SVG แล้ว export PNG (สคริปต์ render) — commit เฉพาะไฟล์ store ใน `docs/steam/store/` (ไม่เข้า runtime) (3) Trailer 60–90 วิ: บันทึกวิดีโอ gameplay (มี recording tool อยู่แล้ว) + title cards + music/synth (4) ข้อความร้าน TH/EN, Coming Soon ≥2 สัปดาห์, Content Survey, Privacy URL
@@ -76,11 +77,11 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 | 2 | S10 CAM-01 Layered World | สูงมาก (ภาพจำของเกม) | สูง | กลาง–สูง |
 | 3 | S11 Data-viz Depth ✅ | สูง (พลังงาน/กราฟ คือหัวใจ management sim) | กลาง | กลาง |
 | 4 | S12 Holographic Command ✅ | สูงมาก (เปลี่ยนภาพรวมทั้งเกมเป็น deep-space glass + neon HUD) | กลาง | ต่ำ–กลาง |
-| 5 | S13 Cinematic Boot/Title | สูง (ความประทับใจแรก) | กลาง | กลาง |
+| 5 | S13 Cinematic Boot/Title ✅ | สูง (ความประทับใจแรก) | กลาง | กลาง |
 | 6 | S14 Store Kit & Trailer | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
 | (opt) | S15 WebGL backdrop | ต่ำ–กลาง | สูง | สูง |
 
-**ข้อแนะนำ:** S9 → S10 → S11 → S12 ส่งมอบแล้ว 2026-12-19; S13 (Cinematic Boot + Title Screen) ทำต่อก่อนเพื่อปิดงานกราฟิกในเกมให้ครบ; S14 (Store Kit & Trailer) ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้ แต่ผู้ใช้สั่งพักงานร้านค้า/แพ็กเกจจนกว่าเกมและกราฟิกจะเสร็จ
+**ข้อแนะนำ:** S9 → S10 → S11 → S12 → S13 ส่งมอบแล้ว 2026-12-19 (จบแผนกราฟิกฝั่งเกม); ขั้นถัดไปคือตรวจเกม/ภาพรวมรอบสุดท้าย; S14 (Store Kit & Trailer) ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้ แต่ผู้ใช้สั่งพักงานร้านค้า/แพ็กเกจจนกว่าเกมและกราฟิกจะเสร็จ
 
 ---
 

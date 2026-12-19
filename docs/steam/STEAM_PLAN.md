@@ -70,7 +70,8 @@
 - [x] Steamworks mapping แบบ opt-in: 20 achievement ids → `ACH_*`, 8 stats → `STAT_*`, adapter ห่อ `steamworks.js`-style client; ไม่ประกาศ dependency/ไม่ผูก SDK (v1.0 DRM-free)
 - [x] `npm run smoke`: boot Electron จริง (hidden window, temp `userData`), save ผ่าน UI click ลงไฟล์จริง, probe shim/platform, `consoleErrors: []` → `ok:true` ทั้ง dev root และ `desktop/web` ที่ sync แล้ว
 - [x] **S3b (packaging, `d8a49a9`)** installer Windows x64 + icon (สร้าง `.ico` จาก `assets/icon.svg` ตอน package, ไม่เก็บ raster ใน repo) + version info + electron-builder config + แนบ `LICENSE`/`LICENSES.chromium.html` — build portable + NSIS จริง, packaged smoke ผ่าน
-- [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot (ยังค้าง — ต้องมีเครื่องสะอาด + บัญชี Steamworks)
+- [x] **S3b (Phase A, `9ea9659`)** build cache/temp → `E:\SovereignBuild`, ทดสอบติดตั้ง/ถอน NSIS บนเครื่องนี้ (smoke `ok:true packaged:true`, save ไม่ถูกลบ), release manifest (`SHA256SUMS.txt` + `release-manifest.json`), คู่มือ `STEAMWORKS_ONBOARDING_TH.md` + SteamPipe templates/renderer
+- [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาดแยก (คนละเครื่อง/VM) + อัปโหลด SteamPipe depot + Build Review (ต้องมีบัญชี Steamworks/App ID/Depot ID + `steamcmd`)
 - [ ] **S3b** Steamworks live (achievement ขึ้นใน Steam client จริง) + ตัดสินใจ Steam Cloud (Auto-Cloud ชี้ `sovereign-origin-save.json`) — หลังปรึกษาทนาย; v1.0 DRM-free
 - **Exit criteria S3a:** `npm test` **98/98** (14 ไฟล์) · `npm run check` **221/221** · `npm run smoke` `ok:true` ×2 · เว็บ regression `run-s2` 59/59, `run-s1` 26/26, layout `errors: []`
 - **Exit criteria S3b (ยังไม่ผ่าน):** build Windows เครื่องสะอาดติดตั้ง/เล่น/ออฟไลน์ผ่าน, achievement ขึ้นใน Steam client จริง

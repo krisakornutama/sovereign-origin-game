@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Steam S3b Phase A: cache/temp บน drive E + ทดสอบ NSIS + release manifest + Steamworks guide/VDF templates
+
+**คิวงาน:** ผู้ใช้สั่ง "เริ่ม Phase A ตามแผน: ย้าย build cache/temp ไป drive E, ทดสอบติดตั้ง/ถอน NSIS setup แบบควบคุมได้, ทำ release checksum manifest, และร่างคู่มือ Steamworks กับ VDF templates"
+
+**ทำอะไร:**
+- **Cache/temp บน E:** `desktop/scripts/build-env.mjs` (pure: `buildDirs`/`buildEnv`/`resolveBuildRoot`, default `E:\SovereignBuild`), `desktop/scripts/run-builder.mjs` (ตั้ง env + ส่ง `--config.electronDownload.cache=<E>\cache\electron` เพราะ @electron/get ใช้ `%LOCALAPPDATA%\electron\Cache` แม้มี `ELECTRON_CACHE`; ส่ง args เดิมต่อ), `desktop/package.json` ให้ `package*` ผ่าน run-builder + เพิ่ม `manifest`, `steampipe` และ chain manifest หลัง `package`; ย้าย cache Electron เดิมไป E และลบ cache บน C
+- **NSIS install/uninstall test (ควบคุมได้):** PowerShell ชั่วคราวติดตั้งเงียบ `/S /D=E:\SovereignBuild\install-test`, ตรวจไฟล์, รัน `--smoke` (TEMP/TMP ชี้ E + `SOVEREIGN_SMOKE_OUT`), ถอนเงียบ `/S`, ตรวจโฟลเดอร์/shortcut/registry และ marker ใน `%APPDATA%\Sovereign Origin OS`; ลบ marker/โฟลเดอร์/shortcut ที่เหลือ (script อยู่ที่ workspace `tools/`, ไม่เข้า repo; ลบแล้ว)
+- **Release manifest:** `desktop/scripts/release-manifest.mjs` — `sha256File`, `pickReleaseArtifacts`, `renderSha256Sums`, `buildManifest`; CLI เขียน `release/SHA256SUMS.txt` + `release/release-manifest.json` (version, commit, dirty, builtAt, toolchain, artifacts)
+- **Steamworks/SteamPipe:** `docs/steam/STEAMWORKS_ONBOARDING_TH.md` (คู่มือสมัคร Steamworks, $100, ภาษี/ธนาคาร, App+Depot, Launch Options, ขั้นที่ผู้พัฒนาทำต่อ, รายการ ACH_* 20 + STAT_* 8, ข้อกฎหมาย AGPL/DRM-free); `docs/steam/steampipe/app_build.vdf.template`, `depot_build.vdf.template`, `upload.ps1.template` (placeholder `<APP_ID>`/`<DEPOT_ID>`/`<STEAM_USERNAME>`); `desktop/scripts/steampipe.mjs` (validate IDs, render template, contentRoot = relative ไป `release/win-unpacked`, เขียน `release/steampipe/` เป็น gitignored)
+- **Tests/check:** `desktop/test/buildEnv.test.cjs` (2), `releaseManifest.test.cjs` (3), `steampipe.test.cjs` (3) → desktop tests 25; `scripts/check.mjs` REQUIRED ใหม่ + checks group [10] (scripts/run-builder/build-env/manifest/steampipe/templates/guide) → 487 checks
+- **เอกสาร:** `desktop/README.md`, `QUEUE.md` (next-up, S3b bullets, D38, log), `STATUS.md`, `docs/steam/STEAM_PLAN.md`, `docs/STEAM_LAUNCH_CHECKLIST.md`
+
+**หลักฐาน (รันจริง):**
+- `node scripts/run-builder.mjs --win --dir --x64` → `[build] cache/temp root: E:\SovereignBuild`, exit 0; หลังรัน `E:/SovereignBuild/cache/electron` 152 MB + `cache/electron-builder` 17 MB; `%LOCALAPPDATA%\electron\Cache` / `electron-builder\Cache` ไม่ถูกสร้างกลับ (ไม่มีบน C)
+- `npm run package` (background, log `E:\SovereignBuild\tmp\build.log`) → exit 0, setup 122,041,383 bytes / portable 110,740,421 bytes, `MANIFEST_OK 2 artifacts`
+- NSIS: `install exit=0`, `installed exe=True`, top-level มี `Uninstall Sovereign Origin OS.exe`, resources: `web, app-update.yml, app.asar, elevate.exe, LICENSE, LICENSES.chromium.html`; `web index=True LICENSE=True chromium=True`; `shortcuts after install: desktopLink=True startLink=True`; smoke: `ok=True packaged=True version=0.1.0 origin=app://sovereign-origin errors=0`; `uninstall exit=0`; `after uninstall: dirExists=False exeExists=False markerKept=True`; `shortcuts after uninstall: desktopLink=False startLink=False`; `uninstall registry entries left=0`; ลบ marker/โฟลเดอร์ทดสอบแล้ว
+- `node scripts/steampipe.mjs --app-id 123456 --depot-id 789012 --out E:/SovereignBuild/tmp/steampipe-test` → `STEAMPIPE_OK`, VDF มี AppID/DepotID/ContentRoot ถูกต้อง; `--app-id 0` → `STEAMPIPE_FAIL invalid App ID: 0`; ลบ output ทดสอบแล้ว
+- `npm test` **189/189** · `npm run check` **487/487** · `npm run sim` PASS (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `cd desktop && npm test` 25/25
+
+**ปัญหาที่พบ:**
+- electron-builder ไม่อ่าน `ELECTRON_CACHE` สำหรับ zip ของ Electron → ต้องส่ง `--config.electronDownload.cache=<E>\cache\electron` จาก run-builder; cache Electron 152 MB จึงย้ายไป E และ C ไม่ถูกสร้างกลับ
+- ครั้งแรกที่รัน `npm run package` ผ่าน pipe ใน command เดียวหมดเวลา 295 วิ (build ยังทำงานต่อ) → รันใหม่แบบ background + log ที่ E แล้วผ่าน; drive C: ยังเหลือพื้นที่น้อย จึงเก็บ log/temp บน E
+
+**ต่อไป:** เจ้าของสมัคร Steamworks ตาม `docs/steam/STEAMWORKS_ONBOARDING_TH.md` → ส่ง App ID + Depot ID → `npm run steampipe` + อัปโหลดด้วย steamcmd + Build Review; Steamworks live/Cloud (หลังปรึกษาทนาย); ทดสอบเครื่องสะอาดแยก; S14 Store Kit/Trailer ระหว่างรอ
+
+
 ## 2026-12-19 — Sprint S3b (ส่วนที่ทำได้ตอนนี้): Windows x64 packaging + icon + metadata + platformSetStat
 
 **คิวงาน:** ผู้ใช้สั่ง "เริ่มทำ S3b ส่วนที่ทำได้เลยตอนนี้: เพิ่ม config electron-builder สำหรับ Windows x64 (portable + NSIS installer), สร้าง .ico จาก assets/icon.svg ตอน build พร้อมแนบ LICENSE/LICENSES.chromium.html, วาง metadata แอป และเชื่อม platformSetStat ใน src/main.js พร้อม test"

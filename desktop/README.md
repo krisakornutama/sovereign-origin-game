@@ -24,8 +24,14 @@ npm run prep         # icon + sync (runs automatically before package*)
 npm run package:dir      # unpacked release/win-unpacked/ folder (fastest check)
 npm run package:portable # release/Sovereign-Origin-OS-0.1.0-win-x64-portable.exe
 npm run package:nsis     # release/Sovereign-Origin-OS-0.1.0-win-x64-setup.exe
-npm run package          # both installer + portable
+npm run package          # both installer + portable, then writes the release manifest
+npm run manifest         # release/SHA256SUMS.txt + release-manifest.json from built exes
+npm run steampipe -- --app-id <APP_ID> --depot-id <DEPOT_ID>  # stage SteamPipe VDFs in release/steampipe/
 ```
+
+`package*` scripts run through `scripts/run-builder.mjs`, which points electron-builder cache and
+temp at `E:\SovereignBuild` by default (`cache\electron`, `cache\electron-builder`, `tmp`; override
+with `SOVEREIGN_BUILD_DIR`) so builds never fill the system drive.
 
 Root commands: `npm test` also runs `desktop/test/*.test.cjs`; `npm run check` group 10 verifies
 the wrapper wiring and runs the desktop tests.
@@ -121,7 +127,23 @@ raster asset is committed.
   exe) writes the same `SMOKE_RESULT` JSON; built exe and portable exe both returned `ok:true`
   with `packaged:true`, save file in a temp userData, `consoleErrors: []`.
 - **Portable disk note** — the portable wrapper extracts ~365 MB into `%TEMP%` before launch; it
-  needs free space on the system drive (a full C: drive makes it exit without starting).
+  needs free space on the system drive (a full C: drive makes it exit without starting). For local
+  QA, point `TEMP`/`TMP` at `E:\SovereignBuild\tmp` before launching it.
+- **Release manifest** — `npm run manifest` (also chained after `npm run package`) writes
+  `release/SHA256SUMS.txt` and `release/release-manifest.json` (version, git commit + dirty flag,
+  toolchain versions, timestamp, size + SHA-256 per artifact).
+- **SteamPipe staging** — `docs/steam/steampipe/*.template` holds `app_build.vdf`,
+  `depot_build.vdf` and `upload.ps1` with `<APP_ID>` / `<DEPOT_ID>` / `<STEAM_USERNAME>` placeholders;
+  `npm run steampipe` renders them into `release/steampipe/` with the depot content root pointing at
+  `release/win-unpacked/`. Nothing is uploaded without a Steamworks account. Onboarding steps for the
+  owner are in `docs/steam/STEAMWORKS_ONBOARDING_TH.md`.
+- **NSIS install test (this machine, controlled)** — silent install to `E:\SovereignBuild\install-test`
+  succeeded (exit 0): exe + uninstaller + `resources\{web,LICENSE,LICENSES.chromium.html}` present,
+  desktop/start-menu shortcuts created, installed exe `--smoke` returned `ok:true packaged:true`,
+  silent uninstall (exit 0) removed the app folder, shortcuts and HKCU uninstall entry while keeping
+  data under `%APPDATA%\Sovereign Origin OS`. Not a clean-machine test (this PC has Node). For local
+  QA, point `TEMP`/`TMP` at `E:\SovereignBuild\tmp` before launching it.
+
 
 Still external / not done here: code signing certificate (builds are unsigned), real install +
 offline test on a clean machine, SteamPipe depot upload/build review, Steamworks live test and
@@ -132,6 +154,12 @@ Steam Cloud decision (after legal sign-off).
 ```
 desktop/package.json        private wrapper package (electron pinned in devDependencies)
 desktop/scripts/sync-web.mjs  copy index/manifest/sw/assets/styles/src/data (+LICENSE/README) → desktop/web/
+desktop/scripts/build-env.mjs  pure cache/temp root helpers (default E:\SovereignBuild)
+desktop/scripts/run-builder.mjs  electron-builder launcher using the E: cache/temp env
+desktop/scripts/release-manifest.mjs  SHA256SUMS.txt + release-manifest.json writer
+desktop/scripts/steampipe.mjs  SteamPipe VDF/upload template renderer (placeholders → IDs)
+desktop/scripts/icon-pack.cjs  pure ICO container packer
+desktop/scripts/make-icon.cjs  renders assets/icon.svg → build/icon.ico (runs in Electron)
 desktop/src/main.cjs        Electron main: app:// protocol, hardened window, IPC wiring, --smoke
 desktop/src/preload.cjs     sandboxed preload: window.SovereignStorage + window.SovereignPlatform
 desktop/src/filestore.cjs   atomic JSON file store + legacy migration + corrupt-file recovery

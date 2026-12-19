@@ -100,23 +100,24 @@
 - [ ] ตัดสินใจเรื่อง **Steamworks SDK** (โน้มเอียง v1.0 DRM-free ไม่ผูก SDK):
   - [ ] ถ้าต้องการ Achievements / Cloud Save / Overlay → ต้องผูก SDK (ตรวจประเด็น AGPL ข้อ 6 ก่อน); mapping เตรียมไว้แล้วใน `desktop/src/steam.cjs` (opt-in, ยังไม่ทดสอบกับ Steam client จริง)
   - [ ] ถ้ายังไม่ทำAchievements → ส่ง build เวอร์ชันแรกโดยไม่ผูก SDK ได้ (เกมเล่นได้ครบอยู่แล้ว)
-- [x] สร้าง build script (npm script แยก) ให้ build ซ้ำได้จาก source ที่เปิดเผย (AGPL ต้องให้ source ที่ build ได้) — `desktop/scripts/sync-web.mjs` (`npm run sync`) + scripts `start`/`test`/`smoke`; ยังไม่มี packaging config (S3b)
+- [x] สร้าง build script (npm script แยก) ให้ build ซ้ำได้จาก source ที่เปิดเผย (AGPL ต้องให้ source ที่ build ได้) — `desktop/scripts/sync-web.mjs` (`npm run sync`) + `icon`/`prep`/`package*`/`smoke`/`manifest`/`steampipe`; packaging config `desktop/electron-builder.yml` + `run-builder.mjs` (cache/temp → `E:\SovereignBuild`) แล้ว (S3b, `d8a49a9`/`9ea9659`)
 - [x] **Save adapter ก่อนปล่อยบิลด์ Electron/Tauri (สำคัญ):** `desktop/src/filestore.cjs` — `<userData>/sovereign-origin-save.json` atomic, allowlist, migration จาก `localStorage` เดิม (`sovereign-origin-os.save.v1` + `achievements.v1`), corrupt → `.corrupt-<ts>`; ทดสอบ reload/migration/corrupt แล้ว (S3a); Steam Cloud ยังไม่เปิด
 - [x] **DRM-free สำหรับ v1.0:** ไม่ใส่ SteamStub/Steam DRM (ไม่ผูก DRM wrapper กับไฟล์เกม) — สอดคล้องกับ AGPL และลดปัญหาการรัน/แจกจ่าย; ถ้าจะเพิ่ม DRM ภายหลังต้องตรวจ AGPL ก่อน (S3a ไม่ได้ใส่ DRM ใด ๆ)
-- [ ] Windows icon `.ico`, ชื่อแอป, version info, publisher, install path, uninstaller (S3b — `desktop/package.json` ตั้ง `productName`/`version`/`license` แล้ว; ยังไม่มี config สร้าง installer)
+- [x] Windows icon `.ico`, ชื่อแอป, version info, publisher, install path, uninstaller — ทำแล้ว (S3b `d8a49a9`): `.ico` สร้างจาก `assets/icon.svg` ตอน build, ProductName/FileVersion 0.1.0/CompanyName/LegalCopyright, NSIS guided installer เลือกโฟลเดอร์ติดตั้งได้ + uninstaller (เก็บ save); ทดสอบติดตั้ง/ถอนเงียบบนเครื่องนี้ผ่าน (`9ea9659`), build ยัง unsigned
 - [ ] เปิด **Steam DRM แบบไม่บังคับ** หรือปิด (ดูข้อ 6 เรื่อง AGPL — แนะนำให้ปิด DRM)
 - [ ] ทดสอบ:
-  - [ ] ติดตั้งใหม่บนเครื่องสะอาด / Windows user ใหม่
+  - [ ] ติดตั้งใหม่บนเครื่องสะอาด / Windows user ใหม่ (ทดสอบติดตั้ง/ถอน/offline-smoke บนเครื่องนี้ผ่านแล้ว — ยังไม่ได้เครื่องสะอาดแยก)
   - [ ] รันออฟไลน์ (Steam offline mode)
   - [ ] Save/load ใน Electron (localStorage อยู่รอดหลังปิด/เปิด, อัปเดตไม่ลบ save เก่า)
   - [ ] Alt+Tab, F11/fullscreen, ความละเอียด 1280×800 / 1440×900 / 1920×1080, DPI 125–150%
   - [ ] Keyboard 1–6 / Space, ภาษา TH/EN, เสียง (ทดสอบด้วยหูฟังจริงก่อนขาย)
   - [ ] Steam Overlay (ถ้าเปิด), cloud sync (ถ้ามี), uninstall
 - [ ] SteamPipe:
-  - [ ] ตั้ง Depot (Windows x64), `app_build.vdf` / `depot_build.vdf`, launch option `SovereignOriginOS.exe`
+  - [x] เตรียม `app_build.vdf` / `depot_build.vdf` templates + `upload.ps1.template` + `npm run steampipe` (`docs/steam/steampipe/`, `9ea9659`); launch option ต้องตั้งเป็น `Sovereign Origin OS.exe`
+  - [ ] ตั้ง Depot (Windows x64) + launch option `Sovereign Origin OS.exe` จริงใน Steamworks (ต้องมี App ID/Depot ID)
   - [ ] อัปโหลดด้วย `steamcmd` + ตรวจ branch `default` และ build id
   - [ ] ตั้ง build review (`Set Build Live`/ส่งตรวจ) และตรวจว่า build ตรงกับ source tag ที่จะ release
-- [ ] เก็บ artifact: installer/zip, SHA-256, build log, source tag `vX.Y.Z`
+- [ ] เก็บ artifact: installer/zip, SHA-256, build log, source tag `vX.Y.Z` — `release/SHA256SUMS.txt` + `release/release-manifest.json` สร้างได้แล้ว (`npm run manifest`); ยังต้องสร้าง tag ตอน release จริง
 
 ---
 

@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S13b (Basic Tutorial 2.0): สอนตอนเริ่มเกมจริง + spotlight + หยุดเวลา + ปลดล็อกทีละขั้น
+
+**คิวงาน:** ผู้ใช้ขอปรับ tutorial ใหม่หลัง S13b — "สอนแค่เบื้องต้นพอ … ให้มีการสอนตอนเริ่มเกมแล้ว ไม่ใช่ตอนกำลังตัดสินใจเลือกความยาก … เอฟเฟ็กสำหรับโฟกัส … อาจหยุดเวลาในเกมไว้ด้วย … อารมณ์เหมือนค่อย ๆ เริ่มเรียนรู้ แล้วค่อยเพิ่มส่วนว่างที่ละขั้นจากการเล่นเกมจริงแทน" (อนุมัติแผน Basic Tutorial 2.0 แล้ว)
+
+**ทำอะไร:**
+- **เอาการ์ดเลือกโหมดสอนออกจากแผงตั้งค่า** — เหลือความยาก 4 ระดับ (normal = identity ค่าเดิมเป๊ะ) + hint ว่าบทสอนเริ่มตอนเกมเริ่ม; ลบ `pick-tutorial`/`pickTutorial`/`tut.mode.*` ทั้งหมด
+- **tutorial ใหม่ 4 ขั้น (basic) + off** รื้อ `src/tutorial.js`: `survive` (read → spotlight `.cmd-kpis`), `energy` (สองเฟส: spotlight แท็บ ENERGY → สลับรีเลย์ LIGHTS จริง), `farm` (spotlight แท็บ FARM), `goal` (read, ปลดล็อกทุกแท็บ, การ์ดกลางจอ); โหมดเก่า full/quick ในเซฟเก่า hydrate เป็น basic
+- **ปลดล็อกแท็บทีละขั้น:** `TUTORIAL_STEPS.basic[].unlock` = `['command']` → `+energy` → `+farm` → ทั้ง 6; `isTutorialTabLocked`/`tutorialAllowedTabs` ใช้ทั้ง guard ใน `setTab` และคลาส `.is-tut-locked` บนปุ่ม rail (หรี่ เบลอ ขีดประ + scan shimmer, `aria-disabled`, title "จะเปิดหลังบทเรียน", คลิกไม่ติด)
+- **เริ่มอัตโนมัติเมื่อเริ่มเกม:** `titleSetupStart` (fresh) และ `confirmNewGame` ใช้ `newRunTutorialMode()` = basic (เว้นแต่ `?tutorial=0`); boot ตรง (`?title=0`/`?incident=0`) เป็น off เว้นแต่ `?tutorial=1`; `restartTutorial` + ปุ่ม "สอนอีกครั้ง" ใน LIFE & OPS
+- **หยุดเวลาในเกมระหว่างสอน:** `modalPaused = modal || titleVisible() || tutorialActive(state)`; จบ/ข้ามแล้วเวลาเดินต่อ
+- **Spotlight overlay ใหม่:** `index.html` `#tutorial` = `.tut-shade` + `.tut-spot` (box-shadow 9999px เจาะรู + 4 มุม + pulse) + `.tut-card` (dots, ขั้น i/n, paused chip, GOT IT/SKIP STEP + SKIP TUTORIAL); `src/ui/tutorial.js` วัด rect เป้าหมายทุกเฟรม (`positionTutorial(state, activeTab)`), วางการ์ดขวา/ซ้าย/ล่าง/บน เลี่ยง toast stack, การ์ดกลางจอเมื่อจบขั้น; เลือกเป้าหมายที่มองเห็นจริง (`#stage .tab[data-tab="energy"]` scope กันปุ่มซ้ำในแท็บที่ซ่อน)
+- **`styles/tutorial.css` (ใหม่, paint-only, ไม่มี `url()`/raster):** cutout, pulse/corner, card entrance, locked rail slots, `.is-tut-unlock` unlock glow, `.tab.is-tut-reveal .card` stagger reveal; reduce-motion (OS + `html[data-reduce-motion='on']`) ปิดทุก animation/transition; ย้าย rule `#tutorial` เดิมออกจาก `styles/title.css` (เหลือ `.setup-note`)
+- **i18n:** คีย์ใหม่ `title.setup.hint`, `tutorial.kicker/progress/nextRead/skipStep/endAll/finished/timePaused/tabLocked`, `tutorial.step.{survive,energy,farm,goal}.{title,body}`, `life.settings.tutorial` (TH/EN); ลบคีย์เก่า
+- **QA/เทสต์/ตรวจ:** `tests/tutorial.test.mjs` เขียนใหม่ (17 เทสต์ → ทั้งชุด 174), `scripts/qa/run-tutorial.mjs` เขียนใหม่ 33 checks, `scripts/check.mjs` REQUIRED + `[22]` (30 checks → 441), `run-title/run-incident-zero/run-s1` ปรับให้ข้ามบทสอนอัตโนมัติ, `run-holo` ยอมให้ `tutorial.css` โหลดหลัง `holo.css` ต่อจาก `title.css`; `sw.js` PRECACHE + `styles/tutorial.css` (57)
+
+**หลักฐาน (รันจริง):**
+- `npm test` 174/174 · `npm run check` 441/441 · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:tutorial` 33/33 (`errors: []`): setup 4 ความยาก ไม่มีการ์ดสอน; START RUN → basic active, spotlight ตรง `.cmd-kpis`, 5 แท็บล็อก (คลิกไม่ติด), เวลานิ่ง 06:00; GOT IT → ENERGY spotlight → เปิด ENERGY → spotlight ย้ายไป LIGHTS relay → สลับรีเลย์จริง → FARM → เปิด FARM → goal กลางจอ ปลดล็อก 0 → GOT IT จบ เวลาเดินต่อ (06:00→06:05); reload ไม่เล่นซ้ำ; `?tutorial=0` ข้าม, `?tutorial=1` บังคับ; confirm new game (EASY) auto-start; SKIP STEP; REPLAY TUTORIAL จาก LIFE & OPS; EN labels; layout 1440×900/1920×1080/1280×800; ภาพ `.qa/tutorial-*.png` เปิดดูด้วยตา (setup / survive / energy-tab / relay / farm-tab / goal)
+- regression: `qa:title` 23/23 · `qa:incident` 19/19 · `qa:layout` ผ่าน (`errors: []`, docOK ทุกขนาด) · `qa:motion` 10/10 · `qa:cam` 13/13 · `qa:dataviz` 26/26 · `qa:holo` 25/25 · `qa:s1` 26/26 · `qa:s2` 59/59 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10
+
+**ปัญหาที่พบ:** spotlight relay เดิมเลือกปุ่ม LIGHTS ตัวแรกใน DOM (ปุ่ม QUICK OVERRIDE ในแท็บ COMMAND ที่ซ่อนอยู่) ทำให้ rect เป็น 0 → scope selector ไปที่แท็บ ENERGY + เลือกเฉพาะ element ที่มีขนาดจริง; การ์ดขั้นแรกทับ toast INCIDENT ZERO → เลี่ยง toast rect; `qa:holo` เดิมบังคับให้มีแต่ `title.css` หลัง `holo.css` → อัปเดตให้ `tutorial.css` อยู่หลังได้
+
+**ต่อไป:** งานนอกเกม (Steam S3b installer/Steamworks, S14 Store Kit/Trailer, M4–M5)
+
 ## 2026-12-19 — Sprint S13b: Tutorial & Difficulty (เลือกความยาก 4 ระดับ + บทสอนที่ผู้เล่นเลือกเอง)
 
 **คิวงาน:** ผู้ใช้ขอ "ระบบสอน tutorial ด้วย ให้ผู้เล่นตัดสินใจเอง มีระดับ ง่าย ปานกลาง ยาก และมหาโหดก่อน แล้วค่อยไปทำส่วนอื่น" — เพิ่มหน้าตั้งค่าก่อนเริ่มรอบใหม่ (ความยาก + โหมดสอน) และบทสอนที่ทำตามการกระทำจริงในเกม โดยไม่แตะสมดุลของระดับปานกลาง

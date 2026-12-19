@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="1240" viewBox="0 0 3840 1240"><defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071524"/>
+      <stop offset="0.55" stop-color="#04070d"/>
+      <stop offset="1" stop-color="#0a2230"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#a5f3fc"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <linearGradient id="ruleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="horizonGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9fbff"/>
+      <stop offset="0.5" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82c4"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#67e8f9" stroke-opacity="0.075" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="gridFine" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#67e8f9" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </radialGradient>
+  </defs>
+    <rect width="3840" height="1240" fill="url(#bgGrad)"/>
+    <rect width="3840" height="1240" fill="url(#gridFine)"/>
+    <rect width="3840" height="1240" fill="url(#grid)"/>
+    <ellipse cx="921.5999999999999" cy="446.4" rx="1382.3999999999999" ry="520.8" fill="url(#glowCyan)"/>
+    <ellipse cx="3225.6" cy="917.6" rx="998.4000000000001" ry="372" fill="url(#glowEmber)"/>
+    <polygon points="3525.0,272.8 3469.2,369.4 3357.6,369.4 3301.8,272.8 3357.6,176.2 3469.2,176.2" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.25"/><polygon points="3966.8,719.2 3880.0,869.5 3706.4,869.5 3619.6,719.2 3706.4,568.9 3880.0,568.9" fill="none" stroke="#67e8f9" stroke-width="2.0832" opacity="0.16"/><polygon points="827.4,1066.4 753.0,1195.3 604.2,1195.3 529.8,1066.4 604.2,937.5 753.0,937.5" fill="none" stroke="#67e8f9" stroke-width="1.7855999999999999" opacity="0.14"/><polygon points="3436.8,1016.8 3399.6,1081.2 3325.2,1081.2 3288.0,1016.8 3325.2,952.4 3399.6,952.4" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.21"/>
+    <polygon points="0,1240 0,1041.6 614.4,992 1113.6,1078.8 1651.2,979.6 2227.2,1091.2 2764.7999999999997,992 3340.8,1066.4 3840,992 3840,1240" fill="url(#horizonGrad)"/>
+    <rect width="3840" height="1240" fill="url(#vignette)"/>
+    <g transform="translate(330.0 340.0) scale(1.0938)" opacity="1">
+    <circle cx="256" cy="256" r="235" fill="none" stroke="#67e8f9" stroke-width="2" opacity="0.25"/>
+    <circle cx="256" cy="256" r="205" fill="none" stroke="#67e8f9" stroke-width="1" stroke-dasharray="4 14" opacity="0.35"/>
+    <polygon points="482.0,256.0 369.0,451.7 143.0,451.7 30.0,256.0 143.0,60.3 369.0,60.3" fill="#0a1218" stroke="#67e8f9" stroke-width="14" stroke-linejoin="miter"/>
+    <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
+    <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
+  </g>
+    <line x1="1010" y1="300" x2="3300" y2="300" stroke="url(#ruleGrad)" stroke-width="3" opacity="0.5"/>
+    <text x="1030" y="420" font-family="Consolas, 'Courier New', monospace" font-size="44" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="11" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
+    <text x="1018" y="640" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="206" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="6" opacity="1">SOVEREIGN</text>
+    <text x="1018" y="848" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="206" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="6" opacity="1">ORIGIN OS</text>
+    <text x="1030" y="960" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="52" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="4.4" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+    <line x1="1030" y1="1012" x2="2100" y2="1012" stroke="#67e8f9" stroke-width="3" opacity="0.6"/>
+    <text x="1030" y="1078" font-family="Consolas, 'Courier New', monospace" font-size="34" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="4.4" opacity="1">SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE</text>
+    <g opacity="0.55">
+      <circle cx="3340" cy="560" r="330" fill="none" stroke="#67e8f9" stroke-width="3" opacity="0.35"/>
+      <circle cx="3340" cy="560" r="250" fill="none" stroke="#67e8f9" stroke-width="2" stroke-dasharray="8 26" opacity="0.4"/>
+      <polygon points="3530.0,560.0 3435.0,724.5 3245.0,724.5 3150.0,560.0 3245.0,395.5 3435.0,395.5" fill="none" stroke="#67e8f9" stroke-width="4" opacity="0.5"/>
+    </g></svg>

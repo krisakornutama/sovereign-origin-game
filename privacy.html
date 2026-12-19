@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Privacy Policy / นโยบายความเป็นส่วนตัว — Sovereign Origin OS</title>
+  <meta name="description" content="Privacy policy for Sovereign Origin OS: no telemetry, no accounts, no network. Saves stay on your device.">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #060b12; color: #dbe9f5;
+      font-family: "Segoe UI", "Leelawadee UI", Tahoma, Arial, sans-serif;
+      line-height: 1.65; font-size: 16px;
+      background-image:
+        radial-gradient(900px 520px at 18% 0%, rgba(103, 232, 249, 0.12), transparent 65%),
+        radial-gradient(700px 460px at 92% 30%, rgba(52, 211, 153, 0.08), transparent 70%),
+        linear-gradient(rgba(103, 232, 249, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(103, 232, 249, 0.045) 1px, transparent 1px);
+      background-size: auto, auto, 48px 48px, 48px 48px;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 42px 22px 72px; }
+    .kicker { font-family: Consolas, "Courier New", monospace; letter-spacing: 0.22em; font-size: 12px; color: #67e8f9; text-transform: uppercase; margin: 0 0 10px; }
+    h1 { font-size: clamp(28px, 4.2vw, 42px); line-height: 1.15; margin: 0 0 10px; color: #eaf6ff; letter-spacing: 0.01em; }
+    .meta { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; color: #8aa6bd; margin: 0 0 26px; }
+    .card {
+      background: rgba(10, 20, 31, 0.82); border: 1px solid #1d3a52; border-radius: 6px;
+      padding: 24px 26px; margin: 18px 0; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+    }
+    h2 { font-size: 21px; margin: 30px 0 10px; color: #a5f3fc; letter-spacing: 0.01em; }
+    h3 { font-size: 16px; margin: 18px 0 6px; color: #eaf6ff; }
+    p { margin: 8px 0; }
+    ul { margin: 8px 0 8px 22px; padding: 0; }
+    li { margin: 5px 0; }
+    a { color: #67e8f9; text-decoration: none; border-bottom: 1px solid rgba(103, 232, 249, 0.4); }
+    a:hover { color: #ffffff; border-bottom-color: #67e8f9; }
+    .rule { height: 1px; background: linear-gradient(90deg, #67e8f9, rgba(103, 232, 249, 0)); margin: 34px 0 8px; border: 0; }
+    .pill { display: inline-block; font-family: Consolas, "Courier New", monospace; font-size: 11.5px; letter-spacing: 0.1em; color: #34d399; border: 1px solid rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.08); border-radius: 3px; padding: 2px 8px; margin-right: 6px; }
+    .foot { margin-top: 34px; font-family: Consolas, "Courier New", monospace; font-size: 12px; color: #8aa6bd; }
+    .lang-sep { margin: 46px 0 0; border: 0; border-top: 1px solid #1d3a52; }
+    code { font-family: Consolas, "Courier New", monospace; font-size: 0.9em; color: #a5f3fc; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">SOVEREIGN ORIGIN OS · LEGAL</p>
+    <h1>นโยบายความเป็นส่วนตัว<br><span lang="en">Privacy Policy</span></h1>
+    <p class="meta">อัปเดตล่าสุด / Last updated: 2026-12-19 · เวอร์ชัน / Version: 0.1.0 · <a href="./">หน้าเกม / Game page</a></p>
+
+    <section lang="th">
+      <div class="card">
+        <span class="pill">สรุปสั้น</span>
+        เกมนี้ไม่เก็บข้อมูลส่วนตัว ไม่มีบัญชีผู้ใช้ ไม่มี analytics หรือโฆษณา และไม่ส่งข้อมูลออกอินเทอร์เน็ต เซฟเกมอยู่ในเครื่องของคุณเท่านั้น
+      </div>
+
+      <h2>1. ข้อมูลที่เราเก็บ</h2>
+      <p><strong>ไม่มีการเก็บข้อมูลส่วนตัวใด ๆ</strong> เราไม่มี accounts, telemetry, analytics, crash reporting, ad SDK หรือเครื่องมือติดตามใด ๆ ทั้งในเว็บเดโมและแอปเดสก์ท็อป</p>
+
+      <h2>2. ข้อมูลที่อยู่ในเครื่องคุณ</h2>
+      <ul>
+        <li><strong>เว็บเดโม:</strong> เซฟเกม การตั้งค่า และความสำเร็จ เก็บใน <code>localStorage</code> ของเบราว์เซอร์คุณเท่านั้น (คีย์ <code>sovereign-origin-os.*</code>)</li>
+        <li><strong>แอป Windows (Steam / portable):</strong> เก็บในโฟลเดอร์ข้อมูลแอปของผู้ใช้เครื่องคุณ เช่น <code>%APPDATA%\\Sovereign Origin OS\\sovereign-origin-save.json</code></li>
+        <li><strong>ไฟล์สำรองเซฟ:</strong> เมื่อคุณเลือกส่งออกเซฟ ไฟล์ JSON จะถูกบันทึกในตำแหน่งที่คุณเลือกเอง และไม่ถูกส่งไปที่ใด</li>
+      </ul>
+      <p>ข้อมูลเหล่านี้ออกนอกเครื่องคุณเฉพาะเมื่อคุณส่งไฟล์สำรองเซฟให้ผู้อื่นด้วยตัวเองเท่านั้น</p>
+
+      <h2>3. การเชื่อมต่อเครือข่าย</h2>
+      <p>ตัวเกมทำงานออฟไลน์ได้เต็มรูปแบบ และไม่เรียกเซิร์ฟเวอร์ภายนอก ไม่มีระบบสมัครสมาชิก และไม่มีการอัปโหลดข้อมูล</p>
+
+      <h2>4. เว็บเดโมบน GitHub Pages</h2>
+      <p>หน้าเว็บเดโมโฮสต์บน GitHub Pages ผู้ให้บริการโฮสติ้ง (GitHub) อาจเก็บบันทึกการเข้าชมมาตรฐาน เช่น ที่อยู่ IP และ User-Agent ตาม <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">นโยบายความเป็นส่วนตัวของ GitHub</a> ซึ่งอยู่นอกเหนือการควบคุมของเรา และเกมไม่ส่งข้อมูลใด ๆ ไปยัง GitHub Pages เอง</p>
+
+      <h2>5. เวอร์ชันบน Steam</h2>
+      <p>เมื่อเล่นผ่าน Steam ไคลเอนต์ของ Valve อาจเก็บข้อมูลการเล่น ข้อมูลเครื่อง และข้อมูลบัญชีตาม <a href="https://store.steampowered.com/privacy_agreement/" target="_blank" rel="noopener noreferrer">นโยบายความเป็นส่วนตัวของ Valve</a> หากในอนาคตเปิดใช้ Steam Cloud หรือ achievement ของ Steam ข้อมูลจะถูกส่งผ่านบริการของ Valve เพื่อซิงก์สถานะเกมตามที่คุณใช้บริการ Steam เท่านั้น</p>
+
+      <h2>6. เนื้อหาในเกมและ AI</h2>
+      <p>“AI Node” ภายในเกมเป็นแบบจำลองในเกม ไม่ได้เชื่อมต่อกับโมเดล generative AI ภายนอก และไม่ส่งข้อมูลออกจากเครื่อง</p>
+
+      <h2>7. เด็กและผู้เยาว์</h2>
+      <p>เกมไม่เก็บข้อมูลจากผู้เล่นทุกวัย และไม่มีฟีเจอร์สื่อสารหรือแบ่งปันข้อมูลระหว่างผู้เล่น</p>
+
+      <h2>8. การเปลี่ยนแปลงนโยบาย</h2>
+      <p>หากมีการเปลี่ยนแปลงนโยบายนี้ เราจะอัปเดตวันที่และเวอร์ชันด้านบนของหน้านี้</p>
+
+      <h2>9. ติดต่อ</h2>
+      <p>คำถามเกี่ยวกับความเป็นส่วนตัวหรือซอร์สโค้ด เปิดเรื่องได้ที่ <a href="https://github.com/krisakornutama/sovereign-origin-game/issues" target="_blank" rel="noopener noreferrer">GitHub Issues ของโปรเจกต์</a> · ซอร์สโค้ดอยู่ภายใต้สัญญาอนุญาต <a href="https://github.com/krisakornutama/sovereign-origin-game/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0-only</a></p>
+    </section>
+
+    <hr class="lang-sep">
+
+    <section lang="en">
+      <h2>English</h2>
+      <div class="card">
+        <span class="pill">IN SHORT</span>
+        This game collects no personal data. There are no accounts, no analytics and no ads, and the game makes no outbound network requests. Saves stay on your device.
+      </div>
+
+      <h3>1. Data we collect</h3>
+      <p><strong>None.</strong> There are no accounts, telemetry, analytics, crash reporting, ad SDKs or trackers in the web demo or the desktop app.</p>
+
+      <h3>2. Data stored on your device</h3>
+      <ul>
+        <li><strong>Web demo:</strong> saves, settings and achievements live only in your browser’s <code>localStorage</code> (keys <code>sovereign-origin-os.*</code>).</li>
+        <li><strong>Windows app (Steam / portable):</strong> stored under your user data folder, e.g. <code>%APPDATA%\\Sovereign Origin OS\\sovereign-origin-save.json</code>.</li>
+        <li><strong>Save export:</strong> when you export a save, the JSON file is written to a location you choose and is never uploaded.</li>
+      </ul>
+
+      <h3>3. Network</h3>
+      <p>The game runs fully offline and never contacts external servers. There is no sign-up and no upload.</p>
+
+      <h3>4. Web demo on GitHub Pages</h3>
+      <p>The web demo is hosted on GitHub Pages. The hosting provider (GitHub) may keep standard access logs such as IP address and User-Agent under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub Privacy Statement</a>. The game itself sends nothing to GitHub Pages.</p>
+
+      <h3>5. Steam version</h3>
+      <p>When played through Steam, the Valve client may collect play, device and account data under the <a href="https://store.steampowered.com/privacy_agreement/" target="_blank" rel="noopener noreferrer">Valve Privacy Policy</a>. If Steam Cloud or Steam achievements are enabled later, game state is synced only through Valve’s service for your Steam account.</p>
+
+      <h3>6. In-game “AI” and AI content</h3>
+      <p>The in-game “AI Node” is a local simulation. It is not connected to an external generative AI service and sends nothing off the device. Store artwork and text were produced by the developer with AI-assisted tools; no third-party copyrighted characters or styles were used.</p>
+
+      <h3>7. Children</h3>
+      <p>The game collects no data from players of any age and has no chat or sharing features.</p>
+
+      <h3>8. Changes</h3>
+      <p>If this policy changes, the date and version at the top of this page will be updated.</p>
+
+      <h3>9. Contact</h3>
+      <p>For privacy or source-code questions, open an issue at the <a href="https://github.com/krisakornutama/sovereign-origin-game/issues" target="_blank" rel="noopener noreferrer">project GitHub Issues</a>. Source code is licensed under <a href="https://github.com/krisakornutama/sovereign-origin-game/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0-only</a>.</p>
+    </section>
+
+    <p class="foot">Sovereign Origin OS · <a href="./">Back to game</a> · privacy.html · rev 2026-12-19</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1232" height="706" viewBox="0 0 1232 706"><defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071524"/>
+      <stop offset="0.55" stop-color="#04070d"/>
+      <stop offset="1" stop-color="#0a2230"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#a5f3fc"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <linearGradient id="ruleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="horizonGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9fbff"/>
+      <stop offset="0.5" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82c4"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#67e8f9" stroke-opacity="0.075" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="gridFine" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#67e8f9" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </radialGradient>
+  </defs>
+    <rect width="1232" height="706" fill="url(#bgGrad)"/>
+    <rect width="1232" height="706" fill="url(#gridFine)"/>
+    <rect width="1232" height="706" fill="url(#grid)"/>
+    <ellipse cx="295.68" cy="254.16" rx="443.52" ry="296.52" fill="url(#glowCyan)"/>
+    <ellipse cx="1034.8799999999999" cy="522.4399999999999" rx="320.32" ry="211.79999999999998" fill="url(#glowEmber)"/>
+    <polygon points="1123.1,155.3 1091.3,210.3 1027.8,210.3 996.0,155.3 1027.8,100.3 1091.3,100.3" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.25"/><polygon points="1244.6,409.5 1195.2,495.1 1096.3,495.1 1046.9,409.5 1096.3,323.9 1195.2,323.9" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.16"/><polygon points="195.6,607.2 153.2,680.5 68.5,680.5 26.2,607.2 68.5,533.8 153.2,533.8" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.14"/><polygon points="978.7,578.9 957.5,615.6 915.1,615.6 894.0,578.9 915.1,542.2 957.5,542.2" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.21"/>
+    <polygon points="0,706 0,593.04 197.12,564.8000000000001 357.28,614.22 529.76,557.74 714.56,621.28 887.04,564.8000000000001 1071.84,607.16 1232,564.8000000000001 1232,706" fill="url(#horizonGrad)"/>
+    <rect width="1232" height="706" fill="url(#vignette)"/>
+    <polygon points="0,706 0,560 190,530 340,590 510,520 690,596 860,522 1030,590 1232,536 1232,706" fill="url(#horizonGrad)"/>
+    <g transform="translate(97.0 167.0) scale(0.6055)" opacity="1">
+    <circle cx="256" cy="256" r="235" fill="none" stroke="#67e8f9" stroke-width="2" opacity="0.25"/>
+    <circle cx="256" cy="256" r="205" fill="none" stroke="#67e8f9" stroke-width="1" stroke-dasharray="4 14" opacity="0.35"/>
+    <polygon points="482.0,256.0 369.0,451.7 143.0,451.7 30.0,256.0 143.0,60.3 369.0,60.3" fill="#0a1218" stroke="#67e8f9" stroke-width="14" stroke-linejoin="miter"/>
+    <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
+    <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
+  </g>
+    <line x1="430" y1="138" x2="1168" y2="138" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.55"/>
+    <text x="438" y="208" font-family="Consolas, 'Courier New', monospace" font-size="22" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="5.6" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
+    <text x="434" y="322" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="94" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="3" opacity="1">SOVEREIGN</text>
+    <text x="434" y="418" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="94" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="3" opacity="1">ORIGIN OS</text>
+    <text x="438" y="476" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="2.2" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+    <line x1="438" y1="508" x2="760" y2="508" stroke="#67e8f9" stroke-width="2" opacity="0.6"/>
+    <g>
+    <rect x="438" y="544" width="183" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="453" cy="564" r="3.2" fill="#67e8f9"/>
+    <text x="464" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">SOLAR + BATTERY</text>
+  </g>
+    <g>
+    <rect x="654" y="544" width="192" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="669" cy="564" r="3.2" fill="#34d399"/>
+    <text x="680" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">FARM + LIVESTOCK</text>
+  </g>
+    <g>
+    <rect x="894" y="544" width="113" height="40" rx="4" fill="#fbbf24" fill-opacity="0.08" stroke="#fbbf24" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="909" cy="564" r="3.2" fill="#fbbf24"/>
+    <text x="920" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#fbbf24" text-anchor="start" letter-spacing="1.2" opacity="1">8 CRISES</text>
+  </g>
+    <g>
+    <rect x="438" y="600" width="163" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="453" cy="620" r="3.2" fill="#67e8f9"/>
+    <text x="464" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">CYBER DEFENSE</text>
+  </g>
+    <g>
+    <rect x="632" y="600" width="143" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="647" cy="620" r="3.2" fill="#34d399"/>
+    <text x="658" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">RULE ENGINE</text>
+  </g>
+    <g>
+    <rect x="800" y="600" width="103" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="815" cy="620" r="3.2" fill="#67e8f9"/>
+    <text x="826" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">TH / EN</text>
+  </g>
+    <text x="1168" y="660" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="700" fill="#8aa6bd" text-anchor="end" letter-spacing="3.2" opacity="0.75">SOVEREIGN ORIGIN OS</text></svg>

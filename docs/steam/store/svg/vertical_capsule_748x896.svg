@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="748" height="896" viewBox="0 0 748 896"><defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071524"/>
+      <stop offset="0.55" stop-color="#04070d"/>
+      <stop offset="1" stop-color="#0a2230"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#a5f3fc"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <linearGradient id="ruleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="horizonGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9fbff"/>
+      <stop offset="0.5" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82c4"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#67e8f9" stroke-opacity="0.075" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="gridFine" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#67e8f9" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </radialGradient>
+  </defs>
+    <rect width="748" height="896" fill="url(#bgGrad)"/>
+    <rect width="748" height="896" fill="url(#gridFine)"/>
+    <rect width="748" height="896" fill="url(#grid)"/>
+    <ellipse cx="179.51999999999998" cy="322.56" rx="269.28" ry="376.32" fill="url(#glowCyan)"/>
+    <ellipse cx="628.3199999999999" cy="663.04" rx="194.48000000000002" ry="268.8" fill="url(#glowEmber)"/>
+    <polygon points="710.6,197.1 676.9,255.4 609.6,255.4 576.0,197.1 609.6,138.8 676.9,138.8" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.25"/><polygon points="800.4,519.7 748.0,610.4 643.3,610.4 590.9,519.7 643.3,429.0 748.0,429.0" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.16"/><polygon points="157.1,770.6 112.2,848.3 22.4,848.3 -22.4,770.6 22.4,692.8 112.2,692.8" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.14"/><polygon points="613.4,734.7 590.9,773.6 546.0,773.6 523.6,734.7 546.0,695.9 590.9,695.9" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.21"/>
+    <polygon points="0,896 0,752.64 119.68,716.8000000000001 216.92,779.52 321.64,707.84 433.84,788.48 538.56,716.8000000000001 650.76,770.56 748,716.8000000000001 748,896" fill="url(#horizonGrad)"/>
+    <rect width="748" height="896" fill="url(#vignette)"/>
+    <g transform="translate(0 0) scale(1 1)">
+      <g transform="translate(243.0 121.0) scale(0.5117)" opacity="1">
+    <circle cx="256" cy="256" r="235" fill="none" stroke="#67e8f9" stroke-width="2" opacity="0.25"/>
+    <circle cx="256" cy="256" r="205" fill="none" stroke="#67e8f9" stroke-width="1" stroke-dasharray="4 14" opacity="0.35"/>
+    <polygon points="482.0,256.0 369.0,451.7 143.0,451.7 30.0,256.0 143.0,60.3 369.0,60.3" fill="#0a1218" stroke="#67e8f9" stroke-width="14" stroke-linejoin="miter"/>
+    <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
+    <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
+  </g>
+      <text x="374" y="478" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="68" font-weight="700" fill="url(#titleGrad)" text-anchor="middle" letter-spacing="2.4" opacity="1">SOVEREIGN</text>
+      <text x="374" y="552" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="68" font-weight="700" fill="url(#titleGrad)" text-anchor="middle" letter-spacing="2.4" opacity="1">ORIGIN OS</text>
+      <line x1="194" y1="594" x2="554" y2="594" stroke="#67e8f9" stroke-opacity="0.55" stroke-width="2"/>
+      <text x="374" y="642" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19.5" font-weight="600" fill="#eaf6ff" text-anchor="middle" letter-spacing="1.8" opacity="0.92">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+      <g>
+    <rect x="96" y="710" width="192" height="44" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="111" cy="732" r="3.2" fill="#67e8f9"/>
+    <text x="122" y="737.76" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">SOLAR + BATTERY</text>
+  </g>
+      <g>
+    <rect x="392" y="710" width="203" height="44" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="407" cy="732" r="3.2" fill="#34d399"/>
+    <text x="418" y="737.76" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">FARM + LIVESTOCK</text>
+  </g>
+      <g>
+    <rect x="230" y="778" width="287" height="44" rx="4" fill="#fbbf24" fill-opacity="0.08" stroke="#fbbf24" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="245" cy="800" r="3.2" fill="#fbbf24"/>
+    <text x="256" y="805.76" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#fbbf24" text-anchor="start" letter-spacing="1.2" opacity="1">8 CRISES + CYBER DEFENSE</text>
+  </g>
+      <text x="374" y="862" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="700" fill="#8aa6bd" text-anchor="middle" letter-spacing="4.2" opacity="0.8">DIEGETIC SURVIVAL SIMULATION</text>
+    </g></svg>

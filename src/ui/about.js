@@ -3,7 +3,7 @@
 
 import { t } from '../i18n.js';
 import { esc } from './dom.js';
-import { SOURCE_URL, LICENSE_URL, UPSTREAM_URL } from '../version.js';
+import { SOURCE_URL, LICENSE_URL, UPSTREAM_URL, PRIVACY_URL } from '../version.js';
 
 export function aboutHtml({ version = '', platform = 'web' } = {}) {
   const link = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
@@ -21,6 +21,7 @@ export function aboutHtml({ version = '', platform = 'web' } = {}) {
       <section class="about-sec">
         <h3>${t('about.privacy.h')}</h3>
         <p>${esc(t('about.privacy.p'))}</p>
+        <p class="about-links">${link(PRIVACY_URL, t('about.privacy.link'))}</p>
       </section>
       <section class="about-sec">
         <h3>${t('about.license.h')}</h3>

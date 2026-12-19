@@ -28,7 +28,9 @@
     "qa:holo": "node scripts/qa/run-holo.mjs",
     "qa:dataviz": "node scripts/qa/run-dataviz.mjs",
     "qa:title": "node scripts/qa/run-title.mjs",
-    "qa:tutorial": "node scripts/qa/run-tutorial.mjs"
+    "qa:tutorial": "node scripts/qa/run-tutorial.mjs",
+    "qa:shots": "node scripts/qa/shots.mjs",
+    "store:assets": "node scripts/store/build-assets.mjs"
   },
   "engines": {
     "node": ">=20"

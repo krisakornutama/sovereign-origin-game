@@ -10,3 +10,5 @@ Thumbs.db
 # local agent scratch / screenshots (do not commit large captures)
 .qa/
 screenshots/
+# rendered store artifacts (regenerate with `npm run store:assets` / `npm run qa:shots`)
+store-assets/

@@ -163,6 +163,12 @@ const REQUIRED = [
   'docs/steam/steampipe/app_build.vdf.template',
   'docs/steam/steampipe/depot_build.vdf.template',
   'docs/steam/steampipe/upload.ps1.template',
+  'docs/steam/store/README.md',
+  'scripts/store/art.mjs',
+  'scripts/store/build-assets.mjs',
+  'scripts/qa/shots.mjs',
+  'scripts/qa/store-state.mjs',
+  'privacy.html',
   'desktop/src/main.cjs',
   'desktop/src/preload.cjs',
   'desktop/src/filestore.cjs',
@@ -217,7 +223,7 @@ for (const f of walk('styles').filter((x) => x.endsWith('.css'))) {
   }
 }
 ok(cssUrl.length === 0, 'CSS url() only uses data: URIs', cssUrl.slice(0, 5).join(', '));
-const GENERATED_PREFIXES = ['.qa/', 'screenshots/', 'dist/', 'node_modules/', 'desktop/node_modules/', 'desktop/web/', 'desktop/build/', 'desktop/release/'];
+const GENERATED_PREFIXES = ['.qa/', 'screenshots/', 'store-assets/', 'dist/', 'node_modules/', 'desktop/node_modules/', 'desktop/web/', 'desktop/build/', 'desktop/release/'];
 const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !GENERATED_PREFIXES.some((p) => f.startsWith(p)));
 ok(raster.length === 0, 'no raster image files shipped in the repo', raster.slice(0, 5).join(', '));
 
@@ -944,6 +950,85 @@ ok(prec14.includes('./src/difficulty.js') && prec14.includes('./src/tutorial.js'
 const pkg14 = JSON.parse(read('package.json'));
 ok(pkg14.scripts && pkg14.scripts['qa:tutorial'] === 'node scripts/qa/run-tutorial.mjs' && existsSync(join(ROOT, 'scripts/qa/run-tutorial.mjs')), 'package.json qa:tutorial runs scripts/qa/run-tutorial.mjs');
 ok(/title-setup-start/.test(read('scripts/qa/run-title.mjs')) && /title-setup-start/.test(read('scripts/qa/run-incident-zero.mjs')) && !/pick-tutorial/.test(read('scripts/qa/run-title.mjs')) && !/pick-tutorial/.test(read('scripts/qa/run-incident-zero.mjs')) && /tutorial-end/.test(read('scripts/qa/run-title.mjs')) && /tutorial-end/.test(read('scripts/qa/run-s1.mjs')), 'QA scripts click through the setup panel; title/s1 skip the auto-started tutorial, no pick-tutorial remains');
+
+// ── S14: Steam Store Kit ──
+console.log('\n[23] Steam Store Kit (capsule/logo/icon masters, 1920x1080 shots, privacy page)');
+const storeArt = await import('../scripts/store/art.mjs');
+const boards = storeArt.buildArtboards();
+const expectedBoards = {
+  header_capsule_920x430: [920, 430],
+  header_capsule_460x215: [460, 215],
+  small_capsule_462x174: [462, 174],
+  main_capsule_1232x706: [1232, 706],
+  vertical_capsule_748x896: [748, 896],
+  library_capsule_600x900: [600, 900],
+  library_hero_3840x1240: [3840, 1240],
+  library_logo_1280x720: [1280, 720],
+  store_logo_300x108: [300, 108],
+  community_icon_184x184: [184, 184],
+  client_icon_256x256: [256, 256],
+  page_background_1438x810: [1438, 810],
+};
+ok(
+  boards.length === 12 && boards.every((b) => expectedBoards[b.name] && b.width === expectedBoards[b.name][0] && b.height === expectedBoards[b.name][1]),
+  'art.mjs builds all 12 Steam capsule/logo/icon artboards at exact Steam dimensions'
+);
+ok(
+  boards.every((b) => /^<svg\b[^>]*viewBox="0 0 \d+ \d+"/.test(b.svg) && !/<image\b|data:image|https?:\/\/(?!www\.w3\.org\/2000\/svg)/i.test(b.svg)),
+  'every artboard is pure vector SVG (viewBox, no <image>, no embedded/remote raster)'
+);
+ok(
+  boards.filter((b) => b.transparent).map((b) => b.name).sort().join(',') === 'library_logo_1280x720,store_logo_300x108',
+  'library/store logos render with a transparent background'
+);
+let svgMissing = 0;
+let svgStale = 0;
+for (const b of boards) {
+  const f = `docs/steam/store/svg/${b.name}.svg`;
+  if (!existsSync(join(ROOT, f))) {
+    svgMissing += 1;
+    continue;
+  }
+  if (read(f).replace(/\r\n/g, '\n') !== b.svg.replace(/\r\n/g, '\n')) svgStale += 1;
+}
+ok(svgMissing === 0 && svgStale === 0, `docs/steam/store/svg holds the ${boards.length} committed SVG masters in sync with art.mjs`, `missing=${svgMissing} stale=${svgStale}`);
+const priv15 = read('privacy.html').replace(/\r\n/g, '\n');
+ok(
+  /Content-Security-Policy" content="default-src 'none'/.test(priv15) && !/<script\b|<img\b|src="http/i.test(priv15),
+  'privacy.html is a static CSP-locked page (no scripts, no raster, no remote src)'
+);
+ok(
+  /<section lang="th">/.test(priv15) && /<section lang="en">/.test(priv15) && /localStorage/.test(priv15) && /AGPL-3\.0-only/.test(priv15) && /Steam Cloud/.test(priv15),
+  'privacy.html documents the TH + EN policy (no telemetry/accounts, device storage, Steam Cloud, AGPL-3.0-only)'
+);
+ok(
+  /PRIVACY_URL\s*=\s*'https:\/\/krisakornutama\.github\.io\/sovereign-origin-game\/privacy\.html'/.test(read('src/version.js')),
+  'version.js exports PRIVACY_URL on the public GitHub Pages path'
+);
+ok(
+  /PRIVACY_URL/.test(read('src/ui/about.js')) && /'about\.privacy\.link':/.test(read('src/i18n.js')),
+  'About dialog links to the privacy policy (localized TH/EN)'
+);
+const pkg15 = JSON.parse(read('package.json'));
+ok(
+  pkg15.scripts['store:assets'] === 'node scripts/store/build-assets.mjs' && pkg15.scripts['qa:shots'] === 'node scripts/qa/shots.mjs',
+  'package.json exposes store:assets + qa:shots'
+);
+const shotsSrc = read('scripts/qa/shots.mjs');
+ok(
+  /const W = 1920;/.test(shotsSrc) && /const H = 1080;/.test(shotsSrc) && /buildStoreStates/.test(shotsSrc) &&
+    ['01-command', '02-energy', '03-farm', '04-warroom-ops', '05-cyber-defense', '06-ai-node', '07-life-ops', '08-warroom-crisis', '09-incident-zero', '10-title'].every((n) => shotsSrc.includes(`shot('${n}')`)),
+  'shots.mjs captures all 10 store screenshots at 1920x1080 from real game state'
+);
+const ssSrc = read('scripts/qa/store-state.mjs');
+ok(
+  /STORE_SEED_INT = 0x50c0a1/.test(ssSrc) && /stepMinute\(/.test(ssSrc) && /resolveCrisis\(/.test(ssSrc),
+  'store-state.mjs uses the documented fixed seed with the real simulation and crisis events'
+);
+ok(
+  /^store-assets\/$/m.test(read('.gitignore')) && /store-assets\//.test(read('docs/steam/store/README.md')),
+  'rendered store PNG artifacts are gitignored and documented as regenerable'
+);
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

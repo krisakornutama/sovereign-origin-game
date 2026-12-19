@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215" viewBox="0 0 460 215"><defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071524"/>
+      <stop offset="0.55" stop-color="#04070d"/>
+      <stop offset="1" stop-color="#0a2230"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#a5f3fc"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <linearGradient id="ruleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="horizonGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9fbff"/>
+      <stop offset="0.5" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82c4"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#67e8f9" stroke-opacity="0.075" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="gridFine" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#67e8f9" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+    </radialGradient>
+  </defs>
+    <rect width="460" height="215" fill="url(#bgGrad)"/>
+    <rect width="460" height="215" fill="url(#gridFine)"/>
+    <rect width="460" height="215" fill="url(#grid)"/>
+    <ellipse cx="110.39999999999999" cy="77.39999999999999" rx="165.6" ry="90.3" fill="url(#glowCyan)"/>
+    <ellipse cx="386.4" cy="159.1" rx="119.60000000000001" ry="64.5" fill="url(#glowEmber)"/>
+    <polygon points="414.9,47.3 405.3,64.1 385.9,64.1 376.2,47.3 385.9,30.5 405.3,30.5" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.25"/><polygon points="457.9,124.7 442.8,150.8 412.7,150.8 397.7,124.7 412.7,98.6 442.8,98.6" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.16"/><polygon points="67.2,184.9 54.3,207.2 28.5,207.2 15.6,184.9 28.5,162.6 54.3,162.6" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.14"/><polygon points="362.5,176.3 356.1,187.5 343.2,187.5 336.7,176.3 343.2,165.1 356.1,165.1" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.21"/>
+    <polygon points="0,215 0,180.6 73.60000000000001,172 133.39999999999998,187.05 197.79999999999998,169.85 266.79999999999995,189.2 331.2,172 400.2,184.9 460,172 460,215" fill="url(#horizonGrad)"/>
+    <rect width="460" height="215" fill="url(#vignette)"/>
+    <g transform="scale(0.5)">
+      <g transform="translate(74.0 131.0) scale(0.3281)" opacity="1">
+    <circle cx="256" cy="256" r="235" fill="none" stroke="#67e8f9" stroke-width="2" opacity="0.25"/>
+    <circle cx="256" cy="256" r="205" fill="none" stroke="#67e8f9" stroke-width="1" stroke-dasharray="4 14" opacity="0.35"/>
+    <polygon points="482.0,256.0 369.0,451.7 143.0,451.7 30.0,256.0 143.0,60.3 369.0,60.3" fill="#0a1218" stroke="#67e8f9" stroke-width="14" stroke-linejoin="miter"/>
+    <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
+    <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
+  </g>
+      <line x1="276" y1="112" x2="864" y2="112" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.5"/>
+      <text x="282" y="172" font-family="Consolas, 'Courier New', monospace" font-size="17" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="4.4" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
+      <text x="280" y="244" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="2.5" opacity="1">SOVEREIGN</text>
+      <text x="280" y="316" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="2.5" opacity="1">ORIGIN OS</text>
+      <text x="282" y="356" font-family="Consolas, 'Courier New', monospace" font-size="15" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="1.6" opacity="1">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+      <line x1="52" y1="386" x2="868" y2="386" stroke="#1d3a52" stroke-width="1"/>
+      <text x="52" y="408" font-family="Consolas, 'Courier New', monospace" font-size="12" font-weight="700" fill="#8aa6bd" text-anchor="start" letter-spacing="3" opacity="0.75">SOVEREIGN ORIGIN OS</text>
+      <text x="868" y="408" font-family="Consolas, 'Courier New', monospace" font-size="12" font-weight="700" fill="#67e8f9" text-anchor="end" letter-spacing="3" opacity="0.85">DAY 90 SURVIVAL</text>
+    </g></svg>

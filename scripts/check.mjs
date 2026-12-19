@@ -118,6 +118,7 @@ const REQUIRED = [
   'scripts/qa/run-incident-zero.mjs',
   'scripts/qa/run-cyber-depth.mjs',
   'scripts/qa/run-motion.mjs',
+  'scripts/qa/run-cam.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -662,6 +663,29 @@ ok(/import \{ easeOutCubic, reducedMotion \} from '\.\/motion\.js'/.test(chartsU
 ok((chartsUi.match(/ctx\.rect\(padL, padT, pw \* rev\.p, ph\)/g) || []).length === 2 && (chartsUi.match(/if \(!rev\.done\) scheduleReveal/g) || []).length === 2, 'both 24h charts (COMMAND + ENERGY) share the reveal behavior');
 const prec9 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 ok(prec9.includes('./src/ui/motion.js'), 'sw.js PRECACHE includes ./src/ui/motion.js');
+
+// ── S10: CAM-01 Layered World ──
+console.log('\n[17] CAM-01 Layered World (S10 pseudo-3D multi-layer scene + 3 camera modes)');
+const camSrc = read('src/ui/charts.js');
+const camSpec = await import('../src/ui/charts.js');
+ok(Array.isArray(camSpec.CAM_MODES) && camSpec.CAM_MODES.join(',') === 'AUTO,DAY,NV,THERMAL', 'charts.js exports CAM_MODES (AUTO / DAY / NV / THERMAL)');
+ok(camSpec.nextCamMode('AUTO') === 'DAY' && camSpec.nextCamMode('DAY') === 'NV' && camSpec.nextCamMode('NV') === 'THERMAL' && camSpec.nextCamMode('THERMAL') === 'AUTO', 'nextCamMode cycles AUTO → DAY → NV → THERMAL → AUTO');
+ok(camSpec.effectiveCamMode('AUTO', true) === 'DAY' && camSpec.effectiveCamMode('AUTO', false) === 'NV' && camSpec.effectiveCamMode('THERMAL', true) === 'THERMAL' && camSpec.effectiveCamMode('NV', true) === 'NV', 'effectiveCamMode resolves AUTO by real daylight and keeps forced modes');
+const skyNoon = camSpec.camSky(720), skyMidnight = camSpec.camSky(0), skyDawn = camSpec.camSky(6 * 60 + 20);
+ok(skyNoon.daylight === true && skyNoon.sunEl > 0.95 && skyMidnight.daylight === false && skyMidnight.sunEl === 0 && skyDawn.daylight === true && skyDawn.twilight > 0.5, 'camSky derives daylight / sun elevation / twilight from the real clock');
+ok(/function paintCamStatic\(/.test(camSrc) && /function getCamStatic\(/.test(camSrc) && /CAM_CACHE = new WeakMap\(\)/.test(camSrc) && /ctx\.drawImage\(off, 0, 0, w, h\)/.test(camSrc), 'static layers are cached offscreen and blitted per frame (CAM_CACHE)');
+ok(/sky gradient/.test(camSrc) && /stars \(natural night only\)/.test(camSrc) && /distant mountains/.test(camSrc) && /depth fog band/.test(camSrc) && /crop beds/.test(camSrc) && /greenhouse/.test(camSrc) && /water tank/.test(camSrc) && /perimeter fence/.test(camSrc), 'scene layers exist: sky, stars, mountains, depth fog, crop beds, greenhouse, tank, fence');
+ok(/moving shadows from the real sun position/.test(camSrc) && /light shafts/.test(camSrc) && /clouds \(density from real weather\)/.test(camSrc) && /rain streaks \+ storm lightning/.test(camSrc) && /driving fog band|drifting fog band/.test(camSrc), 'dynamic layers exist: sun shadows, light shafts, weather clouds, rain + lightning, drifting fog');
+ok(/effectiveCamMode\(mode, sky\.daylight\)/.test(camSrc) && /effMode === 'NV'/.test(camSrc) && /effMode === 'THERMAL'/.test(camSrc) && /thermalBg/.test(camSrc), 'three camera palettes (DAY / NV / THERMAL) are wired to the real clock');
+ok(/canvas\.dataset\.camMode = effMode/.test(camSrc) && /canvas\.dataset\.camPhase =/.test(camSrc) && /canvas\.dataset\.camWeather =/.test(camSrc) && /canvas\.dataset\.camCrisis =/.test(camSrc) && /canvas\.dataset\.camMsAvg/.test(camSrc), 'canvas exposes camMode / camPhase / camWeather / camCrisis / camMsAvg for QA');
+ok(/const rm = reducedMotion\(\)/.test(camSrc) && /const t = rm \? 0\.6 : nowMs \/ 1000/.test(camSrc) && /const frameIdx = rm \? 0 :/.test(camSrc) && /canvas\.dataset\.camReduced = rm/.test(camSrc), 'reduce motion freezes time, weather frames and noise (static scene)');
+const camTok = read('styles/tokens.css');
+ok(['--cam-dawn-sky-top','--cam-dusk-sky-top','--cam-dark-sky-top','--cam-mtn-far','--cam-fog','--cam-cloud','--cam-sun','--cam-greenhouse','--cam-tank','--cam-shadow','--cam-shaft','--cam-thermal-bg','--cam-thermal-warm','--cam-thermal-hot'].every((v) => camTok.includes(v + ':')), 'tokens.css defines the S10 CAM-01 palette tokens (sky phases, mountains, buildings, thermal)');
+ok(/paintCamStatic/.test(camSrc) && !/getContext\(['"](webgl|experimental-webgl)|WebGLRenderingContext/.test(camSrc.slice(camSrc.indexOf('S10: CAM-01'), camSrc.indexOf('drawCrisisOverlay'))), 'CAM-01 remains Canvas 2D only (no WebGL context or API)');
+const warUi = read('src/ui/warRoom.js'), mainUi = read('src/main.js'), i18nUi = read('src/i18n.js');
+ok(/data-action="cam-mode"/.test(warUi) && /cycleCamMode\(\)/.test(warUi) && /effectiveCamMode\(camMode, daylight\)/.test(warUi) && /drawCctv\(refs\.cctv, state, nowMs, getCanvasTheme\(\), camMode\)/.test(warUi), 'warRoom.js has the cam-mode button, mode state, HUD mode text and passes the mode to drawCctv');
+ok(/case 'cam-mode'/.test(mainUi) && /cycleCamMode\(\)/.test(mainUi), 'main.js handles the cam-mode action without touching game state or save');
+ok(['auto','day','nv','thermal'].every((m) => i18nUi.includes('war.cctv.camMode.' + m)) && i18nUi.includes('war.cctv.modeThermal') && i18nUi.includes('war.cctv.subThermal'), 'i18n has TH/EN strings for all camera modes');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

@@ -117,6 +117,38 @@
   --cam-glitch: #cfd6dd;
   --cam-dark-fade: #06090c;
   --cam-flash: #eef4f8;
+  /* S10 CAM-01 layered world (sky phases, mountains, buildings, thermal) */
+  --cam-dawn-sky-top: #3d4a6b;
+  --cam-dawn-sky-mid: #b07a6a;
+  --cam-dawn-sky-bottom: #e0b07a;
+  --cam-dusk-sky-top: #2f3a5c;
+  --cam-dusk-sky-mid: #a0605a;
+  --cam-dusk-sky-bottom: #d99a6a;
+  --cam-dark-sky-top: #0b1220;
+  --cam-dark-sky-mid: #16233a;
+  --cam-dark-sky-bottom: #1d2b3a;
+  --cam-dark-ground-top: #1f2a24;
+  --cam-dark-ground-bottom: #0e1512;
+  --cam-dark-line: #8fa3b8;
+  --cam-mtn-far: #5c6b78;
+  --cam-mtn-near: #3f4c4a;
+  --cam-fog: #b9c4c4;
+  --cam-cloud: #d8dde0;
+  --cam-sun: #f2e2b0;
+  --cam-star: #dfe8f2;
+  --cam-greenhouse: #6f8f8a;
+  --cam-greenhouse-glow: #e8c27a;
+  --cam-bed: #55663f;
+  --cam-bed-row: #3f4d31;
+  --cam-tank: #8a949a;
+  --cam-water: #6f8f9a;
+  --cam-shadow: #1c241f;
+  --cam-shaft: #f0e3b8;
+  --cam-thermal-bg: #0a0d18;
+  --cam-thermal-cool: #2b3f7a;
+  --cam-thermal-warm: #c8642a;
+  --cam-thermal-hot: #ffd27a;
+  --cam-thermal-cold: #3f7fb0;
 
   /* ── Canvas Theme Bridge: SENTINEL GRID cyber-defense view (src/ui/sentinel.js) ── */
   --cyber-bg-0: #050a12;

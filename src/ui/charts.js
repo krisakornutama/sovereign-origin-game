@@ -58,6 +58,38 @@ const THEME_VARS = {
   glitch: '--cam-glitch',
   darkFade: '--cam-dark-fade',
   flash: '--cam-flash',
+  // CAM-01 layered world (S10)
+  dawnSkyTop: '--cam-dawn-sky-top',
+  dawnSkyMid: '--cam-dawn-sky-mid',
+  dawnSkyBottom: '--cam-dawn-sky-bottom',
+  duskSkyTop: '--cam-dusk-sky-top',
+  duskSkyMid: '--cam-dusk-sky-mid',
+  duskSkyBottom: '--cam-dusk-sky-bottom',
+  darkSkyTop: '--cam-dark-sky-top',
+  darkSkyMid: '--cam-dark-sky-mid',
+  darkSkyBottom: '--cam-dark-sky-bottom',
+  darkGroundTop: '--cam-dark-ground-top',
+  darkGroundBottom: '--cam-dark-ground-bottom',
+  darkLine: '--cam-dark-line',
+  mtnFar: '--cam-mtn-far',
+  mtnNear: '--cam-mtn-near',
+  fog: '--cam-fog',
+  cloud: '--cam-cloud',
+  sun: '--cam-sun',
+  star: '--cam-star',
+  greenhouse: '--cam-greenhouse',
+  greenhouseGlow: '--cam-greenhouse-glow',
+  bed: '--cam-bed',
+  bedRow: '--cam-bed-row',
+  tank: '--cam-tank',
+  water: '--cam-water',
+  shadow: '--cam-shadow',
+  shaft: '--cam-shaft',
+  thermalBg: '--cam-thermal-bg',
+  thermalCool: '--cam-thermal-cool',
+  thermalWarm: '--cam-thermal-warm',
+  thermalHot: '--cam-thermal-hot',
+  thermalCold: '--cam-thermal-cold',
   // SENTINEL GRID cyber-defense view
   cyberBg0: '--cyber-bg-0',
   cyberBg1: '--cyber-bg-1',
@@ -525,155 +557,630 @@ function prand(n) {
   return x - Math.floor(x);
 }
 
+// ── S10: CAM-01 Layered World ────────────────────────────────────────────────
+// Multi-layer pseudo-3D perimeter scene: time-driven sky (dawn/day/dusk/night) + sun/moon +
+// stars, distant mountain ridges with depth fog, greenhouse / crop beds / water tank / guard
+// shed / perspective fence, moving shadows from the real sun position, weather clouds / fog /
+// rain / lightning, light shafts, deterministic livestock targets + operator, and three camera
+// modes (DAYLIGHT / NIGHT VISION / THERMAL) on top of an offscreen static-layer cache.
+// Everything is Canvas 2D (no WebGL, no raster) and colours come from the Canvas Theme Bridge.
+
+export const CAM_MODES = ['AUTO', 'DAY', 'NV', 'THERMAL'];
+
+/** Next camera mode in the cycle (AUTO → DAY → NV → THERMAL → AUTO). */
+export function nextCamMode(mode) {
+  const m = String(mode || 'AUTO').toUpperCase();
+  const i = CAM_MODES.indexOf(m);
+  return CAM_MODES[(i + 1) % CAM_MODES.length];
+}
+
+/** Resolve a requested mode against the real clock (AUTO = DAYLIGHT by day, NIGHT VISION by night). */
+export function effectiveCamMode(mode, daylight) {
+  const m = String(mode || 'AUTO').toUpperCase();
+  if (m === 'AUTO') return daylight ? 'DAY' : 'NV';
+  return CAM_MODES.includes(m) && m !== 'AUTO' ? m : 'DAY';
+}
+
+/** Pure sky/sun/moon geometry for a clock minute — exported so QA can assert time phases. */
+export function camSky(clockMin) {
+  const hour = ((((Number(clockMin) || 0) % 1440) + 1440) % 1440) / 60;
+  const dayP = (hour - 6) / 12;
+  const daylight = dayP >= 0 && dayP < 1;
+  const sunEl = daylight ? Math.sin(Math.PI * dayP) : 0;
+  const moonP = (((hour + 6) % 24) / 12);
+  const moonEl = !daylight ? Math.sin(Math.PI * Math.min(1, Math.max(0, moonP))) : 0;
+  const twilight = daylight
+    ? Math.max(0, Math.min(1, 1 - sunEl * 2.4))
+    : Math.max(0, Math.min(1, 1 - Math.min(Math.abs(hour - 6), Math.abs(hour - 18)) / 1.6));
+  return {
+    hour,
+    daylight,
+    dayP: Math.max(0, Math.min(1, daylight ? dayP : 0)),
+    sunEl,
+    moonP: Math.max(0, Math.min(1, moonP)),
+    moonEl,
+    twilight,
+    phaseKey: Math.round(hour * 4),
+  };
+}
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+function parseRgb(color) {
+  const c = String(color || '').trim();
+  if (c.startsWith('#')) {
+    let hex = c.slice(1);
+    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
+    if (hex.length === 6 && /^[0-9a-f]+$/i.test(hex)) {
+      const n = parseInt(hex, 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+  }
+  const m = c.match(/rgba?\(([^)]+)\)/);
+  if (m) {
+    const p = m[1].split(',').map((s) => parseFloat(s));
+    if (p.length >= 3) return [p[0], p[1], p[2]];
+  }
+  return null;
+}
+
+/** Blend two CSS colours (hex/rgb) → rgb() string. */
+function mixColor(a, b, k) {
+  const A = parseRgb(a);
+  const B = parseRgb(b);
+  if (!A || !B) return a;
+  const t = clamp01(k);
+  const r = Math.round(A[0] + (B[0] - A[0]) * t);
+  const g = Math.round(A[1] + (B[1] - A[1]) * t);
+  const bl = Math.round(A[2] + (B[2] - A[2]) * t);
+  return `rgb(${r},${g},${bl})`;
+}
+
+/** Palette for the camera mode + real sky phase (all values from tokens). */
+function camPalette(T, effMode, sky) {
+  if (effMode === 'NV') {
+    const line = T.nightLine;
+    return {
+      skyTop: T.nightSkyTop, skyMid: T.nightSkyMid, skyBottom: T.nightSkyBottom,
+      groundTop: T.nightGroundTop, groundBottom: T.nightGroundBottom,
+      mtnFar: mixColor(T.nightSkyBottom, T.nightGroundTop, 0.4),
+      mtnNear: mixColor(T.nightDark, T.nightGroundTop, 0.45),
+      fog: line, cloud: mixColor(T.nightSkyMid, line, 0.22),
+      sun: T.nightHot, star: T.nightHot,
+      dark: T.nightDark, stroke: line, window: T.nightHot, fence: line,
+      glow: line, target: T.nightHot, box: line,
+      hudBg: T.nightHudBg, hudText: T.nightHudText, rain: T.nightRain,
+      greenhouse: mixColor(T.nightDark, T.nightGroundTop, 0.65), greenhouseGlow: T.nightHot,
+      bed: mixColor(T.nightGroundBottom, T.nightGroundTop, 0.65), bedRow: line,
+      tank: mixColor(T.nightDark, T.nightGroundTop, 0.4), water: line,
+      shadow: T.nightDark, shaft: line, hot: T.nightHot, cold: T.nightSkyTop,
+    };
+  }
+  if (effMode === 'THERMAL') {
+    return {
+      skyTop: T.thermalBg, skyMid: mixColor(T.thermalBg, T.thermalCool, 0.35), skyBottom: mixColor(T.thermalBg, T.thermalCool, 0.6),
+      groundTop: mixColor(T.thermalBg, T.thermalCool, 0.45), groundBottom: T.thermalBg,
+      mtnFar: mixColor(T.thermalBg, T.thermalCool, 0.32), mtnNear: mixColor(T.thermalBg, T.thermalCool, 0.18),
+      fog: T.thermalCool, cloud: mixColor(T.thermalBg, T.thermalCool, 0.22),
+      sun: T.thermalHot, star: T.thermalCool,
+      dark: T.thermalBg, stroke: T.thermalCool, window: T.thermalHot, fence: T.thermalCool,
+      glow: T.thermalWarm, target: T.thermalHot, box: T.thermalHot,
+      hudBg: T.thermalBg, hudText: T.thermalHot, rain: mixColor(T.thermalCool, T.thermalHot, 0.15),
+      greenhouse: mixColor(T.thermalBg, T.thermalWarm, 0.8), greenhouseGlow: T.thermalHot,
+      bed: mixColor(T.thermalBg, T.thermalWarm, 0.32), bedRow: T.thermalWarm,
+      tank: mixColor(T.thermalBg, T.thermalCool, 0.55), water: T.thermalCold,
+      shadow: T.thermalBg, shaft: T.thermalWarm, hot: T.thermalHot, cold: T.thermalCold,
+    };
+  }
+  // DAY (natural colours; sky follows the real clock)
+  if (sky.daylight) {
+    const tw = sky.twilight;
+    return {
+      skyTop: mixColor(T.daySkyTop, T.duskSkyTop, tw * 0.6),
+      skyMid: mixColor(T.daySkyMid, T.duskSkyMid, tw * 0.75),
+      skyBottom: mixColor(T.daySkyBottom, T.duskSkyBottom, tw * 0.85),
+      groundTop: T.dayGroundTop, groundBottom: T.dayGroundBottom,
+      mtnFar: mixColor(T.mtnFar, T.fog, 0.35), mtnNear: mixColor(T.mtnNear, T.mtnFar, 0.2),
+      fog: mixColor(T.fog, T.daySkyBottom, 0.3), cloud: T.cloud,
+      sun: T.sun, star: T.star, dark: T.dayDark, stroke: T.dayStroke,
+      window: T.dayWindow, fence: T.dayFence, glow: T.dayGlow, target: T.dayTarget,
+      box: T.dayBox, hudBg: T.dayHudBg, hudText: T.dayHudText, rain: T.dayRain,
+      greenhouse: T.greenhouse, greenhouseGlow: T.greenhouseGlow, bed: T.bed, bedRow: T.bedRow,
+      tank: T.tank, water: T.water, shadow: T.shadow, shaft: T.shaft, hot: T.amber, cold: T.cold,
+    };
+  }
+  const tw = sky.twilight;
+  return {
+    skyTop: mixColor(T.darkSkyTop, T.duskSkyTop, tw * 0.55),
+    skyMid: mixColor(T.darkSkyMid, T.duskSkyMid, tw * 0.55),
+    skyBottom: mixColor(T.darkSkyBottom, T.duskSkyBottom, tw * 0.5),
+    groundTop: T.darkGroundTop, groundBottom: T.darkGroundBottom,
+    mtnFar: mixColor(T.darkSkyBottom, T.mtnFar, 0.32), mtnNear: mixColor(T.darkSkyBottom, T.mtnNear, 0.34),
+    fog: mixColor(T.fog, T.darkSkyBottom, 0.55), cloud: mixColor(T.cloud, T.darkSkyMid, 0.72),
+    sun: T.star, star: T.star, dark: T.darkGroundBottom, stroke: T.darkLine,
+    window: T.dayWindow, fence: T.darkLine, glow: T.star, target: T.dayTarget, box: T.darkLine,
+    hudBg: T.nightHudBg, hudText: T.nightHudText, rain: T.dayRain,
+    greenhouse: mixColor(T.darkGroundTop, T.mtnNear, 0.5), greenhouseGlow: T.greenhouseGlow,
+    bed: mixColor(T.darkGroundBottom, T.darkGroundTop, 0.7), bedRow: T.darkGroundBottom,
+    tank: mixColor(T.darkGroundTop, T.darkLine, 0.4), water: mixColor(T.water, T.darkSkyBottom, 0.55),
+    shadow: T.darkGroundBottom, shaft: T.star, hot: T.nightHot, cold: T.cold,
+  };
+}
+
+const CAM_CACHE = new WeakMap();
+
+/** Offscreen cache for the static layers (sky, stars, mountains, ground, beds, buildings, fence). */
+function getCamStatic(canvas, w, h, key, paint) {
+  const e = CAM_CACHE.get(canvas);
+  if (e && e.key === key && e.off.width === canvas.width && e.off.height === canvas.height) {
+    return e.off;
+  }
+  const off = document.createElement('canvas');
+  off.width = canvas.width;
+  off.height = canvas.height;
+  const c = off.getContext('2d');
+  const dpr = canvas.width / w;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(c);
+  CAM_CACHE.set(canvas, { key, off });
+  return off;
+}
+
+function paintCamStatic(c, w, h, P, sky, opt) {
+  const horizon = h * 0.52;
+  const night = !sky.daylight;
+  const span = h - horizon;
+
+  // 1. sky gradient
+  const bg = c.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, P.skyTop);
+  bg.addColorStop(0.55, P.skyMid);
+  bg.addColorStop(1, P.skyBottom);
+  c.fillStyle = bg;
+  c.fillRect(0, 0, w, h);
+
+  // 2. stars (natural night only)
+  if (night && opt.effMode === 'DAY') {
+    for (let i = 0; i < 72; i++) {
+      const sx = prand(i * 3.7 + 0.9) * w;
+      const sy = prand(i * 5.3 + 1.7) * horizon * 0.82;
+      const r = 0.6 + prand(i * 2.1) * 1.2;
+      c.fillStyle = withA(P.star, 0.35 + prand(i * 7.7) * 0.55);
+      c.fillRect(sx, sy, r, r);
+    }
+  }
+
+  // 3. distant mountains (far ridge + near ridge)
+  c.fillStyle = P.mtnFar;
+  c.beginPath();
+  c.moveTo(0, horizon + 1);
+  for (let x = 0; x <= w; x += 20) {
+    const hh = h * 0.075 + h * 0.15 * prand(Math.round(x / 20) * 3.1 + 1) + h * 0.02 * Math.sin(x * 0.011);
+    c.lineTo(x, horizon - hh);
+  }
+  c.lineTo(w, horizon + 1);
+  c.closePath();
+  c.fill();
+  c.fillStyle = P.mtnNear;
+  c.beginPath();
+  c.moveTo(0, horizon + 1);
+  for (let x = 0; x <= w; x += 24) {
+    const hh = h * 0.028 + h * 0.085 * prand(Math.round(x / 24) * 5.7 + 2) + h * 0.015 * Math.sin(x * 0.017 + 1);
+    c.lineTo(x, horizon - hh);
+  }
+  c.lineTo(w, horizon + 1);
+  c.closePath();
+  c.fill();
+
+  // 4. depth fog band at the horizon
+  const fg = c.createLinearGradient(0, horizon - h * 0.12, 0, horizon + h * 0.1);
+  fg.addColorStop(0, withA(P.fog, 0));
+  fg.addColorStop(0.5, withA(P.fog, opt.foggy ? 0.42 : 0.24));
+  fg.addColorStop(1, withA(P.fog, 0));
+  c.fillStyle = fg;
+  c.fillRect(0, horizon - h * 0.12, w, h * 0.22);
+
+  // 5. ground plane
+  const gg = c.createLinearGradient(0, horizon, 0, h);
+  gg.addColorStop(0, P.groundTop);
+  gg.addColorStop(1, P.groundBottom);
+  c.fillStyle = gg;
+  c.fillRect(0, horizon, w, span);
+
+  // helper: perspective road half-width at a ground y
+  const roadHalf = (y) => w * (0.035 + 0.205 * clamp01((y - horizon) / span));
+  // dirt road converging at the vanishing point
+  c.fillStyle = withA(P.dark, 0.2);
+  c.beginPath();
+  c.moveTo(w * 0.5 - roadHalf(horizon), horizon + 1);
+  c.lineTo(w * 0.5 + roadHalf(horizon), horizon + 1);
+  c.lineTo(w * 0.5 + roadHalf(h), h);
+  c.lineTo(w * 0.5 - roadHalf(h), h);
+  c.closePath();
+  c.fill();
+
+  // 6. crop beds receding on both sides of the road
+  for (let k = 0; k < 3; k++) {
+    const z0 = 0.08 + k * 0.22;
+    const z1 = z0 + 0.16;
+    const y0 = horizon + span * z0;
+    const y1 = horizon + span * z1;
+    for (const side of [-1, 1]) {
+      const outer = side < 0 ? w * 0.015 : w * 0.985;
+      const x0 = w * 0.5 + side * (roadHalf(y0) + 6);
+      const x1 = w * 0.5 + side * (roadHalf(y1) + 6);
+      c.fillStyle = withA(P.bed, 0.88);
+      c.beginPath();
+      c.moveTo(outer, y0);
+      c.lineTo(x0, y0);
+      c.lineTo(x1, y1);
+      c.lineTo(outer, y1);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = withA(P.bedRow, 0.45);
+      c.lineWidth = 1;
+      for (let j = 1; j <= 2; j++) {
+        const yy = y0 + ((y1 - y0) * j) / 3;
+        c.beginPath();
+        c.moveTo(outer, yy);
+        c.lineTo(w * 0.5 + side * (roadHalf(yy) + 6), yy);
+        c.stroke();
+      }
+    }
+  }
+
+  // 7. moving shadows from the real sun position (DAYLIGHT only)
+  const ghX = w * 0.13;
+  const ghW = w * 0.27;
+  const ghY = horizon + span * 0.10;
+  const ghH = h * 0.15;
+  const tkX = w * 0.66;
+  const tkW = w * 0.10;
+  const tkY = horizon + span * 0.06;
+  const tkH = h * 0.16;
+  const shedX = w * 0.81;
+  const shedW = w * 0.15;
+  const shedH = h * 0.18;
+  const shedY = horizon + span * 0.19;
+  if (sky.daylight && opt.effMode === 'DAY') {
+    const dx = Math.cos(Math.PI * sky.dayP) * w * 0.11 * (1 - sky.sunEl * 0.5);
+    const lean = sp => sp * 0.22 * (1 - sky.sunEl * 0.4);
+    c.fillStyle = withA(P.shadow, 0.3);
+    for (const [bx, bw, by] of [[ghX, ghW, ghY + ghH], [tkX, tkW, tkY + tkH], [shedX, shedW, shedY + shedH]]) {
+      c.beginPath();
+      c.moveTo(bx, by);
+      c.lineTo(bx + bw, by);
+      c.lineTo(bx + bw + dx, by + lean(bw) + h * 0.03);
+      c.lineTo(bx + dx, by + lean(bw) + h * 0.03);
+      c.closePath();
+      c.fill();
+    }
+  }
+
+  // 8. greenhouse (arched glass house, mid-left)
+  c.save();
+  const ghGlow = c.createLinearGradient(ghX, ghY, ghX, ghY + ghH);
+  ghGlow.addColorStop(0, withA(P.greenhouseGlow, night ? 0.42 : 0.18));
+  ghGlow.addColorStop(1, withA(P.greenhouse, 0.92));
+  c.fillStyle = ghGlow;
+  c.beginPath();
+  c.moveTo(ghX, ghY + ghH);
+  c.lineTo(ghX, ghY + ghH * 0.38);
+  c.quadraticCurveTo(ghX + ghW * 0.5, ghY - ghH * 0.14, ghX + ghW, ghY + ghH * 0.38);
+  c.lineTo(ghX + ghW, ghY + ghH);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = withA(P.stroke, 0.55);
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.strokeStyle = withA(P.stroke, 0.32);
+  c.lineWidth = 1;
+  for (let i = 1; i < 5; i++) {
+    const x = ghX + (ghW * i) / 5;
+    c.beginPath();
+    c.moveTo(x, ghY + ghH * 0.02);
+    c.lineTo(x, ghY + ghH);
+    c.stroke();
+  }
+  c.beginPath();
+  c.moveTo(ghX, ghY + ghH * 0.55);
+  c.lineTo(ghX + ghW, ghY + ghH * 0.55);
+  c.stroke();
+  c.restore();
+
+  // 9. water tank (right of the road)
+  c.save();
+  c.fillStyle = P.tank;
+  c.beginPath();
+  c.ellipse(tkX + tkW * 0.5, tkY, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillRect(tkX, tkY, tkW, tkH);
+  c.beginPath();
+  c.ellipse(tkX + tkW * 0.5, tkY + tkH, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = withA(P.water, 0.55);
+  c.fillRect(tkX + tkW * 0.16, tkY + 2, tkW * 0.1, tkH - 2);
+  c.strokeStyle = withA(P.stroke, 0.45);
+  c.lineWidth = 1;
+  for (const yy of [tkY + tkH * 0.3, tkY + tkH * 0.68]) {
+    c.beginPath();
+    c.moveTo(tkX, yy);
+    c.lineTo(tkX + tkW, yy);
+    c.stroke();
+  }
+  c.restore();
+
+  // 10. guard shed (far right)
+  c.save();
+  c.fillStyle = P.dark;
+  c.strokeStyle = withA(P.stroke, 0.5);
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(shedX, shedY + shedH);
+  c.lineTo(shedX, shedY);
+  c.lineTo(shedX + shedW * 0.5, shedY - shedH * 0.34);
+  c.lineTo(shedX + shedW, shedY);
+  c.lineTo(shedX + shedW, shedY + shedH);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = night ? withA(P.greenhouseGlow, 0.55) : withA(P.window, 0.85);
+  c.fillRect(shedX + shedW * 0.2, shedY + shedH * 0.3, shedW * 0.24, shedH * 0.28);
+  c.restore();
+
+  // 11. perimeter fence receding into the scene (left foreground → right mid)
+  c.save();
+  c.strokeStyle = withA(P.fence, opt.effMode === 'DAY' ? 0.68 : 0.42);
+  c.lineWidth = 1.1;
+  const posts = 13;
+  const postsPos = [];
+  for (let i = 0; i <= posts; i++) {
+    const t = i / posts;
+    const x = w * 0.66 * Math.pow(t, 1.15);
+    const baseY = horizon + span * (0.56 * Math.pow(1 - t, 1.6) + 0.05);
+    const postH = h * (0.2 * Math.pow(1 - t, 1.25) + 0.04);
+    postsPos.push({ x, baseY, postH });
+    c.beginPath();
+    c.moveTo(x, baseY);
+    c.lineTo(x, baseY - postH);
+    c.stroke();
+  }
+  for (const frac of [0.3, 0.62, 0.92]) {
+    c.beginPath();
+    postsPos.forEach((p, i) => {
+      const y = p.baseY - p.postH * frac - (frac > 0.85 ? 4 * Math.sin(i * 1.3) : 0);
+      if (i === 0) c.moveTo(p.x, y);
+      else c.lineTo(p.x, y);
+    });
+    c.stroke();
+  }
+  c.restore();
+}
+
 /**
  * Procedural perimeter camera (CAM-01) bound to live game state:
- * weather (rain / storm), CAMERAS relay, inverter blackout, vision status.
+ * real clock (sky phase, sun/moon, shadows), real weather (clouds, fog, rain, lightning),
+ * CAMERAS relay + inverter blackout, vision status, livestock + operator, crisis overlays,
+ * and the selected camera mode (AUTO / DAY / NV / THERMAL).
  * Colours come from the Canvas Theme Bridge (T = CSS tokens, optionally passed in by warRoom.js).
  */
-export function drawCctv(canvas, state, nowMs, theme) {
+export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
+  const t0 = performance.now();
   const g = prepCanvas(canvas);
   if (!g) return;
   const T = theme || getCanvasTheme();
   const { ctx, w, h } = g;
-  const t = nowMs / 1000;
-  const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
+  const rm = reducedMotion();
+  const t = rm ? 0.6 : nowMs / 1000;
+  const frameIdx = rm ? 0 : Math.floor(nowMs / 40);
+  const clockMin = state.clockMin || 0;
+  const sky = camSky(clockMin);
   const weather = state.weather.current;
   const crisis = state.crisis && state.crisis.active ? state.crisis.active.id : null;
   const storm = weather === 'STORM' || crisis === 'storm_outage';
   const rain = weather === 'HEAVY_RAIN' || storm || crisis === 'thermal_spike';
-  const daylight = isDaylightClock(state.clockMin);
+  const foggy = weather === 'CLOUDY' || weather === 'HEAVY_RAIN' || storm || sky.twilight > 0.25 || crisis === 'storm_outage';
+  const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
+  const effMode = effectiveCamMode(mode, sky.daylight);
+  const P = camPalette(T, effMode, sky);
+  const horizon = h * 0.52;
+  const span = h - horizon;
 
-  // base background (daylight vs green night-vision palette)
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  if (daylight) {
-    bg.addColorStop(0, T.daySkyTop);
-    bg.addColorStop(0.55, T.daySkyMid);
-    bg.addColorStop(1, T.daySkyBottom);
-  } else {
-    bg.addColorStop(0, T.nightSkyTop);
-    bg.addColorStop(0.55, T.nightSkyMid);
-    bg.addColorStop(1, T.nightSkyBottom);
-  }
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  canvas.dataset.camMode = effMode;
+  canvas.dataset.camRequested = String(mode || 'AUTO').toUpperCase();
+  canvas.dataset.camPhase = sky.daylight ? 'day' : 'night';
+  canvas.dataset.camHour = sky.hour.toFixed(2);
+  canvas.dataset.camWeather = String(weather);
+  canvas.dataset.camCrisis = crisis || '';
+  canvas.dataset.camSun = sky.sunEl.toFixed(3);
+  canvas.dataset.camReduced = rm ? '1' : '0';
 
   if (!camOn) {
-    // no signal: dense static
+    ctx.fillStyle = P.skyTop;
+    ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 900; i++) {
-      const x = prand(i * 3.1 + Math.floor(nowMs / 60) * 0.37) * w;
-      const y = prand(i * 7.7 + Math.floor(nowMs / 60) * 0.91) * h;
-      ctx.fillStyle = withA(daylight ? T.dayFence : T.nightHot, 0.03 + prand(i + t) * 0.1);
+      const x = prand(i * 3.1 + frameIdx * 0.37) * w;
+      const y = prand(i * 7.7 + frameIdx * 0.91) * h;
+      ctx.fillStyle = withA(P.fog, 0.03 + prand(i + t) * 0.1);
       ctx.fillRect(x, y, 1.6, 1.6);
     }
+    canvas.dataset.camCache = 'off';
+    finishCamTiming(canvas, t0);
     return;
   }
 
-  const horizon = h * 0.56;
-  // ground
-  const gg = ctx.createLinearGradient(0, horizon, 0, h);
-  if (daylight) {
-    gg.addColorStop(0, T.dayGroundTop);
-    gg.addColorStop(1, T.dayGroundBottom);
-  } else {
-    gg.addColorStop(0, withA(T.nightGroundTop, 0.32));
-    gg.addColorStop(1, withA(T.nightGroundBottom, 0.55));
-  }
-  ctx.fillStyle = gg;
-  ctx.fillRect(0, horizon, w, h - horizon);
+  // ── static layers via offscreen cache ──
+  const phaseKey = effMode === 'DAY' ? sky.phaseKey : 'x';
+  const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}`;
+  const hadCache = CAM_CACHE.get(canvas);
+  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy }));
+  canvas.dataset.camCache = hadCache && hadCache.key === cacheKey ? 'hit' : 'build';
+  ctx.drawImage(off, 0, 0, w, h);
 
-  // distant tree line
-  ctx.fillStyle = daylight ? T.dayDark : withA(T.nightDark, 0.92);
-  ctx.beginPath();
-  ctx.moveTo(0, horizon);
-  for (let x = 0; x <= w; x += 18) {
-    const hh = 8 + 16 * prand(Math.round(x / 18) * 5.3) + 5 * Math.sin(x * 0.03 + 1);
-    ctx.lineTo(x, horizon - hh);
-  }
-  ctx.lineTo(w, horizon);
-  ctx.closePath();
-  ctx.fill();
-
-  // guard shed silhouette (right)
-  ctx.save();
-  ctx.fillStyle = daylight ? T.dayDark : withA(T.nightDark, 0.95);
-  ctx.strokeStyle = daylight ? withA(T.dayStroke, 0.55) : withA(T.nightLine, 0.25);
-  ctx.lineWidth = 1;
-  const sx = w * 0.74;
-  const sw = w * 0.16;
-  const sh = h * 0.2;
-  ctx.beginPath();
-  ctx.moveTo(sx, horizon + 8);
-  ctx.lineTo(sx, horizon - sh);
-  ctx.lineTo(sx + sw * 0.5, horizon - sh - h * 0.07);
-  ctx.lineTo(sx + sw, horizon - sh);
-  ctx.lineTo(sx + sw, horizon + 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // window: daylight reflection vs lit night flicker
-  const flick = 0.55 + 0.25 * Math.sin(t * 2.3) + 0.12 * Math.sin(t * 13.7);
-  ctx.fillStyle = daylight ? withA(T.dayWindow, 0.85) : withA(T.amber, 0.35 * flick);
-  ctx.fillRect(sx + sw * 0.2, horizon - sh * 0.62, sw * 0.22, sh * 0.26);
-  ctx.restore();
-
-  // perimeter fence
-  ctx.strokeStyle = daylight ? withA(T.dayFence, 0.62) : withA(T.nightLine, 0.26);
-  ctx.lineWidth = 1;
-  const posts = 11;
-  const fenceTop = horizon - h * 0.22;
-  for (let i = 0; i <= posts; i++) {
-    const x = (w * 0.04) + (w * 0.66) * (i / posts);
-    ctx.beginPath();
-    ctx.moveTo(x, horizon + 10);
-    ctx.lineTo(x, fenceTop + 10 * Math.sin(i * 1.7));
-    ctx.stroke();
-  }
-  for (let r = 0; r < 3; r++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const x = (w * 0.04) + (w * 0.66) * (i / 40);
-      const sag = 4 * Math.sin((i / 40) * Math.PI * 4 + r) * (r === 1 ? 1 : 0.4);
-      const y = fenceTop + 10 * Math.sin((i / 40) * posts * 1.7) + r * 14 + sag;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  // ── sun / moon + light shafts (DAY palette only; NV/THERMAL keep their sensor look) ──
+  if (effMode === 'DAY') {
+    if (sky.daylight) {
+      const sx = w * (0.1 + 0.8 * sky.dayP);
+      const sy = horizon - Math.sin(Math.PI * sky.dayP) * horizon * 0.78;
+      const glowR = Math.max(46, h * 0.2);
+      const gl = ctx.createRadialGradient(sx, sy, 1, sx, sy, glowR);
+      gl.addColorStop(0, withA(P.sun, 0.9));
+      gl.addColorStop(0.25, withA(P.sun, 0.32));
+      gl.addColorStop(1, withA(P.sun, 0));
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = P.sun;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(9, h * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+      // light shafts fanning from the sun toward the field
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const a0 = Math.PI / 2 + (i - 1.5) * 0.26 + Math.sin(t * 0.1 + i) * 0.03;
+        const len = h * 1.15;
+        const spread = 0.05 + 0.02 * Math.sin(t * 0.23 + i * 1.7);
+        ctx.fillStyle = withA(P.shaft, 0.035 + 0.045 * (1 - sky.sunEl) + 0.015 * Math.sin(t * 0.4 + i));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(a0 - spread) * len, sy + Math.sin(a0 - spread) * len);
+        ctx.lineTo(sx + Math.cos(a0 + spread) * len, sy + Math.sin(a0 + spread) * len);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const mx = w * (0.12 + 0.76 * sky.moonP);
+      const my = horizon - sky.moonEl * horizon * 0.7;
+      const glowR = Math.max(24, h * 0.09);
+      const gl = ctx.createRadialGradient(mx, my, 1, mx, my, glowR);
+      gl.addColorStop(0, withA(P.sun, 0.55));
+      gl.addColorStop(1, withA(P.sun, 0));
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(mx, my, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = P.sun;
+      ctx.beginPath();
+      ctx.arc(mx, my, Math.max(7, h * 0.022), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = withA(P.skyTop, 0.9);
+      ctx.beginPath();
+      ctx.arc(mx + 4, my - 2, Math.max(6, h * 0.019), 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.stroke();
+  } else if (effMode === 'THERMAL' && sky.daylight) {
+    // thermal sun: a single hot core near the true sun position
+    const sx = w * (0.1 + 0.8 * sky.dayP);
+    const sy = horizon - Math.sin(Math.PI * sky.dayP) * horizon * 0.78;
+    const gl = ctx.createRadialGradient(sx, sy, 1, sx, sy, h * 0.16);
+    gl.addColorStop(0, withA(P.hot, 0.95));
+    gl.addColorStop(0.3, withA(T.thermalWarm, 0.35));
+    gl.addColorStop(1, withA(T.thermalWarm, 0));
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.arc(sx, sy, h * 0.16, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // moving thermal targets (livestock wandering near the fence)
-  const targets = [
-    {
-      x: w * (0.42 + 0.2 * Math.sin(t * 0.22)),
-      y: horizon + h * 0.16 + 8 * Math.sin(t * 0.6),
-      r: Math.max(8, h * 0.045),
-      label: 'TRACK 01',
-      conf: 0.93,
-    },
-    {
-      x: w * (0.25 + 0.07 * Math.cos(t * 0.17)),
-      y: horizon + h * 0.3 + 5 * Math.sin(t * 0.8 + 1.2),
-      r: Math.max(6, h * 0.032),
-      label: 'TRACK 02',
-      conf: 0.87,
-    },
-  ];
+  // ── clouds (density from real weather) ──
+  const cloudCount = storm ? 6 : weather === 'HEAVY_RAIN' ? 5 : weather === 'CLOUDY' ? 4 : 1;
+  if (effMode !== 'THERMAL') {
+    for (let i = 0; i < cloudCount; i++) {
+      const cw = w * (0.16 + prand(i * 4.3) * 0.18);
+      const cy = h * (0.06 + prand(i * 6.1) * 0.2);
+      const speed = 6 + prand(i * 2.7) * 10;
+      const cx = ((prand(i * 8.9) * (w + cw) + t * speed) % (w + cw * 2)) - cw;
+      const a = (storm ? 0.3 : weather === 'SUNNY' ? 0.14 : 0.24) * (sky.daylight ? 1 : 0.55);
+      ctx.fillStyle = withA(P.cloud, a);
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.ellipse(cx + (k - 1) * cw * 0.3, cy + (k === 1 ? -cy * 0.12 : 0), cw * 0.42, cw * (k === 1 ? 0.2 : 0.14), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // ── drifting fog band (weather / twilight) ──
+  if (foggy) {
+    const fx = ((t * 7) % 120) - 60;
+    const fa = weather === 'HEAVY_RAIN' || storm ? 0.26 : 0.15;
+    const fgd = ctx.createLinearGradient(0, horizon - h * 0.06, 0, horizon + span * 0.42);
+    fgd.addColorStop(0, withA(P.fog, 0));
+    fgd.addColorStop(0.4, withA(P.fog, fa));
+    fgd.addColorStop(1, withA(P.fog, 0));
+    ctx.fillStyle = fgd;
+    ctx.fillRect(0, horizon - h * 0.06, w, span * 0.5);
+    ctx.fillStyle = withA(P.fog, fa * 0.55);
+    for (let i = 0; i < 3; i++) {
+      const bx = ((fx + i * w * 0.42) % (w + 200)) - 100;
+      ctx.beginPath();
+      ctx.ellipse(bx, horizon + span * (0.06 + i * 0.05), w * 0.24, h * 0.035, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ── livestock targets (count from the real herd) + operator walking the beds ──
+  const qty = (state.livestock && Number.isFinite(state.livestock.quantity)) ? state.livestock.quantity : 0;
+  const nTargets = Math.max(1, Math.min(4, Math.round(qty / 30)));
+  const targets = [];
+  for (let i = 0; i < nTargets; i++) {
+    const depth = 0.2 + prand(i * 5.1 + 0.7) * 0.34; // 0 near horizon → 1 foreground
+    targets.push({
+      x: w * (0.3 + prand(i * 3.3 + 1) * 0.44 + 0.06 * Math.sin(t * 0.22 + i * 1.7)),
+      y: horizon + span * (depth + 0.022 * Math.sin(t * 0.6 + i * 1.1)),
+      r: Math.max(5, h * (0.016 + 0.03 * depth)),
+      label: `TRACK ${String(i + 1).padStart(2, '0')}`,
+      conf: 0.82 + prand(i * 9.1) * 0.16,
+    });
+  }
+  const workerAwake = sky.hour >= 6 && sky.hour < 22;
+  if (workerAwake) {
+    const wx = w * (0.3 + 0.09 * Math.sin(t * 0.14));
+    const wy = horizon + span * 0.42;
+    const wh = Math.max(10, h * 0.052);
+    ctx.fillStyle = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
+    ctx.beginPath();
+    ctx.arc(wx, wy - wh, wh * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(wx - wh * 0.2, wy - wh * 0.72, wh * 0.4, wh * 0.62);
+    if (effMode === 'THERMAL') {
+      const wg = ctx.createRadialGradient(wx, wy - wh * 0.5, 1, wx, wy - wh * 0.5, wh * 2.2);
+      wg.addColorStop(0, withA(T.thermalWarm, 0.5));
+      wg.addColorStop(1, withA(T.thermalWarm, 0));
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(wx, wy - wh * 0.5, wh * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   const visionActive = state.ops.containers.VISION.status === 'ACTIVE';
   for (const tg of targets) {
     const glow = ctx.createRadialGradient(tg.x, tg.y, 1, tg.x, tg.y, tg.r * 3.2);
-    if (daylight) {
-      glow.addColorStop(0, withA(T.dayGlow, 0.55));
-      glow.addColorStop(0.28, withA(T.dayGlow, 0.26));
-      glow.addColorStop(1, withA(T.dayGlow, 0));
+    if (effMode === 'THERMAL') {
+      glow.addColorStop(0, withA(P.hot, 0.95));
+      glow.addColorStop(0.3, withA(T.thermalWarm, 0.55));
+      glow.addColorStop(1, withA(T.thermalWarm, 0));
+    } else if (effMode === 'NV') {
+      glow.addColorStop(0, withA(P.hot, 0.9));
+      glow.addColorStop(0.28, withA(P.glow, 0.5));
+      glow.addColorStop(1, withA(P.glow, 0));
+    } else if (sky.daylight) {
+      glow.addColorStop(0, withA(P.glow, 0.5));
+      glow.addColorStop(0.28, withA(P.glow, 0.24));
+      glow.addColorStop(1, withA(P.glow, 0));
     } else {
-      glow.addColorStop(0, withA(T.nightHot, 0.95));
-      glow.addColorStop(0.28, withA(T.nightLine, 0.6));
-      glow.addColorStop(1, withA(T.nightGroundTop, 0));
+      glow.addColorStop(0, withA(P.glow, 0.3));
+      glow.addColorStop(1, withA(P.glow, 0));
     }
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(tg.x, tg.y, tg.r * 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = daylight ? withA(T.dayTarget, 0.9) : withA(T.nightHot, 0.85);
+    ctx.fillStyle = effMode === 'THERMAL' ? withA(P.hot, 0.96) : effMode === 'NV' ? withA(P.hot, 0.88) : withA(P.target, 0.9);
     ctx.beginPath();
     ctx.ellipse(tg.x, tg.y, tg.r, tg.r * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -683,12 +1190,11 @@ export function drawCctv(canvas, state, nowMs, theme) {
       const bh = tg.r * 2.9;
       const bx = tg.x - bw / 2;
       const by = tg.y - bh / 2;
-      ctx.strokeStyle = daylight ? withA(T.dayBox, 0.9) : withA(T.nightLine, 0.85);
+      ctx.strokeStyle = withA(P.box, 0.9);
       ctx.lineWidth = 1.2;
       ctx.setLineDash([5, 3]);
       ctx.strokeRect(bx, by, bw, bh);
       ctx.setLineDash([]);
-      // corner ticks
       ctx.lineWidth = 2;
       const c = Math.min(8, bw * 0.25);
       for (const [cx, cy, dx, dy] of [[bx, by, 1, 1], [bx + bw, by, -1, 1], [bx, by + bh, 1, -1], [bx + bw, by + bh, -1, -1]]) {
@@ -703,15 +1209,15 @@ export function drawCctv(canvas, state, nowMs, theme) {
       ctx.textBaseline = 'bottom';
       const label = `${tg.label}  ${tg.conf.toFixed(2)}`;
       const tw = ctx.measureText(label).width + 8;
-      ctx.fillStyle = daylight ? withA(T.dayHudBg, 0.9) : withA(T.nightHudBg, 0.8);
+      ctx.fillStyle = withA(P.hudBg, 0.88);
       ctx.fillRect(bx, by - 14, tw, 13);
-      ctx.fillStyle = daylight ? T.dayHudText : T.nightHudText;
+      ctx.fillStyle = P.hudText;
       ctx.fillText(label, bx + 4, by - 2);
     }
   }
 
-  // crosshair
-  ctx.strokeStyle = daylight ? withA(T.dayBox, 0.32) : withA(T.nightLine, 0.22);
+  // ── crosshair ──
+  ctx.strokeStyle = withA(P.box, 0.32);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(w / 2 - 10, h / 2);
@@ -720,12 +1226,12 @@ export function drawCctv(canvas, state, nowMs, theme) {
   ctx.lineTo(w / 2, h / 2 + 10);
   ctx.stroke();
 
-  // radar (top-right)
+  // ── radar (top-right) ──
   const rx = w - Math.max(58, Math.min(78, w * 0.11));
   const ry = Math.max(64, Math.min(88, h * 0.16));
   const rr = Math.max(30, Math.min(40, h * 0.085));
   ctx.save();
-  ctx.strokeStyle = withA(T.nightLine, daylight ? 0.3 : 0.35);
+  ctx.strokeStyle = withA(P.box, sky.daylight && effMode === 'DAY' ? 0.3 : 0.35);
   ctx.lineWidth = 1;
   for (const k of [1, 0.66, 0.33]) {
     ctx.beginPath();
@@ -739,27 +1245,25 @@ export function drawCctv(canvas, state, nowMs, theme) {
   ctx.lineTo(rx, ry + rr);
   ctx.stroke();
   const ang = (t * 1.3) % (Math.PI * 2);
-  ctx.strokeStyle = withA(T.nightHot, 0.9);
+  ctx.strokeStyle = withA(P.hot, 0.9);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(rx, ry);
   ctx.lineTo(rx + Math.cos(ang) * rr, ry + Math.sin(ang) * rr);
   ctx.stroke();
-  // sweeping wedge
-  ctx.fillStyle = withA(T.nightLine, 0.12);
+  ctx.fillStyle = withA(P.box, 0.12);
   ctx.beginPath();
   ctx.moveTo(rx, ry);
   ctx.arc(rx, ry, rr, ang - 0.6, ang);
   ctx.closePath();
   ctx.fill();
-  // blips for targets
   for (const tg of targets) {
     const bx = rx + ((tg.x / w) - 0.5) * rr * 1.3;
-    const by = ry + ((tg.y - horizon) / (h - horizon) - 0.35) * rr * 1.1;
+    const by = ry + ((tg.y - horizon) / span - 0.35) * rr * 1.1;
     const dist = Math.hypot(bx - rx, by - ry);
     if (dist < rr - 2) {
       const blink = 0.5 + 0.5 * Math.sin(t * 4 + tg.conf * 10);
-      ctx.fillStyle = withA(T.nightHot, 0.5 + 0.5 * blink);
+      ctx.fillStyle = withA(P.hot, 0.5 + 0.5 * blink);
       ctx.beginPath();
       ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -767,18 +1271,15 @@ export function drawCctv(canvas, state, nowMs, theme) {
   }
   ctx.restore();
 
-  // rain streaks
+  // ── rain streaks + storm lightning ──
   if (rain) {
-    const count = storm ? 120 : 70;
-    ctx.strokeStyle = daylight
-      ? withA(T.dayRain, storm ? 0.42 : 0.32)
-      : withA(T.nightRain, storm ? 0.3 : 0.2);
+    const count = storm ? 120 : 76;
+    ctx.strokeStyle = withA(P.rain, storm ? 0.42 : 0.3);
     ctx.lineWidth = 1;
-    const frame = Math.floor(nowMs / 40);
     for (let i = 0; i < count; i++) {
       const rx0 = prand(i * 2.7 + 0.3) * (w + 80) - 40;
       const speed = 14 + prand(i * 5.1) * 16;
-      const y = ((prand(i * 9.3) * h + frame * speed) % (h + 40)) - 20;
+      const y = ((prand(i * 9.3) * h + frameIdx * speed) % (h + 40)) - 20;
       const len = 10 + prand(i * 3.3) * 14;
       const slant = storm ? 0.45 : 0.28;
       ctx.beginPath();
@@ -787,23 +1288,70 @@ export function drawCctv(canvas, state, nowMs, theme) {
       ctx.stroke();
     }
     if (storm) {
-      const flash = Math.sin(t * 1.7) * Math.sin(t * 5.3) > 0.86 ? 0.2 : 0;
-      if (flash > 0) {
-        ctx.fillStyle = withA(daylight ? T.flash : T.nightHot, flash);
+      const fl = Math.sin(t * 1.7) * Math.sin(t * 5.3);
+      if (fl > 0.9) {
+        ctx.fillStyle = withA(T.flash, 0.2);
         ctx.fillRect(0, 0, w, h);
+        const bx = w * (0.2 + prand(Math.floor(t * 2.2)) * 0.6);
+        ctx.strokeStyle = withA(T.flash, 0.85);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        let ly = 0;
+        let lx = bx;
+        ctx.moveTo(lx, ly);
+        while (ly < horizon * 0.9) {
+          lx += (prand(ly * 0.13 + bx) - 0.5) * w * 0.06;
+          ly += horizon * 0.12;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
       }
     }
   }
 
-  // sensor noise
-  for (let i = 0; i < 70; i++) {
-    const x = prand(i * 3.1 + Math.floor(nowMs / 80) * 0.53) * w;
-    const y = prand(i * 7.7 + Math.floor(nowMs / 80) * 0.71) * h;
-    ctx.fillStyle = withA(daylight ? T.dayGlow : T.nightHot, 0.03 + prand(i + frameSafe(nowMs)) * 0.06);
+  // ── mode sensor look: NV bloom + vignette / THERMAL bloom + scanlines / DAY vignette ──
+  if (effMode === 'NV') {
+    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.95);
+    vg.addColorStop(0, withA(T.nightDark, 0));
+    vg.addColorStop(1, withA(T.nightDark, 0.55));
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+  } else if (effMode === 'THERMAL') {
+    ctx.fillStyle = withA(T.thermalBg, 0.14);
+    for (let y = (frameIdx % 4) * 1.5; y < h; y += 6) ctx.fillRect(0, y, w, 1);
+    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, h * 0.95);
+    vg.addColorStop(0, withA(T.thermalBg, 0));
+    vg.addColorStop(1, withA(T.thermalBg, 0.6));
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.45, w / 2, h / 2, h * 1.05);
+    vg.addColorStop(0, withA(T.darkFade, 0));
+    vg.addColorStop(1, withA(T.darkFade, 0.32));
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // ── sensor noise (frozen under reduce motion) ──
+  for (let i = 0; i < 64; i++) {
+    const x = prand(i * 3.1 + frameIdx * 0.53) * w;
+    const y = prand(i * 7.7 + frameIdx * 0.71) * h;
+    ctx.fillStyle = withA(effMode === 'NV' ? P.hot : P.glow, 0.03 + prand(i + frameSafe(rm ? 0 : nowMs)) * 0.05);
     ctx.fillRect(x, y, 1.4, 1.4);
   }
 
   if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis, T);
+  finishCamTiming(canvas, t0);
+}
+
+/** Rolling frame-time meter (dataset.camMs / dataset.camMsAvg) for the QA budget check. */
+function finishCamTiming(canvas, t0) {
+  const ms = performance.now() - t0;
+  const prev = Number(canvas.__camAvg) || 0;
+  const avg = prev ? prev * 0.9 + ms * 0.1 : ms;
+  canvas.__camAvg = avg;
+  canvas.dataset.camMs = ms.toFixed(2);
+  canvas.dataset.camMsAvg = avg.toFixed(2);
 }
 
 /** Crisis-specific CAM-01 overlays: driven by the active crisis id. */

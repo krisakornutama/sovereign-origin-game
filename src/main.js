@@ -826,6 +826,14 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  cycleCamMode() {
+    const mod = modules.warroom;
+    if (mod && mod.cycleCamMode) {
+      mod.cycleCamMode();
+      audio.play('click');
+      updateAll();
+    }
+  },
   cyberToggleDefense(id) {
     if (!state || !CYBER_DEFENSES.includes(id)) return;
     const on = !state.cyber.defenses[id];
@@ -1144,6 +1152,9 @@ function dispatchClick(action, el) {
       break;
     case 'set-war-view':
       actions.setWarView(el.dataset.view);
+      break;
+    case 'cam-mode':
+      actions.cycleCamMode();
       break;
     case 'cyber-toggle':
       actions.cyberToggleDefense(el.dataset.id);

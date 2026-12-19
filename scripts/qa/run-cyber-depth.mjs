@@ -114,7 +114,7 @@ try {
   await b.click('[data-action="cyber-preset"][data-id="sqli"]');
   await sleep(150);
   await b.click('[data-action="cyber-send"]');
-  await b.waitFor(`(document.querySelector('[data-b="cyberView"] [data-b="fireResult"]')?.textContent || '').trim().length > 0`, 4000, 'fire result');
+  await b.waitFor(`/\\u0e2a\\u0e14\\u0e14|\\u0e01\\u0e31\\u0e49\\u0e19|\\u0e1a\\u0e25\\u0e47\\u0e2d\\u0e01|BLOCK|blocked/i.test((document.querySelector('[data-b="cyberView"] [data-b="fireResult"]')?.textContent || ''))`, 6000, 'fire result');
   const fireTxt = await b.eval(`(document.querySelector('[data-b="cyberView"] [data-b="fireResult"]')?.textContent || '').replace(/\\s+/g, ' ').trim()`);
   const saveAfter = await getSave();
   check('live-fire SEND with all layers on is blocked by the real pipeline (no breach) while the depth layer keeps rendering', /\u0e2a\u0e14\u0e14|\u0e01\u0e31\u0e49\u0e19|\u0e1a\u0e25\u0e47\u0e2d\u0e01|BLOCK|blocked/i.test(fireTxt) && saveAfter.cyber.threat.breaches === 0 && (await b.eval(`document.querySelector('[data-b="cyberView"] [data-b="cyberDepth"]').width > 0`)), fireTxt.slice(0, 60));

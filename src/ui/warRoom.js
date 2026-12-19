@@ -8,7 +8,7 @@ import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
-import { drawCctv, getCanvasTheme } from './charts.js';
+import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { icon, esc } from './dom.js';
 import { createCyber } from './cyber.js';
 
@@ -66,7 +66,7 @@ export function createWarRoom(container, ctx) {
                 <div class="card-title">${t('war.cctv.title')}</div>
                 <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
               </div>
-              <div class="card-tools"><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
+              <div class="card-tools"><button type="button" class="chip cam-mode-btn" data-action="cam-mode" data-b="camModeBtn" title="${esc(t('war.cctv.camBtnTitle'))}">AUTO</button><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
             </div>
             <div class="card-body">
               <div class="cctv-wrap" data-b="cctvWrap">
@@ -167,6 +167,8 @@ export function createWarRoom(container, ctx) {
     camChip: $('[data-b="camChip"]'),
     camChipText: $('[data-b="camChipText"]'),
     cctv: $('[data-b="cctv"]'),
+    cctvWrap: $('[data-b="cctvWrap"]'),
+    camModeBtn: $('[data-b="camModeBtn"]'),
     cctvClock: $('[data-b="cctvClock"]'),
     cctvSub: $('[data-b="cctvSub"]'),
     cctvMode: $('[data-b="cctvMode"]'),
@@ -191,6 +193,7 @@ export function createWarRoom(container, ctx) {
   let lastMatrixSig = '';
   let lastLogSig = '';
   let lastViewSig = '';
+  let camMode = 'AUTO';
 
   function renderCrisisLog(state) {
     const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
@@ -392,9 +395,20 @@ export function createWarRoom(container, ctx) {
     refs.camChipText.textContent = camOn ? t('war.cctv.live') : t('war.cctv.standby');
     refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
     const daylight = isDaylightClock(state.clockMin);
-    refs.cctvSub.textContent = t(daylight ? 'war.cctv.subDay' : 'war.cctv.subNight');
+    const effMode = effectiveCamMode(camMode, daylight);
+    refs.cctvSub.textContent = t(effMode === 'THERMAL' ? 'war.cctv.subThermal' : effMode === 'NV' ? 'war.cctv.subNight' : daylight ? 'war.cctv.subDay' : 'war.cctv.subNight');
+    refs.camModeBtn.textContent = t(`war.cctv.camMode.${camMode.toLowerCase()}`);
+    refs.camModeBtn.dataset.camMode = camMode;
+    refs.cctvWrap.dataset.camMode = effMode;
+    if (document.documentElement.dataset.camMode !== effMode) document.documentElement.dataset.camMode = effMode;
     const crisisId = state.crisis && state.crisis.active ? state.crisis.active.id : null;
-    refs.cctvMode.textContent = crisisId ? t(`war.cctv.modeCrisis.${crisisId}`) : t(daylight ? 'war.cctv.modeDay' : 'war.cctv.modeNight');
+    refs.cctvMode.textContent = crisisId
+      ? t(`war.cctv.modeCrisis.${crisisId}`)
+      : effMode === 'THERMAL'
+        ? t('war.cctv.modeThermal')
+        : effMode === 'NV'
+          ? t('war.cctv.modeNight')
+          : t('war.cctv.modeDay');
     refs.cctvMode.classList.toggle('is-alert', !!crisisId);
     refs.cctvRec.textContent = camOn ? t('war.cctv.rec') : t('war.cctv.noSignal');
     refs.cctvRec.classList.toggle('is-rec', camOn);
@@ -445,8 +459,14 @@ export function createWarRoom(container, ctx) {
     }
     const rect = refs.cctv.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
-    drawCctv(refs.cctv, state, nowMs, getCanvasTheme());
+    drawCctv(refs.cctv, state, nowMs, getCanvasTheme(), camMode);
   }
 
-  return { update, frame };
+  return {
+    update,
+    frame,
+    cycleCamMode() {
+      camMode = nextCamMode(camMode);
+    },
+  };
 }

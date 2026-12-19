@@ -2,6 +2,31 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S10: CAM-01 Layered World (ฉาก pseudo-3D หลายชั้นตามเวลา/อากาศจริง + 3 โหมดกล้อง)
+
+**คิวงาน:** ผู้ใช้ขอให้เริ่ม S10 ตาม `docs/steam/GRAPHICS_PLAN.md` — อัปเกรดกล้อง CAM-01 เป็นฉาก pseudo-3D หลายชั้นตามเวลา/อากาศจริง พร้อม QA และภาพหน้าจอ แล้วอัปเดต QUEUE/DEVLOG ตามกฎ
+
+**Commit:** `feat(s10): CAM-01 layered world with time- and weather-driven scene` (ถัดจาก `078c3fa`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/ui/charts.js`: เขียน `drawCctv` ใหม่ทั้งก้อน — `CAM_MODES`, `nextCamMode`, `effectiveCamMode`, `camSky(clockMin)` (daylight/sunEl/twilight/phaseKey), `camPalette` (DAY ตาม phase, NV, THERMAL), `paintCamStatic` (ท้องฟ้า gradient, ดาว, เขา 2 ชั้น, depth fog, พื้น+ถนน perspective, แปลงผัก 3 แถว, เงาตามดวงอาทิตย์, โรงเรือน arched, ถังน้ำ, โรงยาม, รั้ว perspective), `getCamStatic` + `CAM_CACHE` (WeakMap offscreen cache), ชั้นเคลื่อนไหว (sun/moon glow, light shafts, เมฆ/หมอก/ฝน/ฟ้าผ่าตาม weather, เป้าหมายตาม `livestock.quantity`, คนงาน 06:00–22:00, VISION boxes, radar/crosshair, TH-ERMAL scanline/NV vignette/noise), `finishCamTiming` + dataset `cam*` ให้ QA; `THEME_VARS` เพิ่มโทเคน CAM S10
+- `styles/tokens.css`: เพิ่ม `--cam-dawn/dusk/dark-sky-*`, `--cam-dark-ground-*`, `--cam-mtn-far/near`, `--cam-fog/cloud/sun/star/greenhouse/bed/row/tank/water/shadow/shaft`, `--cam-thermal-bg/cool/warm/hot/cold`
+- `src/ui/warRoom.js`: ปุ่ม `[data-action="cam-mode"]` ใน card-tools, refs `camModeBtn`/`cctvWrap`, state `camMode='AUTO'` (ไม่ลง save), HUD mode/sub ตามโหมดจริง, `cycleCamMode()`, ส่ง `camMode` ให้ `drawCctv`; `src/main.js`: case `cam-mode` + `actions.cycleCamMode()`; `src/i18n.js`: ข้อความ TH/EN ของโหมด (`war.cctv.camMode.*`, `modeThermal`, `subThermal`, `camBtnTitle`)
+- `scripts/qa/run-cam.mjs` (ใหม่, 13 checks): boot fresh → WAR-ROOM ops; ตรวจ painted/cache; วัด frame time (rolling avg ของ `drawCctv`); ฉีดเซฟผ่าน localStorage + reload เพื่อทดสอบเวลา 12:00 (DAY, sun 1.0) vs 22:00 (AUTO→NV), 3 โหมดกล้อง + screenshot, STORM vs SUNNY (หา weatherSeed ที่ block เที่ยงเป็น STORM/SUNNY ด้วย `genDayWeather` จาก `src/weather.js`), crisis `perimeter_breach`, reduce-motion frozen, layout 1440×900 + 1280×800, `errors: []`; ภาพลง `.qa/cam-day.png`, `cam-mode-day.png`, `cam-mode-nv.png`, `cam-mode-thermal.png`, `cam-sunny.png`, `cam-storm.png`, `cam-crisis.png`
+- `package.json` `qa:cam`, `scripts/check.mjs` REQUIRED + ส่วน `[17]` (15 checks)
+- แก้ flake ของ `scripts/qa/run-cyber-depth.mjs`: waitFor เดิมผ่านทันทีเพราะ fireResult มี placeholder อยู่แล้ว → เปลี่ยนให้รอข้อความ verdict จริง (blocked/บล็อก) ก่อนอ่านค่า
+- เอกสาร: `QUEUE.md` (แถว S10, หัวข้อ Sprint S10, D31, บันทึกส่งมอบ), `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` 155/155 · `npm run check` 332/332 (`ALL CHECKS PASSED`) · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:cam` 13/13 (`errors: []`): frame time 1440×900 avg 1.18 ms / max 2.67 ms (< 6 ms); 12:00 DAY sun=1.000 vs 22:00 NV sun=0.000 (checksum ต่าง); โหมด DAY/NV/THERMAL checksum ต่างกันทั้งสามคู่; STORM vs SUNNY ต่าง; crisis overlay ต่าง; reduce-motion checksum เท่ากันข้าม 500 ms; 1440×900 + 1280×800 ไม่ล้น/การ์ดไม่ overflow/canvas ครอบ wrap
+- regression: `qa:motion` 10/10 · `qa:layout` 18/18 · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 (rerun หลังแก้ waitFor ผ่าน 2 ครั้งติด) · `qa:s1` 26/26 · `qa:s2` 59/59
+- ตรวจภาพหน้าจอด้วยตา 4 ภาพ (DAY/NV/THERMAL/STORM) — เห็นท้องฟ้า/ดวงอาทิตย์/เขา/โรงเรือน/ถังน้ำ/โรงยาม/รั้ว/แปลง/คนงาน/เมฆ/ฝนชัด
+
+**ปัญหาที่พบ:** (1) headless Chrome ไม่มี prefers-reduced-motion reduce เป็นค่าเริ่มต้น — จำลอง `no-preference` ผ่าน CDP เหมือน S9; (2) reduce-motion ยังมี noise กระพริบเพราะ `frameSafe(nowMs)` ไม่ได้ตรึง → แก้เป็น `frameSafe(rm ? 0 : nowMs)`; (3) `qa:cyber-depth` flake เพราะ waitFor อ่าน placeholder — แก้ที่ QA script (ไม่ลดเงื่อนไข); (4) canvas ไม่ครอบ wrap เป๊ะเพราะ border 1px ของ wrap → QA ใช้ tolerance ≤ 3px
+
+**ต่อไป:** S11 Data-viz Depth ตาม `docs/steam/GRAPHICS_PLAN.md`
+
 ## 2026-12-19 — Sprint S9: Motion System (animation ผูกค่าจริง + reduce-motion ครบเส้นทาง)
 
 **คิวงาน:** ผู้ใช้ขอให้เริ่ม S9 ตาม `docs/steam/GRAPHICS_PLAN.md` — ทำ animation ที่ผูกกับค่าจริงและเคารพ reduce-motion พร้อม QA ใหม่ แล้วอัปเดต QUEUE/DEVLOG ตามกฎ

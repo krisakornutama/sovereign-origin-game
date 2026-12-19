@@ -64,7 +64,10 @@ import { createWarRoom } from './ui/warRoom.js';
 import { createAi } from './ui/ai.js';
 import { createLifeOps } from './ui/lifeOps.js';
 import { playBootIntro, bootIntroSteps } from './ui/bootIntro.js';
-import { showTitle, hideTitle, titleVisible, titleGateFresh, renderTitle, syncTitle, toggleTitleSettings } from './ui/title.js';
+import { showTitle, hideTitle, titleVisible, titleGateFresh, renderTitle, syncTitle, toggleTitleSettings, showTitleSetup, hideTitleSetup, renderTitleSetup } from './ui/title.js';
+import { hideTutorialPanel, renderTutorial, tutorialPanelVisible } from './ui/tutorial.js';
+import { normalizeDifficulty } from './difficulty.js';
+import { advanceTutorial, currentTutorialStep, endTutorial, normalizeTutorialMode, tutorialStepDone } from './tutorial.js';
 import { esc } from './ui/dom.js';
 
 const TAB_FACTORIES = {
@@ -105,6 +108,7 @@ const gamepadNav = createGamepadNav(); // standard gamepad → UI actions, polle
 let gamepadFocusEl = null; // element carrying the .is-gp-focus ring (DOM focus stays where the player left it)
 let bootFreshRun = false; // S13: the title gate needs to know whether the staged run is brand new
 let incidentToastShown = false; // S13: the Incident Zero opening toast fires once, after the title gate
+let pendingNewGame = { difficulty: 'normal', tutorial: 'full' }; // S13b: player-picked difficulty + tutorial from the title setup panel
 
 function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
   if (!shell) return;
@@ -182,6 +186,7 @@ function refresh() {
   const mod = modules[activeTab];
   if (mod) mod.update(state);
   if (titleVisible()) syncTitle(state);
+  syncTutorial();
 }
 
 function updateAll() {
@@ -198,6 +203,31 @@ function setTab(id) {
   const mod = modules[id];
   if (mod) mod.update(state);
   dirty = true;
+}
+
+/** S13b: drive the tutorial overlay from the live state. Real actions (tab switch, relay
+ *  toggle, rule editor) complete steps automatically; the player may skip or end anytime. */
+function syncTutorial() {
+  if (!state) return;
+  const tut = state.tutorial;
+  if (!tut || !tut.active) {
+    if (tutorialPanelVisible()) hideTutorialPanel();
+    return;
+  }
+  let guard = 0;
+  let changed = false;
+  for (;;) {
+    const step = currentTutorialStep(state);
+    if (!step || step.kind === 'read' || !tutorialStepDone(step, state, activeTab)) break;
+    if (guard++ > 10) break;
+    const res = advanceTutorial(state);
+    changed = true;
+    dirty = true;
+    if (res.finished && shell) shell.toast(t('tutorial.finished'), 'info');
+  }
+  if (currentTutorialStep(state)) renderTutorial(state);
+  else if (tutorialPanelVisible()) hideTutorialPanel();
+  if (changed && booted) saveNow();
 }
 
 // ── end-game modal ─────────────────────────────────────────────────────────────
@@ -447,7 +477,12 @@ function confirmNewGame() {
   };
   clearSave();
   // Every new run gets a fresh random 32-bit world seed → different weather + event RNG arc.
-  state = createInitialState(seed, { seedInt: randomSeedInt(), incidentZero: INCIDENT_ZERO_ON });
+  state = createInitialState(seed, {
+    seedInt: randomSeedInt(),
+    incidentZero: INCIDENT_ZERO_ON,
+    difficulty: pendingNewGame.difficulty,
+    tutorialMode: pendingNewGame.tutorial,
+  });
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
@@ -459,6 +494,7 @@ function confirmNewGame() {
   applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
+  activeTab = 'command'; // S13b: a new run always opens on COMMAND
   modalKind = null;
   // S13: a NEW GAME confirmed from the title gate closes the gate with the fresh run.
   titleVisible() && hideTitle();
@@ -483,16 +519,55 @@ function announceIncidentZero(freshRun) {
   audio.play('critical');
 }
 
-/** Title ▸ NEW GAME: a staged fresh run enters directly; a real run confirms the erase first. */
+/** Title ▸ NEW GAME: opens the S13b setup panel (difficulty + tutorial) before the run starts. */
 function titleStart() {
   if (!booted || !state) return;
+  audio.play('click');
+  showTitleSetup();
+  renderTitleSetup(pendingNewGame);
+}
+
+/** Title ▸ setup ▸ START RUN: fresh staged run restarts with the chosen options; a real run confirms the erase first. */
+function titleSetupStart() {
+  if (!booted || !state) return;
   if (!titleGateFresh()) {
+    hideTitleSetup();
     actions.newGame(); // confirm modal stacks above the title gate (z 220 > 150)
     return;
   }
+  const keep = {
+    lang: state.settings.lang,
+    muted: state.settings.muted,
+    volume: state.settings.volume,
+    reduceMotion: state.settings.reduceMotion,
+  };
+  clearSave();
+  state = createInitialState(seed, {
+    seedInt: randomSeedInt(),
+    incidentZero: INCIDENT_ZERO_ON,
+    difficulty: pendingNewGame.difficulty,
+    tutorialMode: pendingNewGame.tutorial,
+  });
+  state.settings.lang = keep.lang;
+  state.settings.muted = keep.muted;
+  state.settings.volume = keep.volume;
+  state.settings.reduceMotion = keep.reduceMotion;
+  state.settings.speed = 1;
+  setLang(keep.lang);
+  audio.setMuted(keep.muted);
+  audio.setVolume(keep.volume);
+  applyReduceMotion();
+  lastSpeed = 1;
+  acc = 0;
+  activeTab = 'command'; // S13b: a new run always opens on COMMAND
+  hideTitleSetup();
   hideTitle();
+  incidentToastShown = false;
+  buildUI();
+  renderTitle();
+  saveNow();
   audio.play('boot');
-  announceIncidentZero(bootFreshRun);
+  announceIncidentZero(true);
   dirty = true;
 }
 
@@ -676,6 +751,43 @@ const actions = {
   },
   openTitle() {
     openTitle();
+  },
+  titleSetupStart() {
+    titleSetupStart();
+  },
+  titleSetupBack() {
+    hideTitleSetup();
+    renderTitleSetup(pendingNewGame);
+    audio.play('click');
+  },
+  pickDifficulty(id) {
+    pendingNewGame.difficulty = normalizeDifficulty(id);
+    renderTitleSetup(pendingNewGame);
+    audio.play('click');
+  },
+  pickTutorial(mode) {
+    pendingNewGame.tutorial = normalizeTutorialMode(mode);
+    renderTitleSetup(pendingNewGame);
+    audio.play('click');
+  },
+  tutorialNext() {
+    if (!state || !state.tutorial || !state.tutorial.active) return;
+    if (!currentTutorialStep(state)) return;
+    const res = advanceTutorial(state);
+    if (res.finished && shell) shell.toast(t('tutorial.finished'), 'info');
+    audio.play('click');
+    syncTutorial();
+    dirty = true;
+    saveNow();
+  },
+  tutorialEnd() {
+    if (!state || !state.tutorial || !state.tutorial.active) return;
+    endTutorial(state);
+    if (shell) shell.toast(t('tutorial.finished'), 'info');
+    hideTutorialPanel();
+    audio.play('click');
+    dirty = true;
+    saveNow();
   },
   setTab(id) {
     setTab(id);
@@ -1228,6 +1340,24 @@ function dispatchClick(action, el) {
       break;
     case 'title-settings':
       if (toggleTitleSettings()) audio.play('click');
+      break;
+    case 'title-setup-start':
+      actions.titleSetupStart();
+      break;
+    case 'title-setup-back':
+      actions.titleSetupBack();
+      break;
+    case 'pick-difficulty':
+      actions.pickDifficulty(el.dataset.difficulty);
+      break;
+    case 'pick-tutorial':
+      actions.pickTutorial(el.dataset.tutorial);
+      break;
+    case 'tutorial-next':
+      actions.tutorialNext();
+      break;
+    case 'tutorial-end':
+      actions.tutorialEnd();
       break;
     case 'set-war-view':
       actions.setWarView(el.dataset.view);

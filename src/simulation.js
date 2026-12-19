@@ -14,6 +14,7 @@ import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
 import { addOperatorXp, clamp, dayOf, hourOf, minuteOfDay, round } from './util.js';
+import { difficultyMods } from './difficulty.js';
 
 const FALLBACK_TIER = { id: '8B', label: 'LOCAL 8B', gamePowerW: 230, gameRamGB: 6.4, gameVramGB: 4.8, gameAccuracy: 0.86 };
 
@@ -281,7 +282,7 @@ function stepFood(state, seed, events) {
 
   // Spoilage only when the freezer is above the 8°C threshold
   if (F.tempC > C.freezer.spoilC) {
-    const lambda = C.freezer.spoilageLambdaPerMinPerC * (F.tempC - C.freezer.spoilC);
+    const lambda = C.freezer.spoilageLambdaPerMinPerC * (F.tempC - C.freezer.spoilC) * difficultyMods(state.difficulty).spoilage;
     const lost = food.kcalFresh * (1 - Math.exp(-lambda));
     if (lost > 0) {
       food.kcalFresh = Math.max(0, food.kcalFresh - lost);
@@ -545,7 +546,7 @@ function stepOperator(state, seed, hour, events) {
   const asleep = hour >= 22 || hour < 6;
 
   // Stress: creeps while awake, recovers overnight, spikes under crisis conditions
-  let dStress = asleep ? -0.012 : 0.0035;
+  let dStress = asleep ? -0.012 : 0.0035 * difficultyMods(state.difficulty).stress;
   if (state.energy.inverter.blackout) dStress += 0.025;
   if (state.freezer.tempC > seed.constants.freezer.criticalC) dStress += 0.02;
   if (o.sleepDebtH > 4) dStress += 0.012;

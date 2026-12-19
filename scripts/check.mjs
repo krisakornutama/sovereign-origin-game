@@ -127,6 +127,11 @@ const REQUIRED = [
   'scripts/qa/run-motion.mjs',
   'scripts/qa/run-cam.mjs',
   'scripts/qa/run-holo.mjs',
+  'scripts/qa/run-tutorial.mjs',
+  'src/difficulty.js',
+  'src/tutorial.js',
+  'src/ui/tutorial.js',
+  'tests/tutorial.test.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -829,6 +834,62 @@ const prec13 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)
 ok(prec13.includes('./styles/title.css') && prec13.includes('./src/ui/bootIntro.js') && prec13.includes('./src/ui/title.js'), 'sw.js PRECACHE includes title.css + bootIntro.js + title.js');
 const pkg13 = JSON.parse(read('package.json'));
 ok(pkg13.scripts && pkg13.scripts['qa:title'] === 'node scripts/qa/run-title.mjs' && existsSync(join(ROOT, 'scripts/qa/run-title.mjs')), 'package.json qa:title runs scripts/qa/run-title.mjs');
+
+// ── S13b: Tutorial + Difficulty ──
+console.log('\n[21] Tutorial + Difficulty (S13b player-chosen tier + guided onboarding)');
+const diffSpec = await import('../src/difficulty.js');
+const tutSpec = await import('../src/tutorial.js');
+const diffSrc = read('src/difficulty.js');
+const tutSrc = read('src/tutorial.js');
+const tutUiSrc = read('src/ui/tutorial.js');
+const main14 = read('src/main.js');
+const html14 = read('index.html');
+const title14 = read('src/ui/title.js');
+const css14 = read('styles/title.css');
+ok(JSON.stringify(diffSpec.DIFFICULTY_IDS) === '["easy","normal","hard","extreme"]' && diffSpec.normalizeDifficulty('bogus') === 'normal' && diffSpec.normalizeDifficulty('extreme') === 'extreme', 'difficulty.js exposes 4 tiers (easy / normal / hard / extreme) and falls back to normal');
+const dmN14 = diffSpec.difficultyMods('normal');
+ok(dmN14.burn === 1 && dmN14.startFood === 1 && dmN14.startSoc === 58 && dmN14.spoilage === 1 && dmN14.crisis === 1 && dmN14.stress === 1, 'normal is the identity tier (every multiplier = 1, start SOC 58) so legacy numbers never move');
+const dmE14 = diffSpec.difficultyMods('easy'), dmH14 = diffSpec.difficultyMods('hard'), dmX14 = diffSpec.difficultyMods('extreme');
+ok(dmE14.startFood > 1 && dmE14.burn < 1 && dmE14.crisis < 1 && dmX14.startFood < 1 && dmX14.burn > 1 && dmX14.crisis > 1 && dmX14.spoilage > dmH14.spoilage && dmH14.spoilage > dmN14.spoilage && dmN14.spoilage > dmE14.spoilage, 'easy is gentler and hard/extreme are harsher across food, burn, spoilage and crisis chance');
+const st14 = await import('../src/state.js');
+const seed14 = JSON.parse(read('data/seed/sovereign-origin.seed.json'));
+const sN14 = st14.createInitialState(seed14);
+const sX14 = st14.createInitialState(seed14, { difficulty: 'extreme', tutorialMode: 'quick' });
+ok(sN14.difficulty === 'normal' && sN14.food.kcalDry === 66000 && sN14.food.kcalFresh === 26400 && sN14.food.dailyBurnKcal === 2200 && sN14.energy.battery.soc === 58 && sN14.tutorial.active === false && sN14.tutorial.done === true, 'createInitialState defaults to normal + no tutorial and keeps the original starting numbers');
+ok(sX14.difficulty === 'extreme' && sX14.food.kcalDry === 39600 && sX14.food.dailyBurnKcal === 2860 && sX14.energy.battery.soc === 42 && sX14.tutorial.mode === 'quick' && sX14.tutorial.active === true && sX14.tutorial.step === 0, 'createInitialState applies the chosen difficulty (start food / burn / SOC) and opens the tutorial');
+const legacy14 = JSON.parse(JSON.stringify(sN14));
+legacy14.difficulty = 'wat';
+legacy14.tutorial = { active: true, mode: 'nope', step: 99 };
+const hydrated14 = st14.hydrateState(legacy14, seed14);
+ok(hydrated14.difficulty === 'normal' && hydrated14.tutorial.mode === 'off' && hydrated14.tutorial.active === false && hydrated14.tutorial.done === true, 'hydrateState repairs unknown difficulty/tutorial (legacy saves stay normal, never replay the tutorial)');
+ok(/difficultyMods\(state\.difficulty\)\.spoilage/.test(read('src/simulation.js')) && /difficultyMods\(state\.difficulty\)\.stress/.test(read('src/simulation.js')) && /difficultyMods\(state\.difficulty\)\.crisis/.test(read('src/events.js')), 'simulation.js / events.js read the difficulty multipliers for spoilage, awake stress and crisis chance');
+ok(JSON.stringify(tutSpec.TUTORIAL_MODES) === '["full","quick","off"]' && tutSpec.tutorialStepsFor('full').length === 8 && tutSpec.tutorialStepsFor('quick').length === 3 && tutSpec.tutorialStepsFor('off').length === 0, 'tutorial.js defines 3 player modes (full 8 steps / quick 3 / off 0)');
+ok(typeof tutSpec.startTutorial === 'function' && typeof tutSpec.advanceTutorial === 'function' && typeof tutSpec.endTutorial === 'function' && typeof tutSpec.tutorialStepDone === 'function' && typeof tutSpec.currentTutorialStep === 'function' && typeof tutSpec.hydrateTutorial === 'function', 'tutorial.js exports the pure start / advance / end / done / hydrate model');
+const t14 = st14.createInitialState(seed14, { tutorialMode: 'full' });
+tutSpec.advanceTutorial(t14);
+const stepEnergy14 = tutSpec.currentTutorialStep(t14);
+ok(stepEnergy14.id === 'energy' && tutSpec.tutorialStepDone(stepEnergy14, t14, 'command') === false && tutSpec.tutorialStepDone(stepEnergy14, t14, 'energy') === true, 'tab steps complete only when the real active tab matches');
+tutSpec.advanceTutorial(t14);
+const tRelay14 = tutSpec.currentTutorialStep(t14);
+const beforeRelay14 = tutSpec.tutorialStepDone(tRelay14, t14, 'energy');
+t14.stats.relayToggles += 1;
+ok(tRelay14.id === 'relay' && beforeRelay14 === false && tutSpec.tutorialStepDone(tRelay14, t14, 'energy') === true, 'relay steps complete only after a real relay toggle');
+ok(/<div id="tutorial"/.test(html14) && /data-action="tutorial-next"/.test(html14) && /data-action="tutorial-end"/.test(html14), 'index.html mounts the #tutorial overlay with next + end buttons');
+ok((html14.match(/data-action="pick-difficulty"/g) || []).length === 4 && (html14.match(/data-action="pick-tutorial"/g) || []).length === 3 && /data-action="title-setup-start"/.test(html14) && /data-action="title-setup-back"/.test(html14), 'index.html mounts the title setup panel with 4 difficulty cards, 3 tutorial cards, start and back');
+ok(/showTitleSetup\(/.test(title14) && /hideTitleSetup\(/.test(title14) && /renderTitleSetup\(/.test(title14) && /titleSetupVisible\(/.test(title14), 'title.js exports show / hide / render / visible for the setup panel');
+ok(/function titleSetupStart\(/.test(main14) && /showTitleSetup\(\);/.test(main14) && /case 'title-setup-start':/.test(main14) && /case 'title-setup-back':/.test(main14) && /case 'pick-difficulty':/.test(main14) && /case 'pick-tutorial':/.test(main14), 'main.js dispatches the setup panel actions');
+ok(/function syncTutorial\(/.test(main14) && /tutorialStepDone\(step, state, activeTab\)/.test(main14) && /case 'tutorial-next':/.test(main14) && /case 'tutorial-end':/.test(main14) && /endTutorial\(state\)/.test(main14), 'main.js drives the tutorial from real state + handles next/end');
+ok(/difficulty: pendingNewGame\.difficulty/.test(main14) && /tutorialMode: pendingNewGame\.tutorial/.test(main14) && /syncTutorial\(\);/.test(main14), 'new runs (title setup + in-game confirm) carry the picked difficulty + tutorial mode');
+ok(/export function renderTutorial\(state\)/.test(tutUiSrc) && /dataset\.tutId/.test(tutUiSrc) && /dataset\.tutStep/.test(tutUiSrc) && /is-tut-focus/.test(tutUiSrc), 'ui/tutorial.js renders the panel from state and exposes dataset hooks + focus ring');
+ok(/\.title-setup\s*\{/.test(css14) && /\.setup-card\.is-active\s*\{/.test(css14) && /#tutorial\s*\{/.test(css14) && /\.is-tut-focus\s*\{/.test(css14), 'title.css styles the setup cards, tutorial overlay and focus ring');
+const css14NoComments = css14.replace(/\/\*[\s\S]*?\*\//g, '');
+ok(!/url\(/.test(css14NoComments) && !/https?:\/\//.test(css14NoComments), 'title.css stays pure CSS (no url(), no remote URLs)');
+ok(/'diff\.extreme\.name':/.test(read('src/i18n.js')) && /'tut\.mode\.quick\.name':/.test(read('src/i18n.js')) && /'tutorial\.step\.goal\.title':/.test(read('src/i18n.js')) && /'tutorial\.end':/.test(read('src/i18n.js')), 'i18n carries the difficulty + tutorial copy (TH/EN)');
+const prec14 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec14.includes('./src/difficulty.js') && prec14.includes('./src/tutorial.js') && prec14.includes('./src/ui/tutorial.js'), 'sw.js PRECACHE includes difficulty.js + tutorial.js + ui/tutorial.js');
+const pkg14 = JSON.parse(read('package.json'));
+ok(pkg14.scripts && pkg14.scripts['qa:tutorial'] === 'node scripts/qa/run-tutorial.mjs' && existsSync(join(ROOT, 'scripts/qa/run-tutorial.mjs')), 'package.json qa:tutorial runs scripts/qa/run-tutorial.mjs');
+ok(/title-setup-start/.test(read('scripts/qa/run-title.mjs')) && /title-setup-start/.test(read('scripts/qa/run-incident-zero.mjs')), 'run-title.mjs / run-incident-zero.mjs click through the setup panel like a real player');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

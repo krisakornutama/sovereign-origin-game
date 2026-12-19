@@ -6,6 +6,7 @@
 import { pushAlert } from './alerts.js';
 import { seasonForDay } from './weather.js';
 import { addOperatorXp, clamp, dayOf, hourOf, mix32, mulberry32, hash32 } from './util.js';
+import { difficultyMods } from './difficulty.js';
 
 export const MAX_CRISIS_QUEUE = 2;
 export const MAX_CRISIS_LOG = 20;
@@ -209,7 +210,7 @@ function pickBlightPlot(state, clock) {
 }
 
 function rollCrisis(state, ev, clock) {
-  const chance = ev.trigger?.chancePerHour ?? 0.05;
+  const chance = Math.min(1, (ev.trigger?.chancePerHour ?? 0.05) * difficultyMods(state.difficulty).crisis);
   const s = mix32(state.meta?.worldSeed >>> 0 || 0, mix32(clock, hash32(ev.id)));
   return mulberry32(s)() < chance;
 }

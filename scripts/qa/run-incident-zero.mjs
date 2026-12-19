@@ -34,6 +34,9 @@ try {
     const titleUp = await b.eval(`!document.getElementById('title')?.classList.contains('hidden')`);
     if (titleUp) {
       await b.click('[data-action="title-start"]');
+      await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
+      await b.click('[data-action="pick-tutorial"][data-tutorial="off"]');
+      await b.click('[data-action="title-setup-start"]');
       await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
       await sleep(150);
     }

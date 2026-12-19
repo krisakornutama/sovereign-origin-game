@@ -42,6 +42,8 @@ const PRECACHE = [
   './src/util.js',
   './src/version.js',
   './src/weather.js',
+  './src/difficulty.js',
+  './src/tutorial.js',
   './src/ui/about.js',
   './src/ui/ai.js',
   './src/ui/charts.js',
@@ -59,6 +61,7 @@ const PRECACHE = [
   './src/ui/warRoom.js',
   './src/ui/bootIntro.js',
   './src/ui/title.js',
+  './src/ui/tutorial.js',
 ];
 
 self.addEventListener('install', (event) => {

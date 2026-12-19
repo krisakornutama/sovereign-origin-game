@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S13b: Tutorial & Difficulty (เลือกความยาก 4 ระดับ + บทสอนที่ผู้เล่นเลือกเอง)
+
+**คิวงาน:** ผู้ใช้ขอ "ระบบสอน tutorial ด้วย ให้ผู้เล่นตัดสินใจเอง มีระดับ ง่าย ปานกลาง ยาก และมหาโหดก่อน แล้วค่อยไปทำส่วนอื่น" — เพิ่มหน้าตั้งค่าก่อนเริ่มรอบใหม่ (ความยาก + โหมดสอน) และบทสอนที่ทำตามการกระทำจริงในเกม โดยไม่แตะสมดุลของระดับปานกลาง
+
+**ทำอะไร:**
+- `src/difficulty.js` (ใหม่, pure): 4 ระดับ easy/normal/hard/extreme → ตัวคูณ burn / startFood / startSoc / spoilage / crisis / stress; `normal` = identity (burn 1, อาหาร 66000/26400, SOC 58, dailyBurn 2200) จึงไม่ขยับ sim/test เดิม; เซฟเก่าใน `hydrateState` → normal
+- `src/simulation.js` ใช้ spoilage + awake stress × `difficultyMods(state.difficulty)`; `src/events.js` `rollCrisis` × crisis multiplier (normal ×1 = ค่าเดิมเป๊ะ)
+- `src/tutorial.js` (ใหม่, pure): โหมด full 8 ขั้น / quick 3 ขั้น / off; ขั้น `read` / `tab` / `relay` / `ruleEditor`; `startTutorial/advanceTutorial/endTutorial/tutorialStepDone/hydrateTutorial/tutorialProgress`; `state.tutorial = {active, mode, step, done, baseRelayToggles}` (เซฟเก่าได้ done=true ไม่เล่นซ้ำ)
+- `src/ui/tutorial.js` (ใหม่): วาดการ์ด `#tutorial` (ขั้น x/y, หัวข้อ, คำอธิบาย, ปุ่ม "เข้าใจแล้ว/ข้ามขั้นนี้" + "จบบทสอน", focus ring `.is-tut-focus` ที่ปุ่มเป้าหมาย), dataset `tutId/tutStep/tutMode/tutKind/tutTotal`
+- `src/ui/title.js` + `index.html` + `styles/title.css`: ปุ่ม NEW GAME เปิดแผงตั้งค่า `.title-setup` — การ์ดความยาก 4 ใบ (ง่าย/ปานกลาง/ยาก/มหาโหด) + โหมดสอน 3 ใบ + ปุ่มเริ่มภารกิจ/ย้อนกลับ, ค่าเริ่มต้น normal + full
+- `src/main.js`: `titleSetupStart` (fresh → สร้าง state ใหม่ด้วยตัวเลือก; มีเซฟจริง → confirm modal เดิมแล้วใช้ตัวเลือก), actions `pick-difficulty/pick-tutorial/title-setup-start/title-setup-back/tutorial-next/tutorial-end`, `syncTutorial()` auto-complete ขั้นจาก state/แท็บจริง + `saveNow()` เมื่อขั้นเปลี่ยน, เริ่มรอบใหม่กลับไปแท็บ COMMAND
+- `src/i18n.js` คีย์ `title.setup.*`, `diff.*`, `tut.mode.*`, `tutorial.*` TH/EN; `sw.js` PRECACHE +3 (difficulty/tutorial/ui tutorial → 56); `package.json` `qa:tutorial`
+- QA/เทสต์: `tests/tutorial.test.mjs` (12 เทสต์ → ทั้งชุด 172), `scripts/qa/run-tutorial.mjs` (21 checks), `scripts/check.mjs` REQUIRED + `[21]` (27 checks → 433), `run-title.mjs` / `run-incident-zero.mjs` คลิกผ่านแผงตั้งค่า
+
+**หลักฐาน (รันจริง):**
+- `npm test` 172/172 · `npm run check` 433/433 · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `npm run qa:tutorial` 21/21 (`errors: []`) — ครอบแผงตั้งค่า 4 ความยาก + 3 โหมด, EXTREME+QUICK → save `difficulty:'extreme'`, `kcalDry 39600 / dailyBurn 2860 / soc 42`, ขั้น ENERGY/relay complete จากแท็บ/รีเลย์จริง, GOT IT/END, reload ไม่เล่นซ้ำ, confirm modal บนเซฟจริง → easy+full 8 ขั้น, off+normal = 66000/26400/2200/58, EN labels, layout 1440×900/1920×1080/1280×800; ภาพ `.qa/tutorial-*.png` เปิดดูด้วยตาแล้ว (setup / overview / relay focus ring)
+- regression: `qa:title` 23/23 · `qa:incident` 19/19 · `qa:layout` 18/18 (`errors: []`) · `qa:motion` 10/10 · `qa:cam` 13/13 · `qa:dataviz` 26/26 · `qa:holo` 25/25 · `qa:s1` 26/26 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 · `qa:s2` 59/59 (รอบแรก offline/SW flake ที่บันทึกไว้เดิม รอบถัดมาผ่าน)
+
+**ปัญหาที่พบ:** `qa:s2` ยังมี flake เดิมของ harness (offline SW reload รอบแรก), ไม่ใช่บั๊กเกม
+
+**ต่อไป:** งานที่เหลือคือนอกเกม (Steam S3b installer/Steamworks, S14 Store Kit/Trailer, M4–M5)
+
 ## 2026-12-19 — Final game + visuals audit (หลัง S13) + fix ป้ายพยากรณ์ EN
 
 **คิวงาน:** ต่อจาก S13 ที่ push ขึ้น `origin/main` (`c817c3b`) — ผู้ใช้สั่ง "push ขึ้น github แล้วดำเนินการต่อ" → ตรวจเกม/ภาพรวมรอบสุดท้ายตามคิว (ทุกแท็บ TH/EN, สถานะวิกฤต/ชนะ/แพ้, overlay ต่าง ๆ) แล้วแก้ defect ที่พบ

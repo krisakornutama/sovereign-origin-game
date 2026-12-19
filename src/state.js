@@ -10,6 +10,8 @@ import { defaultIncidentState, hydrateIncident, armIncidentZero } from './incide
 import { buildInitialHistory, computeFocus, getAiTier } from './simulation.js';
 import { ensureWeather, getForecast, weatherAt } from './weather.js';
 import { dayOf, levelForXp, mix32, round } from './util.js';
+import { DEFAULT_DIFFICULTY, dailyBurnFor, difficultyMods, normalizeDifficulty, startingFoodKcal } from './difficulty.js';
+import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -143,6 +145,7 @@ export function createInitialState(seed, opts = {}) {
     status: 'playing',
     defeatReason: null,
     endless: false,
+    difficulty: DEFAULT_DIFFICULTY,
 
     weather: {
       weatherSeed: mix32(seedInt, 0x77),
@@ -290,7 +293,18 @@ export function createInitialState(seed, opts = {}) {
     crisis: defaultCrisisState(),
     cyber: defaultCyberState(),
     incident: defaultIncidentState(),
+    tutorial: defaultTutorial(),
   };
+
+  // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
+  state.difficulty = normalizeDifficulty(opts.difficulty);
+  const dm = difficultyMods(state.difficulty);
+  const startFood = startingFoodKcal(state.difficulty);
+  state.food.kcalDry = startFood.kcalDry;
+  state.food.kcalFresh = startFood.kcalFresh;
+  state.food.dailyBurnKcal = dailyBurnFor(state.difficulty, C.dailyBurnKcal);
+  state.energy.battery.soc = dm.startSoc;
+  if (opts.tutorialMode !== undefined) startTutorial(state, opts.tutorialMode);
 
   // Weather schedule + first forecast, without emitting alerts
   ensureWeather(state, seed);
@@ -344,6 +358,9 @@ export function hydrateState(raw, seed) {
   if (!Number.isFinite(raw.energy.battery.soh)) raw.energy.battery.soh = 100;
   if (!raw.energy.inverter) raw.energy.inverter = {};
   if (!raw.stats) raw.stats = {};
+  // Sprint S13b: difficulty + tutorial (legacy saves → normal / finished tutorial).
+  raw.difficulty = normalizeDifficulty(raw.difficulty);
+  raw.tutorial = hydrateTutorial(raw.tutorial);
   // Phase 2 crisis state: fill / validate every new field for saves created before P2.
   if (!raw.crisis || typeof raw.crisis !== 'object') raw.crisis = defaultCrisisState();
   const cr = raw.crisis;

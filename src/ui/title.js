@@ -5,6 +5,8 @@
 // The simulation pauses while the gate is open (main.js checks titleVisible()).
 
 import { t } from '../i18n.js';
+import { DIFFICULTY_IDS } from '../difficulty.js';
+import { TUTORIAL_MODES } from '../tutorial.js';
 
 function el() {
   return typeof document === 'undefined' ? null : document.getElementById('title');
@@ -40,7 +42,67 @@ export function renderTitle() {
   set('titleSetMotion', t('title.settings.motion'));
   set('titleHint', t('title.hint'));
   set('titleEsc', t('title.esc'));
+  // Sprint S14: new-run setup (difficulty + tutorial) labels.
+  set('setupDiffLabel', t('title.setup.diff'));
+  set('setupTutLabel', t('title.setup.tutorial'));
+  set('setupStart', t('title.setup.start'));
+  set('setupBack', t('title.setup.back'));
+  for (const id of DIFFICULTY_IDS) {
+    set(`diffName-${id}`, t(`diff.${id}.name`));
+    set(`diffDesc-${id}`, t(`diff.${id}.desc`));
+  }
+  for (const mode of TUTORIAL_MODES) {
+    set(`tutName-${mode}`, t(`tut.mode.${mode}.name`));
+    set(`tutDesc-${mode}`, t(`tut.mode.${mode}.desc`));
+  }
   node.setAttribute('aria-label', t('title.kicker'));
+}
+
+/** Show the S14 new-run setup panel (difficulty + tutorial) in place of the action row. */
+export function showTitleSetup() {
+  const node = el();
+  if (!node) return false;
+  const setup = node.querySelector('[data-b="titleSetup"]');
+  const actionsRow = node.querySelector('.title-actions');
+  const panel = node.querySelector('[data-b="titlePanel"]');
+  if (setup) setup.classList.remove('hidden');
+  if (actionsRow) actionsRow.classList.add('hidden');
+  if (panel) panel.classList.add('hidden');
+  return true;
+}
+
+/** Return from the setup panel to the NEW GAME / CONTINUE / SETTINGS row. */
+export function hideTitleSetup() {
+  const node = el();
+  if (!node) return;
+  const setup = node.querySelector('[data-b="titleSetup"]');
+  const actionsRow = node.querySelector('.title-actions');
+  if (setup) setup.classList.add('hidden');
+  if (actionsRow) actionsRow.classList.remove('hidden');
+}
+
+export function titleSetupVisible() {
+  const node = el();
+  const setup = node && node.querySelector('[data-b="titleSetup"]');
+  return !!setup && !setup.classList.contains('hidden');
+}
+
+/** Paint the selected difficulty / tutorial buttons on the setup panel. */
+export function renderTitleSetup({ difficulty = 'normal', tutorial = 'full' } = {}) {
+  const node = el();
+  if (!node) return;
+  node.dataset.difficulty = difficulty;
+  node.dataset.tutorial = tutorial;
+  for (const btn of node.querySelectorAll('[data-action="pick-difficulty"]')) {
+    const on = btn.dataset.difficulty === difficulty;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  for (const btn of node.querySelectorAll('[data-action="pick-tutorial"]')) {
+    const on = btn.dataset.tutorial === tutorial;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
 }
 
 /** Sync the settings row + continue button with the live state (called from refresh). */
@@ -70,6 +132,7 @@ export function showTitle({ freshRun = false } = {}) {
   if (cont) cont.disabled = !!freshRun;
   const panel = node.querySelector('[data-b="titlePanel"]');
   if (panel) panel.classList.add('hidden');
+  hideTitleSetup();
   node.classList.remove('hidden');
   node.setAttribute('aria-hidden', 'false');
   node.classList.add('is-on');

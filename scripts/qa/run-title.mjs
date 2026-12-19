@@ -109,6 +109,9 @@ try {
   const tEn = await titleState();
   check('switching to EN from the title panel re-renders the gate labels live', tEn.newText === 'NEW GAME' && tEn.contText === 'CONTINUE' && tEn.subLen > 0, JSON.stringify({ newText: tEn.newText, contText: tEn.contText }));
   await b.click('[data-action="title-start"]');
+  await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
+  await b.click('[data-action="pick-tutorial"][data-tutorial="off"]');
+  await b.click('[data-action="title-setup-start"]');
   await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
   await sleep(250);
   const sC = await getSave();
@@ -144,6 +147,8 @@ try {
   const hm1 = await b.eval(`document.querySelector('[data-b="hm"]')?.textContent`);
   check('the simulation is frozen while the gate is open (clock unchanged over 1.4 s)', hm0 === hm1, `${hm0} vs ${hm1}`);
   await b.click('[data-action="title-start"]');
+  await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel (real run)');
+  await b.click('[data-action="title-setup-start"]');
   await b.waitFor(`!!document.querySelector('#modal-root .modal')`, 5000, 'confirm modal');
   const stack = await b.eval(`({ modal: !!document.querySelector('#modal-root .modal'), title: !document.getElementById('title')?.classList.contains('hidden') })`);
   check('NEW GAME over a real run asks for confirmation and the modal stacks above the gate', stack.modal && stack.title, JSON.stringify(stack));

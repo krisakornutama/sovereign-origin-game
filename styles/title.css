@@ -346,6 +346,118 @@
   color: rgba(159, 196, 236, 0.55);
 }
 
+/* ── 2b. S14 Tutorial & Difficulty: new-run setup panel + tutorial overlay ───── */
+.title-setup {
+  width: min(640px, 92vw);
+  margin-top: 18px;
+  padding: 14px 16px 16px;
+  border: 1px solid rgba(103, 232, 249, 0.32);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(13, 27, 58, 0.94), rgba(5, 10, 26, 0.96));
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.58), 0 0 28px rgba(34, 211, 238, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.title-setup.hidden { display: none; }
+.setup-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #86ecff;
+  margin-top: 2px;
+}
+.setup-grid { display: grid; gap: 8px; }
+.diff-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid rgba(120, 160, 220, 0.28);
+  border-radius: 8px;
+  background: rgba(8, 18, 40, 0.75);
+  color: #d6e6fb;
+  cursor: pointer;
+  transition: border-color var(--m-fast) var(--ease-out), background-color var(--m-fast) var(--ease-out), box-shadow var(--m-fast) var(--ease-out);
+}
+.setup-card b {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #e6f4ff;
+}
+.setup-card span {
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: #93aed2;
+}
+.setup-card:hover,
+.setup-card:focus-visible {
+  border-color: rgba(103, 232, 249, 0.65);
+  outline: none;
+}
+.setup-card.is-active {
+  border-color: #22d3ee;
+  background: rgba(17, 45, 78, 0.92);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.28), inset 0 0 12px rgba(34, 211, 238, 0.1);
+}
+.setup-card.is-active b { color: #86ecff; }
+.setup-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+#tutorial {
+  position: fixed;
+  right: 18px;
+  bottom: 40px;
+  z-index: 140;
+  width: min(340px, calc(100vw - 36px));
+  padding: 12px 14px;
+  border: 1px solid rgba(103, 232, 249, 0.42);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(11, 25, 54, 0.96), rgba(4, 9, 24, 0.97));
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 26px rgba(34, 211, 238, 0.18);
+  color: #d6e6fb;
+  text-align: left;
+  pointer-events: auto;
+}
+#tutorial.hidden { display: none; }
+.tut-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tut-kicker {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #86ecff;
+}
+.tut-progress {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: #93aed2;
+}
+.tut-title { margin-top: 6px; font-size: 13px; font-weight: 700; color: #eaf6ff; }
+.tut-body { margin-top: 4px; font-size: 11px; line-height: 1.55; color: #b7cdea; }
+.tut-actions { display: flex; gap: 8px; margin-top: 10px; }
+.tut-actions .btn {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.is-tut-focus {
+  box-shadow: 0 0 0 2px #22d3ee, 0 0 16px rgba(34, 211, 238, 0.55) !important;
+}
+
 @keyframes title-scan {
   0% { transform: translateY(0); opacity: 0; }
   12% { opacity: 0.85; }

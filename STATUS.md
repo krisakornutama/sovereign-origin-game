@@ -64,7 +64,7 @@
 - [ ] **S3b** installer Windows x64 + icon (สร้างจาก `assets/icon.svg` ตอน package, ไม่เก็บ raster ใน repo) + version info + electron-builder/Forge config + `LICENSE`/`LICENSES.chromium.html`
 - [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot
 - [ ] **S3b** Steamworks live (achievement ขึ้นใน Steam client จริง) + ตัดสินใจ Steam Cloud (Auto-Cloud ชี้ `sovereign-origin-save.json`) — หลังปรึกษาทนาย; v1.0 DRM-free
-- [ ] **M4 (Steam store presence)** store assets (capsule/logo/icon/screenshot ≥5 1920×1080/trailer 60–90 วิ) + ข้อความร้าน TH/EN + public privacy policy URL + Content Survey + Coming Soon ≥ 2 สัปดาห์
+- [ ] **M4 (Steam store presence)** store assets (capsule/logo/icon/screenshot ≥5 1920×1080/trailer 60–90 วิ) + ข้อความร้าน TH/EN + public privacy policy URL + Content Survey + Coming Soon ≥ 2 สัปดาห์ — **บางส่วน ✅ (2026-12-20):** capsule/logo/icon 12 ชิ้น + screenshot 10 ภาพ 1920×1080 + `privacy.html`; เหลือ trailer + ข้อความร้าน + ขั้นตอน Steamworks
 - [ ] **M5** Build Review → ตั้งราคา/regional → เปิดขาย → ตามรีวิว/hotfix
 
 ## Next up (เรียงลำดับ)
@@ -73,6 +73,15 @@
 2. **S3b (หลังเกม/กราฟิกเสร็จ):** packaging Windows (installer + icon + version info) → Smoke บนเครื่องสะอาด + SteamPipe; Steamworks live/Cloud หลังปรึกษาทนาย
 3. **M4 / S14:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 4. **M5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
+
+## อัปเดต 2026-12-20 — Sprint S14 (ส่วนแรก): Steam Store Kit + screenshot pipeline + privacy page
+
+- **Capsule/Logo/Icon:** `scripts/store/art.mjs` สร้าง 12 artboard เป็น SVG vector ล้วนที่ขนาด Steam เป๊ะ (header 920×430/460×215, small 462×174, main 1232×706, vertical 748×896, library capsule 600×900, library hero 3840×1240, library logo 1280×720 โปร่งใส, store logo 300×108 โปร่งใส, community 184×184, client 256×256, page background 1438×810); master อยู่ `docs/steam/store/svg/`, เรนเดอร์ PNG ด้วย `npm run store:assets` → **12/12 OK** (ขนาดตรง, โลโก้ alpha colorType 6)
+- **Screenshot:** `npm run qa:shots` ถ่าย **10 ภาพ 1920×1080** จากเกมจริง (state รันจาก core simulation, seed คงที่ `0x50C0A1`): COMMAND / ENERGY / FARM / WAR-ROOM OPS / CYBER DEFENSE / AI NODE / LIFE & OPS / WAR-ROOM crisis (day 4 `sensor_drift`) / Incident Zero / Title — **10/10 OK, `errors: []`**, ตรวจภาพด้วยตาแล้ว
+- **Privacy:** `privacy.html` เป็นหน้าสาธารณะแบบ static CSP `default-src 'none'` (TH+EN, ไม่มี script/raster) + `PRIVACY_URL` ใน `src/version.js` + ลิงก์ใน About modal (`about.privacy.link` TH/EN)
+- **Repo hygiene:** `store-assets/` (PNG ที่เรนเดอร์) อยู่ใน `.gitignore` — สร้างใหม่ได้ด้วยคำสั่ง; commit เฉพาะ SVG masters + สคริปต์ + เอกสาร; `scripts/check.mjs` เพิ่ม `[23]` ตรวจขนาด/ความบริสุทธิ์ vector/ซิงก์ master/privacy/shots = **505/505**
+- **ตัวเลข:** `npm test` **189/189** · `npm run check` **505/505** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- **ยังค้าง (ต้องมีบัญชี/เครื่องมือภายนอก):** trailer 60–90 วิ + storyboard, ข้อความร้าน TH/EN, Coming Soon/Build Review/ราคา, Steamworks live/Cloud
 
 ## อัปเดต 2026-12-19 — Final game + visuals audit (หลัง S13)
 

@@ -63,6 +63,7 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 - **ทำอะไร:** (1) `scripts/qa/shots.mjs` ถ่าย screenshot 1920×1080 ชุดขายร้านค้าแบบ deterministic (ตั้ง state/เวลา/วิกฤตผ่าน seed/flag เฉพาะ QA โดยไม่แตะ logic): ≥5 ภาพ (COMMAND, ENERGY flow, WAR-ROOM CAM, CYBER DEFENSE, Incident Zero) + ภาพประกอบ/แคปชัน (2) Capsule/Logo/Icon master เป็น SVG แล้ว export PNG (สคริปต์ render) — commit เฉพาะไฟล์ store ใน `docs/steam/store/` (ไม่เข้า runtime) (3) Trailer 60–90 วิ: บันทึกวิดีโอ gameplay (มี recording tool อยู่แล้ว) + title cards + music/synth (4) ข้อความร้าน TH/EN, Coming Soon ≥2 สัปดาห์, Content Survey, Privacy URL
 - **DoD:** ไฟล์ครบตาม Steam checklist (`docs/STEAM_LAUNCH_CHECKLIST.md`), capsule ผ่านขนาด Steam, trailer มีไฟล์ + storyboard, screenshots ตรงกับเกมจริง
 - **ความเสี่ยง:** ต้องใช้บัญชี Steamworks + เครื่องมือตัดต่อ/ออกแบบ; งานนอกโค้ดเกม
+- **สถานะ ◐ (2026-12-20, `feat(s14)`):** ทำได้แล้ว — capsule/logo/icon 12 ชิ้น (`scripts/store/art.mjs` → `docs/steam/store/svg/*.svg` master + `npm run store:assets` เรนเดอร์ 12/12), screenshot 10 ภาพ 1920×1080 จากเกมจริง (`scripts/qa/store-state.mjs` + `shots.mjs`, `npm run qa:shots` 10/10, `errors: []`), `privacy.html` + `PRIVACY_URL`/About link, `docs/steam/store/README.md`; คงค้าง: trailer + storyboard, ข้อความร้าน TH/EN, ขั้นตอน Steamworks/Coming Soon; `check` `[23]` = 505/505
 
 ### S15 (ทางเลือก / หลัง S9–S13) — WebGL Vector Backdrop
 - shader เบา ๆ สำหรับพื้นหลังหน้า Title/Cyber (wave/grid glow) เฉพาะเมื่อ S9–S13 เสร็จและมีตัววัด performance ยืนยัน; **ไม่แนะนำตอนนี้** เพราะเสี่ยง driver/headless QA + เพิ่มความซับซ้อนโดยไม่จำเป็น — Canvas2D pseudo-3D พอแล้วสำหรับสไตล์นี้
@@ -78,7 +79,7 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 | 3 | S11 Data-viz Depth ✅ | สูง (พลังงาน/กราฟ คือหัวใจ management sim) | กลาง | กลาง |
 | 4 | S12 Holographic Command ✅ | สูงมาก (เปลี่ยนภาพรวมทั้งเกมเป็น deep-space glass + neon HUD) | กลาง | ต่ำ–กลาง |
 | 5 | S13 Cinematic Boot/Title ✅ | สูง (ความประทับใจแรก) | กลาง | กลาง |
-| 6 | S14 Store Kit & Trailer | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
+| 6 | S14 Store Kit & Trailer ◐ (capsule/screenshot/privacy ✅) | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
 | (opt) | S15 WebGL backdrop | ต่ำ–กลาง | สูง | สูง |
 
 **ข้อแนะนำ:** S9 → S10 → S11 → S12 → S13 ส่งมอบแล้ว 2026-12-19 (จบแผนกราฟิกฝั่งเกม); ขั้นถัดไปคือตรวจเกม/ภาพรวมรอบสุดท้าย; S14 (Store Kit & Trailer) ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้ แต่ผู้ใช้สั่งพักงานร้านค้า/แพ็กเกจจนกว่าเกมและกราฟิกจะเสร็จ

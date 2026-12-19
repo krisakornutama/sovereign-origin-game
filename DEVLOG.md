@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-20 — Sprint S14 (ส่วนแรก): Steam Store Kit + screenshot pipeline + privacy page
+
+**คิวงาน:** ผู้ใช้สั่ง "นำความคืบหน้าขึ้น git และดำเนินการต่อ / ตรวจสอบความคืบหน้าบน GitHub" — งาน store-kit ที่ค้างใน working tree ถูกตรวจสอบ/ทำให้ครบ ทดสอบ และส่งมอบ
+
+**สิ่งที่ส่งมอบ:**
+- `scripts/store/art.mjs` — สร้าง 12 artboard เป็น SVG vector ล้วนที่ขนาด Steam เป๊ะ: header capsule 920×430 + 460×215, small 462×174, main 1232×706, vertical 748×896, library capsule 600×900, library hero 3840×1240, library logo 1280×720 (โปร่งใส), store logo 300×108 (โปร่งใส), community icon 184×184, client icon 256×256, page background 1438×810 — ใช้ palette/emblem เดียวกับ `assets/icon.svg`
+- `docs/steam/store/svg/*.svg` — master ทั้ง 12 (commit); `docs/steam/store/README.md` — ตารางขนาด/รายการ screenshot/คำสั่ง/หมายเหตุ
+- `scripts/store/build-assets.mjs` + `npm run store:assets` — เรนเดอร์ PNG ผ่าน headless Chrome ตรวจขนาด/alpha และ copy `client_icon.ico` → **12/12 OK** (`colorType=6` สำหรับ 2 โลโก้โปร่งใส)
+- `scripts/qa/store-state.mjs` — state ชุดร้านค้าแบบ deterministic จาก core จริง (seed `0x50C0A1`, Day 8 14:30, crisis `sensor_drift` วันที่ 4)
+- `scripts/qa/shots.mjs` + `npm run qa:shots` — screenshot 10 ภาพ 1920×1080 จากเกมจริง: `01-command`, `02-energy`, `03-farm`, `04-warroom-ops`, `05-cyber-defense`, `06-ai-node`, `07-life-ops`, `08-warroom-crisis`, `09-incident-zero`, `10-title` → **10/10 OK, `errors: []`**; ตรวจภาพด้วยตา (capsule main/hero/logo + screenshot หลัก) แล้ว
+- `privacy.html` — หน้าสาธารณะ static (CSP `default-src 'none'`, ไม่มี script/raster, TH+EN, ระบุ localStorage/Steam/AGPL) + `PRIVACY_URL` ใน `src/version.js` + ลิงก์ใน About modal + `about.privacy.link` TH/EN
+- `.gitignore` เพิ่ม `store-assets/` (PNG ที่เรนเดอร์ไม่เข้า repo — สร้างใหม่ได้), `scripts/check.mjs` เพิ่ม REQUIRED + ยอม `store-assets/` ใน raster scan + หัวข้อ `[23]` 12 checks
+
+**ผลตรวจ:** `npm test` **189/189** · `npm run check` **505/505** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `store:assets` 12/12 · `qa:shots` 10/10
+
+**ยังค้าง (ต้องมีบัญชี/เครื่องมือภายนอก):** trailer 60–90 วิ + storyboard, ข้อความร้าน TH/EN, Coming Soon ≥ 2 สัปดาห์ / Content Survey / Build Review / ราคา, Steamworks live/Cloud + App ID
+
 ## 2026-12-19 — Steam S3b Phase A: cache/temp บน drive E + ทดสอบ NSIS + release manifest + Steamworks guide/VDF templates
 
 **คิวงาน:** ผู้ใช้สั่ง "เริ่ม Phase A ตามแผน: ย้าย build cache/temp ไป drive E, ทดสอบติดตั้ง/ถอน NSIS setup แบบควบคุมได้, ทำ release checksum manifest, และร่างคู่มือ Steamworks กับ VDF templates"

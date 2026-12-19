@@ -2,6 +2,38 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S11: Data-viz Depth (กราฟเรืองแสง + power flow particles + arc gauges)
+
+**คิวงาน:** ผู้ใช้ขอให้เริ่ม S11 ตาม `docs/steam/GRAPHICS_PLAN.md` — กราฟ 24 ชม. เรืองแสง + crosshair/tooltip ค่าจริง + marker crisis/blackout, power-flow particles บน ENERGY schematic ตาม Watt จริง, arc gauge RUNWAY/SOC/STRESS ผูกค่าจริง, reduce-motion หยุด animation, QA + ภาพหน้าจอ + layout 3 ขนาด โดยไม่แตะ logic/สมดุล/state/save schema
+
+**Commit:** `feat(s11): data-viz depth with glow charts, power flow and arc gauges` (ถัดจาก `a0d651f`, push ขึ้น `origin/main`)
+
+**ทำอะไร:**
+- `src/ui/dataviz.js` (ใหม่, Node-safe): `withAlpha`, `glowStroke`, `chartMarkers(state)` (crisis.log + crisis.active ในหน้าต่างกราฟ + alert INVERTER_BLACKOUT; dedupe + เรียงเวลา), `chartHeadNorm`/`placeChartPulse`/`ensureChartTip`, `bindChartHover`/`setChartHover`/`clearChartHover` (sample จริงใน `state.energy.history`, เขียน `dataset.hover*` + tooltip `.chart-tip`), `FLOW_VIEW`/`flowEdges(state)`/`flowProject`/`drawPowerFlow` (particles ตาม Watt จริง solar→MPPT→battery→inverter→bus→relay; charge/discharge/blackout; reduce-motion = จุดนิ่ง; `dataset.flow*`), `ARC_SPECS`/`arcGaugeModel`/`arcGaugeSvg`/`drawArcGauge` (SVG 270°, mark, tone, `dataset.arc*`)
+- `src/ui/charts.js`: `drawPowerChart`/`drawSocLoadChart` รับ `state` — เรืองแสง, marker crisis/blackout, hover crosshair, pulse ring `.chart-pulse` ที่หัวเส้น, tooltip (คีย์ใหม่ `chart.tip.pre` สำหรับ sample ก่อนเริ่ม `t < 0`); คง draw-in ของ S9
+- `src/ui/energy.js`: overlay `<canvas class="flow-canvas" data-b="flowCanvas">` ใน `.schematic-wrap` + `frame(state, nowMs)` (คำนวณ geom จาก canvas/SVG rect → `drawPowerFlow`); `main.js` เรียก `frame()` เฉพาะแท็บ active อยู่แล้ว
+- `src/ui/command.js`: KPI RUNWAY/SOC เติม `.kpi-arc` (absolute, `has-arc` คงสภาพใน `setKpiClass`) + `drawArcGauge` จากค่าจริง; ส่ง `state` เข้า `drawSocLoadChart`
+- `src/ui/lifeOps.js`: การ์ด wellbeing ใช้ `.life-arc` (arc + `.life-arc-val`) แทนข้อความ stress เดิม ผูกกับ `operator.stress` จริง
+- `styles/tokens.css`: `--chart-marker-crisis` `#d4af69`, `--chart-marker-blackout` `#c25b5b`; `styles/components.css`: บล็อก CSS S11 (`.chart-pulse` + keyframes, `.chart-tip`, `.flow-canvas`, `.arc-gauge`/`.arc-val`/`.arc-mark`, `.kpi-arc`, `.life-arc`); `styles/fx.css`: หยุด `.chart-pulse` ทั้ง prefers-reduced-motion และ `html[data-reduce-motion='on']`
+- `src/i18n.js`: `chart.tip.pre` = `['ก่อนเริ่ม','PRE']`; `sw.js` PRECACHE 49 (+ `./src/ui/dataviz.js`); `package.json` `qa:dataviz`; `scripts/check.mjs` REQUIRED + ส่วน `[18]` (21 checks); `scripts/qa/run-dataviz.mjs` (ใหม่, port 9358 / profile-s11, 26 checks)
+- เอกสาร: `QUEUE.md` (แถว S11 ✅, checklist S9–S11, D32, แผนที่ไฟล์, บันทึกส่งมอบ), `STATUS.md`, `DEVLOG.md`, `docs/steam/GRAPHICS_PLAN.md` (S11 ✅)
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → 155/155 (0 fail)
+- `npm run check` → 354/354 ALL CHECKS PASSED (ส่วน `[18]` 21 checks)
+- `npm run sim` → PASS เลขเดิม: idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5
+- `npm run qa:dataviz` → 26/26 (`errors: []`) — ครอบ COMMAND chart pixels + pulse ring, RUNWAY/SOC/STRESS arc = state, marker crisis+blackout จาก state จริง, crosshair = sample จริง + tooltip, ENERGY flow noon charge + toggle relay `WATER_PUMP` จริง, blackout = 0 particles/canvas โปร่งใส, MEDITATE ลด stress ตาม arc, reduce-motion นิ่ง, layout 1440×900/1920×1080/1280×800
+- `npm run qa:layout` → 18/18 `docOK=true` `errors: []` · `npm run qa:motion` → 10/10 · `npm run qa:cam` → 13/13
+- ตรวจภาพหน้าจอด้วยตา: `.qa/dataviz-command.png`, `dataviz-markers.png`, `dataviz-energy.png`, `dataviz-energy-hover.png`, `dataviz-energy-blackout.png`, `dataviz-reduced.png`, `dataviz-life.png`, `dataviz-1280-command.png`, `dataviz-1280-energy.png`, `dataviz-1920-command.png`, `dataviz-1920-energy.png`
+
+**ปัญหาที่พบ/แก้:**
+- QA รอบแรก fail 4 checks เพราะ formatter ของ `drawArcGauge` เขียน `stroke-dasharray` เป็น `"46.67 100"` ขณะที่ QA เทียบสตริงกับ `dataset.arcPct` (`"46.7"`) และค่า `STRESS` ในหน้า LIFE ถูกปัดเป็นจำนวนเต็ม — แก้ QA ให้เทียบเชิงตัวเลข (tolerance 0.06) และเทียบ topbar stress แบบตัวเลข; การ์ด KPI subtitle ถูก ellipsis จึงเช็ก arc ไม่ทับ content box ของ subtitle แทน
+- `scripts/check.mjs` `[18]` รอบแรก fail 3 checks: regex `flowEdges` (fixture ขาด `inverter` override ให้ `netW` ตรง) และ regex `dataset.hover*` ค้นใน `charts.js` แต่ตัวข้อมูลอยู่ใน `dataviz.js`; แก้ check ให้ตรงไฟล์จริง — ไม่มีการแก้ logic เกม
+
+**ข้อจำกัดตรง ๆ:** ภาพเป็น headless Chrome; การไหลของ particle อ่านค่าที่อัปเดตตอน `stepMinute` (ค่า relay `effectiveOn/drawW` เปลี่ยนตาม tick ถัดไป ไม่ทันทีตอนคลิก); tooltip/crosshair/pulse/arc เป็นการแสดงผลไม่เก็บลง save
+
+**ต่อไป:** อัปเดตเอกสาร + commit/push ตรวจ `git status`/`origin/main`/GitHub Actions/Pages; งานถัดไปตามแผนคือ S12 Cinematic Boot + Title Screen → S13 Store Kit & Trailer และ S3b → M4 → M5
+
 ## 2026-12-19 — Sprint S11: Data-viz Depth — เริ่มงาน + คิว (ยังไม่แก้โค้ดใน repo)
 
 **คิวงาน:** ผู้ใช้ขอให้เริ่ม S11 ตาม `docs/steam/GRAPHICS_PLAN.md` — กราฟเรืองแสง + power-flow diagram + arc gauge ที่ผูกค่าจริง พร้อม QA และภาพหน้าจอ; ผู้ใช้สั่งหยุดกลางทางแล้วขอให้ "นำความคืบหน้าล่าสุด และคิวขึ้น github ด่วน"

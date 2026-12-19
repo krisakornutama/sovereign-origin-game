@@ -38,11 +38,12 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 - **DoD:** 30fps step คงที่, frame time < ~6ms ที่ 1440×900 (วัดใน QA), 3 โหมดถ่าย screenshot ได้, QA `qa:cam` ตรวจว่าเวลา/อากาศ/วิกฤตเปลี่ยนภาพจริง, `qa:layout` ไม่ล้น, reduce-motion = ฉากนิ่ง
 - **ความเสี่ยง:** กลาง–สูง (งานวาดเยอะ) → แยก cache + วาดเฉพาะเมื่อ visible; ถ้าเกินเวลา ตัดโหมด THERMAL ไป S10b
 
-### S11 — Data-viz Depth (กราฟ/เกจ/แผนภาพการไหล)
+### S11 — Data-viz Depth (กราฟ/เกจ/แผนภาพการไหล) ✅ (2026-12-19, `feat(s11)`)
 - **ทำอะไร:** (1) กราฟ 24 ชม.: พื้นที่ไล่สีใต้เส้น, เส้นเรืองแสง, จุดหัวเส้น pulsing, crosshair ตามเมาส์แสดงค่าจริง, แถบเหตุการณ์ (crisis/blackout) เป็น marker บนแกนเวลา (2) **Power-flow diagram** แท็บ ENERGY: solar → charge controller → battery → loads → grid เป็นแผนภาพโหนด/เส้นที่ animated particles วิ่งตามค่ากำลัง Watt จริง (ทิศทาง/ความเร็ว/สีตามสถานะ) (3) เกจแบบวงโค้ง (arc gauge) สำหรับ SOC/RUNWAY/STRESS ในหน้า COMMAND/LIFE — วาดด้วย Canvas2D/SVG, ตัวเลขtabular
 - **เทคนิค:** Canvas2D + SVG, ค่าทั้งหมดจาก state
 - **DoD:** ตัวเลขในภาพ = ตัวเลขใน state (QA เทียบ), reduce-motion หยุด particles, layout 3 ขนาดผ่าน, screenshot อย่างน้อย 3 ภาพ
 - **ความเสี่ยง:** กลาง; การคำนวณพลังงานต้องใช้ค่าที่มีอยู่ (ห้ามเพิ่ม state ใหม่ ถ้าจำเป็นให้ derive จากของเดิม)
+- **สถานะ ✅ (2026-12-19, `feat(s11)`):** ส่งมอบแล้ว — `src/ui/dataviz.js` (`glowStroke`, `chartMarkers` จาก crisis/blackout จริง, hover crosshair + tooltip ตาม sample จริง, `flowEdges`/`drawPowerFlow` particles ตาม Watt จริง + reduce-motion นิ่ง, `drawArcGauge` SVG 270° สำหรับ RUNWAY/SOC/STRESS), `energy.js` overlay `flow-canvas` บน SVG เดิม + `frame()` เฉพาะแท็บ ENERGY, `qa:dataviz` 26/26 (`errors: []`), `check` 354/354, sim เลขเดิม; ภาพ `.qa/dataviz-*.png` (รวม 1280×800 และ 1920×1080)
 
 ### S12 — Cinematic Boot + Title Screen
 - **ทำอะไร:** boot sequence ~1.5–2.5 วินาที (ข้ามได้ด้วยคลิก/ปุ่ม): โลโก้ SVG วาดเส้น, grid sweep, บรรทัด system-check วิ่ง, ตัวอักษรโหลด, เสียง synth สั้น; หน้า Title/New Game overlay (เมื่อเปิดเกมครั้งแรกหรือกดเมนู): ฉากหลังเป็น silhouette ของ compound + แสงเรือง + ชื่อเกม + ปุ่ม NEW GAME / CONTINUE / SETTINGS
@@ -66,12 +67,12 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 |---|---|---|---|---|
 | 1 | S9 Motion System | ปานกลาง (ทำให้ทุกจอ "มีชีวิต") | ต่ำ | ต่ำ |
 | 2 | S10 CAM-01 Layered World | สูงมาก (ภาพจำของเกม) | สูง | กลาง–สูง |
-| 3 | S11 Data-viz Depth | สูง (พลังงาน/กราฟ คือหัวใจ management sim) | กลาง | กลาง |
+| 3 | S11 Data-viz Depth ✅ | สูง (พลังงาน/กราฟ คือหัวใจ management sim) | กลาง | กลาง |
 | 4 | S12 Cinematic Boot/Title | สูง (ความประทับใจแรก) | กลาง | กลาง |
 | 5 | S13 Store Kit & Trailer | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
 | (opt) | S14 WebGL backdrop | ต่ำ–กลาง | สูง | สูง |
 
-**ข้อแนะนำ:** ทำ S9 → S10 → S11 ก่อน แล้วเก็บภาพ screenshot ไปใช้ M4 (Coming Soon) ได้ทันที; S12 ทำก่อนเปิดร้านเพื่อ trailer; S13 ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้
+**ข้อแนะนำ:** ทำ S9 → S10 → S11 ก่อน แล้วเก็บภาพ screenshot ไปใช้ M4 (Coming Soon) ได้ทันที (**S9–S11 ส่งมอบแล้ว 2026-12-19**); S12 ทำก่อนเปิดร้านเพื่อ trailer; S13 ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้
 
 ---
 

@@ -109,6 +109,7 @@ const REQUIRED = [
   'src/ui/sentinel.js',
   'src/ui/cyberDepth.js',
   'src/ui/motion.js',
+  'src/ui/dataviz.js',
   'styles/cyber.css',
   'styles/fx.css',
   'tests/cyber.test.mjs',
@@ -686,6 +687,79 @@ const warUi = read('src/ui/warRoom.js'), mainUi = read('src/main.js'), i18nUi = 
 ok(/data-action="cam-mode"/.test(warUi) && /cycleCamMode\(\)/.test(warUi) && /effectiveCamMode\(camMode, daylight\)/.test(warUi) && /drawCctv\(refs\.cctv, state, nowMs, getCanvasTheme\(\), camMode\)/.test(warUi), 'warRoom.js has the cam-mode button, mode state, HUD mode text and passes the mode to drawCctv');
 ok(/case 'cam-mode'/.test(mainUi) && /cycleCamMode\(\)/.test(mainUi), 'main.js handles the cam-mode action without touching game state or save');
 ok(['auto','day','nv','thermal'].every((m) => i18nUi.includes('war.cctv.camMode.' + m)) && i18nUi.includes('war.cctv.modeThermal') && i18nUi.includes('war.cctv.subThermal'), 'i18n has TH/EN strings for all camera modes');
+
+// ── S11: Data-viz Depth ──
+console.log('\n[18] Data-viz Depth (S11 glow charts, markers, crosshair, power flow, arc gauges)');
+const dvSrc = read('src/ui/dataviz.js');
+const dv = await import('../src/ui/dataviz.js');
+const dvCharts = read('src/ui/charts.js');
+const dvEnergy = read('src/ui/energy.js');
+const dvCommand = read('src/ui/command.js');
+const dvLife = read('src/ui/lifeOps.js');
+const dvCss = read('styles/components.css');
+const dvFx = read('styles/fx.css');
+ok(['glowStroke','chartMarkers','chartHeadNorm','placeChartPulse','bindChartHover','setChartHover','flowEdges','drawPowerFlow','drawArcGauge','arcGaugeModel','arcGaugeSvg'].every((k) => typeof dv[k] === 'function') && typeof dv.ARC_SPECS === 'object' && typeof dv.FLOW_VIEW === 'object', 'dataviz.js exports the S11 helpers (glow, markers, hover, flow, arc)');
+const dvMk = dv.chartMarkers({
+  crisis: { log: [{ startedClock: 520 }, { startedClock: 480, resolvedClock: 500 }], active: { startedClock: 560 } },
+  alerts: [
+    { event_key: 'INVERTER_BLACKOUT', created_at: 540 },
+    { event_key: 'LOW_FOOD', created_at: 530 },
+    { titleKey: 'alert.blackout', created_at: 540 },
+  ],
+});
+ok(dvMk.length === 4 && dvMk.every((m, i) => i === 0 || m.t >= dvMk[i - 1].t) && dvMk.filter((m) => m.kind === 'crisis').length === 3 && dvMk.filter((m) => m.kind === 'blackout').length === 1, 'chartMarkers() derives sorted, de-duplicated crisis + blackout markers from crisis.log / crisis.active / INVERTER_BLACKOUT alerts');
+ok(dv.chartMarkers({}).length === 0 && dv.chartMarkers({ crisis: { log: [] }, alerts: [] }).length === 0, 'chartMarkers() is empty/safe for states without events');
+const dvA1 = dv.arcGaugeModel(45, dv.ARC_SPECS.runway), dvA2 = dv.arcGaugeModel(-5, dv.ARC_SPECS.soc), dvA3 = dv.arcGaugeModel(250, dv.ARC_SPECS.stress);
+ok(dv.ARC_SPECS.runway.max === 90 && dv.ARC_SPECS.runway.mark === 7 && dv.ARC_SPECS.soc.max === 100 && dv.ARC_SPECS.soc.mark === 10 && dv.ARC_SPECS.stress.max === 100, 'ARC_SPECS: RUNWAY 0–90 days (7d mark), SOC 0–100% (10% mark), STRESS 0–100');
+ok(Math.abs(dvA1.pct - 50) < 1e-9 && Math.abs(dvA1.markPct - (7 / 90) * 100) < 1e-9 && dvA2.clamped === 0 && dvA2.pct === 0 && Math.abs(dvA2.markPct - 10) < 1e-9 && dvA3.clamped === 100 && dvA3.pct === 100, 'arcGaugeModel clamps real values into the spec and computes mark percentages');
+const dvFake = (over = {}) => ({
+  energy: {
+    solarW: 1200, mpptW: 1164, netW: over.netW ?? 800,
+    inverter: { blackout: false, loadW: 364, ...(over.inverter || {}) },
+    relays: {
+      FREEZER: { effectiveOn: true, drawW: 120 },
+      WATER_PUMP: { effectiveOn: false, drawW: 0 },
+      AI_NODE: { effectiveOn: true, drawW: 280 },
+      CAMERAS: { effectiveOn: false, drawW: 0 },
+      LIGHTS: { effectiveOn: false, drawW: 0 },
+      ...(over.relays || {}),
+    },
+  },
+});
+const dvFe = dv.flowEdges(dvFake());
+const dvFeId = Object.fromEntries(dvFe.map((e) => [e.id, e]));
+ok(dvFe.length === 10 && dvFeId['solar-mppt'].active && dvFeId['mppt-batt'].active && dvFeId['batt-inv'].active && dvFeId['batt-inv'].dir === -1 && dvFeId['inv-bus'].active && dvFeId['relay-FREEZER'].active && dvFeId['relay-AI_NODE'].active && !dvFeId['relay-WATER_PUMP'].active, 'flowEdges() follows the real schematic: solar → MPPT → battery → inverter → bus → relay stubs');
+const dvFeMore = dv.flowEdges(dvFake({
+  netW: -400, inverter: { loadW: 1200 },
+  relays: {
+    FREEZER: { effectiveOn: true, drawW: 120 },
+    WATER_PUMP: { effectiveOn: true, drawW: 900 },
+    AI_NODE: { effectiveOn: true, drawW: 140 },
+  },
+}));
+const dvFeMoreId = Object.fromEntries(dvFeMore.map((e) => [e.id, e]));
+ok(dvFeMoreId['batt-inv'].dir === 1 && dvFeMoreId['batt-inv'].colorKey === 'discharge' && dvFeMoreId['mppt-batt'].active === false && dvFeMoreId['relay-WATER_PUMP'].speed > dvFeId['relay-FREEZER'].speed && dvFeMoreId['relay-WATER_PUMP'].count > dvFeId['relay-FREEZER'].count, 'flow direction / speed / particle count are derived from real netW + relay drawW (discharge vs charge)');
+const dvFeOff = dv.flowEdges(dvFake({
+  inverter: { blackout: true, loadW: 0 },
+  relays: { FREEZER: { effectiveOn: false, drawW: 0 }, AI_NODE: { effectiveOn: false, drawW: 0 } },
+}));
+ok(dvFeOff.every((e) => !e.active && e.count === 0), 'real inverter blackout stops every power-flow particle');
+ok(dv.FLOW_VIEW.w === 1280 && dv.FLOW_VIEW.h === 236 && JSON.stringify(dv.flowProject({ svgW: 1280, svgH: 236, offX: 0, offY: 0 }, 788, 32).map(Math.round)) === '[788,32]' && JSON.stringify(dv.flowProject({ svgW: 2560, svgH: 472, offX: 0, offY: 0 }, 788, 32).map(Math.round)) === '[1576,64]', 'flowProject() maps the 1280×236 SVG viewBox (xMidYMid meet) onto the overlay canvas');
+ok(/shadowBlur/.test(dvSrc) && /createRadialGradient/.test(dvSrc) && /withAlpha\(/.test(dvSrc) && /export function glowStroke\(ctx, buildPath, color/.test(dvSrc), 'glowStroke() paints a soft glow under a crisp core, particles use radial gradients, colours come from the theme');
+ok(/from '\.\/dataviz\.js'/.test(dvCharts) && /export function drawPowerChart\(canvas, history, state\)/.test(dvCharts) && /export function drawSocLoadChart\(canvas, history, state\)/.test(dvCharts), 'charts.js imports the dataviz helpers and takes real state in both 24h charts');
+ok((dvCharts.match(/glowStroke\(ctx,/g) || []).length >= 5 && /drawChartMarkers\(ctx, markers/.test(dvCharts) && /dataset\.markerKinds/.test(dvCharts) && /drawCrosshair\(ctx/.test(dvCharts) && /placeChartPulse\(canvas/.test(dvCharts) && /dataset\.hoverActive/.test(dvSrc) && /dataset\.hoverSolarW/.test(dvSrc) && /dataset\.hoverLoadW/.test(dvSrc) && /dataset\.hoverSoc/.test(dvSrc), 'both charts glow the series, draw real crisis/blackout markers, a hover crosshair on the real sample and a head pulse ring');
+ok(/class="flow-canvas"/.test(dvEnergy) && /drawPowerFlow\(cv, state, geom, nowMs, getCanvasTheme\(\)\)/.test(dvEnergy) && /return \{ update, submitRule, previewRuleForm, frame \}/.test(dvEnergy) && /drawPowerChart\(refs\.powerChart, E\.history \|\| \[\], state\)/.test(dvEnergy), 'ENERGY overlays a flow canvas on the existing SVG schematic and animates it from frame() with real state');
+ok(/dataset\.flowEdges/.test(dvSrc) && /dataset\.flowMode/.test(dvSrc) && /dataset\.flowParticles/.test(dvSrc) && /dataset\.flowReduced/.test(dvSrc) && /dataset\.flowWatts/.test(dvSrc), 'flow canvas exposes flowMode / flowEdges / flowWatts / flowParticles / flowReduced for QA');
+ok(/kpi-arc/.test(dvCommand) && /data-b="kpiRunwayArc"/.test(dvCommand) && /data-b="kpiBattArc"/.test(dvCommand) && /drawArcGauge\(refs\.kpiRunwayArc, runway, \{ \.\.\.ARC_SPECS\.runway/.test(dvCommand) && /drawArcGauge\(refs\.kpiBattArc, B\.soc, \{ \.\.\.ARC_SPECS\.soc/.test(dvCommand) && /drawSocLoadChart\(refs\.socChart, E\.history \|\| \[\], state\)/.test(dvCommand), 'COMMAND binds RUNWAY + SOC arc gauges to real state and passes state to the SOC/load chart');
+ok(/life-arc/.test(dvLife) && /data-b="stressArc"/.test(dvLife) && /drawArcGauge\(refs\.stressArc, o\.stress, \{ \.\.\.ARC_SPECS\.stress/.test(dvLife) && /dataset\.arcValue/.test(dvSrc) && /dataset\.arcPct/.test(dvSrc) && /dataset\.arcTone/.test(dvSrc), 'LIFE binds the STRESS arc gauge to real operator stress; arcs expose arcValue / arcTone / arcPct');
+ok(/--chart-marker-crisis:/.test(tokSrc) && /--chart-marker-blackout:/.test(tokSrc) && /\.chart-wrap \.chart-pulse \{/.test(dvCss) && /@keyframes chart-pulse/.test(dvCss) && /\.chart-wrap \.chart-tip \{/.test(dvCss) && /\.schematic-wrap \.flow-canvas \{/.test(dvCss) && /\.kpi-arc \{/.test(dvCss) && /\.life-arc \{/.test(dvCss) && /\.arc-gauge \.arc-val \{/.test(dvCss), 'CSS defines the pulse ring, hover tooltip, flow overlay and arc gauges; marker colours come from tokens');
+ok(/prefers-reduced-motion: reduce\) \{[\s\S]*?\.chart-wrap \.chart-pulse \{ animation: none/.test(dvFx) && /html\[data-reduce-motion='on'\] \.chart-wrap \.chart-pulse \{ animation: none/.test(dvFx) && (dvFx.match(/\.chart-wrap \.chart-pulse \{ animation: none/g) || []).length >= 2, 'reduce motion (OS + in-game) stops the chart pulse ring animation');
+const dvCssS11 = dvCss.slice(dvCss.indexOf('S11 Data-viz Depth'));
+ok(!/getContext\(['"]webgl|WebGLRenderingContext/.test(dvSrc) && !/url\(/.test(dvCssS11) && /reducedMotion\(\)/.test(dvSrc) && /if \(rm\) \{/.test(dvSrc), 'S11 uses only SVG / Canvas 2D / DOM / CSS (no WebGL, no raster url() assets) and honours reducedMotion()');
+const prec11 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec11.includes('./src/ui/dataviz.js'), 'sw.js PRECACHE includes ./src/ui/dataviz.js');
+const pkg11 = JSON.parse(read('package.json'));
+ok(pkg11.scripts && pkg11.scripts['qa:dataviz'] === 'node scripts/qa/run-dataviz.mjs' && existsSync(join(ROOT, 'scripts/qa/run-dataviz.mjs')), 'package.json qa:dataviz runs scripts/qa/run-dataviz.mjs');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

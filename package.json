@@ -24,7 +24,8 @@
     "qa:incident": "node scripts/qa/run-incident-zero.mjs",
     "qa:cyber-depth": "node scripts/qa/run-cyber-depth.mjs",
     "qa:motion": "node scripts/qa/run-motion.mjs",
-    "qa:cam": "node scripts/qa/run-cam.mjs"
+    "qa:cam": "node scripts/qa/run-cam.mjs",
+    "qa:dataviz": "node scripts/qa/run-dataviz.mjs"
   },
   "engines": {
     "node": ">=20"

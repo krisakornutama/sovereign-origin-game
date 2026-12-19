@@ -3,7 +3,19 @@
 // Each draw reads the canvas' CSS size and scales for devicePixelRatio.
 
 import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
+import { t } from '../i18n.js';
 import { easeOutCubic, reducedMotion } from './motion.js';
+import {
+  glowStroke,
+  chartMarkers,
+  chartHeadNorm,
+  placeChartPulse,
+  ensureChartTip,
+  bindChartHover,
+  setChartHover,
+} from './dataviz.js';
+
+export { setChartHover };
 
 const MONO = '"Cascadia Mono", "SF Mono", Consolas, "Courier New", monospace';
 
@@ -20,6 +32,8 @@ const THEME_VARS = {
   load2: '--chart-load-2',
   soc: '--chart-soc',
   danger: '--chart-danger',
+  markerCrisis: '--chart-marker-crisis',
+  markerBlackout: '--chart-marker-blackout',
   // CAM-01 daylight
   daySkyTop: '--cam-day-sky-top',
   daySkyMid: '--cam-day-sky-mid',
@@ -286,10 +300,97 @@ function movingAverage(values, radius = 3) {
   return out;
 }
 
+// ── S11: chart overlays (real event markers, hover crosshair, tooltip, head pulse) ──
+function chartTipHtml(s) {
+  const stamp = s.t < 0 ? `${t('chart.tip.pre')} · ${fmtHM(s.t)}` : `D${dayOf(s.t)} · ${fmtHM(s.t)}`;
+  return (
+    `<span class="tip-time">${stamp}</span>` +
+    `<span class="tip-row tip-solar"><i></i>${t('energy.chart.solar')}<b>${Math.round(s.solarW)} W</b></span>` +
+    `<span class="tip-row tip-load"><i></i>${t('energy.chart.load')}<b>${Math.round(s.loadW)} W</b></span>` +
+    `<span class="tip-row tip-soc"><i></i>${t('cmd.chart.soc')}<b>${Number(s.soc).toFixed(1)}%</b></span>`
+  );
+}
+
+function windowMarkers(state, t0, t1) {
+  return chartMarkers(state).filter((m) => m.t >= t0 && m.t <= t1);
+}
+
+function exposeMarkers(canvas, markers) {
+  const kinds = [...new Set(markers.map((m) => m.kind))];
+  canvas.dataset.markers = String(markers.length);
+  canvas.dataset.markerKinds = kinds.join(',');
+  canvas.dataset.markerCrisis = String(markers.filter((m) => m.kind === 'crisis').length);
+  canvas.dataset.markerBlackout = String(markers.filter((m) => m.kind === 'blackout').length);
+}
+
+/** Dashed vertical event markers: amber flag = crisis, crimson flag = blackout (colours from theme). */
+function drawChartMarkers(ctx, markers, X, top, height, T) {
+  for (const m of markers) {
+    const x = X(m.t);
+    const color = m.kind === 'blackout' ? T.markerBlackout : T.markerCrisis;
+    if (!color) continue;
+    ctx.save();
+    ctx.strokeStyle = withA(color, 0.62);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, top);
+    ctx.lineTo(x + 0.5, top + height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, top);
+    ctx.lineTo(x + 4, top);
+    ctx.lineTo(x, top + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** Crosshair + glowing sample dots for the real history sample under the pointer. */
+function drawCrosshair(ctx, canvas, history, X, top, height, series, T) {
+  if (canvas.dataset.hoverActive !== '1') return;
+  const idx = Number(canvas.dataset.hoverIndex);
+  const s = history[idx];
+  if (!s) return;
+  const x = X(s.t);
+  ctx.save();
+  ctx.strokeStyle = withA(T.axis, 0.7);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(x + 0.5, top);
+  ctx.lineTo(x + 0.5, top + height);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const sp of series) {
+    if (!sp) continue;
+    const y = sp.y(idx, s);
+    if (!Number.isFinite(y)) continue;
+    ctx.fillStyle = sp.color;
+    ctx.shadowColor = sp.color;
+    ctx.shadowBlur = 9;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function bindChartModel(canvas, model) {
+  model.tip = ensureChartTip(canvas.parentElement);
+  model.tipHtml = chartTipHtml;
+  bindChartHover(canvas, model);
+}
+
 /**
  * 24h Solar vs Load chart with an SOC overlay on the right axis (ENERGY tab).
  */
-export function drawPowerChart(canvas, history) {
+export function drawPowerChart(canvas, history, state) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
   const rev = beginReveal(canvas);
@@ -343,7 +444,12 @@ export function drawPowerChart(canvas, history) {
     ctx.fillText(fmtTick(t), Math.min(Math.max(x, padL + 22), padL + pw - 22), padT + ph + 6);
   }
 
-  // solar area + line
+  // S11: real event markers (crisis / blackout) drawn behind the glowing series
+  const markers = windowMarkers(state, t0, t1);
+  exposeMarkers(canvas, markers);
+  drawChartMarkers(ctx, markers, X, padT, ph, T);
+
+  // solar area + glowing lines
   ctx.save();
   ctx.beginPath();
   ctx.rect(padL, padT, pw * rev.p, ph);
@@ -364,62 +470,76 @@ export function drawPowerChart(canvas, history) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  ctx.beginPath();
-  history.forEach((p, i) => {
-    const x = X(p.t);
-    const y = Y(p.solarW);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = T.solar2;
-  ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'miter';
-  ctx.stroke();
+  glowStroke(ctx, (c) => {
+    history.forEach((p, i) => {
+      const x = X(p.t);
+      const y = Y(p.solarW);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+  }, T.solar2, { width: 1.6, blur: 9 });
 
   // load line (smoothed 7-sample moving average to remove freezer thermostat sawtooth)
-  ctx.beginPath();
-  history.forEach((p, i) => {
-    const x = X(p.t);
-    const y = Y(loadSeries[i]);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = T.load2;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+  glowStroke(ctx, (c) => {
+    history.forEach((p, i) => {
+      const x = X(p.t);
+      const y = Y(loadSeries[i]);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+  }, T.load2, { width: 1.6, blur: 8 });
 
   // SOC line (right axis)
-  ctx.beginPath();
-  history.forEach((p, i) => {
-    const x = X(p.t);
-    const y = Ys(p.soc);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = T.soc;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+  glowStroke(ctx, (c) => {
+    history.forEach((p, i) => {
+      const x = X(p.t);
+      const y = Ys(p.soc);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+  }, T.soc, { width: 1.6, blur: 8 });
   ctx.restore();
   if (rev.p < 1) drawRevealHead(ctx, T.load2, padL + pw * rev.p, padT, ph);
 
-  // end markers (square, no glow)
+  // end markers (glowing squares at the latest real sample)
   const last = history[history.length - 1];
   const marks = [
     { y: Y(last.solarW), c: T.solar2 },
     { y: Y(loadSeries[loadSeries.length - 1]), c: T.load2 },
     { y: Ys(last.soc), c: T.soc },
   ];
+  ctx.save();
   for (const m of marks) {
     ctx.fillStyle = m.c;
+    ctx.shadowColor = m.c;
+    ctx.shadowBlur = 10;
     ctx.fillRect(X(last.t) - 2.5, m.y - 2.5, 5, 5);
   }
-  if (!rev.done) scheduleReveal(canvas, () => drawPowerChart(canvas, history));
+  ctx.restore();
+
+  // S11: hover crosshair tied to the real sample under the mouse
+  drawCrosshair(ctx, canvas, history, X, padT, ph, [
+    { color: T.solar2, y: (i, s) => Y(s.solarW) },
+    { color: T.load2, y: (i) => Y(loadSeries[i]) },
+    { color: T.soc, y: (i, s) => Ys(s.soc) },
+  ], T);
+
+  // S11: DOM pulse ring at the real solar head + hover/tooltip binding
+  const norm = chartHeadNorm(history, { w, h, padL, padT, pw, ph, t0, t1, yOf: (p) => Y(p.solarW) });
+  placeChartPulse(canvas, norm, T.solar2);
+  bindChartModel(canvas, {
+    history, padL, pw, t0, t1,
+    onHover: () => drawPowerChart(canvas, history, state),
+    onLeave: () => drawPowerChart(canvas, history, state),
+  });
+
+  if (!rev.done) scheduleReveal(canvas, () => drawPowerChart(canvas, history, state));
 }
 
 /**
  * 24h SOC (emerald, left 0-100%) + Load (cyan area, right kW) chart for COMMAND.
  */
-export function drawSocLoadChart(canvas, history) {
+export function drawSocLoadChart(canvas, history, state) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;
   const rev = beginReveal(canvas);
@@ -470,6 +590,11 @@ export function drawSocLoadChart(canvas, history) {
     ctx.fillText(fmtTick(t), Math.min(Math.max(x, padL + 22), padL + pw - 22), padT + ph + 6);
   }
 
+  // S11: real event markers (crisis / blackout) drawn behind the glowing series
+  const markers = windowMarkers(state, t0, t1);
+  exposeMarkers(canvas, markers);
+  drawChartMarkers(ctx, markers, X, padT, ph, T);
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(padL, padT, pw * rev.p, ph);
@@ -491,16 +616,14 @@ export function drawSocLoadChart(canvas, history) {
   lg.addColorStop(1, withA(T.load, 0.01));
   ctx.fillStyle = lg;
   ctx.fill();
-  ctx.beginPath();
-  history.forEach((p, i) => {
-    const x = X(p.t);
-    const y = Yw(loadSeries[i]);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = T.load2;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
+  glowStroke(ctx, (c) => {
+    history.forEach((p, i) => {
+      const x = X(p.t);
+      const y = Yw(loadSeries[i]);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+  }, T.load2, { width: 1.4, blur: 8 });
 
   // SOC area + line (emerald)
   ctx.beginPath();
@@ -519,16 +642,14 @@ export function drawSocLoadChart(canvas, history) {
   ctx.fillStyle = eg;
   ctx.fill();
 
-  ctx.beginPath();
-  history.forEach((p, i) => {
-    const x = X(p.t);
-    const y = Ys(p.soc);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = T.soc;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+  glowStroke(ctx, (c) => {
+    history.forEach((p, i) => {
+      const x = X(p.t);
+      const y = Ys(p.soc);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+  }, T.soc, { width: 1.8, blur: 9 });
 
   // 10% cut-off reference line
   const y10 = Ys(10);
@@ -544,11 +665,32 @@ export function drawSocLoadChart(canvas, history) {
   if (rev.p < 1) drawRevealHead(ctx, T.soc, padL + pw * rev.p, padT, ph);
 
   const last = history[history.length - 1];
-  for (const [x, y, col] of [[X(last.t), Ys(last.soc), T.soc], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), T.load2]]) {
+  const endMarks = [[X(last.t), Ys(last.soc), T.soc], [X(last.t), Yw(loadSeries[loadSeries.length - 1]), T.load2]];
+  ctx.save();
+  for (const [x, y, col] of endMarks) {
     ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 10;
     ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
   }
-  if (!rev.done) scheduleReveal(canvas, () => drawSocLoadChart(canvas, history));
+  ctx.restore();
+
+  // S11: hover crosshair tied to the real sample under the mouse
+  drawCrosshair(ctx, canvas, history, X, padT, ph, [
+    { color: T.load2, y: (i) => Yw(loadSeries[i]) },
+    { color: T.soc, y: (i, s) => Ys(s.soc) },
+  ], T);
+
+  // S11: DOM pulse ring at the real SOC head + hover/tooltip binding
+  const norm = chartHeadNorm(history, { w, h, padL, padT, pw, ph, t0, t1, yOf: (p) => Ys(p.soc) });
+  placeChartPulse(canvas, norm, T.soc);
+  bindChartModel(canvas, {
+    history, padL, pw, t0, t1,
+    onHover: () => drawSocLoadChart(canvas, history, state),
+    onLeave: () => drawSocLoadChart(canvas, history, state),
+  });
+
+  if (!rev.done) scheduleReveal(canvas, () => drawSocLoadChart(canvas, history, state));
 }
 
 /** Stable pseudo-random from an integer (for rain / noise patterns). */

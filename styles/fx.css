@@ -194,6 +194,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   body::before, .war-view-cyber .card-head::after { animation: none; }
+  .chart-wrap .chart-pulse { animation: none; transform: none; opacity: 0.9; }
 }
 html[data-reduce-motion='on'] body::before,
 html[data-reduce-motion='on'] .war-view-cyber .card-head::after { animation: none; }
+html[data-reduce-motion='on'] .chart-wrap .chart-pulse { animation: none; transform: none; opacity: 0.9; }

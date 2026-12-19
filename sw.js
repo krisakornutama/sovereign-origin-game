@@ -52,6 +52,7 @@ const PRECACHE = [
   './src/ui/motion.js',
   './src/ui/sentinel.js',
   './src/ui/cyberDepth.js',
+  './src/ui/dataviz.js',
   './src/ui/shell.js',
   './src/ui/warRoom.js',
 ];

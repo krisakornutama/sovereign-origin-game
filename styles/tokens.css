@@ -80,6 +80,8 @@
   --chart-load-2: #82b3c6;
   --chart-soc: #7fb78f;
   --chart-danger: rgba(185, 87, 87, 0.65);
+  --chart-marker-crisis: #d4af69;
+  --chart-marker-blackout: #c25b5b;
 
   /* ── Canvas Theme Bridge: CAM-01 feed (src/ui/charts.js, driven by warRoom.js) ── */
   --cam-day-sky-top: #6c7f8c;

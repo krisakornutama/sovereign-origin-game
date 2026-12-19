@@ -130,6 +130,7 @@ const DICT = {
   'cmd.chart.sub': ['ROLLING 24H WINDOW · 10-MIN SAMPLES', 'ROLLING 24H WINDOW · 10-MIN SAMPLES'],
   'cmd.chart.soc': ['BATT SOC', 'BATT SOC'],
   'cmd.chart.load': ['LOAD', 'LOAD'],
+  'chart.tip.pre': ['ก่อนเริ่ม', 'PRE'],
   'cmd.stat.net': ['NET ENERGY', 'NET ENERGY'],
   'cmd.stat.peakSolar': ['PEAK SOLAR', 'PEAK SOLAR'],
   'cmd.stat.peakLoad': ['PEAK LOAD', 'PEAK LOAD'],

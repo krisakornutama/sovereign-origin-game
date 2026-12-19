@@ -8,6 +8,7 @@ import { alertFeedAlerts } from '../alerts.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 import { animateNumber } from './motion.js';
+import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 
 const RELAY_KEYS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
 
@@ -17,15 +18,17 @@ export function createCommand(container, ctx) {
   container.innerHTML = `
     <div class="cmd-left">
       <div class="cmd-kpis">
-        <div class="kpi" data-b="kpiRunway">
+        <div class="kpi has-arc" data-b="kpiRunway">
           <div class="kpi-label"><span>${t('cmd.kpi.runway')}</span>${icon('target')}</div>
           <div class="kpi-value-row"><span class="kpi-value" data-b="kpiRunwayVal">–</span><span class="kpi-unit">${t('top.dayUnit')}</span></div>
           <div class="kpi-sub" data-b="kpiRunwaySub"></div>
+          <span class="kpi-arc" data-b="kpiRunwayArc">${arcGaugeSvg()}</span>
         </div>
-        <div class="kpi" data-b="kpiBatt">
+        <div class="kpi has-arc" data-b="kpiBatt">
           <div class="kpi-label"><span>${t('cmd.kpi.battery')}</span>${icon('battery')}</div>
           <div class="kpi-value-row"><span class="kpi-value" data-b="kpiBattVal">–</span><span class="kpi-unit">%</span></div>
           <div class="kpi-sub" data-b="kpiBattSub"></div>
+          <span class="kpi-arc" data-b="kpiBattArc">${arcGaugeSvg()}</span>
         </div>
         <div class="kpi" data-b="kpiFreezer">
           <div class="kpi-label"><span>${t('cmd.kpi.freezer')}</span>${icon('snow')}</div>
@@ -134,9 +137,11 @@ export function createCommand(container, ctx) {
     kpiRunway: $('[data-b="kpiRunway"]'),
     kpiRunwayVal: $('[data-b="kpiRunwayVal"]'),
     kpiRunwaySub: $('[data-b="kpiRunwaySub"]'),
+    kpiRunwayArc: $('[data-b="kpiRunwayArc"]'),
     kpiBatt: $('[data-b="kpiBatt"]'),
     kpiBattVal: $('[data-b="kpiBattVal"]'),
     kpiBattSub: $('[data-b="kpiBattSub"]'),
+    kpiBattArc: $('[data-b="kpiBattArc"]'),
     kpiFreezer: $('[data-b="kpiFreezer"]'),
     kpiFreezerVal: $('[data-b="kpiFreezerVal"]'),
     kpiFreezerSub: $('[data-b="kpiFreezerSub"]'),
@@ -177,7 +182,7 @@ export function createCommand(container, ctx) {
   const knowledge = (seed && seed.knowledge) || [];
 
   function setKpiClass(el, cls) {
-    el.className = `kpi ${cls}`;
+    el.className = `kpi ${el.querySelector('.kpi-arc') ? 'has-arc ' : ''}${cls}`;
   }
 
   function renderFeed(state) {
@@ -253,13 +258,17 @@ export function createCommand(container, ctx) {
     // ── KPI: runway ──
     const runway = computeRunway(state);
     animateNumber(refs.kpiRunwayVal, runway, (v) => `${v.toFixed(1)}`);
-    setKpiClass(refs.kpiRunway, runway < 7 ? 'is-crimson' : runway < 14 ? 'is-amber' : 'is-emerald');
+    const runwayTone = runway < 7 ? 'crimson' : runway < 14 ? 'amber' : 'emerald';
+    setKpiClass(refs.kpiRunway, `is-${runwayTone}`);
     refs.kpiRunwaySub.textContent = `${fmtKcalShort(food.kcalDry)} + ${fmtKcalShort(food.kcalFresh)} kcal`;
+    drawArcGauge(refs.kpiRunwayArc, runway, { ...ARC_SPECS.runway, tone: runwayTone });
 
     // ── KPI: battery ──
     animateNumber(refs.kpiBattVal, B.soc, (v) => `${Math.round(v)}`);
+    const battTone = inv.blackout || B.soc < 20 ? 'crimson' : B.soc < 40 ? 'amber' : 'emerald';
     setKpiClass(refs.kpiBatt, inv.blackout || B.soc < 20 ? 'is-crimson' : B.soc < 35 ? 'is-amber' : E.netW > 20 ? 'is-emerald' : 'is-cyan');
     refs.kpiBattSub.textContent = `${Math.round(E.solarW)}W ☀ · ${Math.round(inv.loadW)}W ⚡ · ${E.netW >= 0 ? '+' : ''}${Math.round(E.netW)}W`;
+    drawArcGauge(refs.kpiBattArc, B.soc, { ...ARC_SPECS.soc, tone: battTone });
 
     // ── KPI: freezer ──
     animateNumber(refs.kpiFreezerVal, F.tempC, (v) => v.toFixed(1));
@@ -286,7 +295,7 @@ export function createCommand(container, ctx) {
     const chartKey = `${state.clockMin}|${Math.round(rect.width)}x${Math.round(rect.height)}|${lang()}`;
     if (rect.width > 40 && chartKey !== lastChartKey) {
       lastChartKey = chartKey;
-      drawSocLoadChart(refs.socChart, E.history || []);
+      drawSocLoadChart(refs.socChart, E.history || [], state);
     }
 
     // ── quick override buttons ──

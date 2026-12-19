@@ -15,7 +15,8 @@ import {
   RULE_ACTION_TYPES,
 } from '../rules.js';
 import { previewRule } from '../rulePreview.js';
-import { chartStats, drawPowerChart } from './charts.js';
+import { chartStats, drawPowerChart, getCanvasTheme } from './charts.js';
+import { drawPowerFlow } from './dataviz.js';
 import { icon, esc } from './dom.js';
 
 const RELAY_KEYS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
@@ -138,7 +139,7 @@ export function createEnergy(container, ctx) {
           <span class="chip is-emerald" data-b="invChip"><span class="dot"></span><span data-b="invChipText">ONLINE</span></span>
         </div>
       </div>
-      <div class="schematic-wrap" data-b="schematicWrap">${schematicSvg}</div>
+      <div class="schematic-wrap" data-b="schematicWrap">${schematicSvg}<canvas class="flow-canvas" data-b="flowCanvas" aria-hidden="true"></canvas></div>
     </section>
 
     <div class="energy-bottom">
@@ -270,6 +271,8 @@ export function createEnergy(container, ctx) {
     eStatNet: $('[data-b="eStatNet"]'),
     eStatPeakSolar: $('[data-b="eStatPeakSolar"]'),
     eStatPeakLoad: $('[data-b="eStatPeakLoad"]'),
+    flowCanvas: $('[data-b="flowCanvas"]'),
+    schematicSvg: $('.schematic-svg'),
   };
   const relayRefs = {};
   for (const key of RELAY_KEYS) {
@@ -520,9 +523,21 @@ export function createEnergy(container, ctx) {
     const key = `${state.clockMin}|${Math.round(rect.width)}x${Math.round(rect.height)}|${getLang()}`;
     if (rect.width > 40 && key !== lastChartKey) {
       lastChartKey = key;
-      drawPowerChart(refs.powerChart, E.history || []);
+      drawPowerChart(refs.powerChart, E.history || [], state);
     }
   }
 
-  return { update, submitRule, previewRuleForm };
+  // S11: power-flow particles over the SVG schematic — main.js only calls frame() for the active tab.
+  function frame(state, nowMs) {
+    const cv = refs.flowCanvas;
+    const svg = refs.schematicSvg;
+    if (!cv || !svg) return;
+    const cr = cv.getBoundingClientRect();
+    if (cr.width < 60 || cr.height < 40) return;
+    const sr = svg.getBoundingClientRect();
+    const geom = { w: cr.width, h: cr.height, svgW: sr.width, svgH: sr.height, offX: sr.left - cr.left, offY: sr.top - cr.top };
+    drawPowerFlow(cv, state, geom, nowMs, getCanvasTheme());
+  }
+
+  return { update, submitRule, previewRuleForm, frame };
 }

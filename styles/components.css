@@ -933,3 +933,115 @@
   .plot-sub { font-size: 9px; line-height: 1.25; }
   .plot-eta { font-size: 9px; }
 }
+
+/* ── S11 Data-viz Depth: chart glow, crosshair/tooltip, markers, power-flow overlay, arc gauges ── */
+.chart-wrap canvas { cursor: crosshair; }
+.chart-wrap .chart-pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pulse-c, var(--chart-solar-2));
+  box-shadow: 0 0 10px var(--pulse-c, var(--chart-solar-2));
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 2;
+  animation: chart-pulse 1.9s var(--ease-out) infinite;
+}
+@keyframes chart-pulse {
+  0% { transform: scale(0.5); opacity: 0.95; }
+  70% { transform: scale(1.8); opacity: 0; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.chart-wrap .chart-tip {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 108px;
+  padding: 5px 8px 6px;
+  border: 1px solid var(--line-strong);
+  border-left: 2px solid var(--cyan);
+  background: rgba(9, 13, 19, 0.94);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 14px rgba(56, 189, 248, 0.14);
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+}
+.chart-wrap .chart-tip.is-on { display: flex; }
+.chart-tip .tip-time { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-dim); margin-bottom: 1px; }
+.chart-tip .tip-row { display: flex; align-items: center; gap: 5px; }
+.chart-tip .tip-row i { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.chart-tip .tip-row b { margin-left: auto; padding-left: 12px; font-weight: 700; }
+.chart-tip .tip-solar i { background: var(--chart-solar-2); box-shadow: 0 0 6px var(--chart-solar-2); }
+.chart-tip .tip-solar b { color: var(--chart-solar-2); }
+.chart-tip .tip-load i { background: var(--chart-load-2); box-shadow: 0 0 6px var(--chart-load-2); }
+.chart-tip .tip-load b { color: var(--chart-load-2); }
+.chart-tip .tip-soc i { background: var(--chart-soc); box-shadow: 0 0 6px var(--chart-soc); }
+.chart-tip .tip-soc b { color: var(--chart-soc); }
+
+/* power-flow particle canvas overlaid on the existing ENERGY SVG schematic */
+.schematic-wrap .flow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* arc gauges (SVG dashed stroke; colours from tokens) */
+.arc-gauge { display: block; width: 100%; height: 100%; overflow: visible; }
+.arc-gauge .arc-track { fill: none; stroke: var(--line-soft); stroke-width: 5; stroke-linecap: round; }
+.arc-gauge .arc-val {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-linecap: round;
+  color: var(--emerald);
+  filter: drop-shadow(0 0 3px currentColor);
+  transition: stroke-dasharray var(--m-slow) var(--ease-out);
+}
+.arc-gauge[data-tone='amber'] .arc-val { color: var(--amber); }
+.arc-gauge[data-tone='crimson'] .arc-val { color: var(--crimson); }
+.arc-gauge[data-tone='cyan'] .arc-val { color: var(--cyan); }
+.arc-gauge .arc-mark { stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; }
+.kpi-arc {
+  position: absolute;
+  right: 8px;
+  bottom: 9px;
+  width: 38px;
+  height: 38px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.95;
+}
+.kpi.has-arc .kpi-sub { padding-right: 36px; }
+.life-arc {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.life-arc .arc-gauge { position: absolute; inset: 0; }
+.life-arc-val {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-2);
+}

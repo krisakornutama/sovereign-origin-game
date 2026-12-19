@@ -9,6 +9,7 @@ import { isOperationallyImpaired } from '../events.js';
 import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability } from '../simulation.js';
 import { ACHIEVEMENTS, isUnlocked, unlockedCount } from '../achievements.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
+import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
 const SKILL_ICON = { solar: 'energy', soil: 'farm', cold: 'snow', crisis: 'critical' };
@@ -21,7 +22,7 @@ export function createLifeOps(container, ctx) {
           <div class="card-title">${t('life.wellbeing.title')}</div>
           <div class="card-sub">${t('life.wellbeing.sub')}</div>
         </div>
-        <div class="card-tools">${icon('heart')}</div>
+        <div class="card-tools"><span class="life-arc" data-b="stressArc" title="${esc(t('life.stress'))}">${arcGaugeSvg()}<b class="life-arc-val" data-b="stressArcVal">–</b></span></div>
       </div>
       <div class="card-body">
         <div class="meter-row">
@@ -203,6 +204,8 @@ export function createLifeOps(container, ctx) {
     mFocusVal: $('[data-b="mFocusVal"]'),
     mStressBar: $('[data-b="mStressBar"]'),
     mStressVal: $('[data-b="mStressVal"]'),
+    stressArc: $('[data-b="stressArc"]'),
+    stressArcVal: $('[data-b="stressArcVal"]'),
     mSleepBar: $('[data-b="mSleepBar"]'),
     mSleepVal: $('[data-b="mSleepVal"]'),
     studyBtn: $('[data-b="studyBtn"]'),
@@ -282,6 +285,9 @@ export function createLifeOps(container, ctx) {
     refs.mStressVal.textContent = `${Math.round(o.stress)}%${o.stress >= 70 ? ' ⚠' : ''}`;
     refs.mStressVal.className = `meter-val ${o.stress >= 70 ? 'c-crimson' : ''}`;
     refs.mStressVal.title = o.stress >= 70 ? t('life.stressWarn') : '';
+    const stressTone = o.stress >= 70 ? 'crimson' : o.stress >= 45 ? 'amber' : 'emerald';
+    drawArcGauge(refs.stressArc, o.stress, { ...ARC_SPECS.stress, tone: stressTone });
+    refs.stressArcVal.textContent = String(Math.round(o.stress));
     setBar(refs.mSleepBar, (o.sleepDebtH / 10) * 100, o.sleepDebtH >= 5 ? 'is-crimson' : o.sleepDebtH >= 2.5 ? 'is-amber' : 'is-cyan');
     refs.mSleepVal.textContent = t('life.sleepVal', { h: o.sleepDebtH.toFixed(1) });
 

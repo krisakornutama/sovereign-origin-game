@@ -123,7 +123,7 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Sovereign Origin OS — dev server running`);
+  console.log(`OUTPOST 90 — dev server running`);
   console.log(`  local:  http://localhost:${PORT}/`);
   console.log(`  root:   ${ROOT}`);
   console.log(`  stop:   Ctrl+C`);

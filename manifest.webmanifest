@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Sovereign Origin OS",
-  "short_name": "Sovereign Origin",
-  "description": "Diegetic OS survival-simulation dashboard: solar + battery microgrid, freezer cold chain, farm beds, alert fanout, local AI node and operator wellbeing. Offline-first, zero dependencies.",
+  "name": "OUTPOST 90",
+  "short_name": "OUTPOST 90",
+  "description": "OUTPOST 90 — diegetic OS survival-simulation dashboard: solar + battery microgrid, freezer cold chain, farm beds, alert fanout, local AI node and operator wellbeing. Survive 90 days, offline-first, zero dependencies.",
   "lang": "th",
   "dir": "ltr",
   "start_url": "./",

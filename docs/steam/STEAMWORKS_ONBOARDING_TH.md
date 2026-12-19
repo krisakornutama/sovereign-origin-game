@@ -1,4 +1,4 @@
-# คู่มือ Steamworks + SteamPipe (ภาษาไทย) — Sovereign Origin OS
+# คู่มือ Steamworks + SteamPipe (ภาษาไทย) — OUTPOST 90
 
 > เอกสารนี้สำหรับเจ้าของโปรเจกต์ อ่านแบบไม่ต้องรู้เรื่อง Steam มาก่อน
 > อัปเดต: 2026-12-19 · สถานะ: **ยังไม่ได้สร้างบัญชี Steamworks** — ทำขั้นที่ 1–3 ด้วยตัวเอง แล้วส่ง **App ID** ให้ผู้พัฒนาเพื่อทำขั้นที่ 4–7 ต่อ
@@ -43,15 +43,15 @@
 ## 3. สร้าง App + Depot (หลังอนุมัติบัญชี)
 
 1. Steamworks → **Games & Applications** → **Create New Application**
-   - ชื่อ: `Sovereign Origin OS` (เปลี่ยนได้ภายหลัง)
+   - ชื่อ: `OUTPOST 90` (Sovereign Origin OS เป็นชื่อ OS ในเกม; เปลี่ยนใน Steamworks ได้ก่อน launch)
    - ประเภท: **Game**
    - ระบบจะออก **App ID** ตัวเลข เช่น `1234567`
 2. เข้าแอป → **SteamPipe → Depots** → **Create New Depot**
-   - ตั้งชื่อ `Sovereign Origin OS Windows x64`
+   - ตั้งชื่อ `OUTPOST 90 Windows x64`
    - ผูก Operating System: **Windows**
    - ระบบจะออก **Depot ID** ตัวเลข เช่น `1234568`
 3. ตั้ง **Launch Options** (SteamPipe → Installation → Launch Options)
-   - Executable: `Sovereign Origin OS.exe`
+   - Executable: `OUTPOST 90.exe`
    - OS: Windows · 32-bit? **ไม่ต้อง** (เป็น x64)
 4. **ส่งข้อมูลกลับมาให้ผู้พัฒนา:** `App ID` + `Depot ID`
 

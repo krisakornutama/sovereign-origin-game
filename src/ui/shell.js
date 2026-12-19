@@ -95,7 +95,7 @@ export function createShell({ actions }) {
   topbar.innerHTML = `
     <div class="tb-brand">
       <span class="c-cyan">${icon('logo')}</span>
-      <span class="tb-title">SOVEREIGN ORIGIN</span>
+      <span class="tb-title">SOVEREIGN ORIGIN OS</span>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-clock"><span data-b="day">DAY 01</span> · <span data-b="hm">06:00</span></div>

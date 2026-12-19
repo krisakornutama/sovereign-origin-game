@@ -57,7 +57,7 @@
     <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
     <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
   </g>
-    <text x="136" y="64" font-family="Consolas, 'Courier New', monospace" font-size="9.5" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="2.6" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
-    <text x="134" y="104" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="1.6" opacity="1">SOVEREIGN</text>
-    <text x="134" y="136" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="1.6" opacity="1">ORIGIN OS</text>
-    <line x1="136" y1="150" x2="420" y2="150" stroke="#67e8f9" stroke-opacity="0.35" stroke-width="1.5"/></svg>
+    <text x="136" y="58" font-family="Consolas, 'Courier New', monospace" font-size="9" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="2.2" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
+    <text x="134" y="104" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="38" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="2" opacity="1">OUTPOST 90</text>
+    <text x="136" y="132" font-family="Consolas, 'Courier New', monospace" font-size="11.5" font-weight="600" fill="#a5f3fc" text-anchor="start" letter-spacing="1.2" opacity="0.92">SOVEREIGN ORIGIN OS</text>
+    <line x1="136" y1="148" x2="420" y2="148" stroke="#67e8f9" stroke-opacity="0.35" stroke-width="1.5"/></svg>

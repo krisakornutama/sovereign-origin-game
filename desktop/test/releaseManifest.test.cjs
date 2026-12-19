@@ -25,17 +25,17 @@ test('release-manifest: sha256File matches known SHA-256 and renderSha256Sums us
 test('release-manifest: picks only setup/portable exe artifacts', async () => {
   const { pickReleaseArtifacts } = await import('../scripts/release-manifest.mjs');
   const picked = pickReleaseArtifacts([
-    'Sovereign-Origin-OS-0.1.0-win-x64-setup.exe',
-    'Sovereign-Origin-OS-0.1.0-win-x64-portable.exe',
-    'Sovereign-Origin-OS-0.1.0-win-x64-setup.exe.blockmap',
+    'Outpost-90-0.1.0-win-x64-setup.exe',
+    'Outpost-90-0.1.0-win-x64-portable.exe',
+    'Outpost-90-0.1.0-win-x64-setup.exe.blockmap',
     'latest.yml',
     'builder-debug.yml',
     'win-unpacked',
-    'Sovereign-Origin-OS-0.1.0-win-x64-portable.zip',
+    'Outpost-90-0.1.0-win-x64-portable.zip',
   ]);
   assert.deepEqual(picked, [
-    'Sovereign-Origin-OS-0.1.0-win-x64-portable.exe',
-    'Sovereign-Origin-OS-0.1.0-win-x64-setup.exe',
+    'Outpost-90-0.1.0-win-x64-portable.exe',
+    'Outpost-90-0.1.0-win-x64-setup.exe',
   ]);
 });
 
@@ -53,7 +53,7 @@ test('release-manifest: buildManifest has format, version, commit, dirty flag, t
   });
   assert.equal(manifest.format, 'sovereign-origin-release-manifest');
   assert.equal(manifest.formatVersion, 1);
-  assert.equal(manifest.productName, 'Sovereign Origin OS');
+  assert.equal(manifest.productName, 'OUTPOST 90');
   assert.equal(manifest.version, '0.1.0');
   assert.equal(manifest.commit, 'abc123');
   assert.equal(manifest.dirty, true);

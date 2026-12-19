@@ -1,4 +1,4 @@
-# Steam Launch Checklist — Sovereign Origin OS
+# Steam Launch Checklist — OUTPOST 90 (Sovereign Origin OS)
 
 > อัปเดต: 2026-12-18 · อ้างอิง commit ล่าสุด `ffa3580`
 > เอกสารนี้เป็น checklist วางแผนขายบน Steam **ยังไม่แก้โค้ดเกม** และไม่ใช่คำแนะนำทางกฎหมาย — ประเด็น AGPL/สัญญา ควรให้ทนายตรวจซ้ำก่อนเซ็น
@@ -113,8 +113,8 @@
   - [ ] Keyboard 1–6 / Space, ภาษา TH/EN, เสียง (ทดสอบด้วยหูฟังจริงก่อนขาย)
   - [ ] Steam Overlay (ถ้าเปิด), cloud sync (ถ้ามี), uninstall
 - [ ] SteamPipe:
-  - [x] เตรียม `app_build.vdf` / `depot_build.vdf` templates + `upload.ps1.template` + `npm run steampipe` (`docs/steam/steampipe/`, `9ea9659`); launch option ต้องตั้งเป็น `Sovereign Origin OS.exe`
-  - [ ] ตั้ง Depot (Windows x64) + launch option `Sovereign Origin OS.exe` จริงใน Steamworks (ต้องมี App ID/Depot ID)
+  - [x] เตรียม `app_build.vdf` / `depot_build.vdf` templates + `upload.ps1.template` + `npm run steampipe` (`docs/steam/steampipe/`, `9ea9659`); launch option ต้องตั้งเป็น `OUTPOST 90.exe`
+  - [ ] ตั้ง Depot (Windows x64) + launch option `OUTPOST 90.exe` จริงใน Steamworks (ต้องมี App ID/Depot ID)
   - [ ] อัปโหลดด้วย `steamcmd` + ตรวจ branch `default` และ build id
   - [ ] ตั้ง build review (`Set Build Live`/ส่งตรวจ) และตรวจว่า build ตรงกับ source tag ที่จะ release
 - [ ] เก็บ artifact: installer/zip, SHA-256, build log, source tag `vX.Y.Z` — `release/SHA256SUMS.txt` + `release/release-manifest.json` สร้างได้แล้ว (`npm run manifest`); ยังต้องสร้าง tag ตอน release จริง

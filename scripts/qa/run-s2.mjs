@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, writeFileSync, rmSync, mkdirSync, existsSync
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './cdp.mjs';
-import { APP_VERSION, SOURCE_URL, LICENSE_URL, UPSTREAM_URL } from '../../src/version.js';
+import { APP_VERSION, SOURCE_URL, LICENSE_URL, UPSTREAM_URL, PRIVACY_URL } from '../../src/version.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
@@ -24,7 +24,7 @@ const TH = {
   aboutClose: 'ปิด',
   meta: ['เวอร์ชัน 0.1.0', 'แพลตฟอร์ม web'],
   heads: ['เกม', 'ข้อมูลและความเป็นส่วนตัว', 'สัญญาอนุญาตและซอร์สโค้ด'],
-  links: ['ซอร์สโค้ดบน GitHub', 'ข้อความสัญญาอนุญาต AGPL-3.0', 'โปรเจกต์ต้นทาง sovereign-origin'],
+  links: ['นโยบายความเป็นส่วนตัว (เว็บ)', 'ซอร์สโค้ดบน GitHub', 'ข้อความสัญญาอนุญาต AGPL-3.0', 'โปรเจกต์ต้นทาง sovereign-origin'],
   toastExported: 'ดาวน์โหลดไฟล์เซฟแล้ว',
   toastImported: 'นำเข้าเซฟแล้ว',
   toastBadSave: 'ไฟล์เซฟไม่ถูกต้อง',
@@ -37,9 +37,9 @@ const EN = {
   aboutClose: 'Close',
   meta: ['Version 0.1.0', 'Platform web'],
   heads: ['The game', 'Data and privacy', 'License and source'],
-  links: ['Source code on GitHub', 'AGPL-3.0 license text', 'Upstream project sovereign-origin'],
+  links: ['Privacy policy (web)', 'Source code on GitHub', 'AGPL-3.0 license text', 'Upstream project sovereign-origin'],
 };
-const LINK_HREFS = [SOURCE_URL, LICENSE_URL, UPSTREAM_URL];
+const LINK_HREFS = [PRIVACY_URL, SOURCE_URL, LICENSE_URL, UPSTREAM_URL];
 const THAI_RE = /[\u0E00-\u0E7F]/;
 const RAW_KEY_RE = /\b(?:about|life|toast|ach|top|modal)\.[A-Za-z][A-Za-z0-9_.]*/;
 
@@ -213,8 +213,8 @@ try {
   check('manifest is linked from index.html and served', shellInfo.href === './manifest.webmanifest' && mf.status === 200 && /manifest\+json/.test(mf.type || ''), JSON.stringify({ href: shellInfo.href, status: mf.status, type: mf.type }));
   check(
     'manifest describes an installable standalone app with the SVG icon',
-    mBody.name === 'Sovereign Origin OS' &&
-      mBody.short_name === 'Sovereign Origin' &&
+    mBody.name === 'OUTPOST 90' &&
+      mBody.short_name === 'OUTPOST 90' &&
       mBody.display === 'standalone' &&
       mBody.start_url === './' &&
       mBody.scope === './' &&
@@ -269,8 +269,8 @@ try {
   check('About TH sections: game / privacy / license', !!aboutTh && JSON.stringify(aboutTh.heads) === JSON.stringify(TH.heads) && aboutTh.paras.length === 4 && aboutTh.text.includes('AGPL-3.0-only') && aboutTh.text.includes('90 วัน') && THAI_RE.test(aboutTh.text), JSON.stringify({ heads: aboutTh?.heads, paras: aboutTh?.paras?.length }));
   const thLinks = aboutTh ? aboutTh.links : [];
   check(
-    'About links point at source / AGPL text / upstream (new tab, noopener)',
-    thLinks.length === 3 &&
+    'About links point at privacy / source / AGPL text / upstream (new tab, noopener)',
+    thLinks.length === 4 &&
       thLinks.every((l, i) => l.href === LINK_HREFS[i] && l.text === TH.links[i] && l.target === '_blank' && /noopener/.test(l.rel) && /noreferrer/.test(l.rel)),
     JSON.stringify(thLinks.map((l) => [l.href, l.target, l.rel]))
   );
@@ -297,7 +297,7 @@ try {
   if (aboutEn) await b.shot('s2-1440-about-en');
   check('About modal switches to EN', !!aboutEn && aboutEn.title === EN.aboutTitle && aboutEn.closeLabel === EN.aboutClose && JSON.stringify(aboutEn.meta) === JSON.stringify(EN.meta) && JSON.stringify(aboutEn.heads) === JSON.stringify(EN.heads), JSON.stringify({ title: aboutEn?.title, meta: aboutEn?.meta, heads: aboutEn?.heads }));
   const enLinks = aboutEn ? aboutEn.links : [];
-  check('About EN links keep the same URLs with EN labels', enLinks.length === 3 && enLinks.every((l, i) => l.href === LINK_HREFS[i] && l.text === EN.links[i] && l.target === '_blank'), JSON.stringify(enLinks.map((l) => [l.text, l.href])));
+  check('About EN links keep the same URLs with EN labels', enLinks.length === 4 && enLinks.every((l, i) => l.href === LINK_HREFS[i] && l.text === EN.links[i] && l.target === '_blank'), JSON.stringify(enLinks.map((l) => [l.text, l.href])));
   check(
     'About EN: no Thai, no raw keys, mentions 90 days + AGPL-3.0-only',
     !!aboutEn && !THAI_RE.test(aboutEn.text) && !RAW_KEY_RE.test(aboutEn.text) && !/undefined|null/.test(aboutEn.text) && aboutEn.text.includes('90 days') && aboutEn.text.includes('AGPL-3.0-only'),

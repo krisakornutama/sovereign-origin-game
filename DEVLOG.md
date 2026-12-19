@@ -1,6 +1,20 @@
-# DEVLOG — Sovereign Origin OS (game)
+# DEVLOG — OUTPOST 90 (Sovereign Origin OS)
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
+
+## 2026-12-20 — Rebrand: OUTPOST 90 (Sovereign Origin OS เป็นชื่อ OS ในเกม)
+
+**คิวงาน:** ผู้ใช้ถามว่าชื่อ "Sovereign Origin" เข้าใจยากไหมและให้ช่วยคิดชื่อที่คนฟังเข้าใจทันที → เลือก **OUTPOST 90** และคง **Sovereign Origin OS** เป็นชื่อระบบปฏิบัติการสมมติในเกม; สั่งเริ่ม rebrand ก่อนได้รับ App ID
+
+**ทำอะไร:**
+- เกม/UI: `index.html` (`<title>OUTPOST 90 — Sovereign Origin OS</title>`, `title-name` = `OUTPOST 90`, aria-label/noscript), `styles/title.css` (clamp/letter-spacing), `src/i18n.js` (`title.sub`, `modal.victory.title`, `ach.victory.name`, `about.game.p`, `about.license.p`), `src/ui/shell.js` (topbar `SOVEREIGN ORIGIN OS`), `manifest.webmanifest`, `assets/icon.svg`, `sw.js`, `privacy.html` (`%APPDATA%\OUTPOST 90\...`)
+- Store art: `scripts/store/art.mjs` ออกแบบใหม่ทั้งชุด — ชื่อเกม `OUTPOST 90` เป็นตัวหลัก, `SOVEREIGN ORIGIN OS` เป็น subline, คง emblem/tagline/palette; ปรับ layout ของ header/small/main/vertical/library/hero/library logo/store logo → master ใหม่ 12 ชิ้นใน `docs/steam/store/svg/` + เรนเดอร์ 12/12; แก้ chip ของ library capsule 600×900 ไม่ให้ชิด/ล้นขอบ
+- Screenshot: `npm run qa:shots` 10/10 ใหม่ (title ใหม่ + topbar ใหม่) `errors: []`, ภาพ `10-title.png` / `01-command.png` ตรวจด้วยตา
+- Desktop: productName `OUTPOST 90`, appId `com.outpost90.game`, author/copyright `OUTPOST 90 Contributors`, artifact `Outpost-90-*`, executable `OUTPOST 90.exe`, `release-manifest` filter/productName, `steampipe` exe/BUILD_DESC; อัปเดต tests; build ใหม่ + packaged smoke `ok:true` (`ProductName=OUTPOST 90`)
+- เอกสาร: `README.md`, `desktop/README.md`, `docs/steam/STEAM_PLAN.md`, `docs/steam/STEAMWORKS_ONBOARDING_TH.md`, `docs/STEAM_LAUNCH_CHECKLIST.md`, `docs/steam/store/STORE_PAGE.md`, `docs/steam/store/README.md`, `docs/steam/GRAPHICS_PLAN.md`
+- **คงเดิม:** save key/achievement key `sovereign-origin-os.*`, scheme `app://sovereign-origin/`, `SovereignStorage`/`SovereignPlatform`, repo slug, seed/schema, logic/balance/state/save schema ทั้งหมด (sim เลขเดิม)
+
+**ผลตรวจ:** `npm test` **189/189** · `npm run check` **505/505** · `npm run sim` PASS เลขเดิม · `npm run qa:title` **23/23** · `npm run qa:shots` **10/10** (`errors: []`) · `npm run qa:layout` `errors: []` · `qa:s2` **59/59** (อัปเดต expected links ให้รวม privacy link จาก S14) · `npm run store:assets` 12/12 · `cd desktop && npm run package` สำเร็จ (`Outpost-90-0.1.0-win-x64-portable.exe` 110.9 MB, `Outpost-90-0.1.0-win-x64-setup.exe` 122.0 MB, manifest/SHA256) · packaged `--smoke` `ok:true`, `ProductName=OUTPOST 90`, `consoleErrors: []`
 
 ## 2026-12-20 — S14 ต่อ: ข้อความร้าน TH/EN + trailer storyboard
 

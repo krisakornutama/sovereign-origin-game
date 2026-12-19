@@ -1,6 +1,6 @@
 # GRAPHICS_PLAN — แผนพัฒนากราฟิกให้ "ล้ำ" (S9–S14)
 
-> เป้าหมาย: ทำให้ **Sovereign Origin OS** ดูเป็นศูนย์บัญชาการดิจิทัลระดับพรีเมียมบน Steam
+> เป้าหมาย: ทำให้ **OUTPOST 90** (ผ่านหน้าจอ Sovereign Origin OS) ดูเป็นศูนย์บัญชาการดิจิทัลระดับพรีเมียมบน Steam
 > โดยยังคงข้อจำกัดของ repo: vanilla HTML/CSS/JS, zero-dep, zero-raster ใน runtime, offline-first, CSP `'self'`, เล่นได้ที่ 1280×800–1920×1080 และ **ไม่แตะ logic / สมดุล / state**
 > เอกสารที่เกี่ยวข้อง: `docs/steam/STEAM_PLAN.md` (แผนร้านค้า M0–M5), `QUEUE.md` (คิวงาน), `DEVLOG.md`
 
@@ -8,7 +8,7 @@
 
 ## 1. เกมแนวนี้ "ล้ำ" แบบไหน
 
-Sovereign Origin OS เป็นเกม **survival management ผ่านหน้าจอ OS ของระบบจริง** (diegetic OS simulation) — ผู้เล่นไม่ได้ดูตัวละครเดิน แต่ดู *ระบบ* ทำงานผ่านแดชบอร์ด
+OUTPOST 90 (ผ่านหน้าจอ Sovereign Origin OS) เป็นเกม **survival management ผ่านหน้าจอ OS ของระบบจริง** (diegetic OS simulation) — ผู้เล่นไม่ได้ดูตัวละครเดิน แต่ดู *ระบบ* ทำงานผ่านแดชบอร์ด
 ดังนั้นความล้ำที่เหมาะกับแนวนี้ไม่ใช่โมเดล 3D คนสมจริง แต่คือ **"ศูนย์บัญชาการ Sci-Fi ที่มีชีวิต"** ซึ่งขายภาพได้จาก screenshot เดียว:
 
 1. **Depth (มีมิติ)** — ทุกหน้าจอมีเลเยอร์หน้า/กลาง/หลัง: การ์ดลอยเหนือฉากหลัง holographic, เงา/แสงบอกระยะ, parallax เบา ๆ ตามเมาส์

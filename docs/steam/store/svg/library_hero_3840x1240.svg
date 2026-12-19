@@ -59,11 +59,11 @@
   </g>
     <line x1="1010" y1="300" x2="3300" y2="300" stroke="url(#ruleGrad)" stroke-width="3" opacity="0.5"/>
     <text x="1030" y="420" font-family="Consolas, 'Courier New', monospace" font-size="44" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="11" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
-    <text x="1018" y="640" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="206" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="6" opacity="1">SOVEREIGN</text>
-    <text x="1018" y="848" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="206" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="6" opacity="1">ORIGIN OS</text>
-    <text x="1030" y="960" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="52" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="4.4" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
-    <line x1="1030" y1="1012" x2="2100" y2="1012" stroke="#67e8f9" stroke-width="3" opacity="0.6"/>
-    <text x="1030" y="1078" font-family="Consolas, 'Courier New', monospace" font-size="34" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="4.4" opacity="1">SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE</text>
+    <text x="1012" y="704" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="280" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="9" opacity="1">OUTPOST 90</text>
+    <text x="1030" y="808" font-family="Consolas, 'Courier New', monospace" font-size="58" font-weight="600" fill="#a5f3fc" text-anchor="start" letter-spacing="12" opacity="0.92">SOVEREIGN ORIGIN OS</text>
+    <text x="1030" y="892" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="46" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="4.4" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+    <line x1="1030" y1="938" x2="2100" y2="938" stroke="#67e8f9" stroke-width="3" opacity="0.6"/>
+    <text x="1030" y="1014" font-family="Consolas, 'Courier New', monospace" font-size="34" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="4.4" opacity="1">SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE</text>
     <g opacity="0.55">
       <circle cx="3340" cy="560" r="330" fill="none" stroke="#67e8f9" stroke-width="3" opacity="0.35"/>
       <circle cx="3340" cy="560" r="250" fill="none" stroke="#67e8f9" stroke-width="2" stroke-dasharray="8 26" opacity="0.4"/>

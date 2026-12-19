@@ -60,38 +60,38 @@
   </g>
     <line x1="430" y1="138" x2="1168" y2="138" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.55"/>
     <text x="438" y="208" font-family="Consolas, 'Courier New', monospace" font-size="22" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="5.6" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
-    <text x="434" y="322" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="94" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="3" opacity="1">SOVEREIGN</text>
-    <text x="434" y="418" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="94" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="3" opacity="1">ORIGIN OS</text>
-    <text x="438" y="476" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="2.2" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
-    <line x1="438" y1="508" x2="760" y2="508" stroke="#67e8f9" stroke-width="2" opacity="0.6"/>
+    <text x="430" y="342" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="112" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="4" opacity="1">OUTPOST 90</text>
+    <text x="438" y="400" font-family="Consolas, 'Courier New', monospace" font-size="31" font-weight="600" fill="#a5f3fc" text-anchor="start" letter-spacing="6.2" opacity="0.92">SOVEREIGN ORIGIN OS</text>
+    <text x="438" y="452" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="600" fill="#eaf6ff" text-anchor="start" letter-spacing="2.2" opacity="0.9">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+    <line x1="438" y1="486" x2="760" y2="486" stroke="#67e8f9" stroke-width="2" opacity="0.6"/>
     <g>
-    <rect x="438" y="544" width="183" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="453" cy="564" r="3.2" fill="#67e8f9"/>
-    <text x="464" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">SOLAR + BATTERY</text>
+    <rect x="438" y="526" width="183" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="453" cy="546" r="3.2" fill="#67e8f9"/>
+    <text x="464" y="551.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">SOLAR + BATTERY</text>
   </g>
     <g>
-    <rect x="654" y="544" width="192" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="669" cy="564" r="3.2" fill="#34d399"/>
-    <text x="680" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">FARM + LIVESTOCK</text>
+    <rect x="654" y="526" width="192" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="669" cy="546" r="3.2" fill="#34d399"/>
+    <text x="680" y="551.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">FARM + LIVESTOCK</text>
   </g>
     <g>
-    <rect x="894" y="544" width="113" height="40" rx="4" fill="#fbbf24" fill-opacity="0.08" stroke="#fbbf24" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="909" cy="564" r="3.2" fill="#fbbf24"/>
-    <text x="920" y="569.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#fbbf24" text-anchor="start" letter-spacing="1.2" opacity="1">8 CRISES</text>
+    <rect x="894" y="526" width="113" height="40" rx="4" fill="#fbbf24" fill-opacity="0.08" stroke="#fbbf24" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="909" cy="546" r="3.2" fill="#fbbf24"/>
+    <text x="920" y="551.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#fbbf24" text-anchor="start" letter-spacing="1.2" opacity="1">8 CRISES</text>
   </g>
     <g>
-    <rect x="438" y="600" width="163" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="453" cy="620" r="3.2" fill="#67e8f9"/>
-    <text x="464" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">CYBER DEFENSE</text>
+    <rect x="438" y="584" width="163" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="453" cy="604" r="3.2" fill="#67e8f9"/>
+    <text x="464" y="609.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">CYBER DEFENSE</text>
   </g>
     <g>
-    <rect x="632" y="600" width="143" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="647" cy="620" r="3.2" fill="#34d399"/>
-    <text x="658" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">RULE ENGINE</text>
+    <rect x="632" y="584" width="143" height="40" rx="4" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="647" cy="604" r="3.2" fill="#34d399"/>
+    <text x="658" y="609.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#34d399" text-anchor="start" letter-spacing="1.2" opacity="1">RULE ENGINE</text>
   </g>
     <g>
-    <rect x="800" y="600" width="103" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
-    <circle cx="815" cy="620" r="3.2" fill="#67e8f9"/>
-    <text x="826" y="625.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">TH / EN</text>
+    <rect x="800" y="584" width="103" height="40" rx="4" fill="#67e8f9" fill-opacity="0.08" stroke="#67e8f9" stroke-opacity="0.5" stroke-width="1.5"/>
+    <circle cx="815" cy="604" r="3.2" fill="#67e8f9"/>
+    <text x="826" y="609.4" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="1.2" opacity="1">TH / EN</text>
   </g>
     <text x="1168" y="660" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="700" fill="#8aa6bd" text-anchor="end" letter-spacing="3.2" opacity="0.75">SOVEREIGN ORIGIN OS</text></svg>

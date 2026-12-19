@@ -151,10 +151,10 @@ export function headerCapsule(w = 920, h = 430, { compact = false } = {}) {
     <g transform="scale(${s})">
       ${emblem(158, 215, 168)}
       <line x1="276" y1="112" x2="${w / s - 56}" y2="112" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.5"/>
-      ${text(282, 172, TAG, { size: 17, fill: PALETTE.cyan, font: MONO, spacing: 4.4, weight: 600 })}
-      ${text(280, 244, 'SOVEREIGN', { size: fitSize('SOVEREIGN', w / s - 330, 64), gradient: true, spacing: 2.5 })}
-      ${text(280, 316, 'ORIGIN OS', { size: fitSize('ORIGIN OS', w / s - 330, 64), gradient: true, spacing: 2.5 })}
-      ${text(282, 356, compact ? SUB : 'SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE', { size: compact ? 15 : 15.5, fill: PALETTE.dim, font: MONO, spacing: 1.6, weight: 500 })}
+      ${text(282, 166, TAG, { size: 16.5, fill: PALETTE.cyan, font: MONO, spacing: 4.2, weight: 600 })}
+      ${text(280, 254, 'OUTPOST 90', { size: fitSize('OUTPOST 90', w / s - 330, 76), gradient: true, spacing: 3 })}
+      ${text(282, 294, 'SOVEREIGN ORIGIN OS', { size: 19, fill: PALETTE.ice, font: MONO, spacing: 3.8, weight: 600, opacity: 0.92 })}
+      ${text(282, 338, compact ? SUB : 'SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE', { size: compact ? 14 : 14.5, fill: PALETTE.dim, font: MONO, spacing: 1.5, weight: 500 })}
       <line x1="52" y1="386" x2="${w / s - 52}" y2="386" stroke="${PALETTE.line}" stroke-width="1"/>
       ${text(52, 408, 'SOVEREIGN ORIGIN OS', { size: 12, fill: PALETTE.dim, font: MONO, spacing: 3, opacity: 0.75 })}
       ${text(w / s - 52, 408, 'DAY 90 SURVIVAL', { size: 12, fill: PALETTE.cyan, font: MONO, spacing: 3, anchor: 'end', opacity: 0.85 })}
@@ -166,10 +166,10 @@ export function smallCapsule() {
   const w = 462, h = 174;
   const body = `${defs(w, h)}${backdrop(w, h, { hexes: false })}
     ${emblem(74, 87, 88)}
-    ${text(136, 64, TAG, { size: 9.5, fill: PALETTE.cyan, font: MONO, spacing: 2.6, weight: 600 })}
-    ${text(134, 104, 'SOVEREIGN', { size: 30, gradient: true, spacing: 1.6 })}
-    ${text(134, 136, 'ORIGIN OS', { size: 30, gradient: true, spacing: 1.6 })}
-    <line x1="136" y1="150" x2="420" y2="150" stroke="${PALETTE.cyan}" stroke-opacity="0.35" stroke-width="1.5"/>`;
+    ${text(136, 58, TAG, { size: 9, fill: PALETTE.cyan, font: MONO, spacing: 2.2, weight: 600 })}
+    ${text(134, 104, 'OUTPOST 90', { size: 38, gradient: true, spacing: 2 })}
+    ${text(136, 132, 'SOVEREIGN ORIGIN OS', { size: 11.5, fill: PALETTE.ice, font: MONO, spacing: 1.2, weight: 600, opacity: 0.92 })}
+    <line x1="136" y1="148" x2="420" y2="148" stroke="${PALETTE.cyan}" stroke-opacity="0.35" stroke-width="1.5"/>`;
   return frameSvg(w, h, body);
 }
 
@@ -180,16 +180,16 @@ export function mainCapsule() {
     ${emblem(252, 322, 310)}
     <line x1="430" y1="138" x2="1168" y2="138" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.55"/>
     ${text(438, 208, TAG, { size: 22, fill: PALETTE.cyan, font: MONO, spacing: 5.6, weight: 600 })}
-    ${text(434, 322, 'SOVEREIGN', { size: 94, gradient: true, spacing: 3 })}
-    ${text(434, 418, 'ORIGIN OS', { size: 94, gradient: true, spacing: 3 })}
-    ${text(438, 476, SUB, { size: 25, fill: PALETTE.white, spacing: 2.2, weight: 600, opacity: 0.9 })}
-    <line x1="438" y1="508" x2="760" y2="508" stroke="${PALETTE.cyan}" stroke-width="2" opacity="0.6"/>
-    ${chip(438, 544, 'SOLAR + BATTERY', { size: 15 })}
-    ${chip(654, 544, 'FARM + LIVESTOCK', { size: 15, color: PALETTE.emerald })}
-    ${chip(894, 544, '8 CRISES', { size: 15, color: PALETTE.amber })}
-    ${chip(438, 600, 'CYBER DEFENSE', { size: 15 })}
-    ${chip(632, 600, 'RULE ENGINE', { size: 15, color: PALETTE.emerald })}
-    ${chip(800, 600, 'TH / EN', { size: 15, color: PALETTE.cyan })}
+    ${text(430, 342, 'OUTPOST 90', { size: fitSize('OUTPOST 90', 738, 112), gradient: true, spacing: 4 })}
+    ${text(438, 400, 'SOVEREIGN ORIGIN OS', { size: 31, fill: PALETTE.ice, font: MONO, spacing: 6.2, weight: 600, opacity: 0.92 })}
+    ${text(438, 452, SUB, { size: 25, fill: PALETTE.white, spacing: 2.2, weight: 600, opacity: 0.9 })}
+    <line x1="438" y1="486" x2="760" y2="486" stroke="${PALETTE.cyan}" stroke-width="2" opacity="0.6"/>
+    ${chip(438, 526, 'SOLAR + BATTERY', { size: 15 })}
+    ${chip(654, 526, 'FARM + LIVESTOCK', { size: 15, color: PALETTE.emerald })}
+    ${chip(894, 526, '8 CRISES', { size: 15, color: PALETTE.amber })}
+    ${chip(438, 584, 'CYBER DEFENSE', { size: 15 })}
+    ${chip(632, 584, 'RULE ENGINE', { size: 15, color: PALETTE.emerald })}
+    ${chip(800, 584, 'TH / EN', { size: 15, color: PALETTE.cyan })}
     ${text(1168, 660, 'SOVEREIGN ORIGIN OS', { size: 13, fill: PALETTE.dim, font: MONO, spacing: 3.2, anchor: 'end', opacity: 0.75 })}`;
   return frameSvg(w, h, body);
 }
@@ -199,15 +199,15 @@ export function verticalCapsule(w = 748, h = 896, { hero = false } = {}) {
   const k = w / 748;
   const body = `${defs(w, h)}${backdrop(w, h, { horizon: true, hexes: true })}
     <g transform="translate(${(w - 748) / 2} 0) scale(${k} ${h / 896})">
-      ${emblem(374, 252, 262)}
-      ${text(374, 478, 'SOVEREIGN', { size: 68, gradient: true, anchor: 'middle', spacing: 2.4 })}
-      ${text(374, 552, 'ORIGIN OS', { size: 68, gradient: true, anchor: 'middle', spacing: 2.4 })}
-      <line x1="194" y1="594" x2="554" y2="594" stroke="${PALETTE.cyan}" stroke-opacity="0.55" stroke-width="2"/>
-      ${text(374, 642, SUB, { size: 19.5, fill: PALETTE.white, anchor: 'middle', spacing: 1.8, weight: 600, opacity: 0.92 })}
-      ${chip(96, 710, 'SOLAR + BATTERY', { size: 16, h: 44 })}
-      ${chip(392, 710, 'FARM + LIVESTOCK', { size: 16, h: 44, color: PALETTE.emerald })}
-      ${chip(230, 778, '8 CRISES + CYBER DEFENSE', { size: 16, h: 44, color: PALETTE.amber })}
-      ${text(374, 862, TAG, { size: 13, fill: PALETTE.dim, font: MONO, anchor: 'middle', spacing: 4.2, opacity: 0.8 })}
+      ${emblem(374, 236, 256)}
+      ${text(374, 448, 'OUTPOST 90', { size: 94, gradient: true, anchor: 'middle', spacing: 3 })}
+      ${text(374, 496, 'SOVEREIGN ORIGIN OS', { size: 22, fill: PALETTE.ice, font: MONO, anchor: 'middle', spacing: 4.2, weight: 600, opacity: 0.92 })}
+      <line x1="194" y1="534" x2="554" y2="534" stroke="${PALETTE.cyan}" stroke-opacity="0.55" stroke-width="2"/>
+      ${text(374, 582, SUB, { size: 21, fill: PALETTE.white, anchor: 'middle', spacing: 1.8, weight: 600, opacity: 0.92 })}
+      ${chip(164, 650, 'SOLAR + BATTERY', { size: 16, h: 44 })}
+      ${chip(380, 650, 'FARM + LIVESTOCK', { size: 16, h: 44, color: PALETTE.emerald })}
+      ${chip(232, 718, '8 CRISES + CYBER DEFENSE', { size: 16, h: 44, color: PALETTE.amber })}
+      ${text(374, 838, TAG, { size: 13, fill: PALETTE.dim, font: MONO, anchor: 'middle', spacing: 4.2, opacity: 0.8 })}
     </g>`;
   return frameSvg(w, h, body);
 }
@@ -222,11 +222,11 @@ export function libraryHero() {
     ${emblem(610, 620, 560)}
     <line x1="1010" y1="300" x2="3300" y2="300" stroke="url(#ruleGrad)" stroke-width="3" opacity="0.5"/>
     ${text(1030, 420, TAG, { size: 44, fill: PALETTE.cyan, font: MONO, spacing: 11, weight: 600 })}
-    ${text(1018, 640, 'SOVEREIGN', { size: 206, gradient: true, spacing: 6 })}
-    ${text(1018, 848, 'ORIGIN OS', { size: 206, gradient: true, spacing: 6 })}
-    ${text(1030, 960, SUB, { size: 52, fill: PALETTE.white, spacing: 4.4, weight: 600, opacity: 0.9 })}
-    <line x1="1030" y1="1012" x2="2100" y2="1012" stroke="${PALETTE.cyan}" stroke-width="3" opacity="0.6"/>
-    ${text(1030, 1078, 'SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE', { size: 34, fill: PALETTE.dim, font: MONO, spacing: 4.4, weight: 500 })}
+    ${text(1012, 704, 'OUTPOST 90', { size: fitSize('OUTPOST 90', 2260, 280), gradient: true, spacing: 9 })}
+    ${text(1030, 808, 'SOVEREIGN ORIGIN OS', { size: 58, fill: PALETTE.ice, font: MONO, spacing: 12, weight: 600, opacity: 0.92 })}
+    ${text(1030, 892, SUB, { size: 46, fill: PALETTE.white, spacing: 4.4, weight: 600, opacity: 0.9 })}
+    <line x1="1030" y1="938" x2="2100" y2="938" stroke="${PALETTE.cyan}" stroke-width="3" opacity="0.6"/>
+    ${text(1030, 1014, 'SOLAR · COLD CHAIN · FARM · AI NODE · CYBER DEFENSE', { size: 34, fill: PALETTE.dim, font: MONO, spacing: 4.4, weight: 500 })}
     <g opacity="0.55">
       <circle cx="3340" cy="560" r="330" fill="none" stroke="${PALETTE.cyan}" stroke-width="3" opacity="0.35"/>
       <circle cx="3340" cy="560" r="250" fill="none" stroke="${PALETTE.cyan}" stroke-width="2" stroke-dasharray="8 26" opacity="0.4"/>
@@ -239,10 +239,10 @@ export function libraryLogo() {
   const w = 1280, h = 720;
   const body = `${defs(w, h, { transparent: true })}
     ${emblem(232, 352, 196, { glow: false })}
-    ${text(388, 330, 'SOVEREIGN', { size: 126, gradient: true, spacing: 4 })}
-    ${text(388, 464, 'ORIGIN OS', { size: 126, gradient: true, spacing: 4 })}
-    <line x1="392" y1="506" x2="1090" y2="506" stroke="${PALETTE.cyan}" stroke-width="3" opacity="0.75"/>
-    ${text(394, 552, TAG, { size: 21, fill: PALETTE.ice, font: MONO, spacing: 6.4, weight: 600, opacity: 0.95 })}`;
+    ${text(388, 402, 'OUTPOST 90', { size: fitSize('OUTPOST 90', 822, 154), gradient: true, spacing: 4 })}
+    ${text(392, 470, 'SOVEREIGN ORIGIN OS', { size: 30, fill: PALETTE.ice, font: MONO, spacing: 6, weight: 600, opacity: 0.92 })}
+    <line x1="392" y1="512" x2="1090" y2="512" stroke="${PALETTE.cyan}" stroke-width="3" opacity="0.75"/>
+    ${text(394, 558, TAG, { size: 21, fill: PALETTE.ice, font: MONO, spacing: 6.4, weight: 600, opacity: 0.95 })}`;
   return frameSvg(w, h, body);
 }
 
@@ -250,9 +250,9 @@ export function storeLogo() {
   const w = 300, h = 108;
   const body = `${defs(w, h, { transparent: true })}
     ${emblem(52, 54, 62, { glow: false })}
-    ${text(96, 48, 'SOVEREIGN', { size: 25, gradient: true, spacing: 1.4 })}
-    ${text(96, 80, 'ORIGIN OS', { size: 25, gradient: true, spacing: 1.4 })}
-    <line x1="98" y1="92" x2="280" y2="92" stroke="${PALETTE.cyan}" stroke-width="1.5" opacity="0.7"/>`;
+    ${text(96, 54, 'OUTPOST 90', { size: 30, gradient: true, spacing: 0.9 })}
+    ${text(98, 76, 'SOVEREIGN ORIGIN OS', { size: 10, fill: PALETTE.ice, font: MONO, spacing: 0.8, weight: 600, opacity: 0.92 })}
+    <line x1="98" y1="90" x2="280" y2="90" stroke="${PALETTE.cyan}" stroke-width="1.5" opacity="0.7"/>`;
   return frameSvg(w, h, body);
 }
 

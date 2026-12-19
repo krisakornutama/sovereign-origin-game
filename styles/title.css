@@ -266,9 +266,9 @@
 .title-name {
   margin: 10px 0 0;
   font-family: var(--font-mono);
-  font-size: clamp(30px, 4.6vw, 54px);
+  font-size: clamp(34px, 5.4vw, 64px);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   line-height: 1.12;
   background: linear-gradient(90deg, #e0fbff, #7dd3fc 35%, #c4b5fd 70%, #e0fbff);
   -webkit-background-clip: text;

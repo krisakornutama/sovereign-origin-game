@@ -1,4 +1,4 @@
-# Sovereign Origin OS — Desktop Wrapper (S3)
+# OUTPOST 90 (Sovereign Origin OS) — Desktop Wrapper (S3)
 
 Electron wrapper for the finished web game. It lives entirely under `desktop/` so the game
 itself keeps its rules: vanilla HTML/CSS/JS ES Modules, **zero runtime dependencies**, **no build
@@ -22,8 +22,8 @@ npm run sync         # copies the static game into desktop/web/ for packaging (g
 npm run icon         # renders assets/icon.svg → build/icon.ico + icon.png (gitignored)
 npm run prep         # icon + sync (runs automatically before package*)
 npm run package:dir      # unpacked release/win-unpacked/ folder (fastest check)
-npm run package:portable # release/Sovereign-Origin-OS-0.1.0-win-x64-portable.exe
-npm run package:nsis     # release/Sovereign-Origin-OS-0.1.0-win-x64-setup.exe
+npm run package:portable # release/Outpost-90-0.1.0-win-x64-portable.exe
+npm run package:nsis     # release/Outpost-90-0.1.0-win-x64-setup.exe
 npm run package          # both installer + portable, then writes the release manifest
 npm run manifest         # release/SHA256SUMS.txt + release-manifest.json from built exes
 npm run steampipe -- --app-id <APP_ID> --depot-id <DEPOT_ID>  # stage SteamPipe VDFs in release/steampipe/
@@ -55,7 +55,7 @@ the wrapper wiring and runs the desktop tests.
   strings `localStorage` held). `src/store.js` and `src/achievements.js` prefer this shim when it
   exists and fall back to `localStorage` on the web, so `hydrateState()` repair and
   `src/saveio.js` export/import keep working unchanged.
-  Windows path: `%APPDATA%\Sovereign Origin OS\sovereign-origin-save.json`.
+  Windows path: `%APPDATA%\OUTPOST 90\sovereign-origin-save.json`.
   - First run migrates `sovereign-origin-os.save.v1` and
     `sovereign-origin-os.achievements.v1` from the renderer's legacy `localStorage` if present.
   - A corrupt file is preserved as `sovereign-origin-save.json.corrupt-<timestamp>` and replaced
@@ -97,7 +97,7 @@ and degrades to `desktop`. `unlockAchievement` only accepts ids from the game's 
 ## Steam Cloud (not enabled yet)
 
 If enabled later, point Steam Auto-Cloud at the `userData` save file
-(`sovereign-origin-save.json`, Windows: `%APPDATA%/Sovereign Origin OS/`). The file is written
+(`sovereign-origin-save.json`, Windows: `%APPDATA%/OUTPOST 90/`). The file is written
 synchronously on every save (debounced autosave + `beforeunload`), so the renderer's
 `beforeunload` save lands before the window closes. Decide Auto-Cloud vs. explicit
 `RemoteStorage` calls together with the legal review; nothing is configured in Steamworks yet.
@@ -113,17 +113,17 @@ raster asset is committed.
   an HTML canvas at 256/128/64/48/32/16 px and packs the PNGs into a multi-size `.ico`
   (`scripts/icon-pack.cjs`, pure zero-dependency container writer). `main.cjs` passes
   `build/icon.ico` to `BrowserWindow` when present.
-- **App metadata** — `appId com.sovereignorigin.os`, productName `Sovereign Origin OS`, version
-  `0.1.0` (from `package.json`), author/copyright `Sovereign Origin OS Contributors`; the packaged
+- **App metadata** — `appId com.outpost90.game`, productName `OUTPOST 90`, version
+  `0.1.0` (from `package.json`), author/copyright `OUTPOST 90 Contributors`; the packaged
   exe reports ProductName / FileVersion / CompanyName / LegalCopyright / FileDescription.
 - **Installed resources** — `resources/web/` (synced game; read via `process.resourcesPath/web`),
   `resources/LICENSE`, `resources/LICENSES.chromium.html`; app code in `resources/app.asar`.
 - **Targets** — `release/win-unpacked/` folder, portable exe
-  (`Sovereign-Origin-OS-0.1.0-win-x64-portable.exe`, ~111 MB) and NSIS setup
-  (`Sovereign-Origin-OS-0.1.0-win-x64-setup.exe`, ~122 MB). NSIS is a guided installer
+  (`Outpost-90-0.1.0-win-x64-portable.exe`, ~111 MB) and NSIS setup
+  (`Outpost-90-0.1.0-win-x64-setup.exe`, ~122 MB). NSIS is a guided installer
   (`oneClick: false`, choose install folder, desktop + start-menu shortcuts, uninstaller keeps
-  `%APPDATA%\Sovereign Origin OS\sovereign-origin-save.json` with `deleteAppDataOnUninstall: false`).
-- **Packaged smoke** — `SOVEREIGN_SMOKE_OUT=<file> "Sovereign Origin OS.exe" --smoke` (or the portable
+  `%APPDATA%\OUTPOST 90\sovereign-origin-save.json` with `deleteAppDataOnUninstall: false`).
+- **Packaged smoke** — `SOVEREIGN_SMOKE_OUT=<file> "OUTPOST 90.exe" --smoke` (or the portable
   exe) writes the same `SMOKE_RESULT` JSON; built exe and portable exe both returned `ok:true`
   with `packaged:true`, save file in a temp userData, `consoleErrors: []`.
 - **Portable disk note** — the portable wrapper extracts ~365 MB into `%TEMP%` before launch; it
@@ -141,7 +141,7 @@ raster asset is committed.
   succeeded (exit 0): exe + uninstaller + `resources\{web,LICENSE,LICENSES.chromium.html}` present,
   desktop/start-menu shortcuts created, installed exe `--smoke` returned `ok:true packaged:true`,
   silent uninstall (exit 0) removed the app folder, shortcuts and HKCU uninstall entry while keeping
-  data under `%APPDATA%\Sovereign Origin OS`. Not a clean-machine test (this PC has Node). For local
+  data under `%APPDATA%\OUTPOST 90`. Not a clean-machine test (this PC has Node). For local
   QA, point `TEMP`/`TMP` at `E:\SovereignBuild\tmp` before launching it.
 
 

@@ -1,4 +1,4 @@
-# SOVEREIGN ORIGIN OS — Diegetic OS Survival Simulation
+# OUTPOST 90 — Diegetic OS Survival Simulation (Sovereign Origin OS)
 
 > **Play now:** <https://krisakornutama.github.io/sovereign-origin-game/>
 > **Main project / data source:** <https://github.com/krisakornutama/sovereign-origin> · `main` @ `1fe0ae2` (v1.3.10)
@@ -13,7 +13,7 @@ A **desktop wrapper** (Electron) lives separately under [`desktop/`](desktop/REA
 
 ## ภาษาไทย (สรุป)
 
-**Sovereign Origin OS** คือเกมจำลองการอยู่รอดในรูปแบบ "ระบบปฏิบัติการสมมติ" — คุณดูแลระบบไฟโซลาร์ + แบตเตอรี่ LiFePO4, แปลงปลูก 5 แปลง, เล้าไก่, ตู้แช่อาหาร, AI Node และคอนเทนเนอร์ ให้อยู่รอดถึง **วันที่ 90** โดยมี Food Runway เหลืออย่างน้อย 30 วัน
+**OUTPOST 90** คือเกมจำลองการอยู่รอดในรูปแบบ "ระบบปฏิบัติการสมมติ" (ผ่านหน้าจอ **Sovereign Origin OS**) — คุณดูแลระบบไฟโซลาร์ + แบตเตอรี่ LiFePO4, แปลงปลูก 5 แปลง, เล้าไก่, ตู้แช่อาหาร, AI Node และคอนเทนเนอร์ ให้อยู่รอดถึง **วันที่ 90** โดยมี Food Runway เหลืออย่างน้อย 30 วัน
 
 - 6 แท็บเต็ม: `COMMAND`, `ENERGY`, `FARM`, `WAR-ROOM`, `AI`, `LIFE & OPS` — ทุกค่าผูกกับ state จริง
 - **วิกฤต 8 เหตุการณ์** (Storm Outage, Perimeter Breach, Thermal Spike, Sensor Drift, Service Crash, Supply Freeze, Blight Outbreak, Battery Thermal) พร้อม Decision Matrix, Countdown, Crisis Log และกล้อง CAM-01 เปลี่ยนตามวิกฤต

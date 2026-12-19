@@ -48,6 +48,6 @@
     <polygon points="450.0,256.0 353.0,424.0 159.0,424.0 62.0,256.0 159.0,88.0 353.0,88.0" fill="#0b151d" stroke="#1d3a52" stroke-width="4" stroke-linejoin="miter"/>
     <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
   </g>
-    <text x="96" y="48" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="1.4" opacity="1">SOVEREIGN</text>
-    <text x="96" y="80" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="1.4" opacity="1">ORIGIN OS</text>
-    <line x1="98" y1="92" x2="280" y2="92" stroke="#67e8f9" stroke-width="1.5" opacity="0.7"/></svg>
+    <text x="96" y="54" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="0.9" opacity="1">OUTPOST 90</text>
+    <text x="98" y="76" font-family="Consolas, 'Courier New', monospace" font-size="10" font-weight="600" fill="#a5f3fc" text-anchor="start" letter-spacing="0.8" opacity="0.92">SOVEREIGN ORIGIN OS</text>
+    <line x1="98" y1="90" x2="280" y2="90" stroke="#67e8f9" stroke-width="1.5" opacity="0.7"/></svg>

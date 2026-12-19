@@ -8,25 +8,26 @@
 
 | ฟิลด์ | ไทย (ค่าเริ่มต้น) | English |
 | --- | --- | --- |
-| ชื่อเกม | Sovereign Origin OS | Sovereign Origin OS |
-| คำโปรยสั้น (tagline) | ระบบปฏิบัติการเอาชีวิตรอด — คุมพลังงาน ฟาร์ม และวิกฤต ให้อยู่รอด 90 วัน | The survival OS — command power, food and eight crises for 90 days |
+| ชื่อเกม | OUTPOST 90 | OUTPOST 90 |
+| ชื่อระบบปฏิบัติการในเกม | Sovereign Origin OS | Sovereign Origin OS |
+| คำโปรยสั้น (tagline) | เอาชีวิตรอด 90 วันในฐานโดดเดี่ยว — ผ่านหน้าจอระบบปฏิบัติการ | Survive 90 days at a remote outpost — through a diegetic OS |
 | คำโปรยรอง | Diegetic Survival Simulation | Diegetic Survival Simulation |
 
 ## 2. Short Description (~300 ตัวอักษร)
 
 **ไทย:**
-> เกมจำลองการเอาชีวิตรอดในหน้าจอระบบปฏิบัติการ: บริหารพลังงานโซลาร์และแบตเตอรี่ ตู้แช่เย็น ฟาร์ม ปศุสัตว์ ระบบแจ้งเตือน และ AI Node ในเครื่อง ฝ่าวิกฤต 8 แบบ พร้อม Rule Engine ที่คุณตั้งกฎเอง ให้อยู่รอด 90 วัน ออฟไลน์ล้วน ไทย/อังกฤษ
+> OUTPOST 90 — เกมเอาชีวิตรอด 90 วันผ่านหน้าจอ Sovereign Origin OS: บริหารพลังงานโซลาร์และแบตเตอรี่ ตู้แช่เย็น ฟาร์ม ปศุสัตว์ ระบบแจ้งเตือน และ AI Node ในเครื่อง ฝ่าวิกฤต 8 แบบ พร้อม Rule Engine ที่คุณตั้งกฎเอง ออฟไลน์ล้วน ไทย/อังกฤษ
 
 **English:**
-> A diegetic OS survival simulation: manage solar and battery power, the cold chain, farm beds and livestock, alert fanout and a local AI Node through eight crises. Build your own alert rules and survive 90 days. Fully offline, TH/EN.
+> OUTPOST 90 is a diegetic OS survival simulation: manage solar and battery power, the cold chain, farm beds and livestock, alert fanout and a local AI Node through eight crises. Build your own alert rules and survive 90 days. Fully offline, TH/EN.
 
 ## 3. About This Game
 
 ### ไทย
 
-**คุณคือผู้ควบคุมฐานวิจัยโดดเดี่ยว — และหน้าจอนี้คือทุกสิ่งทุกอย่างที่คุณมี**
+**OUTPOST 90 — คุณคือผู้ควบคุมฐานวิจัยโดดเดี่ยว — และหน้าจอนี้คือทุกสิ่งทุกอย่างที่คุณมี**
 
-Sovereign Origin OS คือเกมบริหารเอาชีวิตรอดที่เล่าเรื่องผ่านระบบปฏิบัติการสมมติบนจอคุณ ทุกกราฟ แผนผัง กล้อง และตัวเลข watts ถูกวาดสดจากสถานะเกมจริง ไม่มีภาพตัดต่อ
+OUTPOST 90 คือเกมบริหารเอาชีวิตรอดที่เล่าเรื่องผ่าน Sovereign Origin OS ระบบปฏิบัติการสมมติบนจอคุณ ทุกกราฟ แผนผัง กล้อง และตัวเลข watts ถูกวาดสดจากสถานะเกมจริง ไม่มีภาพตัดต่อ
 
 **6 แท็บในเชลล์เดียว**
 - **COMMAND** — ภาพรวม 24 ชั่วโมง: แบตเตอรี่ โหลด พยากรณ์ 3 วัน กระแสแจ้งเตือน และคู่มือภาคสนาม
@@ -54,9 +55,9 @@ Sovereign Origin OS คือเกมบริหารเอาชีวิต
 
 ### English
 
-**You are the solo operator of a remote research outpost — and this screen is all you have.**
+**OUTPOST 90 — you are the solo operator of a remote research outpost — and this screen is all you have.**
 
-Sovereign Origin OS is a diegetic survival-management game told through a simulated desktop OS. Every chart, schematic, camera view and watt reading is drawn live from real game state. No faked telemetry.
+OUTPOST 90 is a diegetic survival-management game told through Sovereign Origin OS, a simulated desktop OS. Every chart, schematic, camera view and watt reading is drawn live from real game state. No faked telemetry.
 
 **Six tabs in one shell**
 - **COMMAND** — 24h overview: battery, load, 3-day forecast, live alert feed and field manual
@@ -137,7 +138,7 @@ Source code is open under **AGPL-3.0-only** — inspect, modify and redistribute
 | 0:28–0:35 | `04-warroom-ops.png` CAM-01 multi-layer | "กล้องหลายชั้นและการแจ้งเตือนหลายช่องทาง" / "Layered cameras. Multi-channel alerts." | alert chimes |
 | 0:35–0:42 | `06-ai-node.png` job queue + VRAM/power | "AI Node ในเครื่อง 3 ระดับ" / "Local AI Node — 3B / 8B / 14B" | synth swell |
 | 0:42–0:50 | `09-incident-zero.png` opening + crisis choice overlay | "8 วิกฤต Incident Zero" / "8 crises. Incident Zero." | tension hit |
-| 0:50–0:57 | `10-title.png` + logo | "Sovereign Origin OS" · "survive 90 days" | music resolve |
+| 0:50–0:57 | `10-title.png` + logo | "OUTPOST 90" · "survive 90 days" | music resolve |
 | 0:57–1:00 | `main_capsule_1232x706.png` หรือ logo บนพื้นเข้ม + CTA | "วางจำหน่ายบน Steam — เพิ่มใน Wishlist" / "Coming to Steam — Wishlist now" | tail + room tone |
 
 **บันทึกการผลิต:**

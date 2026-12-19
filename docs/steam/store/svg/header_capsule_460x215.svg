@@ -59,10 +59,10 @@
     <path d="M280 120 L168 272 H244 L232 392 L344 240 H268 Z" fill="url(#boltGrad)"/>
   </g>
       <line x1="276" y1="112" x2="864" y2="112" stroke="url(#ruleGrad)" stroke-width="2" opacity="0.5"/>
-      <text x="282" y="172" font-family="Consolas, 'Courier New', monospace" font-size="17" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="4.4" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
-      <text x="280" y="244" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="2.5" opacity="1">SOVEREIGN</text>
-      <text x="280" y="316" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="2.5" opacity="1">ORIGIN OS</text>
-      <text x="282" y="356" font-family="Consolas, 'Courier New', monospace" font-size="15" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="1.6" opacity="1">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
+      <text x="282" y="166" font-family="Consolas, 'Courier New', monospace" font-size="16.5" font-weight="600" fill="#67e8f9" text-anchor="start" letter-spacing="4.2" opacity="1">DIEGETIC SURVIVAL SIMULATION</text>
+      <text x="280" y="254" font-family="Bahnschrift, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="76" font-weight="700" fill="url(#titleGrad)" text-anchor="start" letter-spacing="3" opacity="1">OUTPOST 90</text>
+      <text x="282" y="294" font-family="Consolas, 'Courier New', monospace" font-size="19" font-weight="600" fill="#a5f3fc" text-anchor="start" letter-spacing="3.8" opacity="0.92">SOVEREIGN ORIGIN OS</text>
+      <text x="282" y="338" font-family="Consolas, 'Courier New', monospace" font-size="14" font-weight="500" fill="#8aa6bd" text-anchor="start" letter-spacing="1.5" opacity="1">COMMAND THE OUTPOST · SURVIVE 90 DAYS</text>
       <line x1="52" y1="386" x2="868" y2="386" stroke="#1d3a52" stroke-width="1"/>
       <text x="52" y="408" font-family="Consolas, 'Courier New', monospace" font-size="12" font-weight="700" fill="#8aa6bd" text-anchor="start" letter-spacing="3" opacity="0.75">SOVEREIGN ORIGIN OS</text>
       <text x="868" y="408" font-family="Consolas, 'Courier New', monospace" font-size="12" font-weight="700" fill="#67e8f9" text-anchor="end" letter-spacing="3" opacity="0.85">DAY 90 SURVIVAL</text>

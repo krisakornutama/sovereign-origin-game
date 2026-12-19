@@ -19,10 +19,10 @@ export function sha256File(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-/** Only the shipping installers: Sovereign-Origin-OS-<ver>-win-x64-setup.exe / -portable.exe */
+/** Only the shipping installers: Outpost-90-<ver>-win-x64-setup.exe / -portable.exe */
 export function pickReleaseArtifacts(names) {
   return names
-    .filter((name) => /^Sovereign-Origin-OS-.*-win-x64-(setup|portable)\.exe$/i.test(name))
+    .filter((name) => /^Outpost-90-.*-win-x64-(setup|portable)\.exe$/i.test(name))
     .sort();
 }
 
@@ -34,7 +34,7 @@ export function buildManifest({ version, commit, dirty, node, electron, electron
   return {
     format: 'sovereign-origin-release-manifest',
     formatVersion: 1,
-    productName: 'Sovereign Origin OS',
+    productName: 'OUTPOST 90',
     version,
     commit,
     dirty: !!dirty,

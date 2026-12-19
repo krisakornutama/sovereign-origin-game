@@ -1,6 +1,6 @@
-# STATUS — Sovereign Origin OS (game)
+# STATUS — OUTPOST 90 (Sovereign Origin OS)
 
-> อัปเดตล่าสุด: 2026-12-19 (S3b Phase A ✅ — build cache/temp ย้ายไป `E:\SovereignBuild`, ทดสอบติดตั้ง/ถอน NSIS บนเครื่องนี้ผ่าน (`--smoke` ok:true packaged:true, save ไม่ถูกลบ), `release/SHA256SUMS.txt` + `release-manifest.json`, คู่มือ Steamworks TH + SteamPipe templates + `npm run steampipe`; `npm test` 189/189 · `check` 487/487 · sim PASS; เหลือส่วนภายนอก: สมัคร Steamworks/App ID → SteamPipe upload/Steamworks live/Cloud, clean-machine test, code signing) · ก่อนหน้า: S3b packaging ✅ · Sprint S13b Basic Tutorial 2.0 ✅ · Sprint S13b Tutorial & Difficulty ✅
+> อัปเดตล่าสุด: 2026-12-20 (**Rebrand → OUTPOST 90 ✅** — ชื่อเกม OUTPOST 90, Sovereign Origin OS = ชื่อระบบปฏิบัติการในเกม; แก้ title/topbar/i18n/manifest/victory/achievement/About/privacy/SVG capsule 12 ชิ้น/screenshot 10 ภาพ; desktop productName `OUTPOST 90`, appId `com.outpost90.game`, artifact `Outpost-90-*`, build + packaged smoke ผ่าน; `npm test` 189/189 · `check` 505/505 · `sim` PASS เลขเดิม · `qa:title` 23/23 · `qa:shots` 10/10 · `qa:layout` `errors: []`; ก่อนหน้า: S14 Store Kit ✅ + ข้อความร้าน/storyboard ✅; รอเจ้าของสมัคร Steamworks / App ID) · ก่อนหน้า: S3b Phase A ✅ · Sprint S13b Basic Tutorial 2.0 ✅ · Sprint S13b Tutorial & Difficulty ✅
 > สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅ · Sprint S4 (cyber defense) = ✅ · Sprint S5 (cyber consequences) = ✅ · Sprint S6 (Incident Zero) = ✅ · Sprint S7 (Obsidian Depth graphics) = ✅ · Sprint S8 (Cyber Depth 3D layer) = ✅ · Sprint S9 (Motion System) = ✅ · Sprint S10 (CAM-01 Layered World) = ✅ · Sprint S11 (Data-viz Depth) = ✅ · Sprint S12 (Holographic Command visual overhaul) = ✅ · Sprint S13 (Cinematic Boot + Title Screen) = ✅ · Sprint S13b (Tutorial & Difficulty) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว; **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → M4 store presence → M5 launch; แผนกราฟิกฝั่งเกม S9–S13 ครบแล้ว เหลือตรวจเกม/ภาพรวมรอบสุดท้าย → S14 Store Kit & Trailer (พักไว้จนกว่าเกม/กราฟิกจะเสร็จ)
 
 ## TL;DR สำหรับ agent คนถัดไป
@@ -73,6 +73,22 @@
 2. **S3b (หลังเกม/กราฟิกเสร็จ):** packaging Windows (installer + icon + version info) → Smoke บนเครื่องสะอาด + SteamPipe; Steamworks live/Cloud หลังปรึกษาทนาย
 3. **M4 / S14:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 4. **M5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
+
+## อัปเดต 2026-12-20 — Rebrand: OUTPOST 90 (Sovereign Origin OS คงเป็นชื่อ OS ในเกม)
+
+**คิวงาน:** ผู้ใช้ถามเรื่องชื่อเกมและให้เลือกชื่อที่คนเข้าใจทันที → เลือก **OUTPOST 90** (ตัด "THE" ออกเพื่อ搜索结果/จำง่าย) และให้คง **Sovereign Origin OS** เป็นชื่อระบบปฏิบัติการในเกม จากนั้นสั่ง rebrand ก่อนได้ App ID
+
+**สิ่งที่เปลี่ยน:**
+- **ข้อความในเกม:** `index.html` `<title>OUTPOST 90 — Sovereign Origin OS</title>`, `<h1 class="title-name">OUTPOST 90</h1>`, aria-label/noscript; `src/i18n.js` — `title.sub` ("เอาชีวิตรอด 90 วันในฐาน Outpost 90 — ผ่านหน้าจอระบบปฏิบัติการ Sovereign Origin OS"), `modal.victory.title` `OUTPOST 90 SECURED`, `ach.victory.name` EN `Outpost 90 Secured`, `about.game.p` / `about.license.p` ระบุ Outpost 90 (Sovereign Origin OS); `src/ui/shell.js` topbar `SOVEREIGN ORIGIN OS`; `styles/title.css` clamp/letter-spacing สำหรับชื่อที่สั้นลง; `manifest.webmanifest` name/short_name `OUTPOST 90`; `assets/icon.svg` aria-label; `sw.js` comment; `privacy.html` (title/description/kicker/foot + path `%APPDATA%\OUTPOST 90\...`, rev 2026-12-20)
+- **คงเดิมโดยเจตนา:** คีย์เซฟ `sovereign-origin-os.save.v1` / achievements, scheme `app://sovereign-origin/`, `window.SovereignStorage`/`window.SovereignPlatform`, repo slug `sovereign-origin-game`, seed `sovereign-origin.seed.json`, ฟังก์ชัน/ค่าใน simulation ทั้งหมด (ไม่แตะ logic/balance/state/save schema)
+- **Store art:** `scripts/store/art.mjs` เปลี่ยนทุกชิ้นเป็นชื่อเกม `OUTPOST 90` ตัวใหญ่ + subline `SOVEREIGN ORIGIN OS` (header/small/main/vertical/library/hero/logo/store logo) → `docs/steam/store/svg/*.svg` 12 ชิ้นใหม่ + `npm run store:assets` 12/12 (`store-assets/capsules/` gitignored); แก้ chip ของ library capsule 600×900 ให้ไม่ชิดขอบ; ตรวจภาพด้วยตา (main, header, small, vertical, library capsule, hero, library logo, store logo)
+- **Screenshot:** `npm run qa:shots` 10/10 ภาพ 1920×1080 ใหม่ (`errors: []`) — ตรวจ `10-title.png` + `01-command.png` (topbar `SOVEREIGN ORIGIN OS`)
+- **Desktop wrapper:** `desktop/package.json` productName `OUTPOST 90`, author/copyright `OUTPOST 90 Contributors`, description; `electron-builder.yml` appId `com.outpost90.game`, productName `OUTPOST 90`, artifact `Outpost-90-${version}-win-${arch}-{setup,portable}.${ext}`, shortcut/uninstall `OUTPOST 90`; `main.cjs` `APP_NAME`/`APP_ID`; `release-manifest.mjs` (filter `Outpost-90-*`, productName `OUTPOST 90`), `steampipe.mjs` (`OUTPOST 90.exe`, `BUILD_DESC`), tests `releaseManifest`/`steampipe`; `desktop/README.md`
+- **Docs:** `README.md`, `docs/steam/STEAM_PLAN.md` (ชื่อเกมยืนยัน 2026-12-20), `docs/steam/STEAMWORKS_ONBOARDING_TH.md` (ชื่อแอป `OUTPOST 90`, executable `OUTPOST 90.exe`), `docs/STEAM_LAUNCH_CHECKLIST.md`, `docs/steam/store/STORE_PAGE.md` (ชื่อเกม/คำโปรย/Short Description/About/trailer shot 0:50), `docs/steam/store/README.md`, `docs/steam/GRAPHICS_PLAN.md`; `scripts/check.mjs` (productName/appId), `scripts/qa/run-s2.mjs` (manifest expectations)
+
+**ผลตรวจ:** `npm test` **189/189** · `npm run check` **505/505** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `npm run qa:title` **23/23** (title fit 1920×1080 + 1280×800, `errors: []`) · `npm run qa:shots` **10/10** (`errors: []`) · `npm run qa:layout` `errors: []` · `qa:s2` 59/59 · `npm run store:assets` **12/12** · `desktop npm run package` สำเร็จ → `release/Outpost-90-0.1.0-win-x64-portable.exe` 110,894,056 bytes + `Outpost-90-0.1.0-win-x64-setup.exe` 122,041,620 bytes + manifest/SHA256; packaged `--smoke` `ok:true`, `title: "OUTPOST 90 — Sovereign Origin OS"`, `ProductName=OUTPOST 90`, `CompanyName=OUTPOST 90 Contributors`, `consoleErrors: []`
+
+**อัปเดต:** 2026-12-20 โดย agent (DeepSeek V4.1 Flash)
 
 ## อัปเดต 2026-12-20 — S14 ต่อ: ข้อความร้าน TH/EN + trailer storyboard
 

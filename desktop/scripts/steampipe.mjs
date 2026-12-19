@@ -57,14 +57,14 @@ function main() {
   const pkg = JSON.parse(readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'));
   const outDir = path.resolve(args.out || path.join(DESKTOP, 'release', 'steampipe'));
   const winDir = path.resolve(args['win-dir'] || path.join(DESKTOP, 'release', 'win-unpacked'));
-  if (!existsSync(path.join(winDir, 'Sovereign Origin OS.exe'))) {
-    throw new Error(`missing ${path.join(winDir, 'Sovereign Origin OS.exe')} — run npm run package:dir first`);
+  if (!existsSync(path.join(winDir, 'OUTPOST 90.exe'))) {
+    throw new Error(`missing ${path.join(winDir, 'OUTPOST 90.exe')} — run npm run package:dir first`);
   }
   const contentRoot = path.relative(outDir, winDir).split(path.sep).join('/') || '.';
   const vars = {
     APP_ID: appId,
     DEPOT_ID: depotId,
-    BUILD_DESC: String(args.desc || `Sovereign Origin OS v${pkg.version}`),
+    BUILD_DESC: String(args.desc || `OUTPOST 90 v${pkg.version}`),
     CONTENT_ROOT: contentRoot,
   };
   const appBuild = renderTemplate(readFileSync(path.join(TEMPLATE_DIR, 'app_build.vdf.template'), 'utf8'), vars);

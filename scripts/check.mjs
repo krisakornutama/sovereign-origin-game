@@ -555,7 +555,7 @@ const desktopDevDeps = Object.keys(desktopPkg.devDependencies || {});
 ok(desktopPkg.private === true, 'desktop/package.json is private (wrapper package, not published)');
 ok(desktopRuntimeDeps.length === 0 && desktopDevDeps.length === 2 && desktopDevDeps.includes('electron') && desktopDevDeps.includes('electron-builder'), 'desktop wrapper declares only Electron + electron-builder as devDependencies (no runtime dependencies)', [...desktopRuntimeDeps, ...desktopDevDeps].join(', '));
 ok(/^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies.electron)) && /^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies['electron-builder'])), `desktop wrapper pins exact Electron (${desktopPkg.devDependencies.electron}) + electron-builder (${desktopPkg.devDependencies['electron-builder']}) versions`);
-ok(typeof desktopPkg.author === 'string' && desktopPkg.author.length > 0 && /Copyright/.test(String(desktopPkg.copyright)) && desktopPkg.productName === 'Sovereign Origin OS', 'desktop package carries app metadata (productName, author, copyright)');
+ok(typeof desktopPkg.author === 'string' && desktopPkg.author.length > 0 && /Copyright/.test(String(desktopPkg.copyright)) && desktopPkg.productName === 'OUTPOST 90', 'desktop package carries app metadata (productName, author, copyright)');
 ok(desktopPkg.license === 'AGPL-3.0-only' && desktopPkg.version === pkg.version, 'desktop wrapper shares the game license + version');
 ok(typeof desktopPkg.main === 'string' && existsSync(join(ROOT, 'desktop', desktopPkg.main)), 'desktop main entry exists');
 for (const s of ['start', 'sync', 'icon', 'prep', 'test', 'smoke', 'package', 'package:dir', 'package:portable', 'package:nsis', 'manifest', 'steampipe']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
@@ -587,7 +587,7 @@ ok(/function windowIconPath\(/.test(mainC) && /icon:\s*windowIconPath\(\)/.test(
 ok(/process\.resourcesPath.*'web'/.test(mainC), 'main.cjs resolves the packaged extraResources web root');
 ok(/SOVEREIGN_SMOKE_OUT/.test(mainC) && /writeFileSync\(SMOKE_OUT/.test(mainC), 'main.cjs can write the smoke result to SOVEREIGN_SMOKE_OUT (packaged GUI runs)');
 const builderYml = read('desktop/electron-builder.yml');
-ok(/appId:\s*com\.sovereignorigin\.os/.test(builderYml) && /productName:\s*Sovereign Origin OS/.test(builderYml) && /copyright:/.test(builderYml), 'electron-builder.yml pins appId, productName and copyright');
+ok(/appId:\s*com\.outpost90\.game/.test(builderYml) && /productName:\s*OUTPOST 90/.test(builderYml) && /copyright:/.test(builderYml), 'electron-builder.yml pins appId, productName and copyright');
 ok(/target:\s*\n\s*-\s*target:\s*nsis[\s\S]*?-\s*target:\s*portable/.test(builderYml) && /- x64/.test(builderYml) && /icon:\s*build\/icon\.ico/.test(builderYml), 'electron-builder.yml builds Windows x64 NSIS installer + portable exe from build/icon.ico');
 ok(/from:\s*\.\.\/LICENSE/.test(builderYml) && /to:\s*LICENSE/.test(builderYml) && /LICENSES\.chromium\.html/.test(builderYml) && /from:\s*web/.test(builderYml) && /to:\s*web/.test(builderYml), 'electron-builder.yml bundles LICENSE, LICENSES.chromium.html and the synced web game as extraResources');
 ok(/oneClick:\s*false/.test(builderYml) && /allowToChangeInstallationDirectory:\s*true/.test(builderYml) && /deleteAppDataOnUninstall:\s*false/.test(builderYml), 'NSIS installer is a guided installer that keeps save data on uninstall');

@@ -24,7 +24,7 @@ test('steampipe: renderTemplate replaces known tokens and leaves unknown ones vi
 
 test('steampipe: committed templates render clean VDFs / upload script with no leftover placeholders', async () => {
   const { renderTemplate } = await import('../scripts/steampipe.mjs');
-  const vars = { APP_ID: 123456, DEPOT_ID: 789012, BUILD_DESC: 'Sovereign Origin OS v0.1.0', CONTENT_ROOT: '../win-unpacked' };
+  const vars = { APP_ID: 123456, DEPOT_ID: 789012, BUILD_DESC: 'OUTPOST 90 v0.1.0', CONTENT_ROOT: '../win-unpacked' };
   for (const name of ['app_build.vdf.template', 'depot_build.vdf.template']) {
     const out = renderTemplate(fs.readFileSync(path.join(TEMPLATE_DIR, name), 'utf8'), vars);
     assert.doesNotMatch(out, /<[A-Z0-9_]+>/, `${name} has no leftover placeholders`);

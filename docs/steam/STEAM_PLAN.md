@@ -1,4 +1,4 @@
-# Steam Commercial Release Plan — Sovereign Origin OS
+# Steam Commercial Release Plan — OUTPOST 90 (Sovereign Origin OS)
 
 > เจ้าของแผน: Project Manager (AI) · เริ่ม: 2026-12-18 · อัปเดต: 2026-12-19 · สถานะ: **Sprint S4 (Cyber Defense Module + Futuristic HUD) เสร็จ (commit `feat(s4)` ถัดจาก `2cac90c`) — ถัดไป S3b (installer/SteamPipe/live SDK — external) → M4 store presence → M5 launch**
 > เอกสารประกอบ: `docs/STEAM_LAUNCH_CHECKLIST.md` (checklist ลงลึกทุกขั้นตอน), `QUEUE.md` (คิวงาน), `STATUS.md` (สถานะล่าสุด)
@@ -8,7 +8,7 @@
 
 ## 1. Positioning & ขอบเขตสินค้า
 
-- **ชื่อชั่วคราว:** Sovereign Origin OS
+- **ชื่อเกม:** OUTPOST 90 (ยืนยัน 2026-12-20; เดิม Sovereign Origin OS) — **Sovereign Origin OS** ใช้เป็นชื่อระบบปฏิบัติการสมมติในเกม
 - **แนว:** Diegetic survival-management simulation (dashboard OS ในเกม) — จัดการพลังงานโซลาร์/แบตเตอรี่, ห้องเย็น, ฟาร์ม/ปศุสัตว์, ระบบแจ้งเตือน/วิกฤต 8 แบบ, AI Node และสุขภาวะผู้ควบคุม ภายใน 90 วัน
 - **จุดขาย:** ทุกกราฟ/กล้อง/แผนผังวาดสดจาก state จริง (Canvas/SVG) · ระบบกฎอัตโนมัติที่ผู้เล่นเขียนเอง + preview · วิกฤตที่ต้องตัดสินใจใน WAR-ROOM · **CYBER DEFENSE module ใน WAR-ROOM** — ไปป์ไลน์ป้องกัน HTTP จริง 5 ชั้น (WAF/canonical/parameterization/rate limit/HMAC + replay guard), IDS telemetry จาก corpus จริง, ห้องทดลอง Web Crypto (PBKDF2 + AES-256-GCM) และ command signing ที่ตรวจสอบได้จริง · HUD futuristics cyan · TH/EN ครบ · ออฟไลน์ 100%
 - **แพลตฟอร์ม:** Windows x64 (Steam) + เว็บเดโมเดิมบน GitHub Pages (live)

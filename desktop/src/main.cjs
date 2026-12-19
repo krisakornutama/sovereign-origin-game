@@ -1,4 +1,4 @@
-// desktop/src/main.cjs — Electron main process for Sovereign Origin OS.
+// desktop/src/main.cjs — Electron main process for OUTPOST 90 (Sovereign Origin OS).
 //
 // Wrapper-only code: the game itself stays zero-dependency vanilla ES Modules under ../src and
 // ../index.html. This process serves those files over a privileged custom scheme
@@ -27,8 +27,8 @@ const { createPlatformAdapter } = require('./steam.cjs');
 const { createHandlers, bindIpc } = require('./bridge.cjs');
 const { APP_SCHEME, APP_HOST, APP_ORIGIN, APP_URL, mimeFor, resolveAppPath } = require('./protocol.cjs');
 
-const APP_NAME = 'Sovereign Origin OS';
-const APP_ID = 'com.sovereignorigin.os';
+const APP_NAME = 'OUTPOST 90';
+const APP_ID = 'com.outpost90.game';
 const APP_VERSION = require('../package.json').version;
 const IS_SMOKE = process.argv.includes('--smoke') || process.env.SOVEREIGN_SMOKE === '1';
 const IS_DEV = !app.isPackaged && !IS_SMOKE;

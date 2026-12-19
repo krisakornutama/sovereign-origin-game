@@ -1,4 +1,4 @@
-// sw.js — offline-first service worker for Sovereign Origin OS (zero dependencies, no build step).
+// sw.js — offline-first service worker for OUTPOST 90 (Sovereign Origin OS, zero dependencies, no build step).
 // Precaches the full static app shell on install, then serves stale-while-revalidate for
 // same-origin GET requests: cached files answer instantly (works offline) while the network
 // copy refreshes the cache in the background. Navigation requests fall back to index.html.

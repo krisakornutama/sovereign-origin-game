@@ -1,4 +1,4 @@
-# GRAPHICS_PLAN — แผนพัฒนากราฟิกให้ "ล้ำ" (S9–S13)
+# GRAPHICS_PLAN — แผนพัฒนากราฟิกให้ "ล้ำ" (S9–S14)
 
 > เป้าหมาย: ทำให้ **Sovereign Origin OS** ดูเป็นศูนย์บัญชาการดิจิทัลระดับพรีเมียมบน Steam
 > โดยยังคงข้อจำกัดของ repo: vanilla HTML/CSS/JS, zero-dep, zero-raster ใน runtime, offline-first, CSP `'self'`, เล่นได้ที่ 1280×800–1920×1080 และ **ไม่แตะ logic / สมดุล / state**
@@ -45,19 +45,26 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 - **ความเสี่ยง:** กลาง; การคำนวณพลังงานต้องใช้ค่าที่มีอยู่ (ห้ามเพิ่ม state ใหม่ ถ้าจำเป็นให้ derive จากของเดิม)
 - **สถานะ ✅ (2026-12-19, `feat(s11)`):** ส่งมอบแล้ว — `src/ui/dataviz.js` (`glowStroke`, `chartMarkers` จาก crisis/blackout จริง, hover crosshair + tooltip ตาม sample จริง, `flowEdges`/`drawPowerFlow` particles ตาม Watt จริง + reduce-motion นิ่ง, `drawArcGauge` SVG 270° สำหรับ RUNWAY/SOC/STRESS), `energy.js` overlay `flow-canvas` บน SVG เดิม + `frame()` เฉพาะแท็บ ENERGY, `qa:dataviz` 26/26 (`errors: []`), `check` 354/354, sim เลขเดิม; ภาพ `.qa/dataviz-*.png` (รวม 1280×800 และ 1920×1080)
 
-### S12 — Cinematic Boot + Title Screen
+### S12 — Holographic Command (theme overhaul ทั้งเกม) ✅ (2026-12-19, `feat(s12)`)
+- **ทำอะไร:** ยกระดับภาพรวมทั้งเกมให้เป็น "ศูนย์บัญชาการ holographic" ตามที่ผู้ใช้ขอให้ล้ำกว่าเดิมชัดเจน: (1) พาเลต deep-space navy glass + สีสถานะนีออน (cyan/emerald/amber/crimson/violet) + เงาเรืองแสง + radius 10/6px ใน `styles/tokens.css` โดยคงชื่อ token เดิมและอัปเดต `--chart-*`/`--cam-*` (2) เลเยอร์ `styles/holo.css` แบบ CSS gradient/shadow ล้วน: backdrop ออโรรา + ดาว + orbital grid, perspective deck grid, CRT scanline/vignette overlay, topbar/rail/bottombar กระจกเบลอพร้อมเส้นไฟวิ่ง, สีประจำแท็บ 6 สี (rail + stage corner brackets), การ์ดกระจกขอบ gradient + HUD corner brackets + หัวการ์ดออโรรา, KPI hero tiles, ปุ่ม/chip/toggle/แถบ/rule editor/ตาราง/กราฟ/แผนภาพ ENERGY/แจ้งเตือน/modals/toasts แบบนีออน, boot overlay แบบ cinematic (grid pulse + sweep line + halo spinner + gradient title) (3) คืนรูปการ์ด CYBER DEFENSE แบบมุมตัด (angular HUD) ไม่ให้ทับด้วยการ์ดมน (4) reduce-motion (OS + ในเกม) หยุด animation ใหม่ทั้งหมด
+- **เทคนิค:** CSS paint-only ทั้งหมด (ไม่มี `url()`, ไม่มี raster/ฟอนต์/ไลบรารีภายนอก), token refresh + override layer โหลดหลัง `fx.css`; ไม่แตะ layout/โครงสร้าง DOM/logic/สมดุล/state/save schema
+- **DoD:** `qa:holo` ตรวจ computed styles จริง (glass, gradient border, rail accent 6 สี, stage bracket tint ตามแท็บ, KPI, ปุ่ม/แผนภาพ ENERGY, CCTV/crisis banner, modal, CYBER angular preserved, boot overlay), reduce-motion หยุด `body::before`/`#app::before`/`#topbar::after`/`#boot::before/after`, ทุกแท็บพอดี 1440×900 / 1920×1080 / 1280×800, save ไม่เปลี่ยน, `errors: []`; ภาพหน้าจอ `.qa/holo-*.png` ตรวจด้วยตา
+- **ความเสี่ยง:** ต่ำ–กลาง; CSS override อาจกระทบ layout/contrast หรือทับสไตล์ cyber → คุมด้วย `qa:layout` + `qa:holo` + `qa:cyber*` + ตรวจภาพจริง
+- **สถานะ ✅ (2026-12-19, `feat(s12)`):** ส่งมอบแล้ว — `styles/holo.css` (ใหม่), `styles/tokens.css` (Holographic Command palette), `index.html` link หลัง `fx.css`, `sw.js` PRECACHE 50, `package.json` `qa:holo`, `scripts/qa/run-holo.mjs` 25 checks (`errors: []`), `scripts/check.mjs` ส่วน `[19]`; แก้บั๊ก rendering S8 (`src/ui/cyberDepth.js` ล้าง in-flight verdict pulses ทันทีเมื่อ reduce-motion เปิด เพื่อให้เฟรมนิ่งจริง); `qa:holo` 25/25 · `check` 371/371 · sim เลขเดิม · `qa:layout` 18/18 · regression เขียวทั้งหมด; ภาพ `.qa/holo-*.png` (1440/1920/1280 ทุกแท็บ, about, cyber, boot, reduced)
+
+### S13 — Cinematic Boot + Title Screen (เดิมเป็น S12 ในแผนแรก — เลื่อนหลังเพิ่ม S12 Holographic Command)
 - **ทำอะไร:** boot sequence ~1.5–2.5 วินาที (ข้ามได้ด้วยคลิก/ปุ่ม): โลโก้ SVG วาดเส้น, grid sweep, บรรทัด system-check วิ่ง, ตัวอักษรโหลด, เสียง synth สั้น; หน้า Title/New Game overlay (เมื่อเปิดเกมครั้งแรกหรือกดเมนู): ฉากหลังเป็น silhouette ของ compound + แสงเรือง + ชื่อเกม + ปุ่ม NEW GAME / CONTINUE / SETTINGS
 - **เทคนิค:** CSS/Canvas2D + SVG, ทำงานคู่กับ boot เดิม (ไม่เพิ่มเวลาโหลดจริง), เคารพ reduce-motion (ข้ามไปเลย)
 - **DoD:** boot จบ < 2.5 วิ และข้ามได้, QA ตรวจว่าไม่บล็อกการเริ่มเกม, `qa:s2` (PWA offline) ยังผ่าน, screenshot 2 ภาพ (boot/title)
 - **ความเสี่ยง:** กลาง; ระวัง boot ค้างระหว่าง QA → ต้องมี timeout/ข้ามอัตโนมัติ
 
-### S13 — Steam Store Kit & Trailer Pipeline (ต้องใช้เครื่องมือ/บัญชีภายนอกบางส่วน)
+### S14 — Steam Store Kit & Trailer Pipeline (ต้องใช้เครื่องมือ/บัญชีภายนอกบางส่วน · เดิมเป็น S13)
 - **ทำอะไร:** (1) `scripts/qa/shots.mjs` ถ่าย screenshot 1920×1080 ชุดขายร้านค้าแบบ deterministic (ตั้ง state/เวลา/วิกฤตผ่าน seed/flag เฉพาะ QA โดยไม่แตะ logic): ≥5 ภาพ (COMMAND, ENERGY flow, WAR-ROOM CAM, CYBER DEFENSE, Incident Zero) + ภาพประกอบ/แคปชัน (2) Capsule/Logo/Icon master เป็น SVG แล้ว export PNG (สคริปต์ render) — commit เฉพาะไฟล์ store ใน `docs/steam/store/` (ไม่เข้า runtime) (3) Trailer 60–90 วิ: บันทึกวิดีโอ gameplay (มี recording tool อยู่แล้ว) + title cards + music/synth (4) ข้อความร้าน TH/EN, Coming Soon ≥2 สัปดาห์, Content Survey, Privacy URL
 - **DoD:** ไฟล์ครบตาม Steam checklist (`docs/STEAM_LAUNCH_CHECKLIST.md`), capsule ผ่านขนาด Steam, trailer มีไฟล์ + storyboard, screenshots ตรงกับเกมจริง
 - **ความเสี่ยง:** ต้องใช้บัญชี Steamworks + เครื่องมือตัดต่อ/ออกแบบ; งานนอกโค้ดเกม
 
-### S14 (ทางเลือก / หลัง S9–S12) — WebGL Vector Backdrop
-- shader เบา ๆ สำหรับพื้นหลังหน้า Title/Cyber (wave/grid glow) เฉพาะเมื่อ S9–S12 เสร็จและมีตัววัด performance ยืนยัน; **ไม่แนะนำตอนนี้** เพราะเสี่ยง driver/headless QA + เพิ่มความซับซ้อนโดยไม่จำเป็น — Canvas2D pseudo-3D พอแล้วสำหรับสไตล์นี้
+### S15 (ทางเลือก / หลัง S9–S13) — WebGL Vector Backdrop
+- shader เบา ๆ สำหรับพื้นหลังหน้า Title/Cyber (wave/grid glow) เฉพาะเมื่อ S9–S13 เสร็จและมีตัววัด performance ยืนยัน; **ไม่แนะนำตอนนี้** เพราะเสี่ยง driver/headless QA + เพิ่มความซับซ้อนโดยไม่จำเป็น — Canvas2D pseudo-3D พอแล้วสำหรับสไตล์นี้
 
 ---
 
@@ -68,11 +75,12 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 | 1 | S9 Motion System | ปานกลาง (ทำให้ทุกจอ "มีชีวิต") | ต่ำ | ต่ำ |
 | 2 | S10 CAM-01 Layered World | สูงมาก (ภาพจำของเกม) | สูง | กลาง–สูง |
 | 3 | S11 Data-viz Depth ✅ | สูง (พลังงาน/กราฟ คือหัวใจ management sim) | กลาง | กลาง |
-| 4 | S12 Cinematic Boot/Title | สูง (ความประทับใจแรก) | กลาง | กลาง |
-| 5 | S13 Store Kit & Trailer | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
-| (opt) | S14 WebGL backdrop | ต่ำ–กลาง | สูง | สูง |
+| 4 | S12 Holographic Command ✅ | สูงมาก (เปลี่ยนภาพรวมทั้งเกมเป็น deep-space glass + neon HUD) | กลาง | ต่ำ–กลาง |
+| 5 | S13 Cinematic Boot/Title | สูง (ความประทับใจแรก) | กลาง | กลาง |
+| 6 | S14 Store Kit & Trailer | สูงสุดต่อยอดขาย | กลาง (นอกโค้ด) | ภายนอก |
+| (opt) | S15 WebGL backdrop | ต่ำ–กลาง | สูง | สูง |
 
-**ข้อแนะนำ:** ทำ S9 → S10 → S11 ก่อน แล้วเก็บภาพ screenshot ไปใช้ M4 (Coming Soon) ได้ทันที (**S9–S11 ส่งมอบแล้ว 2026-12-19**); S12 ทำก่อนเปิดร้านเพื่อ trailer; S13 ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้
+**ข้อแนะนำ:** S9 → S10 → S11 → S12 ส่งมอบแล้ว 2026-12-19; S13 (Cinematic Boot + Title Screen) ทำต่อก่อนเพื่อปิดงานกราฟิกในเกมให้ครบ; S14 (Store Kit & Trailer) ต้องมีบัญชี Steamworks และศิลป์หลัก (capsule) — บางส่วนทำล่วงหน้าได้ แต่ผู้ใช้สั่งพักงานร้านค้า/แพ็กเกจจนกว่าเกมและกราฟิกจะเสร็จ
 
 ---
 
@@ -88,4 +96,4 @@ Sovereign Origin OS เป็นเกม **survival management ผ่านห�
 - ไม่เปลี่ยนสไตล์เป็น realistic 3D / ไม่มีตัวละคร 3D เดิน (นอก scope 1.0 ตาม `GOALS.md`)
 - ไม่เพิ่มไลบรารี/ฟอนต์ภายนอก/ภาพ raster ใน runtime
 - ไม่เปลี่ยน layout หลัก, ไม่เปลี่ยน logic/สมดุล/state/save
-- ไม่ทำ WebGL จนกว่า S9–S12 จะจบและผ่านตัววัด performance
+- ไม่ทำ WebGL จนกว่า S9–S13 จะจบและผ่านตัววัด performance

@@ -21,7 +21,7 @@
 - **Vanilla HTML + CSS + JavaScript (ES Modules) เท่านั้น** — runtime 0 dependency, ไม่มี framework, ไม่มี build step, ไม่มีขั้นตอน compile
 - **ห้ามใช้ภาพ PNG/JPG ภายนอกเป็นกราฟิกเกมหรือเป็นกราฟปลอม** — ทุกกราฟ/แผนผัง/หน้าจอกล้องต้องวาดด้วย SVG / Canvas 2D / DOM และผูกกับค่าจริงใน `state`
 - ตัวเลข telemetry ใช้ฟอนต์ monospace, ข้อความบรรยายใช้ sans-serif ที่อ่านง่าย
-- ธีมสี (ดู `styles/tokens.css`): Obsidian `#0A0D12`, Slate Glass `#131A24`, ขอบ `#222E3D`, Emerald `#10B981`, Cyan `#06B6D4`, Amber `#F59E0B`, Crimson `#EF4444`
+- ธีมสี (Holographic Command — S12, ดู `styles/tokens.css`): deep-space navy glass `#05070F` / panel `#081124`, เส้นขอบ `#1F3560`, สีสถานะนีออน Emerald `#19E3A0`, Cyan `#22D3EE`, Amber `#FFB020`, Crimson `#FF4D6D`, Violet `#A78BFA`, radius 10/6px + glow tokens; ชื่อ token เดิม (`--obsidian`, `--panel`, `--emerald`, `--cyan`, `--amber`, `--crimson`, `--cam-*`, `--cyber-*`, `--m-*`) ต้องคงไว้
 - โครง Shell ถาวร 4 ส่วน: Top Status Bar / Left Sidebar Rail 6 แท็บ / Center Bento Stage / Bottom Container Strip — **ไม่เปิดป๊อปอัปซ้อนหลายชั้น** (ยกเว้นแบนเนอร์วิกฤตใน `WAR-ROOM` และ modal จบเกม/ยืนยัน New Game)
 - ต้องพอดีจอ **1440×900 โดยไม่เลื่อนแนวตั้ง** (แนวตั้งเลื่อนได้เฉพาะในการ์ด feed/คิว); รองรับ 1280 และ 1920×1080
 - ข้อความผู้ใช้ทุกข้อความผ่าน `t('key')` ใน `src/i18n.js` (TH ค่าเริ่มต้น, EN สลับได้) — ห้าม hardcode ข้อความไทย/อังกฤษในไฟล์ UI ยกเว้นชื่อเฉพาะ/สูตร
@@ -34,6 +34,7 @@ npm run dev      # static server zero-dep → http://localhost:5173
 npm test         # node --test tests/*.test.mjs
 npm run sim      # headless 90 วัน (สถิติสมดุล + ตรวจ NaN)
 npm run check    # ตรวจโครงสร้างไฟล์ที่สเปกบังคับ + tests + sim sanity
+npm run qa:holo  # browser QA S12 (ต้องมี dev server + Chrome; ภาพ → .qa/)
 ```
 
 ต้องมี Node.js ≥ 20 (ไม่ต้อง `npm install` — ไม่มี dependency)
@@ -46,6 +47,9 @@ styles/tokens.css     ตัวแปรสี ฟอนต์ spacing z-index
 styles/layout.css     Shell grid (top bar / rail / stage / bottom strip) + Bento grid + responsive
 styles/components.css การ์ด, ปุ่ม, toggle, gauge, bar, feed, modal, toast
 styles/crisis.css     โหมดวิกฤต (ขอบจอ amber/crimson, scanline/grain, แอนิเมชัน alert)
+styles/cyber.css      HUD เฉพาะมุมมอง CYBER DEFENSE (การ์ดมุมตัด/คลิปมุม)
+styles/fx.css         เลเยอร์ depth เดิม (S7) — backdrop grid, glass chrome, card light
+styles/holo.css       Holographic Command (S12) — paint-only layer โหลดหลัง fx.css (aurora/deck grid/CRT, glass, neon accents, HUD cards, boot, ปิด animation เมื่อ reduce-motion)
 src/main.js           Boot, RAF/timer loop, keybindings, autosave, ผูก event จาก simulation → UI/audio
 src/state.js          SAVE key/version, createInitialState(seed), serialize/hydrate, helpers (format)
 src/simulation.js     ฟิสิกส์หลัก: tick 1 นาทีเกม → stepMinute(state, seed) → events[]

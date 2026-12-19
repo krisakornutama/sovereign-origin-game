@@ -2,6 +2,36 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S12: Holographic Command (deep-space glass + neon HUD overhaul ทั้งเกม)
+
+**คิวงาน:** ผู้ใช้สั่งหยุดงานแพ็ก/ร้านค้า แล้วโฟกัสเกม/กราฟิกให้เสร็จ โดยบอกว่าภาพยังเหมือนเดิมและต้องการให้ "ล้ำกว่านี้" → overhaul ผิว/ธีมทั้งเกมเป็นศูนย์บัญชาการ Sci-Fi (deep-space navy glass + neon HUD) แบบ CSS paint-only ไม่แตะ layout/logic/สมดุล/state/save schema พร้อม QA ใหม่ + ภาพหน้าจอ + regression ครบ
+
+**Commit:** `feat(s12): holographic command visual overhaul` (ถัดจาก `d359e6c`, push ขึ้น `origin/main`) + `docs(s12): delivery notes and progress for holographic command`
+
+**ทำอะไร:**
+- `styles/tokens.css`: พาเลต Holographic Command — deep-space navy glass (`--obsidian #05070f`, `--bg-deep #03050b`, `--panel #081124`, `--panel-2 #0c1730`, `--slate*`, `--line*`), สีสถานะนีออน (`--emerald #19e3a0`, `--cyan #22d3ee`, `--amber #ffb020`, `--crimson #ff4d6d`, `--emerald-2/cyan-2/...`, `--steel #91a8c8`), `--radius 10px`, `--radius-sm 6px`, `--shadow-card`, `--glow-cyan/emerald/amber/crimson/violet`, scrollbar gradient; คง motion tokens เดิม (`--m-fast 120ms`/`base`/`slow`/`chart`, `--ease-out`), ชื่อ `--cam-*`/`--cyber-*` เดิม; อัปเดต `--chart-*` และ `--cam-*` (day/dawn/dusk/night/phase, thermal) ให้เข้ากับพาเลตใหม่
+- `styles/holo.css` (ใหม่, โหลดหลัง `fx.css`, ไม่มี `url()`/remote/raster — gradient/shadow ล้วน): `body::before` aurora + star dots + orbital grid; `#app::before` perspective deck grid เรืองแสง; `body::after` CRT scanline + vignette (z-index 9990, pointer-events none); topbar/rail/bottombar กระจก `backdrop-filter: blur(14px)` + เส้นไฟ gradient วิ่ง; rail accent 6 สี (`--tab-accent`: command cyan, energy amber, farm emerald, warroom crimson, ai violet, life pink) + indicator bar เรืองแสง; stage corner brackets เปลี่ยนสีตามแท็บด้วย `#stage:has(.tab.is-active[data-tab=...])`; การ์ดกระจกขอบ gradient 2 ชั้น (`background-clip: border-box`) + HUD corner brackets + hover + หัวการ์ดออโรรา + title tick เรืองแสง; KPI hero tiles (`--kpi-accent` ตาม tone + top bar + icon/value glow); ปุ่ม/chip/toggle แบบ pill + rule row + แถบ/ตาราง/achievements/farm plots; ENERGY schematic nodes/wires/lit relays เรืองแสง; chart/tooltip/arc; CCTV frame + `.cctv-hud` halo + crisis banner กระจก; modals/toasts; boot overlay cinematic (glow, masked grid pulse, sweep scanline, halo spinner, gradient title); คืนรูป `.war-view-cyber .card*` เป็นมุมตัด 0px + brackets 13px + cyan border; reduced-motion ปิด animation ใหม่ทั้งหมดทั้ง `prefers-reduced-motion: reduce` และ `html[data-reduce-motion='on']`
+- `src/ui/cyberDepth.js` (แก้บั๊ก rendering S8): เมื่อ reduce-motion เปิดให้ `anim.pulses.length = 0` ทันที — verdict pulse ที่ยิงค้างก่อนสลับ setting ต้องไม่วิ่งต่อ/ไม่ replay (เดิม `qa:cyber-depth` จับได้ว่าเฟรมขยับใต้ reduce-motion); เป็น paint-only ไม่แตะ state
+- `index.html` เพิ่ม `<link rel="stylesheet" href="./styles/holo.css" />` หลัง `fx.css`; `sw.js` PRECACHE 50 (+ `./styles/holo.css`); `package.json` `qa:holo`; `scripts/check.mjs` REQUIRED (+ `styles/holo.css`, `scripts/qa/run-holo.mjs`) + ส่วน `[19]` 14 checks; `scripts/qa/run-holo.mjs` (ใหม่, port 9359 / profile-s12, 25 checks) — computed styles จริง, 6 แท็บ × 3 ขนาด, rail accent/bracket tint ต่อแท็บ, ENERGY/CCTV/modal/CYBER angular, boot overlay, reduce-motion OS+ในเกม, save byte-identical, `errors: []`
+- เอกสาร: `QUEUE.md` (แถว S12, checklist S12, D33, อัปเดตแผนกราฟิก S9–S14 — S13 = Cinematic Boot + Title, S14 = Store Kit; จัดลำดับงานด่วนใหม่ให้โฟกัสเกม/กราฟิกก่อน; แผนที่ไฟล์/คำสั่ง), `STATUS.md`, `DEVLOG.md`, `docs/steam/GRAPHICS_PLAN.md` (เพิ่ม S12 ✅ + เลื่อนเลข S13/S14/S15), `AGENTS.md` (อัปเดตธีม/ไฟล์)
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `npm test` → 155/155 (0 fail)
+- `npm run check` → 371/371 ALL CHECKS PASSED (ส่วน `[19]` 14 checks)
+- `npm run sim` → PASS เลขเดิม: idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5
+- `npm run qa:holo` → 25/25 (`errors: []`): sheet order holo หลัง fx, tokens ใหม่, backdrop/deck/scanline, glass topbar/rail/bottombar + gradient title, rail accent 6 สี + gradient bar, stage brackets เปลี่ยนตามแท็บ, glass cards/brackets/title tick, KPI hero, ENERGY controls/schematic, CCTV+banner, modal glass, CYBER angular preserved (0px/13px), boot overlay (grid pulse/sweep/spinner/gradient title), reduce-motion ในเกม+OS หยุด `body/deck/topline/boot grid/boot sweep` (`none`, duration 0s), layout 1440×900/1920×1080/1280×800 ทุกแท็บ, save ไม่เปลี่ยน
+- regression: `qa:layout` 18/18 `docOK=true` `errors: []` · `qa:dataviz` 26/26 · `qa:motion` 10/10 · `qa:cam` 13/13 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 (rerun หลังแก้ pulse) · `qa:incident` 19/19 · `qa:s1` 26/26 · `qa:s2` 59/59
+- ตรวจภาพด้วยตา: `.qa/holo-1440-command.png`, `holo-1440-warroom.png`, `holo-1440-life.png`, `holo-cyber.png`, `holo-boot.png`, `holo-about.png`, `holo-reduced.png`, `holo-1920-energy.png`, `holo-1280-farm.png`, `holo-1280-life.png` — เห็นการเปลี่ยนจากธีมเทาแบนเป็น deep navy glass + neon ชัดเจน, CAM/modal/CYBER/boot ยังอ่านง่าย ไม่ล้น
+
+**ปัญหาที่พบ/แก้:**
+- `qa:cyber-depth` fail 1 ข้อ (reduce-motion frame ไม่นิ่ง) เพราะ pulse จาก live-fire ที่ยังค้างอยู่ถูกวาดต่อแม้ `motion=false` → ล้าง `anim.pulses` ใน `drawCyberDepth` เมื่อ motion ปิด; rerun ผ่าน 10/10
+- `qa:s2` รอบแรก fail ตอนรัน QA หลายตัวพร้อมกัน (SW ยังไม่ทัน controller/cache) → รันเดี่ยวผ่าน 59/59 (ไม่ใช่บั๊กเกม)
+- `check.mjs [19]` รอบแรก fail เพราะ regex สแกน `url(` ในคอมเมนต์หัวไฟล์ holo.css → เขียนคอมเมนต์ใหม่ให้ไม่มีคำนั้น (ไม่ปิดกฎตรวจ)
+
+**ข้อจำกัดตรง ๆ:** ภาพทั้งหมดเป็น CSS paint-only ใน headless Chrome; ไม่มี asset raster/ฟอนต์/ไลบรารีเพิ่ม; `theme-color` เว็บยัง `#0b0d0f` ตาม `qa:s2`; ไม่ได้ตรวจบน Steam Deck/Electron จริงรอบนี้; `qa:holo` ใช้เวลา ~1 นาที; boot overlay ใน `qa:holo` ถูกบังคับให้แสดงเพื่อตรวจภาพ (ของจริงยังซ่อนหลัง boot เดิม)
+
+**ต่อไป:** S13 Cinematic Boot + Title Screen (งานเกม/กราฟิกต่อตามที่ผู้ใช้สั่งโฟกัสเกมก่อน) → ตรวจภาพรวมเกม → ค่อยพิจารณา S3b/M4/S14 (store/trailer) เมื่อเกมและกราฟิกเสร็จ
+
 ## 2026-12-19 — Sprint S11: Data-viz Depth (กราฟเรืองแสง + power flow particles + arc gauges)
 
 **คิวงาน:** ผู้ใช้ขอให้เริ่ม S11 ตาม `docs/steam/GRAPHICS_PLAN.md` — กราฟ 24 ชม. เรืองแสง + crosshair/tooltip ค่าจริง + marker crisis/blackout, power-flow particles บน ENERGY schematic ตาม Watt จริง, arc gauge RUNWAY/SOC/STRESS ผูกค่าจริง, reduce-motion หยุด animation, QA + ภาพหน้าจอ + layout 3 ขนาด โดยไม่แตะ logic/สมดุล/state/save schema

@@ -2,6 +2,31 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Final game + visuals audit (หลัง S13) + fix ป้ายพยากรณ์ EN
+
+**คิวงาน:** ต่อจาก S13 ที่ push ขึ้น `origin/main` (`c817c3b`) — ผู้ใช้สั่ง "push ขึ้น github แล้วดำเนินการต่อ" → ตรวจเกม/ภาพรวมรอบสุดท้ายตามคิว (ทุกแท็บ TH/EN, สถานะวิกฤต/ชนะ/แพ้, overlay ต่าง ๆ) แล้วแก้ defect ที่พบ
+
+**Commit:** `fix(ui): keep EN forecast day labels untruncated at 1280` (ถัดจาก `c817c3b`, push ขึ้น `origin/main`) + docs commit นี้
+
+**ตรวจอะไร (screenshots ใหม่ `.qa/audit-*.png`, `errors: []` ทั้งหมด):**
+- ทุกแท็บ 1440×900 TH: `audit-command.png`, `audit-energy.png`, `audit-farm.png`, `audit-warroom.png`, `audit-ai.png`, `audit-life.png` (ปุ่ม pause → ฉากนิ่ง)
+- EN: `audit-en-command.png`, `audit-en-life.png` — พบป้ายพยากรณ์EN ถูกตัด `TOMORRO…` ที่ 1440
+- CYBER DEFENSE + Incident Zero armed (`?title=0`): `audit-incident-cyber.png` (Sentinel Grid, posture F, live-fire + แถบ Incident Zero, IDS telemetry, crypto) — ปกติ
+- About/Privacy/License modal: `audit-about.png` — ปกติ
+- Victory modal (inject save `clockMin = 90*1440 - 1`, food 5M, speed 1 ผ่าน `Page.addScriptToEvaluateOnNewDocument`): `audit-victory.png` — `SOVEREIGN ORIGIN SECURED`, DAY 90, 7 stats, ปุ่ม NEW GAME / CONTINUE · ENDLESS
+- Defeat modal (inject `status: 'defeat'`, `defeatReason: 'SYSTEM_COLLAPSE'`): `audit-defeat.png` — `SYSTEM FAILURE`, คำอธิบายสาเหตุ, 7 stats, ปุ่ม NEW GAME
+- Title gate EN บน save จริง (`?incident=0&title=1`): `audit-title-continue-en.png` — CONTINUE enabled, silhouette/ดาว/พระจันทร์ครบ
+
+**บั๊กที่พบ + แก้:**
+- `cmd.forecast.tomorrow` EN `TOMORROW` → `TMRW`; `cmd.forecast.inDays` EN `+{n} DAYS` → `+{n}D` (เดิม `+2 DAYS · D3` ยังถูกตัดที่ 1280) — อัปเดต `tests/state.test.mjs` (`'+2D'`); ตรวจ `scrollWidth <= clientWidth` ทั้ง 3 วัน ที่ 1440×900 และ 1280×800 ไม่มี clipping (`.qa/audit-en-command-fix-{1440,1280}.png`)
+
+**ผลตรวจ:**
+- `npm test` 160/160 · `npm run check` 404/404 · `npm run sim` ไม่แตะ (เลขเดิม)
+- `qa:s1` 26/26 · `qa:s2` 59/59 (รอบแรก offline reload ไม่มี SW controller → chrome-error; รอบสองผ่าน — flake เดิมของ harness ไม่ใช่บั๊กเกม/ไม่ได้แก้ sw)
+- **สรุป:** เกม + แผนกราฟิก S9–S13 ฝั่งเกมสมบูรณ์; งานที่เหลือ (S3b installer/Steamworks, S14/M4 store kit/trailer, M5 launch) อยู่นอกเกม รอไฟเขียวผู้ใช้/ทรัพยากรภายนอก
+
+**ต่อไป:** รอทิศทางผู้ใช้ว่าจะเริ่ม S3b/M4 หรือเก็บงานกราฟิก/เกมเพิ่มเติม; ห้ามเริ่มงานแพ็ก/ร้านค้าเองจนกว่าผู้ใช้จะสั่ง
+
 ## 2026-12-19 — Sprint S13: Cinematic Boot + Title Screen (boot 1.65 วิ + title gate z-150)
 
 **คิวงาน:** ต่อจาก S12 ที่ overhaul ธีมทั้งเกม — ผู้ใช้สั่งโฟกัสเกม/กราฟิกให้เสร็จก่อนงานแพ็ก/ร้านค้า และ "push ขึ้น github แล้วดำเนินการต่อ" → ชู boot overlay ของ S12 ให้เป็นลำดับ cinematic จริง (ข้ามได้/reduce-motion ข้ามทันที/ไม่ค้าง) + เพิ่ม Title gate ครั้งแรกของเกม (silhouette compound, ชื่อเกม, NEW GAME / CONTINUE / SETTINGS) โดยไม่แตะ logic/สมดุล/state/save schema

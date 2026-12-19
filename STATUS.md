@@ -6,7 +6,7 @@
 ## TL;DR สำหรับ agent คนถัดไป
 
 1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว) และแผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` + `docs/STEAM_LAUNCH_CHECKLIST.md`
-2. งานที่ต้องทำต่อ (ตามที่ผู้ใช้สั่งโฟกัสเกม/กราฟิกก่อน): **ตรวจเกม/ภาพรวมรอบสุดท้าย** (เดินทุกแท็บ TH/EN, สถานะวิกฤต/ชนะ/แพ้, ความสม่ำเสมอของกราฟิก — S9–S13 ส่งมอบครบแล้ว); หลังจากนั้นค่อยว่ากันเรื่อง **Steam S3b (installer Windows + Steamworks live/Cloud หลังปรึกษาทนาย) → M4 store presence (assets/trailer/ข้อความร้าน/public privacy URL + Coming Soon) → M5 launch** (ดูหัวข้อ "Next up" ด้านล่าง + `desktop/README.md`); แผนกราฟิกทำ S9–S13 ครบแล้ว เหลือ **S14 Store Kit & Trailer** (พักตามสั่ง)
+2. งานที่ต้องทำต่อ (ตามที่ผู้ใช้สั่งโฟกัสเกม/กราฟิกก่อน): **ตรวจเกม/ภาพรวมรอบสุดท้าย ✅ (2026-12-19)** — ครบทุกแท็บ TH/EN, CYBER+Incident Zero, About, victory/defeat modal, title EN บน save; เจอ+แก้ป้ายพยากรณ์ EN ถูกตัดแล้ว; **เกม + กราฟิกฝั่งเกมสมบูรณ์**; งานถัดไป (Steam S3b installer + Steamworks live/Cloud → M4 store presence + S14 Store Kit & Trailer → M5 launch) อยู่นอกตัวเกม ต้องรอไฟเขียวผู้ใช้/ทรัพยากรภายนอก (ดูหัวข้อ "Next up" + `desktop/README.md`)
 3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (160) · `npm run sim` · `npm run check` (404) · `npm run qa:title` / `qa:holo` / `qa:dataviz` / `qa:cam` / `qa:motion` / `qa:layout` / `qa:incident` / `qa:cyber` / `qa:s2` / `qa:s1` (ต้องเปิด dev server + มี Chrome) · `cd desktop && npm install && npm run smoke` (Electron; `SMOKE_RESULT ok:true`)
 
 ## สิ่งที่ทำเสร็จแล้ว
@@ -65,10 +65,17 @@
 
 ## Next up (เรียงลำดับ)
 
-1. **ตรวจเกม/ภาพรวมรอบสุดท้าย (ทำต่อทันที — ตามที่ผู้ใช้สั่งโฟกัสเกม/กราฟิกก่อน):** เดินทุกแท็บ TH/EN, สถานะวิกฤต/ชนะ/แพ้, guide/help ในเกม, ความสม่ำเสมอของกราฟิก/ภาพหน้าจอ; เก็บจุดที่ยังไม่ล้ำ/ไม่ครบเป็น sprint ถัดไป (S9–S13 ส่งมอบครบแล้ว)
+1. **ตรวจเกม/ภาพรวมรอบสุดท้าย ✅ (2026-12-19):** เดินครบทุกแท็บ TH/EN, CYBER DEFENSE + Incident Zero, About modal, victory/defeat modal, title EN บน save จริง; แก้ป้ายพยากรณ์ EN ถูกตัดแล้ว — เกม + กราฟิกฝั่งเกมสมบูรณ์ งานถัดไปอยู่นอกเกม (S3b/S14/M4/M5) รอไฟเขียวผู้ใช้
 2. **S3b (หลังเกม/กราฟิกเสร็จ):** packaging Windows (installer + icon + version info) → Smoke บนเครื่องสะอาด + SteamPipe; Steamworks live/Cloud หลังปรึกษาทนาย
 3. **M4 / S14:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 4. **M5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
+
+## อัปเดต 2026-12-19 — Final game + visuals audit (หลัง S13)
+
+- **ตรวจด้วยตา (screenshots ใหม่จาก CDP, `errors: []` ทุกชุด):** COMMAND / ENERGY / FARM / WAR-ROOM (OPS) / AI / LIFE & OPS ที่ 1440×900 TH, COMMAND + LIFE EN, CYBER DEFENSE + Incident Zero armed (`?title=0`), About/Privacy/License modal, victory modal (`SOVEREIGN ORIGIN SECURED`, 7 stats), defeat modal (`SYSTEM FAILURE`), title gate EN บน save จริง (CONTINUE enabled) — ภาพ `.qa/audit-*.png`
+- **แก้ที่พบ:** ป้ายพยากรณ์ EN ถูกตัด (`TOMORRO…` ที่ 1440, `+2 DAYS · D3` ที่ 1280) → `cmd.forecast.tomorrow` EN `TMRW`, `cmd.forecast.inDays` EN `+{n}D` (+ อัปเดต `tests/state.test.mjs`); ตรวจ `scrollWidth <= clientWidth` ทั้ง 3 วันที่ 1440×900 + 1280×800 — `.qa/audit-en-command-fix-*.png`
+- **ตัวเลขหลังแก้:** `npm test` **160/160** · `npm run check` **404/404** · `qa:s1` 26/26 · `qa:s2` 59/59 (รอบแรก offline SW flake — รอบสองผ่าน; เป็น behavior เดิมของ harness ไม่ใช่บั๊กเกม)
+- **สรุป:** เกม + แผนกราฟิก S9–S13 ฝั่งเกม **สมบูรณ์** — งานที่เหลือ (S3b installer/Steamworks, M4/M5 + S14 store kit/trailer) อยู่นอกตัวเกมและถูกพักไว้ตามคำสั่งผู้ใช้ จนกว่าจะมีไฟเขียว/ทรัพยากรภายนอก
 
 ## อัปเดต 2026-12-19 — Sprint S13: Cinematic Boot + Title Screen (boot 1.65 วิ + title gate z-150)
 

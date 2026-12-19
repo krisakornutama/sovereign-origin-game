@@ -93,10 +93,10 @@ try {
   await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot');
   await bootFresh();
 
-  // 1. stylesheet order + token palette
+  // 1. stylesheet order + token palette (S13's title.css may follow holo.css)
   const sheets = await b.eval(`[...document.styleSheets].map((s) => s.href ? new URL(s.href).pathname.split('/').pop() : '(inline)')`);
   check('index.html loads styles/holo.css AFTER styles/fx.css (and has no inline/raster sheet)',
-    sheets.includes('holo.css') && sheets.includes('fx.css') && sheets.indexOf('holo.css') > sheets.indexOf('fx.css') && sheets.indexOf('holo.css') === sheets.length - 1,
+    sheets.includes('holo.css') && sheets.includes('fx.css') && sheets.indexOf('holo.css') > sheets.indexOf('fx.css') && sheets.slice(sheets.indexOf('holo.css') + 1).every((s) => s === 'title.css'),
     JSON.stringify(sheets));
   const tok = await b.eval(`(() => { const cs = getComputedStyle(document.documentElement); return {
     cyan: cs.getPropertyValue('--cyan').trim(), emerald: cs.getPropertyValue('--emerald').trim(), amber: cs.getPropertyValue('--amber').trim(),

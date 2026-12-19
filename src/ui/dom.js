@@ -62,6 +62,7 @@ export function arcPath(cx, cy, r, startDeg, endDeg) {
 
 const ICONS = {
   logo: '<polygon points="12 2 21 7 21 17 12 22 3 17 3 7"/><path d="M13 6l-4 7h3l-1 5 4-7h-3z"/>',
+  home: '<path d="M3 11.2 12 3l9 8.2"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
   command: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
   energy: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   farm: '<path d="M5 19C5 11 11 6 19 5c0 8-5 14-13 14h-1z"/><path d="M5 19c2-5 5-8 9-10"/>',

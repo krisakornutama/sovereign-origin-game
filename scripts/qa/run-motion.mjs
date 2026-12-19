@@ -136,6 +136,10 @@ try {
   for (const id of ['canonical', 'waf', 'param', 'hmac', 'rateLimit']) {
     await b.click(`[data-action="cyber-toggle"][data-id="${id}"]`);
   }
+  // The five toggles render through the RAF loop: wait for the real final value first so the
+  // poll below observes the steady state (the assertion is "no tween frames after the snap",
+  // not a race against render catch-up of the clicks themselves).
+  await b.waitFor(`(document.querySelector('[data-b="cyberView"] [data-b="postureScore"]')?.textContent || '').trim() === '100'`, 4000, 'posture final');
   const rmPoll = await poll('[data-b="cyberView"] [data-b="postureScore"]', 8, 30);
   const rmTarget = await attr('[data-b="cyberView"] [data-b="postureScore"]', 'data-motion-target');
   const rmFinal = await txt('[data-b="cyberView"] [data-b="postureScore"]');

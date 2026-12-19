@@ -1,0 +1,418 @@
+/* styles/title.css — Sprint S13 "Cinematic Boot + Title Screen".
+   Paint-only layer (gradients / shadows / SVG strokes — no url(), no raster assets),
+   loaded after holo.css so it can style the new #title overlay and the boot-cinematic
+   children without disturbing the S12 Holographic Command rules that qa:holo pins.
+   Reduce motion (OS preference + in-game setting) stops every animation below. */
+
+/* ── 1. Cinematic boot overlay additions ─────────────────────────────────────── */
+
+.boot-emblem {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 2px;
+  animation: boot-rise 0.7s var(--ease-out) both;
+}
+.boot-emblem svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.4));
+}
+.boot-emblem circle,
+.boot-emblem polygon,
+.boot-emblem path,
+.boot-emblem line {
+  fill: none;
+  stroke: #7de9ff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.boot-emblem .boot-ring-outer {
+  stroke: rgba(103, 232, 249, 0.35);
+  stroke-dasharray: 4 10;
+  animation: boot-orbit 9s linear infinite;
+  transform-origin: 60px 60px;
+}
+.boot-emblem .boot-ring-inner {
+  stroke: rgba(167, 139, 250, 0.4);
+  stroke-dasharray: 2 8;
+  animation: boot-orbit 6s linear infinite reverse;
+  transform-origin: 60px 60px;
+}
+.boot-emblem .boot-hex {
+  stroke: #9be8ff;
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: boot-draw 1.15s cubic-bezier(0.4, 0, 0.2, 1) 0.08s forwards;
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.55));
+}
+.boot-emblem .boot-bolt {
+  fill: rgba(34, 211, 238, 0.16);
+  stroke: #22d3ee;
+  stroke-width: 2.4;
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+  animation: boot-draw 0.85s cubic-bezier(0.4, 0, 0.2, 1) 0.7s forwards;
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.75));
+}
+.boot-emblem .boot-ticks line {
+  stroke: rgba(103, 232, 249, 0.55);
+  stroke-width: 2;
+  animation: boot-tick 1.5s ease-in-out infinite;
+}
+.boot-emblem .boot-ticks line:nth-child(2) { animation-delay: 0.35s; }
+.boot-emblem .boot-ticks line:nth-child(3) { animation-delay: 0.7s; }
+.boot-emblem .boot-ticks line:nth-child(4) { animation-delay: 1.05s; }
+
+.boot-log {
+  margin: 12px 0 0;
+  padding: 0;
+  width: 268px;
+  min-height: 86px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #9fc4ec;
+}
+.boot-log li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(5px);
+  transition: opacity 0.24s var(--ease-out), transform 0.24s var(--ease-out);
+}
+.boot-log li.is-on {
+  opacity: 1;
+  transform: none;
+}
+.boot-log li i {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border: 1px solid rgba(103, 232, 249, 0.5);
+  background: transparent;
+  transition: background-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+.boot-log li.is-on i {
+  border-color: rgba(25, 227, 160, 0.8);
+  background: #19e3a0;
+  box-shadow: 0 0 8px rgba(25, 227, 160, 0.75);
+}
+.boot-bar {
+  width: 268px;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: rgba(103, 232, 249, 0.14);
+  overflow: hidden;
+  box-shadow: inset 0 0 6px rgba(3, 8, 22, 0.9);
+}
+.boot-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #22d3ee, #7dd3fc 55%, #a78bfa);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.8);
+  transition: width 0.28s var(--ease-out);
+}
+.boot-skip {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: rgba(159, 196, 236, 0.55);
+  animation: boot-skip-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes boot-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes boot-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes boot-tick {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes boot-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes boot-skip-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
+}
+
+/* ── 2. Title screen overlay ─────────────────────────────────────────────────── */
+/* z-index 150: above the game shell + crisis overlay (60), below the modal layer
+   (220) and toasts (300) so NEW GAME's confirm dialog stacks over the title. */
+#title {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(58% 44% at 50% 30%, rgba(34, 211, 238, 0.14) 0%, rgba(5, 10, 26, 0) 60%),
+    radial-gradient(80% 60% at 50% 108%, rgba(30, 64, 175, 0.35) 0%, rgba(4, 9, 22, 0) 58%),
+    radial-gradient(120% 100% at 50% 0%, #0a1c44 0%, #040a1c 52%, #01030a 100%);
+}
+#title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(103, 232, 249, 0.05) 0 1px, transparent 1px 44px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 30%, #000 78%, transparent 98%);
+  mask-image: linear-gradient(180deg, transparent 4%, #000 30%, #000 78%, transparent 98%);
+}
+#title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #22d3ee 30%, #a78bfa 55%, #22d3ee 75%, transparent);
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.85);
+  opacity: 0.8;
+  animation: title-scan 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.title-scene {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46%;
+  pointer-events: none;
+}
+.title-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.title-art .title-stars circle {
+  fill: #bfe9ff;
+  opacity: 0.65;
+  animation: title-twinkle 3.4s ease-in-out infinite;
+}
+.title-art .title-stars circle:nth-child(2n) { animation-delay: 0.9s; }
+.title-art .title-stars circle:nth-child(3n) { animation-delay: 1.7s; }
+.title-art .title-moon {
+  fill: rgba(125, 211, 252, 0.14);
+  stroke: rgba(147, 197, 253, 0.5);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 18px rgba(125, 211, 252, 0.45));
+}
+.title-art .title-silhouette path,
+.title-art .title-silhouette line {
+  fill: none;
+  stroke: rgba(103, 232, 249, 0.55);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.35));
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 1200;
+  animation: title-draw 2.1s cubic-bezier(0.4, 0, 0.2, 1) 0.15s forwards;
+}
+.title-art .title-ground {
+  stroke: rgba(103, 232, 249, 0.8);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.6));
+}
+.title-art .title-arrays path {
+  stroke: rgba(25, 227, 160, 0.65);
+  filter: drop-shadow(0 0 6px rgba(25, 227, 160, 0.4));
+}
+.title-art .title-beacon circle {
+  fill: #ffb020;
+  filter: drop-shadow(0 0 8px rgba(255, 176, 32, 0.9));
+  animation: title-beacon 1.8s ease-in-out infinite;
+}
+
+.title-core {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+  margin-bottom: 8%;
+  animation: title-rise 0.8s var(--ease-out) both;
+}
+.title-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  color: #86ecff;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+}
+.title-name {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: clamp(30px, 4.6vw, 54px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.12;
+  background: linear-gradient(90deg, #e0fbff, #7dd3fc 35%, #c4b5fd 70%, #e0fbff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.55));
+}
+.title-sub {
+  margin-top: 12px;
+  max-width: 520px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #c9dcf5;
+  text-shadow: 0 0 10px rgba(8, 17, 40, 0.8);
+}
+.title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+.title-btn {
+  min-width: 148px;
+  padding: 10px 18px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.title-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+  box-shadow: none;
+}
+.title-settings {
+  width: min(420px, 86vw);
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(103, 232, 249, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(13, 27, 58, 0.92), rgba(5, 10, 26, 0.95));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 26px rgba(34, 211, 238, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.title-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.title-set-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #9db8dc;
+}
+.title-set-btn {
+  min-width: 64px;
+}
+.title-hint {
+  margin-top: 16px;
+  font-size: 10.5px;
+  color: #8faad0;
+}
+.title-esc {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: rgba(159, 196, 236, 0.55);
+}
+
+@keyframes title-scan {
+  0% { transform: translateY(0); opacity: 0; }
+  12% { opacity: 0.85; }
+  88% { opacity: 0.85; }
+  100% { transform: translateY(100vh); opacity: 0; }
+}
+@keyframes title-twinkle {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.95; }
+}
+@keyframes title-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes title-beacon {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes title-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 3. Reduced motion: the boot intro resolves instantly in JS too; CSS kills
+        every remaining animation/transition for the OS preference + in-game setting ── */
+@media (prefers-reduced-motion: reduce) {
+  .boot-emblem,
+  .boot-emblem svg *,
+  .boot-log li,
+  .boot-log li i,
+  .boot-bar i,
+  .boot-skip,
+  #title,
+  #title::after,
+  #title .title-art *,
+  .title-core,
+  .title-settings {
+    animation: none !important;
+    transition: none !important;
+  }
+  .boot-emblem .boot-hex,
+  .boot-emblem .boot-bolt {
+    stroke-dashoffset: 0 !important;
+  }
+  .title-art .title-silhouette path,
+  .title-art .title-silhouette line {
+    stroke-dashoffset: 0 !important;
+  }
+}
+html[data-reduce-motion='on'] .boot-emblem,
+html[data-reduce-motion='on'] .boot-emblem svg *,
+html[data-reduce-motion='on'] .boot-log li,
+html[data-reduce-motion='on'] .boot-log li i,
+html[data-reduce-motion='on'] .boot-bar i,
+html[data-reduce-motion='on'] .boot-skip,
+html[data-reduce-motion='on'] #title,
+html[data-reduce-motion='on'] #title::after,
+html[data-reduce-motion='on'] #title .title-art *,
+html[data-reduce-motion='on'] .title-core,
+html[data-reduce-motion='on'] .title-settings {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-reduce-motion='on'] .boot-emblem .boot-hex,
+html[data-reduce-motion='on'] .boot-emblem .boot-bolt {
+  stroke-dashoffset: 0 !important;
+}
+html[data-reduce-motion='on'] .title-art .title-silhouette path,
+html[data-reduce-motion='on'] .title-art .title-silhouette line {
+  stroke-dashoffset: 0 !important;
+}

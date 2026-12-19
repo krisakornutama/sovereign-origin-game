@@ -113,6 +113,11 @@ const REQUIRED = [
   'styles/cyber.css',
   'styles/fx.css',
   'styles/holo.css',
+  'styles/title.css',
+  'src/ui/bootIntro.js',
+  'src/ui/title.js',
+  'tests/intro.test.mjs',
+  'scripts/qa/run-title.mjs',
   'tests/cyber.test.mjs',
   'tests/cyberImpact.test.mjs',
   'scripts/qa/run-cyber-impact.mjs',
@@ -784,6 +789,46 @@ const prec12 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)
 ok(prec12.includes('./styles/holo.css'), 'sw.js PRECACHE includes ./styles/holo.css');
 const pkg12 = JSON.parse(read('package.json'));
 ok(pkg12.scripts && pkg12.scripts['qa:holo'] === 'node scripts/qa/run-holo.mjs' && existsSync(join(ROOT, 'scripts/qa/run-holo.mjs')), 'package.json qa:holo runs scripts/qa/run-holo.mjs');
+
+// ── S13: Cinematic Boot + Title Screen ──
+console.log('\n[20] Cinematic Boot + Title Screen (S13 boot sequence + title gate)');
+const introSpec = await import('../src/ui/bootIntro.js');
+const titleSpec = await import('../src/ui/title.js');
+const titleCss = read('styles/title.css');
+const html13 = read('index.html');
+ok(typeof introSpec.playBootIntro === 'function' && typeof introSpec.planBootSteps === 'function' && typeof introSpec.bootIntroSteps === 'function' && typeof introSpec.armBootSkip === 'function', 'bootIntro.js exposes playBootIntro / planBootSteps / bootIntroSteps / armBootSkip');
+const introPlan = introSpec.planBootSteps(5, 1650);
+ok(introPlan.length === 5 && introPlan[0] === 140 && introPlan[4] === 1490 && introPlan.every((x, i) => i === 0 || x > introPlan[i - 1]), 'planBootSteps schedules 5 lines monotonically across the 1.65 s cinematic (leadIn 140 → tail 1490)');
+ok(introSpec.BOOT_INTRO_MS <= 2400, `cinematic is capped at ${introSpec.BOOT_INTRO_MS} ms (< 2.5 s boot budget)`);
+ok(typeof titleSpec.showTitle === 'function' && typeof titleSpec.hideTitle === 'function' && typeof titleSpec.titleVisible === 'function' && typeof titleSpec.titleGateFresh === 'function' && typeof titleSpec.renderTitle === 'function' && typeof titleSpec.syncTitle === 'function' && typeof titleSpec.toggleTitleSettings === 'function', 'title.js exposes show / hide / visible / gateFresh / render / sync / settings-toggle');
+ok(/skipped/.test(read('src/ui/bootIntro.js')) && /end = totalMs \+ 140/.test(read('src/ui/bootIntro.js')), 'boot intro is skippable (pointer + key listeners) and hard-capped so it can never hang boot');
+ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/title\.css"\s*\/>/.test(html13), 'index.html links ./styles/title.css');
+ok(html13.indexOf('styles/holo.css') < html13.indexOf('styles/title.css'), 'title.css loads after holo.css so S13 styles paint over S12');
+ok(/id="boot"/.test(html13) && /class="boot-emblem"/.test(html13) && /class="boot-log"/.test(html13) && /class="boot-bar"/.test(html13) && /class="boot-skip"/.test(html13) && /class="boot-spinner"/.test(html13) && /class="boot-title"/.test(html13) && /class="boot-sub"/.test(html13), 'index.html keeps the S12 boot anatomy and adds the cinematic emblem / log / bar / skip children');
+ok(/id="title"/.test(html13) && /data-action="title-start"/.test(html13) && /data-action="title-continue"/.test(html13) && /data-action="title-settings"/.test(html13) && /class="title-art"/.test(html13) && /class="title-silhouette"/.test(html13) && /class="title-arrays"/.test(html13), 'index.html hosts the title gate with NEW GAME / CONTINUE / SETTINGS and the compound silhouette art');
+ok(/data-action="set-lang"/.test(html13) && /data-action="toggle-mute"/.test(html13) && /data-action="toggle-reduce-motion"/.test(html13), 'title settings panel reuses the real language / audio / reduce-motion actions');
+const titleNoComments = titleCss.replace(/\/\*[\s\S]*?\*\//g, '');
+ok(!/url\(/.test(titleNoComments) && !/https?:\/\//.test(titleNoComments) && !/<img|\.(png|jpe?g|gif|webp|avif)\b/i.test(titleNoComments), 'title.css is pure gradients/shadows/SVG strokes (no url(), no remote URLs, no raster references)');
+ok(/z-index:\s*150/.test(titleCss) && /#title \{/.test(titleCss), 'title.css layers the gate at z-index 150 (above the shell + crisis overlay, below modals 220 / toasts 300 / boot 500)');
+ok(/prefers-reduced-motion: reduce/.test(titleCss) && /data-reduce-motion='on'/.test(titleCss), 'title.css kills every new animation for OS + in-game reduce motion');
+const main13 = read('src/main.js');
+ok(/playBootIntro\(\{/.test(main13) && /bootIntroSteps\(\)/.test(main13) && /reduceMotion: !!\(state\.settings && state\.settings\.reduceMotion\)/.test(main13), 'main.js runs the cinematic intro and passes the real reduce-motion setting');
+ok(/TITLE_PARAM/.test(main13) && /TITLE_PARAM === '1'/.test(main13) && /TITLE_PARAM !== '0' && freshRun && INCIDENT_ZERO_ON/.test(main13), 'main.js opens the title gate on fresh runs with ?title=1 / ?title=0 overrides');
+ok(/announceIncidentZero/.test(main13) && /incidentToastShown/.test(main13), 'main.js defers the Incident Zero toast until the player leaves the title gate');
+ok(/const modalPaused = !!\(shell && shell\.isModalOpen\(\)\) \|\| titleVisible\(\)/.test(main13), 'the simulation pauses while the title gate is open');
+ok(/case 'title-start':/.test(main13) && /case 'title-continue':/.test(main13) && /case 'title-settings':/.test(main13) && /case 'open-title':/.test(main13), 'main.js dispatches the title gate actions');
+ok(/titleGateFresh\(\)/.test(main13) && /actions\.newGame\(\); \/\/ confirm modal stacks above the title gate/.test(main13), 'NEW GAME on a staged fresh run enters directly; a real run goes through the erase-confirm modal');
+ok(/if \(titleVisible\(\)\) \{/.test(main13) && /actions\.titleContinue\(\)/.test(main13), 'the keyboard layer swallows gameplay shortcuts behind the gate and lets Esc resume');
+ok(/if \(titleVisible\(\)\) syncTitle\(state\)/.test(main13) && /renderTitle\(\)/.test(read('src/main.js')), 'title labels re-render on language switch and settings sync from live state');
+ok(/data-action="open-title"/.test(read('src/ui/shell.js')) && /home: '<path/.test(read('src/ui/dom.js')), 'the topbar has a title-screen button backed by the home icon');
+ok(/'boot\.log\.seed':/.test(read('src/i18n.js')) && /'boot\.skip':/.test(read('src/i18n.js')) && /'title\.btn\.new':/.test(read('src/i18n.js')) && /'title\.btn\.continue':/.test(read('src/i18n.js')) && /'title\.btn\.settings':/.test(read('src/i18n.js')) && /'title\.settings\.motion':/.test(read('src/i18n.js')) && /'top\.title':/.test(read('src/i18n.js')), 'i18n carries the boot-log / skip / title-gate copy (TH/EN)');
+ok(/case 'boot':/.test(read('src/audio.js')), "audio.js synthesizes the short 'boot' chime (no audio files)");
+const iz13 = read('scripts/qa/run-incident-zero.mjs');
+ok(/title-start/.test(iz13) && /title dismissed/.test(iz13), 'run-incident-zero.mjs presses NEW GAME through the title gate like a real player');
+const prec13 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec13.includes('./styles/title.css') && prec13.includes('./src/ui/bootIntro.js') && prec13.includes('./src/ui/title.js'), 'sw.js PRECACHE includes title.css + bootIntro.js + title.js');
+const pkg13 = JSON.parse(read('package.json'));
+ok(pkg13.scripts && pkg13.scripts['qa:title'] === 'node scripts/qa/run-title.mjs' && existsSync(join(ROOT, 'scripts/qa/run-title.mjs')), 'package.json qa:title runs scripts/qa/run-title.mjs');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

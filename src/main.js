@@ -63,6 +63,8 @@ import { createFarm } from './ui/farm.js';
 import { createWarRoom } from './ui/warRoom.js';
 import { createAi } from './ui/ai.js';
 import { createLifeOps } from './ui/lifeOps.js';
+import { playBootIntro, bootIntroSteps } from './ui/bootIntro.js';
+import { showTitle, hideTitle, titleVisible, titleGateFresh, renderTitle, syncTitle, toggleTitleSettings } from './ui/title.js';
 import { esc } from './ui/dom.js';
 
 const TAB_FACTORIES = {
@@ -88,7 +90,11 @@ let lastAutosave = 0;
 let lastCritSound = 0;
 let realMsPerMin = 280;
 // Sprint S6: ?incident=0 disables the Incident Zero opening demo (QA / screenshot runs).
-const INCIDENT_ZERO_ON = new URLSearchParams(window.location.search).get('incident') !== '0';
+// Sprint S13: ?title=1 forces the title screen, ?title=0 skips it; without a param the
+// title gate shows only on a fresh run (no save) so returning players land in the OS.
+const QA_PARAMS = new URLSearchParams(window.location.search);
+const INCIDENT_ZERO_ON = QA_PARAMS.get('incident') !== '0';
+const TITLE_PARAM = QA_PARAMS.get('title');
 let booted = false;
 let lastCountdownKey = '';
 let lastAmbienceKey = '';
@@ -97,6 +103,8 @@ let pendingConfirm = null; // { action, args } re-run after the player confirms 
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
 const gamepadNav = createGamepadNav(); // standard gamepad → UI actions, polled once per frame
 let gamepadFocusEl = null; // element carrying the .is-gp-focus ring (DOM focus stays where the player left it)
+let bootFreshRun = false; // S13: the title gate needs to know whether the staged run is brand new
+let incidentToastShown = false; // S13: the Incident Zero opening toast fires once, after the title gate
 
 function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
   if (!shell) return;
@@ -173,6 +181,7 @@ function refresh() {
   shell.update(state);
   const mod = modules[activeTab];
   if (mod) mod.update(state);
+  if (titleVisible()) syncTitle(state);
 }
 
 function updateAll() {
@@ -295,7 +304,8 @@ function processEvents(events) {
 function gamepadFocusables() {
   const modalRoot = document.getElementById('modal-root');
   const modalOpen = !!(modalRoot && modalRoot.firstElementChild);
-  const scope = modalOpen ? modalRoot : document.querySelector('.tab.is-active');
+  // The S13 title gate captures gamepad focus while it is open.
+  const scope = titleVisible() ? document.getElementById('title') : modalOpen ? modalRoot : document.querySelector('.tab.is-active');
   if (!scope) return [];
   const nodes = Array.from(scope.querySelectorAll('button, [role="button"], a[href]'));
   return nodes.filter((el) => {
@@ -370,6 +380,7 @@ function moveGamepadFocus(dir) {
 function handleGamepadAction(act) {
   if (!booted || !state || !shell) return;
   const modalOpen = shell.isModalOpen();
+  const titleOpen = titleVisible();
   switch (act) {
     case 'confirm': {
       const items = gamepadFocusables();
@@ -385,16 +396,18 @@ function handleGamepadAction(act) {
       break;
     }
     case 'back':
-      if (modalOpen) actions.closeModal();
+      if (titleOpen) actions.titleContinue();
+      else if (modalOpen) actions.closeModal();
       else setGamepadFocus(null);
       break;
     case 'pause':
-      if (modalOpen) actions.closeModal();
+      if (titleOpen) actions.titleContinue();
+      else if (modalOpen) actions.closeModal();
       else actions.togglePause();
       break;
     case 'tabPrev':
     case 'tabNext': {
-      if (modalOpen) return;
+      if (modalOpen || titleOpen) return;
       const ids = TABS.map((tb) => tb.id);
       const i = ids.indexOf(activeTab);
       const next = ids[(i + (act === 'tabNext' ? 1 : ids.length - 1)) % ids.length];
@@ -447,14 +460,57 @@ function confirmNewGame() {
   lastSpeed = 1;
   acc = 0;
   modalKind = null;
+  // S13: a NEW GAME confirmed from the title gate closes the gate with the fresh run.
+  titleVisible() && hideTitle();
+  incidentToastShown = false;
   if (shell) shell.closeModal();
   buildUI();
+  renderTitle();
   saveNow();
   audio.play('click');
   if (state.incident && state.incident.status === 'active') {
     if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
     audio.play('critical');
   }
+}
+
+// ── S13 title gate ──────────────────────────────────────────────────────────────
+/** Fire the Incident Zero opening toast once the player has actually entered the OS. */
+function announceIncidentZero(freshRun) {
+  if (incidentToastShown || !freshRun || !state || !state.incident || state.incident.status !== 'active') return;
+  incidentToastShown = true;
+  if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
+  audio.play('critical');
+}
+
+/** Title ▸ NEW GAME: a staged fresh run enters directly; a real run confirms the erase first. */
+function titleStart() {
+  if (!booted || !state) return;
+  if (!titleGateFresh()) {
+    actions.newGame(); // confirm modal stacks above the title gate (z 220 > 150)
+    return;
+  }
+  hideTitle();
+  audio.play('boot');
+  announceIncidentZero(bootFreshRun);
+  dirty = true;
+}
+
+/** Title ▸ CONTINUE (or Esc): resume the staged run. */
+function titleContinue() {
+  if (!booted || !state) return;
+  hideTitle();
+  audio.play('click');
+  announceIncidentZero(bootFreshRun);
+  dirty = true;
+}
+
+/** Topbar ▸ Title screen: pause the live run behind the gate. */
+function openTitle() {
+  if (!booted || !state || modalKind) return;
+  audio.play('click');
+  showTitle({ freshRun: false });
+  syncTitle(state);
 }
 
 // ── S4 cyber-defense bench helpers ───────────────────────────────────────────
@@ -608,7 +664,18 @@ const actions = {
     setLang(lang);
     audio.play('click');
     buildUI();
+    renderTitle();
+    syncTitle(state);
     saveNow();
+  },
+  titleStart() {
+    titleStart();
+  },
+  titleContinue() {
+    titleContinue();
+  },
+  openTitle() {
+    openTitle();
   },
   setTab(id) {
     setTab(id);
@@ -1150,6 +1217,18 @@ function dispatchClick(action, el) {
     case 'open-about':
       actions.openAbout();
       break;
+    case 'open-title':
+      actions.openTitle();
+      break;
+    case 'title-start':
+      actions.titleStart();
+      break;
+    case 'title-continue':
+      actions.titleContinue();
+      break;
+    case 'title-settings':
+      if (toggleTitleSettings()) audio.play('click');
+      break;
     case 'set-war-view':
       actions.setWarView(el.dataset.view);
       break;
@@ -1266,12 +1345,19 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
 
   if (e.key === 'Escape') {
+    if (titleVisible()) {
+      actions.titleContinue();
+      e.preventDefault();
+      return;
+    }
     if (shell && shell.isModalOpen()) {
       actions.closeModal();
       e.preventDefault();
     }
     return;
   }
+  // The S13 title gate swallows gameplay shortcuts (Space / 1–6) while it is open.
+  if (titleVisible()) return;
   if (shell && shell.isModalOpen()) return;
 
   // SVG relay rows are focusable role=button
@@ -1327,8 +1413,9 @@ function loop(now) {
     /* Gamepad API unavailable (permissions / insecure context) */
   }
 
-  // Any open modal (confirm dialogs included) pauses the simulation so timers/countdowns cannot run out.
-  const modalPaused = !!(shell && shell.isModalOpen());
+  // Any open modal (confirm dialogs included) or the S13 title gate pauses the
+  // simulation so timers/countdowns cannot run out.
+  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible();
   if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
     acc += dt * state.settings.speed;
     let steps = 0;
@@ -1436,10 +1523,26 @@ async function boot() {
     booted = true;
     updateAll();
     if (state.status !== 'playing') showEndModal();
+    // S13 cinematic boot: reveal the system-check log for ~1.7 s (click / any key skips,
+    // reduce motion resolves instantly). The real boot work above is already done.
+    await playBootIntro({
+      bootEl,
+      steps: bootIntroSteps(),
+      reduceMotion: !!(state.settings && state.settings.reduceMotion),
+      audio,
+    });
     if (bootEl) bootEl.classList.add('hidden');
-    if (freshRun && state.incident && state.incident.status === 'active') {
-      if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
-      audio.play('critical');
+    // S13 title gate: fresh runs (no save, no ?incident=0) open on the title screen;
+    // ?title=1 forces it, ?title=0 skips it. The loop pauses while the gate is open.
+    bootFreshRun = !!freshRun;
+    const wantTitle =
+      TITLE_PARAM === '1' ||
+      (TITLE_PARAM !== '0' && freshRun && INCIDENT_ZERO_ON && state.status === 'playing' && !modalKind);
+    if (wantTitle) {
+      showTitle({ freshRun });
+      syncTitle(state);
+    } else {
+      announceIncidentZero(freshRun);
     }
     lastAutosave = performance.now();
     requestAnimationFrame(loop);

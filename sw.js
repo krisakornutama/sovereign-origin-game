@@ -17,6 +17,7 @@ const PRECACHE = [
   './styles/cyber.css',
   './styles/fx.css',
   './styles/holo.css',
+  './styles/title.css',
   './data/seed/sovereign-origin.seed.json',
   './src/achievements.js',
   './src/ai.js',
@@ -56,6 +57,8 @@ const PRECACHE = [
   './src/ui/dataviz.js',
   './src/ui/shell.js',
   './src/ui/warRoom.js',
+  './src/ui/bootIntro.js',
+  './src/ui/title.js',
 ];
 
 self.addEventListener('install', (event) => {

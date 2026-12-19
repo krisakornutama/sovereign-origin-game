@@ -30,6 +30,13 @@ try {
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot fresh');
     await sleep(200);
+    // S13: a fresh run opens on the title screen — press NEW GAME like a real player.
+    const titleUp = await b.eval(`!document.getElementById('title')?.classList.contains('hidden')`);
+    if (titleUp) {
+      await b.click('[data-action="title-start"]');
+      await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
+      await sleep(150);
+    }
     // Pausing the clock persists the fresh run right away (autosave would otherwise wait ~10 s).
     await b.click('[data-action="set-speed"][data-speed="0"]');
     await b.waitFor(`(() => { const s = ${saveExpr}; return !!(s && s.incident && s.incident.status === 'active' && s.incident.startedClock === 360); })()`, 5000, 'fresh save');

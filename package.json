@@ -26,7 +26,8 @@
     "qa:motion": "node scripts/qa/run-motion.mjs",
     "qa:cam": "node scripts/qa/run-cam.mjs",
     "qa:holo": "node scripts/qa/run-holo.mjs",
-    "qa:dataviz": "node scripts/qa/run-dataviz.mjs"
+    "qa:dataviz": "node scripts/qa/run-dataviz.mjs",
+    "qa:title": "node scripts/qa/run-title.mjs"
   },
   "engines": {
     "node": ">=20"

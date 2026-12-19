@@ -35,6 +35,7 @@ npm test         # node --test tests/*.test.mjs
 npm run sim      # headless 90 วัน (สถิติสมดุล + ตรวจ NaN)
 npm run check    # ตรวจโครงสร้างไฟล์ที่สเปกบังคับ + tests + sim sanity
 npm run qa:holo  # browser QA S12 (ต้องมี dev server + Chrome; ภาพ → .qa/)
+npm run qa:title # browser QA S13 boot cinematic + title gate (ต้องมี dev server + Chrome)
 ```
 
 ต้องมี Node.js ≥ 20 (ไม่ต้อง `npm install` — ไม่มี dependency)
@@ -50,6 +51,7 @@ styles/crisis.css     โหมดวิกฤต (ขอบจอ amber/crimson
 styles/cyber.css      HUD เฉพาะมุมมอง CYBER DEFENSE (การ์ดมุมตัด/คลิปมุม)
 styles/fx.css         เลเยอร์ depth เดิม (S7) — backdrop grid, glass chrome, card light
 styles/holo.css       Holographic Command (S12) — paint-only layer โหลดหลัง fx.css (aurora/deck grid/CRT, glass, neon accents, HUD cards, boot, ปิด animation เมื่อ reduce-motion)
+styles/title.css      Cinematic Boot + Title Screen (S13) — paint-only layer โหลดหลัง holo.css (boot emblem/log/bar, #title overlay z-150, silhouette draw, ปิด animation เมื่อ reduce-motion)
 src/main.js           Boot, RAF/timer loop, keybindings, autosave, ผูก event จาก simulation → UI/audio
 src/state.js          SAVE key/version, createInitialState(seed), serialize/hydrate, helpers (format)
 src/simulation.js     ฟิสิกส์หลัก: tick 1 นาทีเกม → stepMinute(state, seed) → events[]
@@ -70,6 +72,8 @@ src/ui/farm.js        แท็บ FARM (plots + coop + compost + freezer/storag
 src/ui/warRoom.js     แท็บ WAR-ROOM (P1: CCTV canvas standby + alert fanout จาก state.alerts จริง)
 src/ui/ai.js          แท็บ AI (P1: โครง + เลือก tier ที่ผูกกับ watts จริงของ AI_NODE)
 src/ui/lifeOps.js     แท็บ LIFE & OPS (P1: โครง + gauges/ปุ่มพื้นฐานที่มีผลจริงระดับหนึ่ง)
+src/ui/bootIntro.js   Cinematic boot sequence (S13) — planBootSteps (pure) + playBootIntro (skip ได้, reduce-motion ข้าม, hard cap)
+src/ui/title.js       Title screen gate (S13) — show/hide/renderTitle/syncTitle; รอบใหม่เปิด gate, ?title=0/1 บังคับ, sim หยุดขณะเปิด
 tests/                node --test
 scripts/              serve.mjs · balance-sim.mjs · check.mjs
 data/seed/            snapshot ข้อมูลจาก sovereign-origin (ดู README ในโฟลเดอร์)

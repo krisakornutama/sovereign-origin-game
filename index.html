@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="./styles/cyber.css" />
     <link rel="stylesheet" href="./styles/fx.css" />
     <link rel="stylesheet" href="./styles/holo.css" />
+    <link rel="stylesheet" href="./styles/title.css" />
   </head>
   <body>
     <div id="app">
@@ -46,9 +47,94 @@
     <div id="modal-root"></div>
 
     <div id="boot">
+      <div class="boot-emblem" aria-hidden="true">
+        <svg viewBox="0 0 120 120" role="presentation" focusable="false">
+          <circle class="boot-ring-outer" cx="60" cy="60" r="54" />
+          <circle class="boot-ring-inner" cx="60" cy="60" r="44" />
+          <polygon class="boot-hex" points="60 18 95 38 95 82 60 102 25 82 25 38" />
+          <path class="boot-bolt" d="M66 36 48 64h11l-5 22 19-30H62z" />
+          <g class="boot-ticks">
+            <line x1="60" y1="4" x2="60" y2="12" />
+            <line x1="60" y1="108" x2="60" y2="116" />
+            <line x1="4" y1="60" x2="12" y2="60" />
+            <line x1="108" y1="60" x2="116" y2="60" />
+          </g>
+        </svg>
+      </div>
       <div class="boot-spinner"></div>
       <div class="boot-title">SOVEREIGN ORIGIN OS</div>
       <div class="boot-sub" id="boot-sub">Loading…</div>
+      <ol class="boot-log" id="boot-log" aria-hidden="true"></ol>
+      <div class="boot-bar" aria-hidden="true"><i id="boot-fill"></i></div>
+      <div class="boot-skip" id="boot-skip" aria-hidden="true"></div>
+    </div>
+
+    <div id="title" class="hidden" aria-hidden="true" role="dialog" aria-label="SOVEREIGN ORIGIN OS">
+      <div class="title-scene" aria-hidden="true">
+        <svg class="title-art" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMax meet" focusable="false">
+          <g class="title-stars">
+            <circle cx="90" cy="52" r="1.4" /><circle cx="210" cy="96" r="1" /><circle cx="330" cy="38" r="1.6" />
+            <circle cx="470" cy="84" r="1" /><circle cx="590" cy="30" r="1.3" /><circle cx="700" cy="70" r="1.1" />
+            <circle cx="820" cy="44" r="1.5" /><circle cx="940" cy="92" r="1" /><circle cx="1060" cy="40" r="1.4" />
+            <circle cx="1150" cy="88" r="1" /><circle cx="150" cy="140" r="1" /><circle cx="1010" cy="132" r="1.1" />
+          </g>
+          <circle class="title-moon" cx="1020" cy="86" r="34" />
+          <g class="title-silhouette">
+            <path class="title-ground" d="M0 348 H1200" />
+            <path d="M120 348 V300 L172 272 L224 300 V348" />
+            <path d="M172 272 V240 M164 240 H180 M180 240 L196 208 M196 208 H204 V348" />
+            <path d="M262 348 V316 h58 v-26 h58 v58" />
+            <path d="M276 316 l16 -14 16 14 M306 302 v-12" />
+            <path d="M420 348 V258 h96 v90 M420 258 l48 -30 48 30" />
+            <path d="M446 282 h44 v22 h-44z M446 318 h44 v18 h-44z" />
+            <path d="M560 348 v-40 l34 -22 34 22 v40" />
+            <path d="M594 286 v-40 M582 246 h24 M594 232 v-46 M588 186 h12" />
+            <path d="M660 348 V296 h84 v52 M660 296 l42 -24 42 24" />
+            <path d="M690 322 h24 v26 h-24z" />
+            <path d="M790 348 V282 h64 v66 M790 282 l32 -20 32 20 M806 306 h32 v20 h-32z" />
+            <path d="M896 348 V314 h50 v-24 h28 v58" />
+            <path d="M1004 348 V270 h72 v78 M1004 270 l36 -24 36 24" />
+            <path d="M1022 296 h36 M1022 312 h36 M1022 328 h36" />
+            <g class="title-arrays">
+              <path d="M60 348 v-22 M84 348 v-22 M108 348 v-22" />
+              <path d="M52 326 l10 -16 h44 l10 16z M46 348 h76" />
+              <path d="M1120 348 v-22 M1144 348 v-22 M1168 348 v-22" />
+              <path d="M1112 326 l10 -16 h44 l10 16z M1106 348 h76" />
+            </g>
+            <path class="title-fence" d="M20 348 v-16 M40 348 v-16 M60 348 v-16 M12 340 h56" />
+          </g>
+          <g class="title-beacon"><circle cx="594" cy="180" r="3" /></g>
+        </svg>
+      </div>
+      <div class="title-core">
+        <div class="title-kicker" data-b="titleKicker">SOVEREIGN ORIGIN OS</div>
+        <h1 class="title-name">SOVEREIGN ORIGIN</h1>
+        <div class="title-sub" data-b="titleSub"></div>
+        <div class="title-actions">
+          <button class="btn btn-primary title-btn" data-action="title-start" data-b="titleNew"></button>
+          <button class="btn btn-ghost title-btn" data-action="title-continue" data-b="titleContinue"></button>
+          <button class="btn btn-ghost title-btn" data-action="title-settings" data-b="titleSettings"></button>
+        </div>
+        <div class="title-settings hidden" data-b="titlePanel">
+          <div class="title-set-row">
+            <span class="title-set-label" data-b="titleSetLang"></span>
+            <span class="speed-group lang-group" role="group" aria-label="language">
+              <button class="speed-btn" data-action="set-lang" data-lang="th">TH</button>
+              <button class="speed-btn" data-action="set-lang" data-lang="en">EN</button>
+            </span>
+          </div>
+          <div class="title-set-row">
+            <span class="title-set-label" data-b="titleSetAudio"></span>
+            <button class="speed-btn title-set-btn" data-action="toggle-mute" data-b="titleMute"></button>
+          </div>
+          <div class="title-set-row">
+            <span class="title-set-label" data-b="titleSetMotion"></span>
+            <button class="speed-btn title-set-btn" data-action="toggle-reduce-motion" data-b="titleMotion"></button>
+          </div>
+        </div>
+        <div class="title-hint" data-b="titleHint"></div>
+        <div class="title-esc" data-b="titleEsc"></div>
+      </div>
     </div>
 
     <noscript>

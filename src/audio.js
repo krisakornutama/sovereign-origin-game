@@ -210,6 +210,12 @@ export class AudioEngine {
           this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06 });
           this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06, when: 0.12 });
           break;
+        case 'boot':
+          // S13: short synthesized boot chime (plays only once the AudioContext is unlocked).
+          this._tone({ freq: 220, dur: 0.42, type: 'sine', gain: 0.05, slideTo: 440, attack: 0.06 });
+          this._tone({ freq: 659.25, dur: 0.22, type: 'triangle', gain: 0.06, when: 0.3 });
+          this._tone({ freq: 987.77, dur: 0.3, type: 'triangle', gain: 0.05, when: 0.44 });
+          break;
         case 'freezerSiren':
           for (let i = 0; i < 2; i++) {
             this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.07, when: i * 0.62, slideTo: 1120 });

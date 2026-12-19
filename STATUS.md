@@ -1,6 +1,6 @@
 # STATUS — Sovereign Origin OS (game)
 
-> อัปเดตล่าสุด: 2026-12-19 (Sprint S10 CAM-01 Layered World: pseudo-3D multi-layer perimeter camera driven by real clock/weather/crisis with DAY/NV/THERMAL modes + offscreen layer cache, `qa:cam` 13/13, frame ~1.2 ms at 1440×900; check 332/332, test 155/155, sim unchanged.)
+> อัปเดตล่าสุด: 2026-12-19 (Sprint S11 Data-viz Depth started: code explored + design/queue written into QUEUE.md; no repo code changed yet — repo clean at S10 `686188f`; next: charts glow/crosshair/markers, ENERGY power-flow particles, arc gauges, `qa:dataviz`.)
 > สถานะปัจจุบัน: **P1 = ✅ · P2 = ✅ (8/8) · P3 = ✅ · P4 = ✅ · Minimal Industrial Console UI = ✅ · Steam S1 = ✅ · Steam S2 = ✅ · Steam S3a (wrapper skeleton) = ✅ · Sprint S4 (cyber defense) = ✅ · Sprint S5 (cyber consequences) = ✅ · Sprint S6 (Incident Zero) = ✅ · Sprint S7 (Obsidian Depth graphics) = ✅ · Sprint S8 (Cyber Depth 3D layer) = ✅ · Sprint S9 (Motion System) = ✅ · Sprint S10 (CAM-01 Layered World) = ✅** — งานทั้งหมดถูก push ขึ้น `origin/main` แล้ว (S4 = `bb9369f`; S5 = commit `feat(s5)` ถัดจาก `bb9369f`); **S3b ค้าง** (installer/icon/SteamPipe, Steamworks live/Cloud) → M4 store presence → M5 launch
 
 ## TL;DR สำหรับ agent คนถัดไป

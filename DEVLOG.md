@@ -2,6 +2,26 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S11: Data-viz Depth — เริ่มงาน + คิว (ยังไม่แก้โค้ดใน repo)
+
+**คิวงาน:** ผู้ใช้ขอให้เริ่ม S11 ตาม `docs/steam/GRAPHICS_PLAN.md` — กราฟเรืองแสง + power-flow diagram + arc gauge ที่ผูกค่าจริง พร้อม QA และภาพหน้าจอ; ผู้ใช้สั่งหยุดกลางทางแล้วขอให้ "นำความคืบหน้าล่าสุด และคิวขึ้น github ด่วน"
+
+**Commit:** `docs(s11): queue and progress for data-viz depth` (ถัดจาก `686188f`, push ขึ้น `origin/main`) — เอกสาร/คิวเท่านั้น ไม่มีไฟล์โค้ดเปลี่ยน
+
+**ทำอะไร (คืบหน้า ณ ตอนหยุด):**
+- ตรวจ repo: HEAD = `686188f` (S10) working tree สะอาด — **ยังไม่มีไฟล์ S11 ถูกแก้ใน repo**
+- สำรวจโค้ดครบ: `src/ui/charts.js` (drawPowerChart/drawSocLoadChart, THEME_VARS, prepCanvas/withA, reveal), `src/ui/energy.js` (SVG schematic viewBox 1280×236 + wires solar/MPPT/battery/inverter/bus/relay stubs, ยังไม่มี `frame()`), `src/ui/command.js` (KPI tiles + socChart, `lastChartKey`), `src/ui/lifeOps.js` (meter stress), `src/simulation.js` (`history {t,solarW,loadW,soc}`, `E.solarW/mpptW/netW/inv.loadW`), `src/events.js` (`crisis.log` entries `{event, startedClock, resolvedClock}`), `src/alerts.js` (`alerts[].event_key/created_at`), CSS `.kpi/.kpi-label/.chart-wrap/.schematic-wrap/.meter-row`, `sw.js` PRECACHE 48, `scripts/check.mjs` 332 checks
+- ออกแบบครบ (บันทึกใน `QUEUE.md` แถว S11 + หัวข้อ "Sprint S11 — Data-viz Depth 🚧"): (1) กราฟ: glowStroke, head dots + CSS pulse ring (`chartHeadNorm`), crosshair/tooltip ตามเมาส์ (`bindChartHover`/`setChartHover`, `dataset.hover*`), marker crisis/blackout (`chartMarkers(state)`); (2) `src/ui/dataviz.js`: `flowEdges(state)`, `drawPowerFlow` (canvas ซ้อนบน SVG schematic + `energy.frame()`, particle ตาม Watt จริง, reduce-motion = จุดนิ่ง), `drawArcGauge` (arc 270°); (3) UI: `.kpi-arc` absolute ใน KPI RUNWAY/SOC, `.life-arc` ใน card-tools LIFE, `.chart-pulse` ใน chart-wrap; (4) QA `qa:dataviz` + check `[18]` + sw PRECACHE 49 + ภาพ `.qa/dataviz-*.png`
+- ร่าง `dataviz.js` และ patch script ไว้ใน workspace (`tools/_s11_dataviz.js`, `tools/_s11_patch.cjs`) — ยังไม่ apply เข้า repo
+
+**หลักฐาน (รันจริง 2026-12-19):**
+- `git status --short` ว่าง, `git log --oneline -1` = `686188f feat(s10): CAM-01 layered world with time- and weather-driven scene`
+- ไม่มีการรัน test/QA รอบนี้ (ไม่มีการเปลี่ยนโค้ด) — ตัวเลขล่าสุดยังเป็นของ S10: `npm test` 155/155 · `npm run check` 332/332 · `npm run sim` PASS เลขเดิม · `qa:cam` 13/13 · `qa:motion` 10/10 · `qa:layout` 18/18 · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:cyber-depth` 10/10 · `qa:s1` 26/26 · `qa:s2` 59/59
+
+**ปัญหาที่พบ:** งาน S11 ถูกหยุดกลางขั้นเขียน patch — ยังไม่มีความเสี่ยงต่อโค้ดเดิมเพราะยังไม่มีการแก้ไฟล์ใน repo; งานต่ออยู่ที่ "ขั้นลงมือแก้โค้ดตามคิวใน QUEUE.md"
+
+**ต่อไป:** เริ่มจากคิว S11 ข้อแรก (patch `charts.js`/`energy.js`/`command.js`/`lifeOps.js`/`styles/components.css` + `dataviz.js`) → `npm run check` + `npm run qa:dataviz` + regression → ภาพหน้าจอ → commit `feat(s11)` → อัปเดต QUEUE/STATUS/DEVLOG เป็น ✅
+
 ## 2026-12-19 — Sprint S10: CAM-01 Layered World (ฉาก pseudo-3D หลายชั้นตามเวลา/อากาศจริง + 3 โหมดกล้อง)
 
 **คิวงาน:** ผู้ใช้ขอให้เริ่ม S10 ตาม `docs/steam/GRAPHICS_PLAN.md` — อัปเกรดกล้อง CAM-01 เป็นฉาก pseudo-3D หลายชั้นตามเวลา/อากาศจริง พร้อม QA และภาพหน้าจอ แล้วอัปเดต QUEUE/DEVLOG ตามกฎ

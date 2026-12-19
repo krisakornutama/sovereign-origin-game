@@ -2,6 +2,11 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-20 — S14 ต่อ: ข้อความร้าน TH/EN + trailer storyboard
+
+- `docs/steam/store/STORE_PAGE.md` ใหม่: ชื่อเกม/คำโปรย, Short Description TH/EN, About This Game TH/EN, feature bullets ที่ตรงกับเกมจริง, system requirements (Windows x64/Electron), tags/genre/links, บันทึก Content Survey + AI disclosure (ไม่ใช่คำตอบที่ส่งแล้ว), **storyboard trailer 60–75 วิ** ครบ 10 ช็อตพร้อมข้อความ TH/EN/เสียง, checklist ที่เหลือ; `docs/steam/store/README.md` ลิงก์เอกสาร
+- ไม่แตะโค้ดเกม/state/save — เอกสารเท่านั้น; ยังค้าง: อัด/ตัดต่อ trailer จริง (เครื่องนี้ไม่มี ffmpeg), ตรวจข้อความกับเจ้าของ, กรอก Store Page/Content Survey ใน Steamworks (ต้องมี App ID)
+
 ## 2026-12-20 — Sprint S14 (ส่วนแรก): Steam Store Kit + screenshot pipeline + privacy page
 
 **คิวงาน:** ผู้ใช้สั่ง "นำความคืบหน้าขึ้น git และดำเนินการต่อ / ตรวจสอบความคืบหน้าบน GitHub" — งาน store-kit ที่ค้างใน working tree ถูกตรวจสอบ/ทำให้ครบ ทดสอบ และส่งมอบ

@@ -60,3 +60,4 @@ npm run qa:shots       # screenshot 1920×1080 จากเกมจริง (�
 
 - ไฟล์ PNG ทั้งหมดเป็น artifact ที่สร้างใหม่ได้ — ห้ามแก้ด้วยมือแล้ว commit
 - ห้ามใส่ raster จากภายนอกหรือภาพที่ไม่ได้มาจากเกมจริงลงในชุดนี้
+- ข้อความร้าน TH/EN + trailer storyboard: ดู `STORE_PAGE.md` ในโฟลเดอร์นี้

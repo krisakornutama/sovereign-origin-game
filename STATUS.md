@@ -74,6 +74,11 @@
 3. **M4 / S14:** store assets + trailer + ข้อความร้าน + public privacy policy URL + Coming Soon
 4. **M5:** Build Review → ตั้งราคา → เปิดขาย (กด Release เอง)
 
+## อัปเดต 2026-12-20 — S14 ต่อ: ข้อความร้าน TH/EN + trailer storyboard
+
+- `docs/steam/store/STORE_PAGE.md` — ชื่อ/คำโปรย, Short Description, About This Game, feature bullets, system requirements, tags/links, Content Survey/AI disclosure notes, storyboard trailer 60–75 วิ (10 ช็อต, ข้อความ TH/EN, เสียง), checklist ค้าง
+- เอกสารเท่านั้น ไม่แตะโค้ด/state/save; ยังค้าง: อัด/ตัดต่อ trailer จริง (ไม่มี ffmpeg บนเครื่อง build), ตรวจข้อความกับเจ้าของ, กรอก Store Page/Content Survey ใน Steamworks
+
 ## อัปเดต 2026-12-20 — Sprint S14 (ส่วนแรก): Steam Store Kit + screenshot pipeline + privacy page
 
 - **Capsule/Logo/Icon:** `scripts/store/art.mjs` สร้าง 12 artboard เป็น SVG vector ล้วนที่ขนาด Steam เป๊ะ (header 920×430/460×215, small 462×174, main 1232×706, vertical 748×896, library capsule 600×900, library hero 3840×1240, library logo 1280×720 โปร่งใส, store logo 300×108 โปร่งใส, community 184×184, client 256×256, page background 1438×810); master อยู่ `docs/steam/store/svg/`, เรนเดอร์ PNG ด้วย `npm run store:assets` → **12/12 OK** (ขนาดตรง, โลโก้ alpha colorType 6)

@@ -1,0 +1,47 @@
+# desktop/electron-builder.yml — Windows x64 packaging for Sovereign Origin OS (Sprint S3b).
+# Run through the desktop npm scripts (they generate build/icon.ico and desktop/web/ first):
+#   npm run package:dir        → release/win-unpacked/ (unpacked folder, no installer)
+#   npm run package:portable   → release/Sovereign-Origin-OS-<ver>-win-x64-portable.exe
+#   npm run package:nsis       → release/Sovereign-Origin-OS-<ver>-win-x64-setup.exe
+#   npm run package            → both targets
+# The generated icon/license files under build/ and the output under release/ are gitignored;
+# no raster asset is committed. Shipping a Steamworks-linked build still needs the legal check.
+appId: com.sovereignorigin.os
+productName: Sovereign Origin OS
+copyright: Copyright © 2026 Sovereign Origin OS Contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/**/*
+  - package.json
+asar: true
+npmRebuild: false
+extraResources:
+  - from: ../LICENSE
+    to: LICENSE
+  - from: node_modules/electron/dist/LICENSES.chromium.html
+    to: LICENSES.chromium.html
+  - from: web
+    to: web
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  artifactName: Sovereign-Origin-OS-${version}-win-${arch}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Sovereign Origin OS
+  uninstallDisplayName: Sovereign Origin OS
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: Sovereign-Origin-OS-${version}-win-${arch}-portable.${ext}

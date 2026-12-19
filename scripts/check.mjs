@@ -152,6 +152,9 @@ const REQUIRED = [
   'desktop/package.json',
   'desktop/README.md',
   'desktop/scripts/sync-web.mjs',
+  'desktop/scripts/icon-pack.cjs',
+  'desktop/scripts/make-icon.cjs',
+  'desktop/electron-builder.yml',
   'desktop/src/main.cjs',
   'desktop/src/preload.cjs',
   'desktop/src/filestore.cjs',
@@ -161,6 +164,9 @@ const REQUIRED = [
   'desktop/test/filestore.test.cjs',
   'desktop/test/steam.test.cjs',
   'desktop/test/bridge.test.cjs',
+  'desktop/test/icon.test.cjs',
+  'src/platformStats.js',
+  'tests/platformStats.test.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -200,7 +206,8 @@ for (const f of walk('styles').filter((x) => x.endsWith('.css'))) {
   }
 }
 ok(cssUrl.length === 0, 'CSS url() only uses data: URIs', cssUrl.slice(0, 5).join(', '));
-const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !f.startsWith('.qa/') && !f.startsWith('screenshots/'));
+const GENERATED_PREFIXES = ['.qa/', 'screenshots/', 'dist/', 'node_modules/', 'desktop/node_modules/', 'desktop/web/', 'desktop/build/', 'desktop/release/'];
+const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !GENERATED_PREFIXES.some((p) => f.startsWith(p)));
 ok(raster.length === 0, 'no raster image files shipped in the repo', raster.slice(0, 5).join(', '));
 
 // ── 4. i18n ───────────────────────────────────────────────────────────────────
@@ -529,11 +536,13 @@ const desktopPkg = JSON.parse(read('desktop/package.json'));
 const desktopRuntimeDeps = Object.keys(desktopPkg.dependencies || {});
 const desktopDevDeps = Object.keys(desktopPkg.devDependencies || {});
 ok(desktopPkg.private === true, 'desktop/package.json is private (wrapper package, not published)');
-ok(desktopRuntimeDeps.length === 0 && desktopDevDeps.length === 1 && desktopDevDeps[0] === 'electron', 'desktop wrapper declares only Electron (no runtime dependencies)', [...desktopRuntimeDeps, ...desktopDevDeps].join(', '));
-ok(/^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies.electron)), `desktop wrapper pins an exact Electron version (${desktopPkg.devDependencies.electron})`);
+ok(desktopRuntimeDeps.length === 0 && desktopDevDeps.length === 2 && desktopDevDeps.includes('electron') && desktopDevDeps.includes('electron-builder'), 'desktop wrapper declares only Electron + electron-builder as devDependencies (no runtime dependencies)', [...desktopRuntimeDeps, ...desktopDevDeps].join(', '));
+ok(/^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies.electron)) && /^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies['electron-builder'])), `desktop wrapper pins exact Electron (${desktopPkg.devDependencies.electron}) + electron-builder (${desktopPkg.devDependencies['electron-builder']}) versions`);
+ok(typeof desktopPkg.author === 'string' && desktopPkg.author.length > 0 && /Copyright/.test(String(desktopPkg.copyright)) && desktopPkg.productName === 'Sovereign Origin OS', 'desktop package carries app metadata (productName, author, copyright)');
 ok(desktopPkg.license === 'AGPL-3.0-only' && desktopPkg.version === pkg.version, 'desktop wrapper shares the game license + version');
 ok(typeof desktopPkg.main === 'string' && existsSync(join(ROOT, 'desktop', desktopPkg.main)), 'desktop main entry exists');
-for (const s of ['start', 'sync', 'test', 'smoke']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
+for (const s of ['start', 'sync', 'icon', 'prep', 'test', 'smoke', 'package', 'package:dir', 'package:portable', 'package:nsis']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
+ok(/npm run icon && npm run sync/.test(desktopPkg.scripts.prep) && /electron-builder --win --x64/.test(desktopPkg.scripts.package), 'desktop package scripts generate the icon + sync the web build, then run electron-builder');
 ok(/desktop\/test\/\*\.test\.cjs/.test(pkg.scripts.test), 'root npm test also runs the desktop unit tests');
 const mainC = read('desktop/src/main.cjs');
 ok(/contextIsolation:\s*true/.test(mainC), 'main.cjs sets contextIsolation: true');
@@ -546,6 +555,19 @@ ok(/setWindowOpenHandler/.test(mainC) && /action:\s*'deny'/.test(mainC) && /shel
 ok(/will-navigate/.test(mainC) && /preventDefault\(\)/.test(mainC), 'in-app navigation is restricted to the app origin');
 ok(/requestSingleInstanceLock/.test(mainC), 'main.cjs uses a single instance lock');
 ok(/SOVEREIGN_STEAM_APP_ID/.test(mainC) && /createPlatformAdapter/.test(mainC), 'main.cjs wires the opt-in Steamworks adapter');
+ok(/function windowIconPath\(/.test(mainC) && /icon:\s*windowIconPath\(\)/.test(mainC) && /build', 'icon\.ico'/.test(mainC), 'main.cjs sets the BrowserWindow icon from the generated build/icon.ico when present');
+ok(/process\.resourcesPath.*'web'/.test(mainC), 'main.cjs resolves the packaged extraResources web root');
+ok(/SOVEREIGN_SMOKE_OUT/.test(mainC) && /writeFileSync\(SMOKE_OUT/.test(mainC), 'main.cjs can write the smoke result to SOVEREIGN_SMOKE_OUT (packaged GUI runs)');
+const builderYml = read('desktop/electron-builder.yml');
+ok(/appId:\s*com\.sovereignorigin\.os/.test(builderYml) && /productName:\s*Sovereign Origin OS/.test(builderYml) && /copyright:/.test(builderYml), 'electron-builder.yml pins appId, productName and copyright');
+ok(/target:\s*\n\s*-\s*target:\s*nsis[\s\S]*?-\s*target:\s*portable/.test(builderYml) && /- x64/.test(builderYml) && /icon:\s*build\/icon\.ico/.test(builderYml), 'electron-builder.yml builds Windows x64 NSIS installer + portable exe from build/icon.ico');
+ok(/from:\s*\.\.\/LICENSE/.test(builderYml) && /to:\s*LICENSE/.test(builderYml) && /LICENSES\.chromium\.html/.test(builderYml) && /from:\s*web/.test(builderYml) && /to:\s*web/.test(builderYml), 'electron-builder.yml bundles LICENSE, LICENSES.chromium.html and the synced web game as extraResources');
+ok(/oneClick:\s*false/.test(builderYml) && /allowToChangeInstallationDirectory:\s*true/.test(builderYml) && /deleteAppDataOnUninstall:\s*false/.test(builderYml), 'NSIS installer is a guided installer that keeps save data on uninstall');
+const iconSrc = read('desktop/scripts/make-icon.cjs');
+const iconPackSrc = read('desktop/scripts/icon-pack.cjs');
+ok(/path\.join\(ROOT, 'assets', 'icon\.svg'\)/.test(iconSrc) && /createElement\("canvas"\)/.test(iconSrc) && /packIco\(/.test(iconSrc) && /icon\.ico/.test(iconSrc) && /LICENSES\.chromium\.html/.test(iconSrc), 'make-icon.cjs rasterizes assets/icon.svg with Electron canvas and writes build/icon.ico at build time');
+ok(/function packIco\(/.test(iconPackSrc) && !/url\(/.test(iconPackSrc) && !/require\(\s*['"](?!node:)/.test(iconPackSrc), 'icon-pack.cjs is a pure zero-dependency ICO container packer');
+ok(/^build\/$/m.test(read('desktop/.gitignore')), 'desktop/.gitignore excludes generated build/ raster assets');
 ok(/createFileStore\(/.test(mainC) && /sovereign-origin-save\.json/.test(mainC), 'main.cjs stores saves in userData/sovereign-origin-save.json');
 const preloadC = read('desktop/src/preload.cjs');
 ok(/contextBridge\.exposeInMainWorld\(\s*'SovereignStorage'/.test(preloadC), 'preload exposes window.SovereignStorage');
@@ -561,6 +583,9 @@ ok(steamC.ACHIEVEMENT_IDS.length === achCatalogue.length && achCatalogue.every((
 ok(achCatalogue.every((id) => steamC.toSteamApiName(id) === `ACH_${id.toUpperCase()}`), 'steam.cjs maps every achievement id to its ACH_* API name');
 ok(steamC.toSteamApiName('not_an_achievement') === null && steamC.toSteamApiName(null) === null, 'steam.cjs rejects unknown achievement ids');
 ok(!desktopRuntimeDeps.includes('steamworks.js') && !desktopDevDeps.includes('steamworks.js'), 'Steamworks SDK is not a declared dependency (opt-in after legal consult)');
+const statSpec = await import('../src/platformStats.js');
+ok(JSON.stringify(statSpec.PLATFORM_STAT_FIELDS.map((f) => f.key).sort()) === JSON.stringify(Object.keys(steamC.STAT_NAMES).sort()), 'platformStats.js keys match steam.cjs STAT_NAMES');
+ok(/import \{ platformReady, platformSetStat, platformUnlockAchievement, platformName \} from '\.\/platform\.js'/.test(mainSrc) && /function syncPlatformStats\(/.test(mainSrc) && /platformSetStat\(key, value\)/.test(mainSrc) && /platformStatSignature\(state\)/.test(mainSrc) && /syncPlatformStats\(\);/.test(mainSrc) && /syncPlatformStats\(true\);/.test(mainSrc), 'main.js mirrors progress stats through platformSetStat (boot + refresh, only when changed)');
 const desktopTestFiles = readdirSync(join(ROOT, 'desktop', 'test')).filter((f) => f.endsWith('.test.cjs')).sort().map((f) => `desktop/test/${f}`);
 const deskTestRun = spawnSync(process.execPath, ['--test', ...desktopTestFiles], { cwd: ROOT, encoding: 'utf8' });
 const dPass = (deskTestRun.stdout || '').match(/(?:ℹ|#)\s*pass\s+(\d+)/);

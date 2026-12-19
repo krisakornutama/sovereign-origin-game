@@ -33,6 +33,8 @@ const APP_VERSION = require('../package.json').version;
 const IS_SMOKE = process.argv.includes('--smoke') || process.env.SOVEREIGN_SMOKE === '1';
 const IS_DEV = !app.isPackaged && !IS_SMOKE;
 const SMOKE_DIR = IS_SMOKE ? path.join(os.tmpdir(), `sovereign-origin-smoke-${process.pid}`) : null;
+// Optional file path for the smoke result (packaged Windows GUI apps may not attach to a console).
+const SMOKE_OUT = process.env.SOVEREIGN_SMOKE_OUT || null;
 
 let mainWindow = null;
 let store = null;
@@ -95,6 +97,22 @@ if (!IS_SMOKE && !app.requestSingleInstanceLock()) {
   });
 }
 
+/** Built icon from `npm run icon` (desktop/build/icon.ico, gitignored); undefined in dev before build. */
+function windowIconPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'icon.ico'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'icon.ico') : null,
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      /* try next */
+    }
+  }
+  return undefined;
+}
+
 /**
  * Repo root during development (files edited in place), or the copied `desktop/web/` artifact
  * (created by `npm run sync`) when packaged. `SOVEREIGN_WEB_ROOT` overrides both for QA.
@@ -103,6 +121,7 @@ function resolveWebRoot() {
   const candidates = [
     process.env.SOVEREIGN_WEB_ROOT,
     IS_DEV ? path.resolve(__dirname, '..', '..') : null,
+    process.resourcesPath ? path.join(process.resourcesPath, 'web') : null, // packaged extraResources
     path.join(app.getAppPath(), 'web'),
     path.resolve(__dirname, '..', 'web'),
   ].filter(Boolean);
@@ -146,6 +165,7 @@ function createWindow(webRoot) {
     show: false,
     backgroundColor: '#0a0d12',
     title: APP_NAME,
+    icon: windowIconPath(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -212,6 +232,13 @@ function runSmoke() {
   const wc = mainWindow.webContents;
   const finish = (result) => {
     console.log(`SMOKE_RESULT ${JSON.stringify(result)}`);
+    if (SMOKE_OUT) {
+      try {
+        fs.writeFileSync(SMOKE_OUT, JSON.stringify(result));
+      } catch {
+        /* best-effort for packaged GUI runs */
+      }
+    }
     if (SMOKE_DIR) {
       try {
         fs.rmSync(SMOKE_DIR, { recursive: true, force: true });
@@ -304,7 +331,7 @@ function runSmoke() {
         Number.isFinite(saveFile.worldSeed) &&
         saveFile.speed === 1 &&
         platform.active === false; // no SDK installed in the default / CI path
-      finish({ ok, ...probe, consoleErrors, saveFile, platformActive: platform.active, storeFile: path.basename(store.filePath) });
+      finish({ ok, ...probe, consoleErrors, saveFile, platformActive: platform.active, storeFile: path.basename(store.filePath), appVersion: APP_VERSION, packaged: app.isPackaged });
     } catch (err) {
       finish({ ok: false, error: String((err && err.stack) || err) });
     }

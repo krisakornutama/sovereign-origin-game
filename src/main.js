@@ -51,7 +51,8 @@ import {
   loadAchievements,
   saveAchievements,
 } from './achievements.js';
-import { platformReady, platformUnlockAchievement, platformName } from './platform.js';
+import { platformReady, platformSetStat, platformUnlockAchievement, platformName } from './platform.js';
+import { platformStatPayload, platformStatSignature } from './platformStats.js';
 import { APP_VERSION } from './version.js';
 import { serializeExport, parseImport, mergeAchievements, exportFileName } from './saveio.js';
 import { createGamepadNav } from './gamepad.js';
@@ -112,6 +113,7 @@ let gamepadFocusEl = null; // element carrying the .is-gp-focus ring (DOM focus 
 let bootFreshRun = false; // S13: the title gate needs to know whether the staged run is brand new
 let incidentToastShown = false; // S13: the Incident Zero opening toast fires once, after the title gate
 let pendingNewGame = { difficulty: 'normal' }; // S13b: player-picked difficulty from the title setup panel
+let lastPlatformStatSig = ''; // last mirrored progress-stat signature (avoids redundant bridge calls)
 let lastTutKey = ''; // last tutorial step + tab the reveal animation ran for
 let lastTutTab = '';
 let tutRevealTimer = 0;
@@ -190,9 +192,19 @@ function checkAchievements({ silent = false } = {}) {
   return newly;
 }
 
+/** Mirror progress counters to an optional platform wrapper; only when a counter changed. */
+function syncPlatformStats(force = false) {
+  if (!state || !state.stats) return;
+  const sig = platformStatSignature(state);
+  if (!force && sig === lastPlatformStatSig) return;
+  lastPlatformStatSig = sig;
+  for (const { key, value } of platformStatPayload(state)) platformSetStat(key, value);
+}
+
 function refresh() {
   if (!shell || !state) return;
   checkAchievements();
+  syncPlatformStats();
   shell.update(state);
   const mod = modules[activeTab];
   if (mod) mod.update(state);
@@ -1740,8 +1752,10 @@ async function boot() {
     // Global achievement store (survives New Game) + optional wrapper bridge. Retro-grant
     // anything an older save already qualifies for without spamming boot toasts.
     achievementStore = loadAchievements();
+    lastPlatformStatSig = '';
     platformReady({ saveVersion: state.meta.saveVersion, lang: state.settings.lang, runSeed: state.meta.worldSeed });
     checkAchievements({ silent: true });
+    syncPlatformStats(true);
 
     buildUI();
     booted = true;

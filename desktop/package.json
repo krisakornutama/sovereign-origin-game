@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "Electron wrapper for Sovereign Origin OS — secure app:// shell, file-backed save store, window.SovereignPlatform bridge (Steamworks mapping opt-in).",
+  "author": "Sovereign Origin OS Contributors",
+  "copyright": "Copyright © 2026 Sovereign Origin OS Contributors",
   "main": "src/main.cjs",
   "license": "AGPL-3.0-only",
   "homepage": "https://krisakornutama.github.io/sovereign-origin-game/",
@@ -14,11 +16,18 @@
   "scripts": {
     "start": "electron .",
     "sync": "node scripts/sync-web.mjs",
+    "icon": "electron scripts/make-icon.cjs",
+    "prep": "npm run icon && npm run sync",
     "test": "node --test \"test/*.test.cjs\"",
-    "smoke": "electron . --smoke"
+    "smoke": "electron . --smoke",
+    "package:dir": "npm run prep && electron-builder --win --dir --x64",
+    "package:portable": "npm run prep && electron-builder --win portable --x64",
+    "package:nsis": "npm run prep && electron-builder --win nsis --x64",
+    "package": "npm run prep && electron-builder --win --x64"
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   },
   "engines": {
     "node": ">=20"

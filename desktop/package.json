@@ -20,10 +20,12 @@
     "prep": "npm run icon && npm run sync",
     "test": "node --test \"test/*.test.cjs\"",
     "smoke": "electron . --smoke",
-    "package:dir": "npm run prep && electron-builder --win --dir --x64",
-    "package:portable": "npm run prep && electron-builder --win portable --x64",
-    "package:nsis": "npm run prep && electron-builder --win nsis --x64",
-    "package": "npm run prep && electron-builder --win --x64"
+    "package:dir": "npm run prep && node scripts/run-builder.mjs --win --dir --x64",
+    "package:portable": "npm run prep && node scripts/run-builder.mjs --win portable --x64",
+    "package:nsis": "npm run prep && node scripts/run-builder.mjs --win nsis --x64",
+    "package": "npm run prep && node scripts/run-builder.mjs --win --x64 && node scripts/release-manifest.mjs",
+    "manifest": "node scripts/release-manifest.mjs",
+    "steampipe": "node scripts/steampipe.mjs"
   },
   "devDependencies": {
     "electron": "45.8.2",

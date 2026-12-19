@@ -154,7 +154,15 @@ const REQUIRED = [
   'desktop/scripts/sync-web.mjs',
   'desktop/scripts/icon-pack.cjs',
   'desktop/scripts/make-icon.cjs',
+  'desktop/scripts/build-env.mjs',
+  'desktop/scripts/run-builder.mjs',
+  'desktop/scripts/release-manifest.mjs',
+  'desktop/scripts/steampipe.mjs',
   'desktop/electron-builder.yml',
+  'docs/steam/STEAMWORKS_ONBOARDING_TH.md',
+  'docs/steam/steampipe/app_build.vdf.template',
+  'docs/steam/steampipe/depot_build.vdf.template',
+  'docs/steam/steampipe/upload.ps1.template',
   'desktop/src/main.cjs',
   'desktop/src/preload.cjs',
   'desktop/src/filestore.cjs',
@@ -165,6 +173,9 @@ const REQUIRED = [
   'desktop/test/steam.test.cjs',
   'desktop/test/bridge.test.cjs',
   'desktop/test/icon.test.cjs',
+  'desktop/test/buildEnv.test.cjs',
+  'desktop/test/releaseManifest.test.cjs',
+  'desktop/test/steampipe.test.cjs',
   'src/platformStats.js',
   'tests/platformStats.test.mjs',
 ];
@@ -541,8 +552,19 @@ ok(/^\d+\.\d+\.\d+$/.test(String(desktopPkg.devDependencies.electron)) && /^\d+\
 ok(typeof desktopPkg.author === 'string' && desktopPkg.author.length > 0 && /Copyright/.test(String(desktopPkg.copyright)) && desktopPkg.productName === 'Sovereign Origin OS', 'desktop package carries app metadata (productName, author, copyright)');
 ok(desktopPkg.license === 'AGPL-3.0-only' && desktopPkg.version === pkg.version, 'desktop wrapper shares the game license + version');
 ok(typeof desktopPkg.main === 'string' && existsSync(join(ROOT, 'desktop', desktopPkg.main)), 'desktop main entry exists');
-for (const s of ['start', 'sync', 'icon', 'prep', 'test', 'smoke', 'package', 'package:dir', 'package:portable', 'package:nsis']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
-ok(/npm run icon && npm run sync/.test(desktopPkg.scripts.prep) && /electron-builder --win --x64/.test(desktopPkg.scripts.package), 'desktop package scripts generate the icon + sync the web build, then run electron-builder');
+for (const s of ['start', 'sync', 'icon', 'prep', 'test', 'smoke', 'package', 'package:dir', 'package:portable', 'package:nsis', 'manifest', 'steampipe']) ok(!!(desktopPkg.scripts && desktopPkg.scripts[s]), `desktop script "${s}" exists`);
+ok(/npm run icon && npm run sync/.test(desktopPkg.scripts.prep) && /node scripts\/run-builder\.mjs --win --x64/.test(desktopPkg.scripts.package) && /release-manifest\.mjs/.test(desktopPkg.scripts.package), 'desktop package script generates icon + web, builds through run-builder (E: cache), then writes the release manifest');
+ok(['package:dir', 'package:portable', 'package:nsis'].every((s) => /run-builder\.mjs/.test(desktopPkg.scripts[s])), 'every package:* script routes electron-builder through run-builder.mjs');
+const buildEnvSrc = read('desktop/scripts/build-env.mjs');
+ok(/DEFAULT_BUILD_ROOT = 'E:\\\\SovereignBuild'/.test(buildEnvSrc) && /ELECTRON_CACHE/.test(buildEnvSrc) && /ELECTRON_BUILDER_CACHE/.test(buildEnvSrc) && /TMP: dirs\.tmp/.test(buildEnvSrc) && /TEMP: dirs\.tmp/.test(buildEnvSrc), 'build-env.mjs defaults cache/temp to E:\\SovereignBuild (electron cache, builder cache, TMP/TEMP)');
+const runBuilderSrc = read('desktop/scripts/run-builder.mjs');
+ok(/resolveBuildRoot\(/.test(runBuilderSrc) && /ELECTRON_CACHE|buildEnv\(/.test(runBuilderSrc) && /electron-builder/.test(runBuilderSrc), 'run-builder.mjs launches electron-builder with the E: build environment');
+const manifestSrc = read('desktop/scripts/release-manifest.mjs');
+ok(/SHA256SUMS\.txt/.test(manifestSrc) && /release-manifest\.json/.test(manifestSrc) && /createHash\('sha256'\)/.test(manifestSrc) && /sovereign-origin-release-manifest/.test(manifestSrc), 'release-manifest.mjs writes SHA256SUMS.txt + release-manifest.json with SHA-256 hashes');
+const steampipeSrc = read('desktop/scripts/steampipe.mjs');
+ok(/renderTemplate\(/.test(steampipeSrc) && /app_build\.vdf/.test(steampipeSrc) && /depot_build\.vdf/.test(steampipeSrc) && /upload\.ps1/.test(steampipeSrc) && /win-unpacked/.test(steampipeSrc), 'steampipe.mjs stages app_build.vdf + depot_build.vdf + upload.ps1 from release/win-unpacked');
+ok(/app_build\.vdf\.template/.test(readdirSync(join(ROOT, 'docs', 'steam', 'steampipe')).join(' ')) && /<APP_ID>/.test(read('docs/steam/steampipe/app_build.vdf.template')) && /<DEPOT_ID>/.test(read('docs/steam/steampipe/depot_build.vdf.template')) && /<STEAM_USERNAME>/.test(read('docs/steam/steampipe/upload.ps1.template')), 'SteamPipe templates keep <APP_ID>/<DEPOT_ID>/<STEAM_USERNAME> placeholders (no real IDs committed)');
+ok(/Steamworks/.test(read('docs/steam/STEAMWORKS_ONBOARDING_TH.md')) && /App ID/.test(read('docs/steam/STEAMWORKS_ONBOARDING_TH.md')) && /Depot/.test(read('docs/steam/STEAMWORKS_ONBOARDING_TH.md')), 'Thai Steamworks onboarding guide is present');
 ok(/desktop\/test\/\*\.test\.cjs/.test(pkg.scripts.test), 'root npm test also runs the desktop unit tests');
 const mainC = read('desktop/src/main.cjs');
 ok(/contextIsolation:\s*true/.test(mainC), 'main.cjs sets contextIsolation: true');

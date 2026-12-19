@@ -1,0 +1,12 @@
+"AppBuild"
+{
+	"AppID" "<APP_ID>"
+	"Desc" "<BUILD_DESC>"
+	"ContentRoot" "<CONTENT_ROOT>"
+	"BuildOutput" "./output/"
+	"Preview" "0"
+	"depots"
+	{
+		"<DEPOT_ID>" "depot_build.vdf"
+	}
+}

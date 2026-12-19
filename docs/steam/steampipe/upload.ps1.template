@@ -1,0 +1,14 @@
+# Upload the staged SteamPipe build (app <APP_ID>, depot <DEPOT_ID>) with SteamCMD.
+# 1) Replace <STEAM_USERNAME> with your Steamworks/Steam account name.
+# 2) Keep Steam Guard access ready; SteamCMD asks for the code on the console.
+# 3) Run from PowerShell:  powershell -ExecutionPolicy Bypass -File .\upload.ps1
+# Optional: set STEAMCMD to the full path of steamcmd.exe, or put it on PATH.
+param(
+  [string]$SteamCmd = $(if ($env:STEAMCMD) { $env:STEAMCMD } else { 'steamcmd.exe' }),
+  [string]$SteamUser = '<STEAM_USERNAME>',
+  [string]$Vdf = (Join-Path $PSScriptRoot 'app_build.vdf')
+)
+if (-not (Test-Path $Vdf)) { throw "Missing $Vdf - run desktop/scripts/steampipe.mjs first" }
+if ($SteamUser -like '<*') { throw 'Replace the Steam account placeholder in upload.ps1 first' }
+& $SteamCmd +@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 +login $SteamUser +run_app_build $Vdf +quit
+exit $LASTEXITCODE

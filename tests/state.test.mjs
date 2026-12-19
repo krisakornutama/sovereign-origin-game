@@ -280,7 +280,7 @@ test('i18n: TH is default, EN toggles, interpolation and alert text resolve', ()
   assert.equal(enHint, 'Command center');
   const enTimed = t('energy.rules.timedLeft', { m: 30 });
   assert.ok(enTimed.includes('30') && enTimed !== thTimed, enTimed);
-  assert.equal(t('cmd.forecast.inDays', { n: 2 }), '+2 DAYS');
+  assert.equal(t('cmd.forecast.inDays', { n: 2 }), '+2D');
 
   // rule name + target label follow the language
   assert.equal(ruleName('rule-01'), 'Shed AI Node on low battery');

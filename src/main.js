@@ -65,9 +65,9 @@ import { createAi } from './ui/ai.js';
 import { createLifeOps } from './ui/lifeOps.js';
 import { playBootIntro, bootIntroSteps } from './ui/bootIntro.js';
 import { showTitle, hideTitle, titleVisible, titleGateFresh, renderTitle, syncTitle, toggleTitleSettings, showTitleSetup, hideTitleSetup, renderTitleSetup } from './ui/title.js';
-import { hideTutorialPanel, renderTutorial, tutorialPanelVisible } from './ui/tutorial.js';
+import { hideTutorialPanel, positionTutorial, renderTutorial, tutorialPanelVisible } from './ui/tutorial.js';
 import { normalizeDifficulty } from './difficulty.js';
-import { advanceTutorial, currentTutorialStep, endTutorial, normalizeTutorialMode, tutorialStepDone } from './tutorial.js';
+import { advanceTutorial, currentTutorialStep, endTutorial, isTutorialTabLocked, startTutorial, tutorialActive, tutorialAllowedTabs, tutorialStepDone } from './tutorial.js';
 import { esc } from './ui/dom.js';
 
 const TAB_FACTORIES = {
@@ -98,6 +98,9 @@ let realMsPerMin = 280;
 const QA_PARAMS = new URLSearchParams(window.location.search);
 const INCIDENT_ZERO_ON = QA_PARAMS.get('incident') !== '0';
 const TITLE_PARAM = QA_PARAMS.get('title');
+// Sprint S13b: ?tutorial=0 skips the basic tutorial (QA / screenshots), ?tutorial=1 forces it
+// on direct boots; normal fresh runs via the title setup start it automatically.
+const TUTORIAL_PARAM = QA_PARAMS.get('tutorial');
 let booted = false;
 let lastCountdownKey = '';
 let lastAmbienceKey = '';
@@ -108,7 +111,15 @@ const gamepadNav = createGamepadNav(); // standard gamepad → UI actions, polle
 let gamepadFocusEl = null; // element carrying the .is-gp-focus ring (DOM focus stays where the player left it)
 let bootFreshRun = false; // S13: the title gate needs to know whether the staged run is brand new
 let incidentToastShown = false; // S13: the Incident Zero opening toast fires once, after the title gate
-let pendingNewGame = { difficulty: 'normal', tutorial: 'full' }; // S13b: player-picked difficulty + tutorial from the title setup panel
+let pendingNewGame = { difficulty: 'normal' }; // S13b: player-picked difficulty from the title setup panel
+let lastTutKey = ''; // last tutorial step + tab the reveal animation ran for
+let lastTutTab = '';
+let tutRevealTimer = 0;
+
+/** Tutorial mode for a new run: basic by default, off with ?tutorial=0. */
+function newRunTutorialMode() {
+  return TUTORIAL_PARAM === '0' ? 'off' : 'basic';
+}
 
 function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confirmArgs = [] }) {
   if (!shell) return;
@@ -197,6 +208,7 @@ function updateAll() {
 
 function setTab(id) {
   if (!TAB_FACTORIES[id] || id === activeTab) return;
+  if (state && isTutorialTabLocked(state, id)) return; // S13b: veiled until its tutorial step unlocks it
   activeTab = id;
   setGamepadFocus(null);
   if (shell) shell.setActiveTab(id);
@@ -205,13 +217,18 @@ function setTab(id) {
   dirty = true;
 }
 
-/** S13b: drive the tutorial overlay from the live state. Real actions (tab switch, relay
- *  toggle, rule editor) complete steps automatically; the player may skip or end anytime. */
+/** S13b: drive the basic tutorial (spotlight + slowed unlocks) from the live state.
+ *  Real actions (opening ENERGY, toggling a relay, opening FARM) advance steps; the
+ *  player may skip a step or end the whole tutorial at any time. */
 function syncTutorial() {
   if (!state) return;
   const tut = state.tutorial;
   if (!tut || !tut.active) {
     if (tutorialPanelVisible()) hideTutorialPanel();
+    resetTutorialRail();
+    document.body.classList.remove('is-tut-active');
+    lastTutKey = '';
+    lastTutTab = '';
     return;
   }
   let guard = 0;
@@ -225,9 +242,73 @@ function syncTutorial() {
     dirty = true;
     if (res.finished && shell) shell.toast(t('tutorial.finished'), 'info');
   }
-  if (currentTutorialStep(state)) renderTutorial(state);
-  else if (tutorialPanelVisible()) hideTutorialPanel();
+  const step = currentTutorialStep(state);
+  if (!step) {
+    if (tutorialPanelVisible()) hideTutorialPanel();
+    resetTutorialRail();
+    document.body.classList.remove('is-tut-active');
+    lastTutKey = '';
+    lastTutTab = '';
+  } else {
+    renderTutorial(state, activeTab);
+    updateTutorialRail();
+    const key = `${tut.step}:${step.id}:${activeTab}`;
+    if (key !== lastTutKey || activeTab !== lastTutTab) {
+      lastTutKey = key;
+      lastTutTab = activeTab;
+      const section = document.querySelector(`#stage .tab[data-tab="${activeTab}"]`);
+      if (section) {
+        section.classList.remove('is-tut-reveal');
+        void section.offsetWidth;
+        section.classList.add('is-tut-reveal');
+        clearTimeout(tutRevealTimer);
+        tutRevealTimer = setTimeout(() => section.classList.remove('is-tut-reveal'), 900);
+      }
+    }
+  }
   if (changed && booted) saveNow();
+}
+
+/** Veil rail tabs a later tutorial step has not unlocked yet (holographic blank slots). */
+function updateTutorialRail() {
+  const allowed = tutorialAllowedTabs(state);
+  for (const btn of document.querySelectorAll('#rail .rail-btn[data-tab]')) {
+    const id = btn.dataset.tab;
+    const locked = !allowed.includes(id);
+    const wasLocked = btn.classList.contains('is-tut-locked');
+    if (locked) {
+      if (!btn.dataset.tutTitle) btn.dataset.tutTitle = btn.title || '';
+      btn.classList.add('is-tut-locked');
+      btn.setAttribute('aria-disabled', 'true');
+      btn.title = t('tutorial.tabLocked');
+    } else {
+      if (wasLocked) {
+        btn.classList.remove('is-tut-locked', 'is-tut-unlock');
+        void btn.offsetWidth;
+        btn.classList.add('is-tut-unlock');
+        setTimeout(() => btn.classList.remove('is-tut-unlock'), 900);
+      }
+      btn.setAttribute('aria-disabled', 'false');
+      if (btn.dataset.tutTitle) {
+        btn.title = btn.dataset.tutTitle;
+        delete btn.dataset.tutTitle;
+      }
+    }
+  }
+}
+
+function resetTutorialRail() {
+  if (typeof document === 'undefined') return;
+  for (const btn of document.querySelectorAll('#rail .rail-btn[data-tab]')) {
+    btn.classList.remove('is-tut-locked', 'is-tut-unlock');
+    btn.setAttribute('aria-disabled', 'false');
+    if (btn.dataset.tutTitle) {
+      btn.title = btn.dataset.tutTitle;
+      delete btn.dataset.tutTitle;
+    }
+  }
+  for (const sec of document.querySelectorAll('#stage .tab.is-tut-reveal')) sec.classList.remove('is-tut-reveal');
+  clearTimeout(tutRevealTimer);
 }
 
 // ── end-game modal ─────────────────────────────────────────────────────────────
@@ -481,7 +562,7 @@ function confirmNewGame() {
     seedInt: randomSeedInt(),
     incidentZero: INCIDENT_ZERO_ON,
     difficulty: pendingNewGame.difficulty,
-    tutorialMode: pendingNewGame.tutorial,
+    tutorialMode: newRunTutorialMode(),
   });
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
@@ -519,7 +600,7 @@ function announceIncidentZero(freshRun) {
   audio.play('critical');
 }
 
-/** Title ▸ NEW GAME: opens the S13b setup panel (difficulty + tutorial) before the run starts. */
+/** Title ▸ NEW GAME: opens the S13b difficulty panel; the basic tutorial starts with the run. */
 function titleStart() {
   if (!booted || !state) return;
   audio.play('click');
@@ -546,7 +627,7 @@ function titleSetupStart() {
     seedInt: randomSeedInt(),
     incidentZero: INCIDENT_ZERO_ON,
     difficulty: pendingNewGame.difficulty,
-    tutorialMode: pendingNewGame.tutorial,
+    tutorialMode: newRunTutorialMode(),
   });
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
@@ -765,10 +846,17 @@ const actions = {
     renderTitleSetup(pendingNewGame);
     audio.play('click');
   },
-  pickTutorial(mode) {
-    pendingNewGame.tutorial = normalizeTutorialMode(mode);
-    renderTitleSetup(pendingNewGame);
+  restartTutorial() {
+    if (!state) return;
+    startTutorial(state, 'basic');
+    activeTab = 'command';
+    if (shell) shell.setActiveTab('command');
+    lastTutKey = '';
+    lastTutTab = '';
     audio.play('click');
+    dirty = true;
+    refresh();
+    saveNow();
   },
   tutorialNext() {
     if (!state || !state.tutorial || !state.tutorial.active) return;
@@ -784,7 +872,7 @@ const actions = {
     if (!state || !state.tutorial || !state.tutorial.active) return;
     endTutorial(state);
     if (shell) shell.toast(t('tutorial.finished'), 'info');
-    hideTutorialPanel();
+    syncTutorial();
     audio.play('click');
     dirty = true;
     saveNow();
@@ -1350,8 +1438,8 @@ function dispatchClick(action, el) {
     case 'pick-difficulty':
       actions.pickDifficulty(el.dataset.difficulty);
       break;
-    case 'pick-tutorial':
-      actions.pickTutorial(el.dataset.tutorial);
+    case 'restart-tutorial':
+      actions.restartTutorial();
       break;
     case 'tutorial-next':
       actions.tutorialNext();
@@ -1545,7 +1633,8 @@ function loop(now) {
 
   // Any open modal (confirm dialogs included) or the S13 title gate pauses the
   // simulation so timers/countdowns cannot run out.
-  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible();
+  // S13b: the basic tutorial freezes game time while it is open (player reads / acts).
+  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible() || tutorialActive(state);
   if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
     acc += dt * state.settings.speed;
     let steps = 0;
@@ -1590,6 +1679,7 @@ function loop(now) {
 
   const mod = modules[activeTab];
   if (mod && mod.frame) mod.frame(state, now);
+  if (tutorialActive(state)) positionTutorial(state, activeTab);
 
   if (now - lastAutosave > 10000) {
     lastAutosave = now;
@@ -1632,7 +1722,11 @@ async function boot() {
     let freshRun = false;
     state = hydrateState(raw, seed);
     if (!state) {
-      state = createInitialState(seed, { seedInt: randomSeedInt(), incidentZero: INCIDENT_ZERO_ON });
+      state = createInitialState(seed, {
+        seedInt: randomSeedInt(),
+        incidentZero: INCIDENT_ZERO_ON,
+        tutorialMode: TUTORIAL_PARAM === '1' ? 'basic' : 'off',
+      });
       freshRun = true;
     }
     setLang(state.settings.lang || 'th');

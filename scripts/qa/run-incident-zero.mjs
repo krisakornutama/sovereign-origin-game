@@ -27,7 +27,7 @@ try {
     // Leave the app (so its pagehide autosave cannot write back), wipe storage, then open a brand-new game.
     await b.goto(BASE + 'manifest.webmanifest');
     await b.eval(`(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} return true; })()`);
-    await b.goto(BASE);
+    await b.goto(BASE + '?tutorial=0');
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot fresh');
     await sleep(200);
     // S13: a fresh run opens on the title screen — press NEW GAME like a real player.
@@ -35,7 +35,6 @@ try {
     if (titleUp) {
       await b.click('[data-action="title-start"]');
       await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
-      await b.click('[data-action="pick-tutorial"][data-tutorial="off"]');
       await b.click('[data-action="title-setup-start"]');
       await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
       await sleep(150);

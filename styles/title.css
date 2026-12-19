@@ -414,48 +414,12 @@
   gap: 10px;
   margin-top: 6px;
 }
-#tutorial {
-  position: fixed;
-  right: 18px;
-  bottom: 40px;
-  z-index: 140;
-  width: min(340px, calc(100vw - 36px));
-  padding: 12px 14px;
-  border: 1px solid rgba(103, 232, 249, 0.42);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(11, 25, 54, 0.96), rgba(4, 9, 24, 0.97));
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 26px rgba(34, 211, 238, 0.18);
-  color: #d6e6fb;
-  text-align: left;
-  pointer-events: auto;
-}
-#tutorial.hidden { display: none; }
-.tut-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.tut-kicker {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: #86ecff;
-}
-.tut-progress {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  color: #93aed2;
-}
-.tut-title { margin-top: 6px; font-size: 13px; font-weight: 700; color: #eaf6ff; }
-.tut-body { margin-top: 4px; font-size: 11px; line-height: 1.55; color: #b7cdea; }
-.tut-actions { display: flex; gap: 8px; margin-top: 10px; }
-.tut-actions .btn {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
+.setup-note {
+  margin-top: 2px;
   font-size: 10px;
-  letter-spacing: 0.06em;
-}
-.is-tut-focus {
-  box-shadow: 0 0 0 2px #22d3ee, 0 0 16px rgba(34, 211, 238, 0.55) !important;
+  line-height: 1.5;
+  color: #9db8dc;
+  text-align: center;
 }
 
 @keyframes title-scan {

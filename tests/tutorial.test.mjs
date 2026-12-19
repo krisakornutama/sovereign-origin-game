@@ -1,4 +1,4 @@
-// tests/tutorial.test.mjs — Sprint S13b difficulty tiers + player-chosen tutorial model.
+// tests/tutorial.test.mjs — Sprint S13b difficulty tiers + basic tutorial model.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,17 +15,23 @@ import {
 } from '../src/difficulty.js';
 import {
   TUTORIAL_MODES,
+  TUTORIAL_TABS,
+  TUTORIAL_TARGETS,
   advanceTutorial,
   currentTutorialStep,
   defaultTutorial,
   endTutorial,
   hydrateTutorial,
+  isTutorialTabLocked,
   normalizeTutorialMode,
   startTutorial,
-  tutorialStepsFor,
+  tutorialActive,
+  tutorialAllowedTabs,
   tutorialProgress,
   tutorialStepDone,
   tutorialSteps,
+  tutorialStepsFor,
+  tutorialTargetSelector,
 } from '../src/tutorial.js';
 import { hasKey } from '../src/i18n.js';
 
@@ -92,16 +98,13 @@ test('difficulty: burn + spoilage modifiers are monotonic across tiers', () => {
 test('difficulty: extreme eats through food faster than easy with the same seed', () => {
   const easy = createInitialState(seed, { seedInt: 12345, difficulty: 'easy' });
   const extreme = createInitialState(seed, { seedInt: 12345, difficulty: 'extreme' });
-  // Freeze the freezer full so spoilage does not confound the burn comparison.
   for (const s of [easy, extreme]) {
     s.energy.relays.FREEZER.on = true;
     s.freezer.tempC = 4;
   }
   for (let i = 0; i < 120; i++) {
-    const e1 = stepMinute(easy, seed);
-    const e2 = stepMinute(extreme, seed);
-    if (e1.length) void e1;
-    if (e2.length) void e2;
+    stepMinute(easy, seed);
+    stepMinute(extreme, seed);
     easy.freezer.tempC = 4;
     extreme.freezer.tempC = 4;
   }
@@ -122,90 +125,137 @@ test('hydrateState: legacy save gets difficulty=normal and a finished tutorial',
   assert.equal(h.tutorial.mode, 'off');
 });
 
-test('hydrateState: valid difficulty + tutorial round-trip; garbage is repaired', () => {
+test('hydrateState: valid difficulty + basic tutorial round-trip; legacy modes collapse to basic; garbage is repaired', () => {
   const s = createInitialState(seed);
   s.difficulty = 'extreme';
-  startTutorial(s, 'full');
+  startTutorial(s, 'basic');
   s.tutorial.step = 2;
   const h = hydrateState(JSON.parse(JSON.stringify(s)), seed);
   assert.equal(h.difficulty, 'extreme');
-  assert.equal(h.tutorial.mode, 'full');
+  assert.equal(h.tutorial.mode, 'basic');
   assert.equal(h.tutorial.step, 2);
   assert.equal(h.tutorial.active, true);
+  const legacyFull = hydrateTutorial({ active: true, mode: 'full', step: 1, done: false });
+  assert.equal(legacyFull.mode, 'basic');
+  assert.equal(legacyFull.active, true);
+  assert.equal(legacyFull.step, 1);
   const bad = hydrateTutorial({ active: true, mode: 'wat', step: 999 });
   assert.equal(bad.mode, 'off');
   assert.equal(bad.active, false);
   assert.equal(bad.done, true);
 });
 
-test('tutorial: modes full (8 steps) / quick (3) / off (0)', () => {
-  assert.deepEqual(TUTORIAL_MODES, ['full', 'quick', 'off']);
-  assert.equal(tutorialStepsFor('full').length, 8);
-  assert.equal(tutorialStepsFor('quick').length, 3);
+test('tutorial: one basic track of 4 steps + off; legacy full/quick normalize to basic', () => {
+  assert.deepEqual(TUTORIAL_MODES, ['basic', 'off']);
+  assert.equal(tutorialStepsFor('basic').length, 4);
   assert.equal(tutorialStepsFor('off').length, 0);
+  assert.equal(normalizeTutorialMode('full'), 'basic');
+  assert.equal(normalizeTutorialMode('quick'), 'basic');
+  assert.equal(normalizeTutorialMode('off'), 'off');
   assert.equal(normalizeTutorialMode('bogus'), 'off');
-  for (const m of TUTORIAL_MODES) {
-    assert.ok(hasKey(`tut.mode.${m}.name`), `tut.mode.${m}.name exists`);
-    assert.ok(hasKey(`tut.mode.${m}.desc`), `tut.mode.${m}.desc exists`);
+  assert.deepEqual(
+    tutorialStepsFor('basic').map((s) => `${s.id}:${s.kind}`),
+    ['survive:read', 'energy:energy', 'farm:tab', 'goal:read']
+  );
+  for (const id of ['survive', 'energy', 'farm', 'goal']) {
+    assert.ok(hasKey(`tutorial.step.${id}.title`), `tutorial.step.${id}.title exists`);
+    assert.ok(hasKey(`tutorial.step.${id}.body`), `tutorial.step.${id}.body exists`);
   }
-  for (const st of tutorialStepsFor('full')) {
-    assert.ok(hasKey(`tutorial.step.${st.id}.title`), `tutorial.step.${st.id}.title exists`);
-    assert.ok(hasKey(`tutorial.step.${st.id}.body`), `tutorial.step.${st.id}.body exists`);
+  for (const k of ['tutorial.timePaused', 'tutorial.tabLocked', 'tutorial.endAll', 'tutorial.kicker']) {
+    assert.ok(hasKey(k), `${k} exists`);
   }
 });
 
-test('tutorial: off mode does nothing; full mode starts active on the overview read step', () => {
-  const s = createInitialState(seed, { tutorialMode: 'off' });
-  assert.equal(s.tutorial.active, false);
-  assert.equal(s.tutorial.done, true);
-  assert.equal(currentTutorialStep(s), null);
-  const s2 = createInitialState(seed, { tutorialMode: 'full' });
-  assert.equal(s2.tutorial.active, true);
-  assert.equal(s2.tutorial.done, false);
-  assert.equal(currentTutorialStep(s2).id, 'overview');
-  assert.deepEqual(tutorialProgress(s2), { index: 0, total: 8, current: 1, active: true });
-  assert.equal(tutorialSteps(s2).length, 8);
+test('tutorial: off mode does nothing; basic starts active on the survive read step and pauses time', () => {
+  const off = createInitialState(seed, { tutorialMode: 'off' });
+  assert.equal(off.tutorial.active, false);
+  assert.equal(off.tutorial.done, true);
+  assert.equal(currentTutorialStep(off), null);
+  assert.equal(tutorialActive(off), false);
+  const s = createInitialState(seed, { tutorialMode: 'basic' });
+  assert.equal(s.tutorial.active, true);
+  assert.equal(s.tutorial.mode, 'basic');
+  assert.equal(s.tutorial.done, false);
+  assert.equal(currentTutorialStep(s).id, 'survive');
+  assert.equal(tutorialActive(s), true);
+  assert.deepEqual(tutorialProgress(s), { index: 0, total: 4, current: 1, active: true });
+  assert.equal(tutorialSteps(s).length, 4);
 });
 
-test('tutorial: action steps complete from real state (tab, relay toggle, rule editor)', () => {
-  const s = createInitialState(seed, { tutorialMode: 'full' });
-  advanceTutorial(s); // overview → energy (tab)
-  let step = currentTutorialStep(s);
+test('tutorial: rail tabs unlock step by step (command → +energy → +farm → all)', () => {
+  const s = createInitialState(seed, { tutorialMode: 'basic' });
+  assert.deepEqual([...tutorialAllowedTabs(s)], ['command']);
+  assert.equal(isTutorialTabLocked(s, 'energy'), true);
+  assert.equal(isTutorialTabLocked(s, 'warroom'), true);
+  assert.equal(isTutorialTabLocked(s, 'command'), false);
+  advanceTutorial(s); // energy step
+  assert.deepEqual([...tutorialAllowedTabs(s)], ['command', 'energy']);
+  assert.equal(isTutorialTabLocked(s, 'energy'), false);
+  assert.equal(isTutorialTabLocked(s, 'farm'), true);
+  advanceTutorial(s); // farm step
+  assert.deepEqual([...tutorialAllowedTabs(s)], ['command', 'energy', 'farm']);
+  assert.equal(isTutorialTabLocked(s, 'farm'), false);
+  assert.equal(isTutorialTabLocked(s, 'ai'), true);
+  advanceTutorial(s); // goal step
+  assert.deepEqual([...tutorialAllowedTabs(s)], [...TUTORIAL_TABS]);
+  for (const id of TUTORIAL_TABS) assert.equal(isTutorialTabLocked(s, id), false);
+  endTutorial(s);
+  assert.equal(isTutorialTabLocked(off1(), 'ai'), false);
+  function off1() {
+    return createInitialState(seed, { tutorialMode: 'off' });
+  }
+});
+
+test('tutorial: energy step completes only after opening ENERGY and toggling a relay for real', () => {
+  const s = createInitialState(seed, { tutorialMode: 'basic' });
+  advanceTutorial(s);
+  const step = currentTutorialStep(s);
   assert.equal(step.id, 'energy');
   assert.equal(tutorialStepDone(step, s, 'command'), false);
-  assert.equal(tutorialStepDone(step, s, 'energy'), true);
-  advanceTutorial(s); // energy → relay
-  step = currentTutorialStep(s);
-  assert.equal(step.id, 'relay');
-  assert.equal(tutorialStepDone(step, s, 'energy'), false);
+  assert.equal(tutorialStepDone(step, s, 'energy'), false); // tab opened, no relay toggle yet
   s.stats.relayToggles += 1;
+  assert.equal(tutorialStepDone(step, s, 'command'), false); // toggled, still on COMMAND
   assert.equal(tutorialStepDone(step, s, 'energy'), true);
-  advanceTutorial(s); // relay → rules
-  step = currentTutorialStep(s);
-  assert.equal(step.id, 'rules');
-  assert.equal(tutorialStepDone(step, s, 'energy'), false);
-  s.settings.ruleEditorOpen = true;
-  assert.equal(tutorialStepDone(step, s, 'energy'), true);
-  // read steps never auto-complete
-  assert.equal(tutorialStepDone({ kind: 'read' }, s, 'energy'), false);
+  advanceTutorial(s);
+  const farm = currentTutorialStep(s);
+  assert.equal(farm.id, 'farm');
+  assert.equal(tutorialStepDone(farm, s, 'energy'), false);
+  assert.equal(tutorialStepDone(farm, s, 'farm'), true);
+  assert.equal(tutorialStepDone({ kind: 'read', id: 'goal' }, s, 'farm'), false);
 });
 
-test('tutorial: advancing through the end marks done; endTutorial ends early; quick has 3 steps', () => {
-  const s = createInitialState(seed, { tutorialMode: 'quick' });
-  assert.equal(tutorialProgress(s).total, 3);
+test('tutorial: spotlight target follows the real step + tab (and is null on the centered goal step)', () => {
+  const s = createInitialState(seed, { tutorialMode: 'basic' });
+  assert.equal(tutorialTargetSelector(s, 'command'), TUTORIAL_TARGETS.survive);
+  assert.equal(TUTORIAL_TARGETS.survive, '.cmd-kpis');
+  advanceTutorial(s);
+  assert.equal(tutorialTargetSelector(s, 'command'), TUTORIAL_TARGETS.energyTab);
+  assert.equal(tutorialTargetSelector(s, 'energy'), TUTORIAL_TARGETS.relay);
+  advanceTutorial(s);
+  assert.equal(tutorialTargetSelector(s, 'energy'), TUTORIAL_TARGETS.farmTab);
+  advanceTutorial(s);
+  assert.equal(tutorialTargetSelector(s, 'farm'), null);
+  const off = createInitialState(seed, { tutorialMode: 'off' });
+  assert.equal(tutorialTargetSelector(off, 'command'), null);
+});
+
+test('tutorial: advancing through the end marks done; endTutorial ends early; inactive advance is a no-op', () => {
+  const s = createInitialState(seed, { tutorialMode: 'basic' });
+  assert.equal(advanceTutorial(s).finished, false);
   assert.equal(advanceTutorial(s).finished, false);
   assert.equal(advanceTutorial(s).finished, false);
   const last = advanceTutorial(s);
   assert.equal(last.finished, true);
   assert.equal(s.tutorial.active, false);
   assert.equal(s.tutorial.done, true);
+  assert.equal(s.tutorial.step, 4);
   assert.equal(currentTutorialStep(s), null);
+  assert.equal(tutorialActive(s), false);
 
-  const s2 = createInitialState(seed, { tutorialMode: 'full' });
+  const s2 = createInitialState(seed, { tutorialMode: 'basic' });
   advanceTutorial(s2);
   endTutorial(s2);
   assert.equal(s2.tutorial.active, false);
   assert.equal(s2.tutorial.done, true);
-  // advancing an inactive tutorial is a no-op
   assert.equal(advanceTutorial(s2).finished, false);
 });

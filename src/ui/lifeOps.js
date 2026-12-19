@@ -170,6 +170,7 @@ export function createLifeOps(container, ctx) {
         <div class="set-save-row">
           <button class="btn btn-sm btn-cyan" data-action="export-save">${icon('download')}${t('life.settings.export')}</button>
           <button class="btn btn-sm" data-action="import-save">${icon('upload')}${t('life.settings.import')}</button>
+          <button class="btn btn-sm" data-action="restart-tutorial">${icon('book')}${t('life.settings.tutorial')}</button>
           <input type="file" data-input="import-save" accept=".json,application/json" hidden />
         </div>
         <div class="life-hint">${t('life.settings.hint')}</div>

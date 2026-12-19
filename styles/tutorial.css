@@ -1,0 +1,221 @@
+/* styles/tutorial.css — Sprint S13b "Basic Tutorial": spotlight cutout, focus pulse,
+   floating card, veiled rail tabs and step-by-step reveal animations.
+   Paint-only (gradients/shadows/keyframes — no url(), no raster assets), loaded after
+   title.css so it owns the #tutorial overlay. Reduce motion (OS preference + in-game
+   setting) stops every animation/transition below. */
+
+#tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  pointer-events: none;
+}
+#tutorial.hidden { display: none; }
+
+.tut-shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 16, 0.62);
+  opacity: 0;
+  transition: opacity var(--m-base) var(--ease-out);
+  pointer-events: none;
+}
+#tutorial.is-center .tut-shade { opacity: 1; }
+
+/* Spotlight cutout: one element with a giant box-shadow dims everything outside the hole. */
+.tut-spot {
+  position: absolute;
+  border-radius: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    left var(--m-base) var(--ease-out),
+    top var(--m-base) var(--ease-out),
+    width var(--m-base) var(--ease-out),
+    height var(--m-base) var(--ease-out),
+    opacity var(--m-fast) var(--ease-out);
+  box-shadow:
+    0 0 0 9999px rgba(2, 6, 16, 0.66),
+    0 0 0 1px rgba(103, 232, 249, 0.9),
+    0 0 22px rgba(34, 211, 238, 0.55),
+    inset 0 0 18px rgba(34, 211, 238, 0.12);
+}
+.tut-spot::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 14px;
+  border: 1px solid rgba(125, 233, 255, 0.55);
+  animation: tutPulse 1.9s ease-in-out infinite;
+}
+.tut-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #7de9ff;
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.85));
+}
+.tut-corner.tl { left: -4px; top: -4px; border-right: 0; border-bottom: 0; }
+.tut-corner.tr { right: -4px; top: -4px; border-left: 0; border-bottom: 0; }
+.tut-corner.bl { left: -4px; bottom: -4px; border-right: 0; border-top: 0; }
+.tut-corner.br { right: -4px; bottom: -4px; border-left: 0; border-top: 0; }
+
+.tut-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid rgba(103, 232, 249, 0.45);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(11, 25, 54, 0.97), rgba(4, 9, 24, 0.98));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 30px rgba(34, 211, 238, 0.22);
+  color: #d6e6fb;
+  text-align: left;
+  pointer-events: auto;
+}
+#tutorial.is-center .tut-card {
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%);
+}
+.tut-card.is-enter { animation: tutCardIn 0.32s var(--ease-out) both; }
+#tutorial.is-center .tut-card.is-enter { animation: tutCardCenterIn 0.36s var(--ease-out) both; }
+
+.tut-head { display: flex; align-items: center; gap: 8px; }
+.tut-kicker {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #86ecff;
+}
+.tut-dots { display: flex; gap: 4px; margin-left: auto; }
+.tut-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  border: 1px solid rgba(103, 232, 249, 0.45);
+  background: transparent;
+  transition: background-color var(--m-fast) var(--ease-out), box-shadow var(--m-fast) var(--ease-out);
+}
+.tut-dots i.is-on { background: #22d3ee; box-shadow: 0 0 8px rgba(34, 211, 238, 0.9); }
+.tut-dots i.is-done { background: rgba(25, 227, 160, 0.72); border-color: rgba(25, 227, 160, 0.85); }
+.tut-progress {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: #93aed2;
+}
+.tut-title { margin-top: 7px; font-size: 13px; font-weight: 700; color: #eaf6ff; }
+.tut-body { margin-top: 4px; font-size: 11px; line-height: 1.55; color: #b7cdea; }
+.tut-paused {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #ffd28a;
+}
+.tut-paused i {
+  width: 6px;
+  height: 6px;
+  background: #ffb020;
+  box-shadow: 0 0 8px rgba(255, 176, 32, 0.9);
+  animation: tutBlink 1.4s steps(2, end) infinite;
+}
+.tut-actions { display: flex; gap: 8px; margin-top: 10px; }
+.tut-actions .btn {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+/* Rail tabs still veiled behind a later step: holographic blank placeholders. */
+#rail .rail-btn { position: relative; }
+.rail-btn.is-tut-locked {
+  opacity: 0.4;
+  border-style: dashed;
+  filter: saturate(0.35);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.rail-btn.is-tut-locked .rail-label { filter: blur(2px); }
+.rail-btn.is-tut-locked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, transparent 0 5px, rgba(103, 232, 249, 0.16) 5px 6px);
+  animation: tutScan 2.2s linear infinite;
+}
+.rail-btn.is-tut-unlock { animation: tutUnlock 0.75s var(--ease-out) both; }
+
+/* Stage cards reveal in a short stagger whenever a part unlocks/opens during the tutorial. */
+#stage .tab.is-tut-reveal .card { animation: tutReveal 0.5s var(--ease-out) both; }
+#stage .tab.is-tut-reveal .card:nth-child(2) { animation-delay: 0.07s; }
+#stage .tab.is-tut-reveal .card:nth-child(3) { animation-delay: 0.14s; }
+#stage .tab.is-tut-reveal .card:nth-child(4) { animation-delay: 0.21s; }
+
+.is-tut-focus {
+  box-shadow: 0 0 0 2px #22d3ee, 0 0 18px rgba(34, 211, 238, 0.6) !important;
+  border-radius: 8px;
+}
+
+@keyframes tutPulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.018); }
+}
+@keyframes tutBlink {
+  50% { opacity: 0.25; }
+}
+@keyframes tutScan {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 48px; }
+}
+@keyframes tutCardIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tutCardCenterIn {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+@keyframes tutUnlock {
+  0% { opacity: 0.3; transform: translateX(-6px); filter: saturate(0.2); }
+  60% { opacity: 1; transform: none; filter: none; box-shadow: 0 0 22px rgba(34, 211, 238, 0.7); }
+  100% { box-shadow: none; }
+}
+@keyframes tutReveal {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateY(6px); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
+}
+
+/* ── Reduced motion: no pulse / shimmer / slide; the cutout + borders stay visible ── */
+@media (prefers-reduced-motion: reduce) {
+  .tut-spot,
+  .tut-spot::before,
+  .tut-card,
+  .tut-card.is-enter,
+  .tut-paused i,
+  .rail-btn.is-tut-locked::after,
+  .rail-btn.is-tut-unlock,
+  #stage .tab.is-tut-reveal .card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-reduce-motion='on'] .tut-spot,
+html[data-reduce-motion='on'] .tut-spot::before,
+html[data-reduce-motion='on'] .tut-card,
+html[data-reduce-motion='on'] .tut-card.is-enter,
+html[data-reduce-motion='on'] .tut-paused i,
+html[data-reduce-motion='on'] .rail-btn.is-tut-locked::after,
+html[data-reduce-motion='on'] .rail-btn.is-tut-unlock,
+html[data-reduce-motion='on'] #stage .tab.is-tut-reveal .card {
+  animation: none !important;
+  transition: none !important;
+}

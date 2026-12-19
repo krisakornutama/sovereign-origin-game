@@ -110,8 +110,12 @@ try {
   check('switching to EN from the title panel re-renders the gate labels live', tEn.newText === 'NEW GAME' && tEn.contText === 'CONTINUE' && tEn.subLen > 0, JSON.stringify({ newText: tEn.newText, contText: tEn.contText }));
   await b.click('[data-action="title-start"]');
   await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
-  await b.click('[data-action="pick-tutorial"][data-tutorial="off"]');
   await b.click('[data-action="title-setup-start"]');
+  // S13b: the basic tutorial auto-starts with the run; end it here so later sections run free.
+  await b.waitFor(`!document.getElementById('tutorial')?.classList.contains('hidden')`, 5000, 'tutorial auto-start');
+  await b.click('[data-action="tutorial-end"]');
+  await b.waitFor(`document.getElementById('tutorial')?.classList.contains('hidden') === true`, 5000, 'tutorial skipped');
+  await sleep(120);
   await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
   await sleep(250);
   const sC = await getSave();

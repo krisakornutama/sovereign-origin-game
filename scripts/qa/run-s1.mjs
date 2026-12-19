@@ -112,6 +112,10 @@ try {
   check('confirm modal pauses on cancel option', await b.eval(`document.querySelector('[data-action="confirm-new-game"]') !== null`));
   await b.click('[data-action="confirm-new-game"]');
   await sleep(500);
+  // S13b: a new run auto-starts the basic tutorial (locked tabs + paused clock) — skip it.
+  await b.waitFor(`!document.getElementById('tutorial')?.classList.contains('hidden')`, 5000, 'tutorial auto-start');
+  await b.click('[data-action="tutorial-end"]');
+  await b.waitFor(`document.getElementById('tutorial')?.classList.contains('hidden') === true`, 5000, 'tutorial skipped');
   await b.click('[data-action="set-tab"][data-tab="life"]');
   await sleep(400);
   const afterNew = await b.eval(`(() => ({

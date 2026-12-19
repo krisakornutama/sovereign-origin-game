@@ -6,7 +6,6 @@
 
 import { t } from '../i18n.js';
 import { DIFFICULTY_IDS } from '../difficulty.js';
-import { TUTORIAL_MODES } from '../tutorial.js';
 
 function el() {
   return typeof document === 'undefined' ? null : document.getElementById('title');
@@ -44,16 +43,12 @@ export function renderTitle() {
   set('titleEsc', t('title.esc'));
   // Sprint S14: new-run setup (difficulty + tutorial) labels.
   set('setupDiffLabel', t('title.setup.diff'));
-  set('setupTutLabel', t('title.setup.tutorial'));
+  set('setupNote', t('title.setup.hint'));
   set('setupStart', t('title.setup.start'));
   set('setupBack', t('title.setup.back'));
   for (const id of DIFFICULTY_IDS) {
     set(`diffName-${id}`, t(`diff.${id}.name`));
     set(`diffDesc-${id}`, t(`diff.${id}.desc`));
-  }
-  for (const mode of TUTORIAL_MODES) {
-    set(`tutName-${mode}`, t(`tut.mode.${mode}.name`));
-    set(`tutDesc-${mode}`, t(`tut.mode.${mode}.desc`));
   }
   node.setAttribute('aria-label', t('title.kicker'));
 }
@@ -88,18 +83,12 @@ export function titleSetupVisible() {
 }
 
 /** Paint the selected difficulty / tutorial buttons on the setup panel. */
-export function renderTitleSetup({ difficulty = 'normal', tutorial = 'full' } = {}) {
+export function renderTitleSetup({ difficulty = 'normal' } = {}) {
   const node = el();
   if (!node) return;
   node.dataset.difficulty = difficulty;
-  node.dataset.tutorial = tutorial;
   for (const btn of node.querySelectorAll('[data-action="pick-difficulty"]')) {
     const on = btn.dataset.difficulty === difficulty;
-    btn.classList.toggle('is-active', on);
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }
-  for (const btn of node.querySelectorAll('[data-action="pick-tutorial"]')) {
-    const on = btn.dataset.tutorial === tutorial;
     btn.classList.toggle('is-active', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }

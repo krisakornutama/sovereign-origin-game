@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="./styles/fx.css" />
     <link rel="stylesheet" href="./styles/holo.css" />
     <link rel="stylesheet" href="./styles/title.css" />
+    <link rel="stylesheet" href="./styles/tutorial.css" />
   </head>
   <body>
     <div id="app">
@@ -123,12 +124,7 @@
             <button class="setup-card" data-action="pick-difficulty" data-difficulty="hard" data-b="diff-hard" aria-pressed="false"><b data-b="diffName-hard"></b><span data-b="diffDesc-hard"></span></button>
             <button class="setup-card" data-action="pick-difficulty" data-difficulty="extreme" data-b="diff-extreme" aria-pressed="false"><b data-b="diffName-extreme"></b><span data-b="diffDesc-extreme"></span></button>
           </div>
-          <div class="setup-label" data-b="setupTutLabel"></div>
-          <div class="setup-grid tut-grid" role="group" aria-label="tutorial">
-            <button class="setup-card" data-action="pick-tutorial" data-tutorial="full" data-b="tut-full" aria-pressed="false"><b data-b="tutName-full"></b><span data-b="tutDesc-full"></span></button>
-            <button class="setup-card" data-action="pick-tutorial" data-tutorial="quick" data-b="tut-quick" aria-pressed="false"><b data-b="tutName-quick"></b><span data-b="tutDesc-quick"></span></button>
-            <button class="setup-card" data-action="pick-tutorial" data-tutorial="off" data-b="tut-off" aria-pressed="false"><b data-b="tutName-off"></b><span data-b="tutDesc-off"></span></button>
-          </div>
+          <div class="setup-note" data-b="setupNote"></div>
           <div class="setup-actions">
             <button class="btn btn-primary title-btn" data-action="title-setup-start" data-b="setupStart"></button>
             <button class="btn btn-ghost title-btn" data-action="title-setup-back" data-b="setupBack"></button>
@@ -157,15 +153,23 @@
     </div>
 
     <div id="tutorial" class="tutorial hidden" aria-hidden="true" role="dialog" aria-label="Tutorial">
-      <div class="tut-head">
-        <span class="tut-kicker" data-b="tutKicker"></span>
-        <span class="tut-progress" data-b="tutProgress"></span>
+      <div class="tut-shade" aria-hidden="true"></div>
+      <div class="tut-spot" data-b="tutSpot" data-active="0" aria-hidden="true">
+        <i class="tut-corner tl"></i><i class="tut-corner tr"></i><i class="tut-corner bl"></i><i class="tut-corner br"></i>
       </div>
-      <div class="tut-title" data-b="tutTitle"></div>
-      <div class="tut-body" data-b="tutBody"></div>
-      <div class="tut-actions">
-        <button class="btn btn-primary btn-sm" data-action="tutorial-next" data-b="tutNext"></button>
-        <button class="btn btn-ghost btn-sm" data-action="tutorial-end" data-b="tutEnd"></button>
+      <div class="tut-card" data-b="tutCard" role="document">
+        <div class="tut-head">
+          <span class="tut-kicker" data-b="tutKicker"></span>
+          <span class="tut-dots" data-b="tutDots" aria-hidden="true"></span>
+          <span class="tut-progress" data-b="tutProgress"></span>
+        </div>
+        <div class="tut-title" data-b="tutTitle"></div>
+        <div class="tut-body" data-b="tutBody"></div>
+        <div class="tut-paused"><i></i><span data-b="tutPaused"></span></div>
+        <div class="tut-actions">
+          <button class="btn btn-primary btn-sm" data-action="tutorial-next" data-b="tutNext"></button>
+          <button class="btn btn-ghost btn-sm" data-action="tutorial-end" data-b="tutEnd"></button>
+        </div>
       </div>
     </div>
 

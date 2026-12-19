@@ -136,6 +136,9 @@ export function drawCyberDepth(canvas, model, nowMs, theme) {
   const T = { ...fallbackTheme(), ...(theme || getCanvasTheme() || {}) };
   const anim = getAnim(canvas, model, nowMs);
   const motion = model.motion !== false;
+  // Reduce motion: never animate particles — drop any in-flight verdict pulse immediately so a
+  // pulse fired before the setting was toggled cannot keep moving (or resume later).
+  if (!motion) anim.pulses.length = 0;
   const t = motion ? nowMs / 1000 : 0.6;
   const defs = model.defenses || {};
   const ptr = (model.pointer && typeof model.pointer.x === 'number' && typeof model.pointer.y === 'number') ? model.pointer : { x: 0, y: 0 };

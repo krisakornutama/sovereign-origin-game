@@ -25,6 +25,7 @@
     "qa:cyber-depth": "node scripts/qa/run-cyber-depth.mjs",
     "qa:motion": "node scripts/qa/run-motion.mjs",
     "qa:cam": "node scripts/qa/run-cam.mjs",
+    "qa:holo": "node scripts/qa/run-holo.mjs",
     "qa:dataviz": "node scripts/qa/run-dataviz.mjs"
   },
   "engines": {

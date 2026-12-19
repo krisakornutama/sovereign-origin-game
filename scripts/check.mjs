@@ -112,6 +112,7 @@ const REQUIRED = [
   'src/ui/dataviz.js',
   'styles/cyber.css',
   'styles/fx.css',
+  'styles/holo.css',
   'tests/cyber.test.mjs',
   'tests/cyberImpact.test.mjs',
   'scripts/qa/run-cyber-impact.mjs',
@@ -120,6 +121,7 @@ const REQUIRED = [
   'scripts/qa/run-cyber-depth.mjs',
   'scripts/qa/run-motion.mjs',
   'scripts/qa/run-cam.mjs',
+  'scripts/qa/run-holo.mjs',
   'manifest.webmanifest',
   'assets/icon.svg',
   'sw.js',
@@ -760,6 +762,28 @@ const prec11 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)
 ok(prec11.includes('./src/ui/dataviz.js'), 'sw.js PRECACHE includes ./src/ui/dataviz.js');
 const pkg11 = JSON.parse(read('package.json'));
 ok(pkg11.scripts && pkg11.scripts['qa:dataviz'] === 'node scripts/qa/run-dataviz.mjs' && existsSync(join(ROOT, 'scripts/qa/run-dataviz.mjs')), 'package.json qa:dataviz runs scripts/qa/run-dataviz.mjs');
+
+// ── S12: Holographic Command visual overhaul ──
+console.log('\n[19] Holographic Command visual overhaul (S12 theme + glass HUD + holo QA)');
+const holoCss = read('styles/holo.css');
+const html12 = read('index.html');
+ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/holo\.css"\s*\/>/.test(html12), 'index.html links ./styles/holo.css');
+ok(html12.indexOf('styles/fx.css') < html12.indexOf('styles/holo.css'), 'holo.css loads after fx.css so the overhaul paints over the depth layer');
+const holoNoComments = holoCss.replace(/\/\*[\s\S]*?\*\//g, '');
+ok(!/url\(/.test(holoNoComments) && !/https?:\/\//.test(holoNoComments) && !/<img|\.(png|jpe?g|gif|webp|avif)\b/i.test(holoNoComments), 'holo.css is pure CSS gradients/shadows/masks (no url(), no remote URLs, no raster references)');
+ok(/body::before/.test(holoCss) && /radial-gradient/.test(holoCss) && /repeating-linear-gradient/.test(holoCss) && /perspective\(/.test(holoCss) && /holo-grid-pulse/.test(holoCss), 'holo.css paints the deep-space aurora backdrop + perspective deck grid');
+ok(/#topbar\s*\{[\s\S]*?backdrop-filter: blur/.test(holoCss) && /#rail\s*\{[\s\S]*?backdrop-filter: blur/.test(holoCss) && /#bottombar\s*\{[\s\S]*?backdrop-filter: blur/.test(holoCss), 'holo.css turns top bar, rail and bottom strip into frosted glass command decks');
+ok(/\.rail-btn\[data-tab='energy'\]/.test(holoCss) && /\.rail-btn\[data-tab='ai'\]/.test(holoCss) && /\.rail-btn\.is-active\s*\{/.test(holoCss) && /\.rail-btn\.is-active::before\s*\{/.test(holoCss), 'holo.css gives every rail tab its own neon accent + luminous active indicator');
+ok(/#stage \.card\s*\{[\s\S]*?border-box/.test(holoCss) && /#stage \.card::before/.test(holoCss) && /#stage \.card::after/.test(holoCss) && /\.card-title::before/.test(holoCss), 'holo.css paints glass HUD cards with gradient borders, corner brackets and ticked titles');
+ok(/\.kpi\s*\{[\s\S]*?--kpi-accent/.test(holoCss) && /\.kpi::before/.test(holoCss) && /\.kpi\.is-emerald/.test(holoCss) && /\.kpi\.is-cyan/.test(holoCss) && /\.kpi\.is-amber/.test(holoCss) && /\.kpi\.is-crimson/.test(holoCss), 'holo.css upgrades KPI tiles to tone-tinted glowing hero readouts');
+ok(/#stage \.war-view-cyber \.card\s*\{/.test(holoCss) && /#stage \.war-view-cyber \.card::before/.test(holoCss) && /#stage \.war-view-cyber \.card::after/.test(holoCss) && /border-radius: 0/.test(holoCss), 'holo.css preserves CYBER DEFENSE angular HUD cards after the generic glass rules');
+ok(/#boot::before/.test(holoCss) && /#boot::after/.test(holoCss) && /holo-scan/.test(holoCss) && /prefers-reduced-motion: reduce/.test(holoCss) && /data-reduce-motion='on'/.test(holoCss), 'holo.css animates the boot overlay (grid + sweep) and disables new motion for OS + in-game reduce-motion');
+ok(/--cyan:\s*#22d3ee/.test(tokSrc) && /--emerald:\s*#19e3a0/.test(tokSrc) && /--amber:\s*#ffb020/.test(tokSrc) && /--crimson:\s*#ff4d6d/.test(tokSrc) && /--radius:\s*10px/.test(tokSrc) && /--glow-cyan:/.test(tokSrc), 'tokens.css carries the Holographic Command neon palette, 10px radius and glow tokens');
+ok(/--chart-solar:\s*#ffb020/.test(tokSrc) && /--chart-load:\s*#22d3ee/.test(tokSrc) && /--cam-mtn-far:/.test(tokSrc) && /--cam-thermal-hot:/.test(tokSrc), 'Canvas Theme Bridge chart + CAM tokens are refreshed for the new palette');
+const prec12 = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(prec12.includes('./styles/holo.css'), 'sw.js PRECACHE includes ./styles/holo.css');
+const pkg12 = JSON.parse(read('package.json'));
+ok(pkg12.scripts && pkg12.scripts['qa:holo'] === 'node scripts/qa/run-holo.mjs' && existsSync(join(ROOT, 'scripts/qa/run-holo.mjs')), 'package.json qa:holo runs scripts/qa/run-holo.mjs');
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

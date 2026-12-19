@@ -35,7 +35,7 @@
 | Save adapter ไฟล์ JSON (`userData`) | ✅ S3a | `desktop/src/filestore.cjs`: `<userData>/sovereign-origin-save.json` atomic, allowlist, migration จาก legacy `localStorage`, corrupt → `.corrupt-<ts>`; `defaultStorage()` เลือก shim ก่อน |
 | Steamworks mapping (opt-in, ไม่ผูก SDK) | ✅ S3a | `desktop/src/steam.cjs`: 20 ids → `ACH_*`, 8 stats → `STAT_*`, adapter ห่อ `steamworks.js`-style client; เปิดเมื่อ `SOVEREIGN_STEAM_APP_ID` + `steamworks.js` ติดตั้งเอง; ไม่มีใน package.json |
 | Steamworks live + Steam Cloud | ⏳ S3b | ต้องมี Steamworks account/App ID + ติดตั้ง SDK + ปรึกษาทนายก่อน; ยังไม่ทดสอบใน Steam client จริง; Cloud ยังไม่ตัดสิน (Auto-Cloud ชี้ `sovereign-origin-save.json`) |
-| Wrapper เดสก์ท็อป — installer + icon + SteamPipe | ⏳ S3b | ยังไม่มี electron-builder/Forge config, `.ico`, version info, ทดสอบเครื่องสะอาด, depot — ดู `desktop/README.md` |
+| Wrapper เดสก์ท็อป — installer + icon | 🟡 S3b (packaging ✅ / SteamPipe ⬜) | electron-builder config + build-time `.ico` + metadata + LICENSE/LICENSES.chromium.html ทำแล้ว (`d8a49a9`, portable + NSIS build + packaged smoke ผ่าน); ยังไม่ทดสอบติดตั้งบนเครื่องสะอาด/SteamPipe |
 | Store assets / trailer | ⏳ S4 | capsule/logo/screenshot/trailer ยังไม่มี |
 | Steamworks account/depot | ⏳ S4–S5 | ยังไม่เริ่ม |
 
@@ -69,8 +69,8 @@
 - [x] Save adapter ไฟล์ JSON (`<userData>/sovereign-origin-save.json`, atomic tmp+rename, allowlist) + migration จาก `localStorage` เดิม (`save.v1`, `achievements.v1`) + corrupt backup `.corrupt-<ts>`; `src/store.js`/`src/achievements.js` เลือก shim ก่อน
 - [x] Steamworks mapping แบบ opt-in: 20 achievement ids → `ACH_*`, 8 stats → `STAT_*`, adapter ห่อ `steamworks.js`-style client; ไม่ประกาศ dependency/ไม่ผูก SDK (v1.0 DRM-free)
 - [x] `npm run smoke`: boot Electron จริง (hidden window, temp `userData`), save ผ่าน UI click ลงไฟล์จริง, probe shim/platform, `consoleErrors: []` → `ok:true` ทั้ง dev root และ `desktop/web` ที่ sync แล้ว
-- [ ] **S3b** installer Windows x64 + icon (สร้าง `.ico` จาก `assets/icon.svg` ตอน package, ไม่เก็บ raster ใน repo) + version info + electron-builder/Forge config + แนบ `LICENSE`/`LICENSES.chromium.html`
-- [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot
+- [x] **S3b (packaging, `d8a49a9`)** installer Windows x64 + icon (สร้าง `.ico` จาก `assets/icon.svg` ตอน package, ไม่เก็บ raster ใน repo) + version info + electron-builder config + แนบ `LICENSE`/`LICENSES.chromium.html` — build portable + NSIS จริง, packaged smoke ผ่าน
+- [ ] **S3b** ทดสอบติดตั้ง/เล่น/ออฟไลน์บนเครื่องสะอาด + SteamPipe depot (ยังค้าง — ต้องมีเครื่องสะอาด + บัญชี Steamworks)
 - [ ] **S3b** Steamworks live (achievement ขึ้นใน Steam client จริง) + ตัดสินใจ Steam Cloud (Auto-Cloud ชี้ `sovereign-origin-save.json`) — หลังปรึกษาทนาย; v1.0 DRM-free
 - **Exit criteria S3a:** `npm test` **98/98** (14 ไฟล์) · `npm run check` **221/221** · `npm run smoke` `ok:true` ×2 · เว็บ regression `run-s2` 59/59, `run-s1` 26/26, layout `errors: []`
 - **Exit criteria S3b (ยังไม่ผ่าน):** build Windows เครื่องสะอาดติดตั้ง/เล่น/ออฟไลน์ผ่าน, achievement ขึ้นใน Steam client จริง

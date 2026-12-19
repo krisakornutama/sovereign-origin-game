@@ -2,6 +2,37 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-19 — Sprint S3b (ส่วนที่ทำได้ตอนนี้): Windows x64 packaging + icon + metadata + platformSetStat
+
+**คิวงาน:** ผู้ใช้สั่ง "เริ่มทำ S3b ส่วนที่ทำได้เลยตอนนี้: เพิ่ม config electron-builder สำหรับ Windows x64 (portable + NSIS installer), สร้าง .ico จาก assets/icon.svg ตอน build พร้อมแนบ LICENSE/LICENSES.chromium.html, วาง metadata แอป และเชื่อม platformSetStat ใน src/main.js พร้อม test"
+
+**ทำอะไร:**
+- **Packaging:** `desktop/electron-builder.yml` (ใหม่) — appId `com.sovereignorigin.os`, productName `Sovereign Origin OS`, copyright, `files: src/**/* + package.json`, asar, `npmRebuild:false`, extraResources `web/` + `../LICENSE` + `node_modules/electron/dist/LICENSES.chromium.html`; win x64 target `nsis` + `portable`; NSIS guided (`oneClick:false`, เลือกโฟลเดอร์ติดตั้งได้, shortcut, uninstaller, `deleteAppDataOnUninstall:false`); artifactName แยก setup/portable
+- **Dependencies/scripts:** `electron-builder@26.18.0` pin เพิ่มใน `desktop/package.json` (+lockfile, ยังไม่ประกาศ steamworks.js); scripts `icon`, `prep` (icon + sync), `package:dir`, `package:portable`, `package:nsis`, `package`
+- **ไอคอนตอน build:** `desktop/scripts/icon-pack.cjs` (pure ICO/PNG container packer, zero-dep) + `desktop/scripts/make-icon.cjs` (รันใน Electron: วาด `assets/icon.svg` ลง HTML canvas ขนาด 256/128/64/48/32/16 → PNG → `desktop/build/icon.ico` 21,450 bytes + `icon.png` + copy `LICENSES.chromium.html`); `desktop/.gitignore` เพิ่ม `build/`; `desktop/test/icon.test.cjs` (3 tests)
+- **Metadata/resources:** `desktop/package.json` เพิ่ม `author`/`copyright`; `desktop/src/main.cjs` ตั้ง `icon: windowIconPath()` (`build/icon.ico` เมื่อมี), resolve web จาก `process.resourcesPath/web` ใน packaged build, เขียนผล smoke ลง `SOVEREIGN_SMOKE_OUT` ได้ + ใส่ `appVersion`/`packaged` ในผล smoke
+- **`platformSetStat`:** `src/platformStats.js` (ใหม่, pure) — `PLATFORM_STAT_FIELDS` 8 counters (days_completed, victories, blackouts, harvests, spoiled_kcal, rule_fires, ai_jobs, crises) ตรงกับ `STAT_NAMES` ใน `desktop/src/steam.cjs`; `platformStatPayload`/`platformStatSignature`; `src/main.js` เพิ่ม `syncPlatformStats(force)` เรียกใน `refresh()` + ตอน boot (ส่งผ่าน `platformSetStat` เฉพาะเมื่อ signature เปลี่ยน); `tests/platformStats.test.mjs` (4 tests)
+- **QA/ตรวจ:** `sw.js` PRECACHE เพิ่ม `./src/platformStats.js` (58); `scripts/check.mjs` REQUIRED ใหม่ + group [10] ตรวจ packaging/icon/metadata/stat mapping (`desktopDevDeps` เป็น electron + electron-builder) + raster scan ยอมโฟลเดอร์ generated (`desktop/build|web|release`, `dist`, `node_modules`)
+- **เอกสาร:** `desktop/README.md` (สถานะ + คำสั่ง package + รายละเอียด build/ข้อจำกัด), `QUEUE.md` (แถว S3b อัปเดต + D37 + log), `STATUS.md`
+
+**หลักฐาน (รันจริง):**
+- `npm test` **181/181** (174 + 3 icon + 4 platformStats) · `npm run check` **467/467** · `npm run sim` PASS (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5)
+- `cd desktop && npm test` 17/17 · `npm run smoke` `ok:true` (dev)
+- `npm run icon` → `ICON_OK ... icon.ico 21450 bytes; sizes 256/128/64/48/32/16` (ตรวจ ico header 6 entries ผ่าน; เปิดดู `build/icon.png` ด้วยตา — hex + lightning ถูกต้อง)
+- `npm run package` → `release/win-unpacked/` (365 MB), `Sovereign-Origin-OS-0.1.0-win-x64-portable.exe` 110,740,421 bytes, `Sovereign-Origin-OS-0.1.0-win-x64-setup.exe` 122,041,485 bytes; `resources/` มี `LICENSE`, `LICENSES.chromium.html`, `web/` (index/manifest/sw/assets/data/src/styles), `app.asar`
+- VersionInfo ของ `release/win-unpacked/Sovereign Origin OS.exe`: ProductName `Sovereign Origin OS`, FileVersion `0.1.0`, ProductVersion `0.1.0.0`, CompanyName `Sovereign Origin OS Contributors`, LegalCopyright `Copyright © 2026 Sovereign Origin OS Contributors`, FileDescription `Sovereign Origin OS`
+- packaged smoke: `SOVEREIGN_SMOKE_OUT=... "release/win-unpacked/Sovereign Origin OS.exe" --smoke` → `ok:true, packaged:true, appVersion:"0.1.0", consoleErrors:[]`; portable exe `--smoke` → `ok:true, packaged:true`
+- regression: `qa:title` 23/23 · `qa:s1` 26/26
+
+**ปัญหาที่พบ:**
+- วาด SVG ผ่าน offscreen window `capturePage` ได้ขนาด 256×255 (frame หาย 1px) → เปลี่ยนไปวาดลง HTML canvas ที่ขนาดจริงแล้ว `toDataURL('image/png')`
+- portable exe รอบแรกหลัง rebuild exit 2 ไม่มีผล smoke: สาเหตุคือ drive C: เต็ม (เหลือ ~84 MB) ทำให้ extraction ~365 MB ไม่จบ; หลังคืนพื้นที่ temp/caches (electron/electron-builder cache) ผ่าน `ok:true` — portable ต้องมีพื้นที่ว่างใน `%TEMP%` ~400 MB
+- `scripts/check.mjs` raster scan เดิมจับ `desktop/build/icon.png` (ไฟล์ generated ที่ gitignore) → ยกเว้นโฟลเดอร์ generated
+- ยังไม่ได้ติดตั้ง NSIS setup จริงบนเครื่องนี้ (เลี่ยงเปลี่ยน shortcut/registry ของเครื่องผู้ใช้) — ต้องทดสอบบนเครื่องสะอาดตาม S3b external
+
+**ต่อไป:** S3b ส่วนภายนอก — clean-machine install/offline test, SteamPipe depot + Build Review, Steamworks live/Cloud (หลังปรึกษาทนาย), code signing; งานนอกเกม S14 Store Kit/Trailer, M4–M5
+
+
 ## 2026-12-19 — Sprint S13b (Basic Tutorial 2.0): สอนตอนเริ่มเกมจริง + spotlight + หยุดเวลา + ปลดล็อกทีละขั้น
 
 **คิวงาน:** ผู้ใช้ขอปรับ tutorial ใหม่หลัง S13b — "สอนแค่เบื้องต้นพอ … ให้มีการสอนตอนเริ่มเกมแล้ว ไม่ใช่ตอนกำลังตัดสินใจเลือกความยาก … เอฟเฟ็กสำหรับโฟกัส … อาจหยุดเวลาในเกมไว้ด้วย … อารมณ์เหมือนค่อย ๆ เริ่มเรียนรู้ แล้วค่อยเพิ่มส่วนว่างที่ละขั้นจากการเล่นเกมจริงแทน" (อนุมัติแผน Basic Tutorial 2.0 แล้ว)

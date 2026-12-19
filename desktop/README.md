@@ -4,10 +4,11 @@ Electron wrapper for the finished web game. It lives entirely under `desktop/` s
 itself keeps its rules: vanilla HTML/CSS/JS ES Modules, **zero runtime dependencies**, **no build
 step**, no raster images. The wrapper adds one devDependency (`electron`) and nothing else.
 
-Status: **skeleton shipped and smoke-tested** (`npm run smoke` boots the real Electron app).
-Still open before a sellable Windows build: installer/packaging config + icon, live Steamworks
-integration in a Steam client, Steam Cloud decision, clean-machine install test and legal
-sign-off (see `docs/steam/STEAM_PLAN.md` §3 M3).
+Status: **skeleton + Windows x64 packaging shipped** (`npm run smoke` boots the real Electron app;
+`npm run package` builds a portable exe and an NSIS installer, both smoke-tested packaged).
+Still open before a sellable Windows build: clean-machine install test, SteamPipe upload, live
+Steamworks integration in a Steam client, Steam Cloud decision and legal sign-off (see
+`docs/steam/STEAM_PLAN.md` §3 M3).
 
 ## Run
 
@@ -16,8 +17,14 @@ cd desktop
 npm install          # downloads Electron (the only dependency; node_modules is gitignored)
 npm start            # dev run: serves the repo root over app://sovereign-origin/
 npm run smoke        # automated boot check → prints SMOKE_RESULT {...}, exits 0/1
-npm test             # pure Node unit tests (filestore, steam mapping, bridge, protocol)
+npm test             # pure Node unit tests (filestore, steam mapping, bridge, protocol, icon pack)
 npm run sync         # copies the static game into desktop/web/ for packaging (gitignored)
+npm run icon         # renders assets/icon.svg → build/icon.ico + icon.png (gitignored)
+npm run prep         # icon + sync (runs automatically before package*)
+npm run package:dir      # unpacked release/win-unpacked/ folder (fastest check)
+npm run package:portable # release/Sovereign-Origin-OS-0.1.0-win-x64-portable.exe
+npm run package:nsis     # release/Sovereign-Origin-OS-0.1.0-win-x64-setup.exe
+npm run package          # both installer + portable
 ```
 
 Root commands: `npm test` also runs `desktop/test/*.test.cjs`; `npm run check` group 10 verifies
@@ -77,8 +84,9 @@ and degrades to `desktop`. `unlockAchievement` only accepts ids from the game's 
 > **Legal / AGPL gate (v1.0):** the project is AGPL-3.0-only and ships DRM-free — no Steam DRM
 > or SteamStub. Keep the Steamworks SDK out of the game core and out of committed files; consult
 > a lawyer before shipping any Steamworks-linked build. Achievements work offline without it.
-> `main.js` does not yet call `platformSetStat`; the helper and wrapper mapping are ready for a
-> later stats/Cloud milestone.
+> `src/main.js` mirrors the 8 progress counters through `platformSetStat` (`src/platformStats.js`,
+> keys match `STAT_NAMES` here) at boot and whenever a counter changes; on the web / without the
+> SDK these calls are a no-op. A live Steam client test is still pending (S3b external part).
 
 ## Steam Cloud (not enabled yet)
 
@@ -88,19 +96,36 @@ synchronously on every save (debounced autosave + `beforeunload`), so the render
 `beforeunload` save lands before the window closes. Decide Auto-Cloud vs. explicit
 `RemoteStorage` calls together with the legal review; nothing is configured in Steamworks yet.
 
-## Packaging (next step, not done)
+## Packaging (Windows x64 — config + build working, S3b partial)
 
-No installer or packaging config is committed yet. The intended path is `npm run sync` followed
-by electron-builder / Electron Forge for Windows x64 (NSIS installer + portable folder under
-SteamPipe), with:
+`npm run package` (or `:dir` / `:portable` / `:nsis`) runs `npm run prep` (icon + web sync) and then
+`electron-builder` (`desktop/electron-builder.yml`, pinned `electron-builder@26.18.0` devDependency).
+Generated output under `desktop/build/`, `desktop/web/` and `desktop/release/` is gitignored; no
+raster asset is committed.
 
-- app id `com.sovereignorigin.os`, product name `Sovereign Origin OS`, version synced with
-  `desktop/package.json` (`0.1.0`);
-- `web/` shipped as an extra resource (read by `resolveWebRoot()`) plus `LICENSE` and Electron's
-  own license files (`LICENSES.chromium.html`) in the installed tree;
-- a Windows `.ico`/PNG icon generated at packaging time from `assets/icon.svg` (kept out of the
-  repo so the no-raster rule stays intact);
-- a clean-machine install test (no Node, offline) and a Steam client test of the achievements.
+- **Icon at build time** — `scripts/make-icon.cjs` runs inside Electron, draws `assets/icon.svg` into
+  an HTML canvas at 256/128/64/48/32/16 px and packs the PNGs into a multi-size `.ico`
+  (`scripts/icon-pack.cjs`, pure zero-dependency container writer). `main.cjs` passes
+  `build/icon.ico` to `BrowserWindow` when present.
+- **App metadata** — `appId com.sovereignorigin.os`, productName `Sovereign Origin OS`, version
+  `0.1.0` (from `package.json`), author/copyright `Sovereign Origin OS Contributors`; the packaged
+  exe reports ProductName / FileVersion / CompanyName / LegalCopyright / FileDescription.
+- **Installed resources** — `resources/web/` (synced game; read via `process.resourcesPath/web`),
+  `resources/LICENSE`, `resources/LICENSES.chromium.html`; app code in `resources/app.asar`.
+- **Targets** — `release/win-unpacked/` folder, portable exe
+  (`Sovereign-Origin-OS-0.1.0-win-x64-portable.exe`, ~111 MB) and NSIS setup
+  (`Sovereign-Origin-OS-0.1.0-win-x64-setup.exe`, ~122 MB). NSIS is a guided installer
+  (`oneClick: false`, choose install folder, desktop + start-menu shortcuts, uninstaller keeps
+  `%APPDATA%\Sovereign Origin OS\sovereign-origin-save.json` with `deleteAppDataOnUninstall: false`).
+- **Packaged smoke** — `SOVEREIGN_SMOKE_OUT=<file> "Sovereign Origin OS.exe" --smoke` (or the portable
+  exe) writes the same `SMOKE_RESULT` JSON; built exe and portable exe both returned `ok:true`
+  with `packaged:true`, save file in a temp userData, `consoleErrors: []`.
+- **Portable disk note** — the portable wrapper extracts ~365 MB into `%TEMP%` before launch; it
+  needs free space on the system drive (a full C: drive makes it exit without starting).
+
+Still external / not done here: code signing certificate (builds are unsigned), real install +
+offline test on a clean machine, SteamPipe depot upload/build review, Steamworks live test and
+Steam Cloud decision (after legal sign-off).
 
 ## Files
 

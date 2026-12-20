@@ -5,15 +5,22 @@
 // is created lazily on the first user gesture so autoplay policies are respected.
 //
 // S15b layers (all audio-only — never touch game state, balance or the save schema):
-//   - mixProfile(): pure mix description (ambience bed, piano voicing, rain bed, SFX tilt,
-//     auto-thunder cadence) derived from clock / weather / stress / crisis / reduce-motion.
+//   - mixProfile(): pure mix description (ambience bed, piano voicing, rain bed, wind bed,
+//     gust cadence, SFX tilt, auto-thunder cadence) derived from clock / weather / stress /
+//     crisis / reduce-motion.
 //   - dawnCue(): one-shot 05:00–06:30 cues (rooster, far rooster, chickens).
 //   - play(): new one-shots — rooster/roosterFar/chickens, intrusionSiren, rest/meditate/study,
-//     thunderDistant/thunderNear/thunderRoll, rainLight/rainHeavy/rainStorm.
-// Reduce-motion rule: looping beds (hum, rain, piano, auto-thunder) stop; one-shot cues still play.
+//     thunderDistant/thunderNear/thunderRoll, rainLight/rainHeavy/rainStorm, windGust.
+// S15f audio audibility (audio-only):
+//   - looping howling-wind bed (windGain): gusts on CLOUDY days, stronger on HEAVY_RAIN,
+//     full howl on STORM; auto gust one-shots (gust cadence) while the wind is up.
+//   - louder, fuller master: BASE_GAIN 0.9 into a soft-knee compressor; stronger thunder,
+//     siren, intrusion wail and rain bed so the storm and alarms are clearly audible.
+// Reduce-motion rule: looping beds (hum, rain, wind, piano, auto-thunder, auto-gusts) stop;
+// one-shot cues still play.
 
-/** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume. */
-const BASE_GAIN = 0.55;
+/** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the bus compressor. */
+const BASE_GAIN = 0.9;
 const HISTORY_MAX = 64;
 
 // ── S15b pure helpers (Node-safe — unit tests import these) ───────────────────
@@ -71,13 +78,16 @@ export function moodSfx(name, profile) {
 
 /**
  * Pure mix profile for the current moment. `key` changes whenever something audible changes.
- * `reduceMotion` turns every looping bed off (hum, rain, piano, auto-thunder); one-shots stay.
+ * `reduceMotion` turns every looping bed off (hum, rain, wind, piano, auto-thunder, auto-gusts);
+ * one-shots stay.
  */
 export function mixProfile(opts = {}) {
   const { clockMin = 360, weather = 'SUNNY', stress = 0, crisis = false, reduceMotion = false } = opts;
   const period = periodOf(clockMin);
   const storm = weather === 'STORM';
   const heavyRain = weather === 'HEAVY_RAIN';
+  const cloudy = weather === 'CLOUDY';
+  const sky = storm ? 'storm' : heavyRain ? 'heavy' : cloudy ? 'cloudy' : 'clear';
   const s = Math.max(0, Math.min(100, Number(stress) || 0));
   const stressBand = s >= 70 ? 'high' : s >= 40 ? 'mid' : 'low';
   const tense = !storm && (s >= 70 || !!crisis);
@@ -96,7 +106,9 @@ export function mixProfile(opts = {}) {
 
   const humGain = reduceMotion ? 0 : ambience === 'storm' ? 0.05 : ambience === 'night' ? 0.015 : 0.022;
   const humBase = ambience === 'storm' ? 44 : ambience === 'night' ? 48 : 54;
-  const rainGain = reduceMotion ? 0 : storm ? 0.075 : heavyRain ? 0.04 : 0;
+  const rainGain = reduceMotion ? 0 : storm ? 0.16 : heavyRain ? 0.085 : 0;
+  // S15f: the wind bed — a howl in storms, a steady breeze when it rains or clouds over.
+  const windGain = reduceMotion ? 0 : storm ? 0.2 : heavyRain ? 0.075 : cloudy ? 0.028 : 0;
   const thunder = reduceMotion
     ? { auto: false, firstMs: [0, 0], gapMs: [0, 0], nearChance: 0, rollChance: 0, gain: 0 }
     : storm
@@ -104,9 +116,19 @@ export function mixProfile(opts = {}) {
       : heavyRain
         ? { auto: true, firstMs: [18000, 28000], gapMs: [26000, 48000], nearChance: 0.1, rollChance: 0.2, gain: 0.55 }
         : { auto: false, firstMs: [0, 0], gapMs: [0, 0], nearChance: 0, rollChance: 0, gain: 0 };
+  // S15f: auto gust one-shots layered over the wind bed (howl swells).
+  const gust = reduceMotion
+    ? { auto: false, firstMs: [0, 0], gapMs: [0, 0] }
+    : storm
+      ? { auto: true, firstMs: [1600, 3600], gapMs: [8000, 18000] }
+      : heavyRain
+        ? { auto: true, firstMs: [8000, 14000], gapMs: [18000, 36000] }
+        : cloudy
+          ? { auto: true, firstMs: [16000, 26000], gapMs: [34000, 62000] }
+          : { auto: false, firstMs: [0, 0], gapMs: [0, 0] };
 
   return {
-    key: `${period}|${ambience}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisis ? 'c' : '-'}`,
+    key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisis ? 'c' : '-'}`,
     period,
     stressBand,
     tense,
@@ -121,6 +143,9 @@ export function mixProfile(opts = {}) {
     humGain,
     humBase,
     rainGain,
+    windGain,
+    sky,
+    gust,
     sfx: { freqScale: Math.round(freqScale * 1000) / 1000, gainScale: Math.round(gainScale * 1000) / 1000 },
     thunder,
   };
@@ -140,8 +165,10 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.bus = null;
     this.ambience = null;
     this.rainBed = null;
+    this.windBed = null;
     this.ambienceKind = 'day';
     this.profile = mixProfile();
     this.muted = false;
@@ -179,6 +206,7 @@ export class AudioEngine {
         /* ambience is optional */
       }
       this._applyRainBed(profile.rainGain ?? 0);
+      this._applyWindBed(profile.windGain ?? 0);
     }
     this._syncPiano();
   }
@@ -190,7 +218,7 @@ export class AudioEngine {
     try {
       const { g, o1, o2 } = this.ambience;
       const now = this.ctx.currentTime;
-      const gain = this.ambienceKind === 'storm' ? 0.05 : this.ambienceKind === 'night' ? 0.015 : 0.022;
+      const gain = this.ambienceKind === 'storm' ? 0.16 : this.ambienceKind === 'night' ? 0.015 : 0.022;
       const base = this.ambienceKind === 'storm' ? 44 : this.ambienceKind === 'night' ? 48 : 54;
       g.gain.setTargetAtTime(gain, now, 1.2);
       o1.frequency.setTargetAtTime(base, now, 1.2);
@@ -231,9 +259,25 @@ export class AudioEngine {
       this.ctx = new AC();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : BASE_GAIN * this.volume;
-      this.master.connect(this.ctx.destination);
+      // S15f: soft-knee bus compressor after the master gain — lifts the quiet beds while keeping
+      // thunder/siren peaks comfortable (no clipping, no audio-file dependency).
+      try {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -12;
+        comp.knee.value = 14;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.26;
+        this.master.connect(comp);
+        comp.connect(this.ctx.destination);
+        this.bus = comp;
+      } catch {
+        this.master.connect(this.ctx.destination);
+        this.bus = null;
+      }
       this._startAmbience();
       this._startRainBed();
+      this._startWindBed();
     } catch {
       this.ctx = null;
     }
@@ -315,6 +359,97 @@ export class AudioEngine {
     if (!this.rainBed || !this.ctx) return;
     try {
       this.rainBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 1.4);
+    } catch {
+      /* optional */
+    }
+  }
+
+  /**
+   * S15f: looping wind bed — two resonant band-passes swept slowly by LFOs give the "whoo" howl,
+   * a low-passed path adds body, and a third slow LFO makes the gusts swell. Silent until the mix
+   * asks for wind (cloudy breeze / heavy rain / storm).
+   */
+  _startWindBed() {
+    try {
+      const ctx = this.ctx;
+      const len = Math.floor(ctx.sampleRate * 3.2);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        last = last * 0.9 + white * 0.1;
+        data[i] = white * 0.5 + last * 1.6;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const bp1 = ctx.createBiquadFilter();
+      bp1.type = 'bandpass';
+      bp1.frequency.value = 360;
+      bp1.Q.value = 7;
+      const bp2 = ctx.createBiquadFilter();
+      bp2.type = 'bandpass';
+      bp2.frequency.value = 620;
+      bp2.Q.value = 9;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 150;
+      lp.Q.value = 0.6;
+      const h1 = ctx.createGain();
+      h1.gain.value = 1.7;
+      const h2 = ctx.createGain();
+      h2.gain.value = 1.25;
+      const lo = ctx.createGain();
+      lo.gain.value = 0.9;
+      const amp = ctx.createGain();
+      amp.gain.value = 0.72;
+      src.connect(bp1);
+      src.connect(bp2);
+      src.connect(lp);
+      bp1.connect(h1);
+      bp2.connect(h2);
+      lp.connect(lo);
+      h1.connect(amp);
+      h2.connect(amp);
+      lo.connect(amp);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      amp.connect(g);
+      g.connect(this.master);
+      const lfoA = ctx.createOscillator();
+      lfoA.frequency.value = 0.11;
+      const lfoAG = ctx.createGain();
+      lfoAG.gain.value = 120;
+      lfoA.connect(lfoAG);
+      lfoAG.connect(bp1.frequency);
+      const lfoB = ctx.createOscillator();
+      lfoB.frequency.value = 0.17;
+      const lfoBG = ctx.createGain();
+      lfoBG.gain.value = 190;
+      lfoB.connect(lfoBG);
+      lfoBG.connect(bp2.frequency);
+      const lfoC = ctx.createOscillator();
+      lfoC.frequency.value = 0.075;
+      const lfoCG = ctx.createGain();
+      lfoCG.gain.value = 0.3;
+      lfoC.connect(lfoCG);
+      lfoCG.connect(amp.gain);
+      src.start();
+      lfoA.start();
+      lfoB.start();
+      lfoC.start();
+      this.windBed = { g, src, amp, bp1, bp2 };
+      this._applyWindBed(this.muted ? 0 : this.profile.windGain || 0);
+    } catch {
+      this.windBed = null;
+    }
+  }
+
+  _applyWindBed(gain) {
+    if (!this.windBed || !this.ctx) return;
+    try {
+      this.windBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 1.6);
     } catch {
       /* optional */
     }
@@ -486,10 +621,17 @@ export class AudioEngine {
   _intrusionSiren() {
     for (let i = 0; i < 3; i++) {
       const w = i * 0.96;
-      this._tone({ freq: 470, dur: 0.48, type: 'sawtooth', gain: 0.085, when: w, slideTo: 980 });
-      this._tone({ freq: 980, dur: 0.48, type: 'sawtooth', gain: 0.085, when: w + 0.48, slideTo: 470 });
-      this._tone({ freq: 235, dur: 0.9, type: 'square', gain: 0.035, when: w, attack: 0.03 });
+      this._tone({ freq: 470, dur: 0.48, type: 'sawtooth', gain: 0.12, when: w, slideTo: 980 });
+      this._tone({ freq: 980, dur: 0.48, type: 'sawtooth', gain: 0.12, when: w + 0.48, slideTo: 470 });
+      this._tone({ freq: 235, dur: 0.9, type: 'square', gain: 0.05, when: w, attack: 0.03 });
     }
+  }
+
+  /** S15f: storm gust — a rising resonant howl swell with a darker body underneath. */
+  _windGust(vol = 1) {
+    this._noise({ dur: 2.8, gain: 0.24 * vol, freq: 300, q: 4.2, type: 'bandpass', sweepTo: 820 });
+    this._noise({ dur: 2.2, gain: 0.11 * vol, freq: 150, q: 1.1, type: 'lowpass', when: 0.2, sweepTo: 85 });
+    this._noise({ dur: 1.7, gain: 0.09 * vol, freq: 640, q: 3.4, type: 'bandpass', when: 0.95, sweepTo: 300 });
   }
 
   /** Rest: a warm descending pad that settles into a low C. */
@@ -526,43 +668,44 @@ export class AudioEngine {
   /** Thunder variations: distant (far rumble), near (sharp crack + boom), roll (staggered waves). */
   _thunder(kind) {
     if (kind === 'near') {
-      this._noise({ dur: 0.26, gain: 0.3, freq: 2600, q: 0.6, type: 'highpass', sweepTo: 800 });
-      this._noise({ dur: 2.3, gain: 0.3, freq: 420, q: 0.5, type: 'lowpass', sweepTo: 48, when: 0.04 });
-      this._noise({ dur: 1.9, gain: 0.16, freq: 210, q: 0.5, type: 'lowpass', sweepTo: 42, when: 0.38 });
-      this._tone({ freq: 54, dur: 2.0, type: 'sine', gain: 0.08, when: 0.06, slideTo: 36, attack: 0.04 });
+      this._noise({ dur: 0.28, gain: 0.42, freq: 2600, q: 0.6, type: 'highpass', sweepTo: 800 });
+      this._noise({ dur: 2.6, gain: 0.46, freq: 460, q: 0.5, type: 'lowpass', sweepTo: 48, when: 0.04 });
+      this._noise({ dur: 2.1, gain: 0.24, freq: 210, q: 0.5, type: 'lowpass', sweepTo: 42, when: 0.38 });
+      this._tone({ freq: 54, dur: 2.1, type: 'sine', gain: 0.13, when: 0.06, slideTo: 36, attack: 0.04 });
       return;
     }
     if (kind === 'distant') {
-      this._noise({ dur: 2.7, gain: 0.15, freq: 150, q: 0.5, type: 'lowpass', sweepTo: 52 });
-      this._noise({ dur: 2.0, gain: 0.08, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.55 });
-      this._tone({ freq: 46, dur: 1.9, type: 'sine', gain: 0.05, when: 0.12, slideTo: 38, attack: 0.08 });
+      this._noise({ dur: 2.9, gain: 0.24, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 52 });
+      this._noise({ dur: 2.1, gain: 0.13, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.55 });
+      this._tone({ freq: 46, dur: 1.9, type: 'sine', gain: 0.08, when: 0.12, slideTo: 38, attack: 0.08 });
       return;
     }
     // roll — three staggered rumbles
-    this._noise({ dur: 1.5, gain: 0.2, freq: 280, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0 });
-    this._noise({ dur: 1.7, gain: 0.15, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4 });
-    this._noise({ dur: 1.9, gain: 0.1, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 40, when: 0.9 });
-    this._tone({ freq: 50, dur: 2.1, type: 'sine', gain: 0.055, when: 0.05, slideTo: 36, attack: 0.06 });
+    this._noise({ dur: 1.6, gain: 0.32, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0 });
+    this._noise({ dur: 1.8, gain: 0.24, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4 });
+    this._noise({ dur: 2.0, gain: 0.16, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 40, when: 0.9 });
+    this._tone({ freq: 50, dur: 2.1, type: 'sine', gain: 0.09, when: 0.05, slideTo: 36, attack: 0.06 });
   }
 
   /** Rain one-shots: light / heavy / storm — each layered from hiss, patter and a low wash. */
   _rain(kind) {
     if (kind === 'light') {
-      this._noise({ dur: 1.8, gain: 0.034, freq: 3600, q: 0.5, type: 'highpass' });
-      this._noise({ dur: 1.6, gain: 0.028, freq: 1500, q: 0.9, when: 0.12 });
+      this._noise({ dur: 1.8, gain: 0.04, freq: 3600, q: 0.5, type: 'highpass' });
+      this._noise({ dur: 1.6, gain: 0.032, freq: 1500, q: 0.9, when: 0.12 });
       return;
     }
     if (kind === 'storm') {
-      this._noise({ dur: 2.6, gain: 0.072, freq: 3800, q: 0.5, type: 'highpass' });
-      this._noise({ dur: 2.4, gain: 0.062, freq: 950, q: 0.8, when: 0.08 });
-      this._noise({ dur: 2.6, gain: 0.08, freq: 480, q: 0.5, type: 'lowpass', sweepTo: 240 });
-      this._noise({ dur: 1.7, gain: 0.034, freq: 650, q: 0.6, when: 0.35, sweepTo: 1700 });
+      this._noise({ dur: 2.8, gain: 0.11, freq: 3800, q: 0.5, type: 'highpass' });
+      this._noise({ dur: 2.6, gain: 0.095, freq: 950, q: 0.8, when: 0.08 });
+      this._noise({ dur: 2.8, gain: 0.12, freq: 480, q: 0.5, type: 'lowpass', sweepTo: 240 });
+      this._noise({ dur: 1.8, gain: 0.05, freq: 650, q: 0.6, when: 0.35, sweepTo: 1700 });
+      this._noise({ dur: 2.6, gain: 0.13, freq: 300, q: 3.6, type: 'bandpass', when: 0.1, sweepTo: 760 });
       return;
     }
     // heavy (also the legacy 'rain' alias)
-    this._noise({ dur: 2.2, gain: 0.058, freq: 3200, q: 0.5, type: 'highpass' });
-    this._noise({ dur: 2.0, gain: 0.05, freq: 1050, q: 0.8, when: 0.08 });
-    this._noise({ dur: 2.2, gain: 0.05, freq: 520, q: 0.5, type: 'lowpass', sweepTo: 300 });
+    this._noise({ dur: 2.2, gain: 0.07, freq: 3200, q: 0.5, type: 'highpass' });
+    this._noise({ dur: 2.0, gain: 0.06, freq: 1050, q: 0.8, when: 0.08 });
+    this._noise({ dur: 2.2, gain: 0.06, freq: 520, q: 0.5, type: 'lowpass', sweepTo: 300 });
   }
 
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
@@ -597,11 +740,19 @@ export class AudioEngine {
           }
           break;
         case 'siren':
-          this._tone({ freq: 520, dur: 0.55, type: 'sawtooth', gain: 0.08, slideTo: 1040 });
-          this._tone({ freq: 1040, dur: 0.55, type: 'sawtooth', gain: 0.08, when: 0.55, slideTo: 520 });
+          // S15f: longer air-raid wail — three rising/falling cycles so it reads as a real siren.
+          for (let i = 0; i < 3; i++) {
+            const w = i * 0.84;
+            this._tone({ freq: 520, dur: 0.42, type: 'sawtooth', gain: 0.115, when: w, slideTo: 1040 });
+            this._tone({ freq: 1040, dur: 0.42, type: 'sawtooth', gain: 0.115, when: w + 0.42, slideTo: 520 });
+          }
+          this._tone({ freq: 260, dur: 2.4, type: 'triangle', gain: 0.05, attack: 0.06 });
           break;
         case 'intrusionSiren':
           this._intrusionSiren();
+          break;
+        case 'windGust':
+          this._windGust();
           break;
         case 'rain':
         case 'rainHeavy':
@@ -684,8 +835,8 @@ export class AudioEngine {
           break;
         case 'freezerSiren':
           for (let i = 0; i < 2; i++) {
-            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.07, when: i * 0.62, slideTo: 1120 });
-            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.07, when: i * 0.62 + 0.31, slideTo: 760 });
+            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.095, when: i * 0.62, slideTo: 1120 });
+            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.095, when: i * 0.62 + 0.31, slideTo: 760 });
           }
           break;
         case 'ambienceDay':

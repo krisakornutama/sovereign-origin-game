@@ -2,6 +2,20 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15f: Audio audibility (howling wind bed, gust swells, louder storm/siren, sound-test buttons, audio hint)
+
+**คิวงาน:** S15f (hotfix P0) จาก feedback ผู้เล่นหลังเล่นจริง "ยังไม่มีเสียงที่ต้องการเลย เช่น ไซเรน เสียงโหม ไม่มีเลย" — ผู้เล่นยังไม่ได้ยินไซเรน/เสียงโหมเลย; สาเหตุที่พบ: ambience เดิมเงียบมาก (master 0.55×0.7, hum 0.02, piano 0.05), ไม่มีเสียงลมเลย, พายุมีแค่ฝนเบา ๆ + ฟ้าร้องนาน ๆ ครั้ง, ไซเรนเกิดเฉพาะวิกฤต/ผู้บุกรุกที่หาได้ยาก และไม่มีทางทดสอบเสียง; audio-only ไม่แตะ logic/สมดุล/state/save schema
+
+**ทำอะไร:**
+- **`src/audio.js` (pure mix):** `mixProfile()` เพิ่ม `sky` (`clear/cloudy/heavy/storm`) เข้า `key` (sunny ↔ cloudy เดิม key เดียวกันจนลมไม่เปลี่ยน), `windGain` (CLOUDY 0.028 · HEAVY_RAIN 0.075 · STORM 0.2 · SUNNY 0 · reduce-motion 0), `gust {auto, firstMs, gapMs}` (storm [1600,3600]/[8000,18000], heavy [8000,14000]/[18000,36000], cloudy [16000,26000]/[34000,62000]), rain bed storm 0.16 / heavy 0.085; thunder cadence เดิม (firstMs storm [3500,6000]) คงไว้
+- **`src/audio.js` (engine):** `BASE_GAIN 0.55 → 0.9` + bus `DynamicsCompressor` (threshold −12 dB, knee 14, ratio 4, attack 4 ms, release 0.26 s) ระหว่าง master กับ destination; `_startWindBed()` — noise buffer 3.2 วิ → bandpass 360 Hz Q7 + 620 Hz Q9 (LFO กวาด 0.11/0.17 Hz) + lowpass 150 Hz → amp LFO 0.075 Hz → `windBed.g`; `setMix` ปรับ `windBed.g` พร้อม rain bed; `_windGust()` (howl 2.8 วิ bandpass 300→820 Hz + body + answer) + `play('windGust')`; `_thunder` near (0.3→0.46 body, crack 0.42), distant, roll ดังขึ้น; `_rain` storm/heavy เพิ่มชั้นลม + ดังขึ้น; `siren` เปลี่ยนเป็น 3 รอบ 520↔1040 Hz + sub 2.4 วิ; `intrusionSiren` 0.085→0.12 + square 0.05, `freezerSiren` 0.07→0.095; `setAmbience` legacy storm 0.16
+- **`src/main.js`:** `nextGustAt/gustAutoOn` + auto-gust ในลูปตาม `mix.gust` (ตั้งเวลาเมื่อเข้า window, เล่น `windGust` เมื่อถึงเวลา), toast `toast.audio_on` ครั้งเดียวเมื่อ `audio.unlocked` ระหว่างเล่น (ไม่ขึ้นถ้า mute, ไม่ขึ้นบน title/modal), `actions.testSound(kind)` — `SOUND_TESTS` siren/intruder/thunder/storm/wind/rain/click, เรียก `audio.unlock()` ก่อน, ถ้า muted → toast `toast.audio_muted`; dispatch `test-sound`
+- **`src/ui/lifeOps.js` + `styles/components.css`:** แถว TEST SOUND 6 ปุ่ม `.btn-xs.btn-cyan` ใน LIFE ▸ SYSTEM SETTINGS ใต้ VOLUME (`.set-sound-grid` 3×2, ellipsis กันล้น)
+- **`src/i18n.js`:** TH/EN `life.settings.soundTest`, `life.soundtest.{siren,intruder,thunder,storm,wind,rain}`, `toast.audio_on`, `toast.audio_muted`, อัปเดต `life.settings.hint` ให้บอกเรื่องลม/ฟ้าผ่า/ไซเรน/reduce-motion
+- **tests/QA:** `tests/s15f.test.mjs` 6 (wind ladder + key, rain, gust ordering, reduce-motion, windGust headless + profile, i18n TH/EN), `scripts/qa/run-s15f.mjs` 20 (port 9366, `profile-s15f`) + `package.json` `qa:s15f`; ตรวจ ctx.state `running` 48 kHz/Master 0.63/compressor ด้วย probe ชั่วคราว (ลบแล้ว)
+
+**ผลตรวจ:** `npm test` **233/233** · `npm run check` **509/509** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `qa:s15f` **20/20** (`errors: []`; wind bed gain 0 → 0.024 → 0.065 → 0.174 ตามท้องฟ้า, storm auto-gust + auto-thunder ยิงเอง, reduce-motion เงียบ+เปิดคืนได้, 6 ปุ่มตรงทุกเสียง, mute → toast, 3 ขนาดไม่มี scroll) · `qa:s15b` 27/27 · `qa:s15d` 27/27 · `qa:s15a` 41/41 · `qa:motion` 10/10 · `qa:title` 23/23 · `qa:holo` 25/25 · `qa:layout` clean; ภาพ `.qa/s15f-1440-life-soundtest-th.png`, `s15f-1440-life-soundtest-en.png`, `s15f-1280-life-soundtest-en.png`, `s15f-1920-life-soundtest-en.png` ตรวจด้วยตา
+
 ## 2026-12-21 — S15d: Challenge & consequences (opt-in Base Directives + crisis-choice effect summaries)
 
 **คิวงาน:** S15d (P1) จากไทม์ไลน์คอมเมนต์ผู้เล่น T1 (Day 27 เริ่มน่าเบื่อ ไม่มีความกดดัน) / T11 (การตัดสินใจต้องมีผลกระทบจับต้องได้) — opt-in ล้วน ไม่แตะ logic/สมดุล/state เดิมของ sim (ไม่รับสัญญา = เลข sim เดิมเป๊ะ) และ save key/เวอร์ชันเดิมไม่เปลี่ยน

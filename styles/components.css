@@ -826,6 +826,10 @@
 .set-toggle.is-on { border-color: var(--emerald); color: var(--emerald-2); background: var(--emerald-dim); }
 .set-save-row { display: flex; gap: 6px; min-width: 0; }
 .set-save-row .btn { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+/* S15f: sound-test buttons (siren / intruder / thunder / storm / wind / rain) in SYSTEM SETTINGS */
+.set-row-sound { align-items: flex-start; }
+.set-sound-grid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; }
+.set-sound-grid .btn { min-width: 0; height: 22px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ach-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; align-content: start; flex: 1 1 auto; min-height: 0; overflow: auto; }
 .ach-item { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 4px 1px 3px; border-left: 2px solid var(--line-soft); font-size: 10px; line-height: 1.55; color: var(--text-faint); }
 .ach-item svg { width: 11px; height: 11px; flex-shrink: 0; }

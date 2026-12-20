@@ -164,6 +164,14 @@ export function createLifeOps(container, ctx) {
           <input class="set-range" id="set-volume" type="range" min="0" max="100" step="5" value="70" data-input="volume" aria-label="${t('life.settings.volume')}" />
           <b class="set-val" data-b="setVolVal">70%</b>
         </label>
+        <div class="set-row set-row-sound">
+          <span class="set-label">${t('life.settings.soundTest')}</span>
+          <div class="set-sound-grid">
+            ${['siren', 'intruder', 'thunder', 'storm', 'wind', 'rain']
+              .map((k) => `<button class="btn btn-xs btn-cyan" data-action="test-sound" data-sound="${k}">${t(`life.soundtest.${k}`)}</button>`)
+              .join('')}
+          </div>
+        </div>
         <div class="set-row">
           <span class="set-label">${t('life.settings.motion')}</span>
           <button class="btn btn-sm set-toggle" data-action="toggle-reduce-motion" data-b="setMotionBtn" aria-pressed="false">–</button>

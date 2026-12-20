@@ -116,6 +116,19 @@ let lastMixKey = '';
 let lastDawnKey = '';
 let nextThunderAt = 0;
 let thunderAutoOn = false;
+// S15f audio state (audio-only): auto-gust timer + one-time "sound is on" hint flag.
+let nextGustAt = 0;
+let gustAutoOn = false;
+let audioHintShown = false;
+const SOUND_TESTS = {
+  siren: ['siren'],
+  intruder: ['intrusionSiren'],
+  thunder: ['thunderNear'],
+  storm: ['rainStorm', 'windGust', 'thunderNear'],
+  wind: ['windGust'],
+  rain: ['rainHeavy'],
+  click: ['click'],
+};
 let moodFxTimer = 0;
 let lastCamKey = '';
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
@@ -864,6 +877,21 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  /**
+   * S15f: play one of the sound-test cues from SYSTEM SETTINGS (siren / intruder / thunder /
+   * storm / wind / rain / click). Audio-only: unlocks the context, plays, and if the game is
+   * muted tells the player so instead of failing silently.
+   */
+  testSound(kind) {
+    const list = SOUND_TESTS[kind] || SOUND_TESTS.click;
+    if (!audio) return;
+    audio.unlock();
+    if (state.settings.muted) {
+      if (shell) shell.toast(t('toast.audio_muted'), 'warn', 4200);
+      return;
+    }
+    for (const name of list) audio.play(name);
+  },
   toggleReduceMotion() {
     state.settings.reduceMotion = !state.settings.reduceMotion;
     applyReduceMotion();
@@ -1483,6 +1511,9 @@ function dispatchClick(action, el) {
     case 'toggle-reduce-motion':
       actions.toggleReduceMotion();
       break;
+    case 'test-sound':
+      actions.testSound(el.dataset.sound);
+      break;
     case 'set-lang':
       actions.setLang(el.dataset.lang);
       break;
@@ -1850,10 +1881,26 @@ function loop(now) {
         thunderAutoOn = false;
         nextThunderAt = 0;
       }
+      // S15f: gust swells follow the wind bed (cloudy breeze / heavy rain / storm).
+      if (mix.gust && mix.gust.auto) {
+        if (!gustAutoOn) {
+          gustAutoOn = true;
+          const gf = mix.gust.firstMs;
+          nextGustAt = now + gf[0] + Math.random() * Math.max(0, gf[1] - gf[0]);
+        }
+      } else {
+        gustAutoOn = false;
+        nextGustAt = 0;
+      }
       document.documentElement.dataset.mood = mix.period;
       document.documentElement.dataset.moodPiano = mix.piano;
     }
     if (state.status === 'playing' && !modalPaused) {
+      // S15f: once sound is actually enabled in-game, say so once and point at the sound tests.
+      if (!audioHintShown && audio.unlocked && !titleVisible()) {
+        audioHintShown = true;
+        if (!audio.muted && shell) shell.toast(t('toast.audio_on'), 'info', 5600);
+      }
       const cue = dawnCue(state.clockMin);
       if (cue && cue.key !== lastDawnKey) {
         lastDawnKey = cue.key;
@@ -1871,6 +1918,11 @@ function loop(now) {
         if (name) audio.play(name);
         const g = mix.thunder.gapMs;
         nextThunderAt = now + g[0] + Math.random() * Math.max(0, g[1] - g[0]);
+      }
+      if (mix.gust && mix.gust.auto && now >= nextGustAt) {
+        audio.play('windGust');
+        const gg = mix.gust.gapMs;
+        nextGustAt = now + gg[0] + Math.random() * Math.max(0, gg[1] - gg[0]);
       }
     }
     const act = state.crisis && state.crisis.active;

@@ -8,6 +8,7 @@ import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
+import { camEventAt, camTicker, cameraLive } from '../camera.js';
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { icon, esc } from './dom.js';
 import { createCyber } from './cyber.js';
@@ -66,7 +67,7 @@ export function createWarRoom(container, ctx) {
                 <div class="card-title">${t('war.cctv.title')}</div>
                 <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
               </div>
-              <div class="card-tools"><button type="button" class="chip cam-mode-btn" data-action="cam-mode" data-b="camModeBtn" title="${esc(t('war.cctv.camBtnTitle'))}">AUTO</button><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
+              <div class="card-tools"><span class="chip cam-event-chip hidden" data-b="camEventChip"></span><button type="button" class="chip cam-mode-btn" data-action="cam-mode" data-b="camModeBtn" title="${esc(t('war.cctv.camBtnTitle'))}">AUTO</button><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
             </div>
             <div class="card-body">
               <div class="cctv-wrap" data-b="cctvWrap">
@@ -103,6 +104,7 @@ export function createWarRoom(container, ctx) {
               <span class="life-hint" data-b="mHealthSub"></span>
             </div>
           </div>
+          <div class="cam-ticker" data-b="camTicker" aria-live="off"></div>
         </div>
 
         <div class="war-right">
@@ -166,6 +168,8 @@ export function createWarRoom(container, ctx) {
     dmNote: $('[data-b="dmNote"]'),
     camChip: $('[data-b="camChip"]'),
     camChipText: $('[data-b="camChipText"]'),
+    camEventChip: $('[data-b="camEventChip"]'),
+    camTicker: $('[data-b="camTicker"]'),
     cctv: $('[data-b="cctv"]'),
     cctvWrap: $('[data-b="cctvWrap"]'),
     camModeBtn: $('[data-b="camModeBtn"]'),
@@ -193,6 +197,7 @@ export function createWarRoom(container, ctx) {
   let lastMatrixSig = '';
   let lastLogSig = '';
   let lastViewSig = '';
+  let lastCamSig = '';
   let camMode = 'AUTO';
 
   function renderCrisisLog(state) {
@@ -361,6 +366,47 @@ export function createWarRoom(container, ctx) {
       .join('');
   }
 
+  /**
+   * S15c: CAM-01 event chip + camera log ticker. Both come from the pure deterministic
+   * schedule in src/camera.js (worldSeed + clock) — nothing is persisted or simulated here.
+   */
+  function renderCamLog(state) {
+    const live = cameraLive(state);
+    const ws = (state.meta && state.meta.worldSeed) || 0;
+    const clock = state.clockMin;
+    const ev = live ? camEventAt(ws, clock) : null;
+    const done = camTicker(ws, clock, 4);
+    const sig = `${getLang()}|${live ? 1 : 0}|${clock}|${ev ? ev.id : ''}|${done.map((e) => e.id).join(',')}`;
+    if (sig === lastCamSig) return;
+    lastCamSig = sig;
+
+    if (ev) {
+      refs.camEventChip.className = `chip cam-event-chip is-${ev.kind === 'intruder' ? 'crimson' : 'amber'} is-pulse`;
+      refs.camEventChip.textContent = t(`war.cam.event.${ev.kind}`);
+      refs.camEventChip.dataset.kind = ev.kind;
+      refs.camEventChip.classList.remove('hidden');
+    } else {
+      refs.camEventChip.className = 'chip cam-event-chip hidden';
+      refs.camEventChip.textContent = '';
+      delete refs.camEventChip.dataset.kind;
+    }
+
+    const rows = [];
+    if (ev) {
+      rows.push(
+        `<span class="cam-tick is-live ${ev.kind === 'intruder' ? 'is-intruder' : 'is-amber'}" data-kind="${esc(ev.kind)}"><i class="cam-tick-dot"></i>${esc(t('war.cam.ticker.live'))} · <b>${esc(t(`war.cam.event.${ev.kind}`))}</b></span>`
+      );
+    }
+    for (const e of done) {
+      if (rows.length >= 4) break;
+      rows.push(
+        `<span class="cam-tick ${e.kind === 'intruder' ? 'is-intruder' : ''}" data-kind="${esc(e.kind)}"><em>D${e.day} ${fmtHM((e.day - 1) * 1440 + e.startMin)}</em><b>${esc(t(`war.cam.event.${e.kind}`))}</b></span>`
+      );
+    }
+    const label = `<span class="cam-tick-label">${esc(t('war.cam.log'))}</span>`;
+    refs.camTicker.innerHTML = label + (rows.length ? rows.join('') : `<span class="cam-tick is-empty">${esc(t('war.cam.ticker.empty'))}</span>`);
+  }
+
   /** Toggle OPERATIONS / CYBER DEFENSE sub-view + live posture chip on the switch. */
   function updateView(state) {
     const view = state.settings.warView === 'cyber' ? 'cyber' : 'ops';
@@ -446,6 +492,7 @@ export function createWarRoom(container, ctx) {
     renderMatrix(state);
     renderFanout(state);
     renderCrisisLog(state);
+    renderCamLog(state);
 
     // ── cyber-defense sub-view (DOM refs stay cached while hidden) ──
     cyber.update(state);

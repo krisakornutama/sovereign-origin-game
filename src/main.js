@@ -46,6 +46,7 @@ import { applyBenchBreach } from './cyberImpact.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine, mixProfile, dawnCue, pickThunder } from './audio.js';
+import { camEventAt, cameraLive } from './camera.js';
 import {
   achievementDef,
   achievementStars,
@@ -115,6 +116,7 @@ let lastDawnKey = '';
 let nextThunderAt = 0;
 let thunderAutoOn = false;
 let moodFxTimer = 0;
+let lastCamKey = '';
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
@@ -1812,6 +1814,13 @@ function loop(now) {
       if (cue && cue.key !== lastDawnKey) {
         lastDawnKey = cue.key;
         audio.play(cue.name);
+      }
+      // S15c: an intruder seen on CAM-01 (relay on, no blackout) sounds the intrusion siren once.
+      const camEv = cameraLive(state) ? camEventAt(state.meta.worldSeed, state.clockMin) : null;
+      if (camEv && camEv.kind === 'intruder' && camEv.key !== lastCamKey) {
+        lastCamKey = camEv.key;
+        audio.play('intrusionSiren');
+        if (shell) shell.toast(t('war.cam.intruder.toast'), 'warn', 4200);
       }
       if (mix.thunder.auto && now >= nextThunderAt) {
         const name = pickThunder(mix);

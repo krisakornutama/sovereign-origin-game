@@ -5,6 +5,7 @@
 import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
 import { t } from '../i18n.js';
 import { easeOutCubic, reducedMotion } from './motion.js';
+import { camEventAt, nightEggAt, floodlit } from '../camera.js';
 import {
   glowStroke,
   chartMarkers,
@@ -1142,6 +1143,249 @@ export function camLightning(t) {
   return { kind, alpha, bolt, x, cycle };
 }
 
+// ── S15c: CAM-01 event figures, floodlights and night eggs (all paint-only) ──
+
+/** A stylised person silhouette with a soft ground shadow. */
+function paintFigure(ctx, x, y, hgt, o) {
+  const { color, shadow, stride = 0, crouch = false, alpha = 1, rim = null, armRaise = 0, mode = 'DAY', P, T } = o;
+  const hh = hgt * (crouch ? 0.72 : 1);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // ground shadow (moves with the figure)
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.ellipse(x - hh * 0.12, y + 1, hh * (crouch ? 0.56 : 0.36), hh * 0.09, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // thermal bloom behind hot bodies
+  if (mode === 'THERMAL') {
+    const g = ctx.createRadialGradient(x, y - hh * 0.5, 1, x, y - hh * 0.5, hh * 1.5);
+    g.addColorStop(0, withA(T.thermalWarm, 0.55));
+    g.addColorStop(1, withA(T.thermalWarm, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y - hh * 0.5, hh * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  // legs (stride swings ±)
+  const legY = y;
+  const hipY = y - hh * (crouch ? 0.32 : 0.44);
+  ctx.lineWidth = Math.max(2, hh * 0.11);
+  ctx.beginPath();
+  ctx.moveTo(x, hipY);
+  ctx.lineTo(x + stride * hh * 0.16, legY);
+  ctx.moveTo(x, hipY);
+  ctx.lineTo(x - stride * hh * 0.16, legY - Math.abs(stride) * hh * 0.03);
+  ctx.stroke();
+  // torso
+  const torsoH = hh * (crouch ? 0.34 : 0.36);
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x - hh * 0.13, hipY - torsoH, hh * 0.26, torsoH + hh * 0.04, hh * 0.08) : ctx.rect(x - hh * 0.13, hipY - torsoH, hh * 0.26, torsoH);
+  ctx.fill();
+  // arms
+  ctx.lineWidth = Math.max(1.6, hh * 0.075);
+  ctx.beginPath();
+  ctx.moveTo(x - hh * 0.11, hipY - torsoH * 0.78);
+  ctx.lineTo(x - hh * (crouch ? 0.3 : 0.2) - stride * hh * 0.06, hipY - torsoH * 0.1 - armRaise * hh * 0.2);
+  ctx.moveTo(x + hh * 0.11, hipY - torsoH * 0.78);
+  ctx.lineTo(x + hh * (crouch ? 0.32 : 0.2) + stride * hh * 0.06, hipY - torsoH * 0.14 - armRaise * hh * 0.55);
+  ctx.stroke();
+  // head
+  const headY = hipY - torsoH - hh * 0.1;
+  ctx.beginPath();
+  ctx.arc(x + (crouch ? hh * 0.06 : 0), headY, hh * (crouch ? 0.13 : 0.15), 0, Math.PI * 2);
+  ctx.fill();
+  if (rim) {
+    // rim highlight when a floodlight catches the silhouette
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(x + (crouch ? hh * 0.06 : 0), headY, hh * (crouch ? 0.13 : 0.15), -1.9, -0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Floodlight cones + ground pools from the real LIGHTS relay (left mast + guard-shed lamp). */
+function paintFloodlights(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn) {
+  if (!lightsOn) return;
+  const night = !sky.daylight;
+  const strength = night ? 1 : 0.32;
+  const color = effMode === 'THERMAL' ? T.thermalWarm : effMode === 'NV' ? P.glow : T.flash;
+  const lampX = w * 0.06;
+  const baseY = horizon + span * 0.33;
+  const topY = baseY - h * 0.19;
+  const shedX = w * 0.81;
+  const shedW = w * 0.15;
+  const shedY = horizon + span * 0.19;
+  const shedH = h * 0.18;
+  const cones = [
+    { sx: lampX, sy: topY, tx: w * 0.23, ty: horizon + span * 0.8, spread: w * 0.15, a: 0.2 },
+    { sx: shedX + shedW * 0.42, sy: shedY + shedH * 0.3, tx: w * 0.56, ty: horizon + span * 0.66, spread: w * 0.13, a: 0.17 },
+  ];
+  ctx.save();
+  // mast + bulbs
+  ctx.strokeStyle = withA(color, 0.5 * strength + 0.15);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(lampX, baseY);
+  ctx.lineTo(lampX, topY);
+  ctx.stroke();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const c of cones) {
+    const dx = c.tx - c.sx;
+    const dy = c.ty - c.sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const g = ctx.createLinearGradient(c.sx, c.sy, c.tx, c.ty);
+    g.addColorStop(0, withA(color, 0.26 * c.a * 5 * strength));
+    g.addColorStop(0.5, withA(color, 0.11 * c.a * 5 * strength));
+    g.addColorStop(1, withA(color, 0.02 * strength));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(c.sx, c.sy);
+    ctx.lineTo(c.tx + nx * c.spread, c.ty + ny * c.spread);
+    ctx.lineTo(c.tx - nx * c.spread, c.ty - ny * c.spread);
+    ctx.closePath();
+    ctx.fill();
+    // pool of light on the ground
+    const pg = ctx.createRadialGradient(c.tx, c.ty, 1, c.tx, c.ty, c.spread * 1.2);
+    pg.addColorStop(0, withA(color, 0.2 * strength));
+    pg.addColorStop(1, withA(color, 0));
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.ellipse(c.tx, c.ty, c.spread * 1.2, c.spread * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // bulb halo
+    const hg = ctx.createRadialGradient(c.sx, c.sy, 1, c.sx, c.sy, h * 0.06);
+    hg.addColorStop(0, withA(color, 0.85 * strength));
+    hg.addColorStop(1, withA(color, 0));
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(c.sx, c.sy, h * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Draw the live camera event figure; returns nothing, updates nothing. */
+function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm) {
+  const night = !sky.daylight;
+  const body =
+    effMode === 'THERMAL' ? withA(P.hot, 0.96) : effMode === 'NV' ? withA(P.hot, 0.92) : night ? withA(P.star, 0.5) : withA(P.dark, 0.92);
+  const shadow = effMode === 'THERMAL' ? withA(P.dark, 0.4) : withA(P.shadow, lightsOn ? 0.5 : 0.34);
+  const rim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.85) : null;
+  const p = ev.progress;
+  const mo = rm ? 0.4 : t; // reduce motion freezes the limb motion at a neutral pose
+  if (ev.kind === 'passerby') {
+    const x = w * (-0.06 + 1.12 * p);
+    const y = horizon + span * (0.33 + 0.05 * Math.sin(p * Math.PI));
+    paintFigure(ctx, x, y, h * 0.07, { color: body, shadow, stride: rm ? 0.2 : Math.sin(mo * 6.5 + p * 24), armRaise: 0, mode: effMode, P, T, rim });
+    // small haversack / bundle so a passer-by reads differently from the operator
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x + h * 0.022, y - h * 0.075, h * 0.022, h * 0.03, 2) : ctx.rect(x + h * 0.022, y - h * 0.075, h * 0.022, h * 0.03);
+    ctx.fill();
+  } else if (ev.kind === 'visitor') {
+    const x = w * (0.565 - 0.055 * p);
+    const y = horizon + span * 0.36;
+    const wave = rm ? 0.3 : 0.5 + 0.5 * Math.sin(mo * 4.2);
+    paintFigure(ctx, x, y, h * 0.085, { color: body, shadow, stride: 0, armRaise: p > 0.25 && p < 0.8 ? wave : 0, mode: effMode, P, T, rim });
+  } else if (ev.kind === 'observer') {
+    const x = w * 0.635;
+    const y = horizon + span * 0.29;
+    paintFigure(ctx, x, y, h * 0.075, { color: body, shadow, stride: 0, armRaise: 0.18, mode: effMode, P, T, rim });
+    // glint of raised optics (binoculars) — blinks slowly
+    const gy = y - h * 0.075 * 0.93;
+    const gl = rm ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(mo * 1.3 + p * 6));
+    ctx.fillStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : T.flash, gl);
+    ctx.fillRect(x + h * 0.012, gy - 1, 3, 2);
+    ctx.fillRect(x + h * 0.022, gy - 1, 3, 2);
+  } else if (ev.kind === 'intruder') {
+    // crouched run across the foreground crop beds, right → left, with a hard shadow and faint motion trail
+    // (kept low in the frame so the figure never hides behind the water tank / livestock target)
+    const x = w * (0.94 - 0.72 * p);
+    const y = horizon + span * 0.62;
+    if (!rm) {
+      ctx.strokeStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : P.star, 0.2);
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x + i * w * 0.035, y - h * 0.012 * i);
+        ctx.lineTo(x + i * w * 0.05, y - h * 0.012 * i);
+        ctx.stroke();
+      }
+    }
+    paintFigure(ctx, x, y, h * 0.07, { color: body, shadow, stride: rm ? 0 : Math.sin(mo * 9.5 + p * 30), crouch: true, armRaise: 0.1, mode: effMode, P, T, rim });
+    // the intruder carries a long tool/pry-bar that catches the light
+    ctx.strokeStyle = withA(rim || body, 0.85);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.03, y - h * 0.03);
+    ctx.lineTo(x + h * 0.055, y - h * 0.055);
+    ctx.stroke();
+  }
+}
+
+/** Rare night easter eggs: eyes at the fence, a lamp in the greenhouse, a figure by the shed. */
+function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm) {
+  if (sky.daylight) return;
+  const mo = rm ? 0 : t;
+  const x = w * egg.x;
+  const y = horizon + h * 0.0 + egg.y * (h - horizon);
+  ctx.save();
+  if (egg.kind === 'eyes') {
+    const blink = rm ? 0.85 : 0.35 + 0.65 * Math.pow(Math.abs(Math.sin(mo * 1.1 + egg.phase * 4)), 0.5);
+    const g = ctx.createRadialGradient(x, y, 1, x, y, h * 0.05);
+    g.addColorStop(0, withA(effMode === 'THERMAL' ? P.hot : T.flash, 0.22 * blink));
+    g.addColorStop(1, withA(T.flash, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, h * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = withA(effMode === 'THERMAL' ? P.hot : T.flash, 0.9 * blink);
+    ctx.beginPath();
+    ctx.ellipse(x - h * 0.008, y, Math.max(1.6, h * 0.005), Math.max(1, h * 0.0032), 0, 0, Math.PI * 2);
+    ctx.ellipse(x + h * 0.008, y, Math.max(1.6, h * 0.005), Math.max(1, h * 0.0032), 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (egg.kind === 'lamp') {
+    const ghX = w * 0.13;
+    const ghW = w * 0.27;
+    const ghY = horizon + span * 0.1;
+    const ghH = h * 0.15;
+    const lx = x;
+    const ly = ghY + ghH * 0.52;
+    const flick = rm ? 0.55 : 0.42 + 0.2 * Math.sin(mo * 3.1 + egg.phase * 9) + 0.08 * Math.sin(mo * 11.7);
+    const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, ghW * 0.5);
+    g.addColorStop(0, withA(P.sun, 0.85 * flick));
+    g.addColorStop(0.4, withA(P.sun, 0.3 * flick));
+    g.addColorStop(1, withA(P.sun, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(lx, ly, ghW * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = withA(P.sun, Math.min(1, flick + 0.25));
+    ctx.fillRect(lx - 4, ly - 3, 8, 6);
+    // thin hanging cord
+    ctx.strokeStyle = withA(P.stroke, 0.4);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(lx, ghY + ghH * 0.2);
+    ctx.lineTo(lx, ly - 3);
+    ctx.stroke();
+  } else if (egg.kind === 'figure') {
+    const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : withA(P.dark, 0.92);
+    paintFigure(ctx, x, y, h * 0.085, { color: col, shadow: withA(P.shadow, 0.4), stride: 0, armRaise: 0, mode: effMode, P, T, rim: lightsOn ? withA(P.glow, 0.9) : null });
+    // a faint pale glint where the face should be — enough to make the player look twice
+    ctx.fillStyle = withA(T.flash, rm ? 0.5 : 0.25 + 0.35 * Math.abs(Math.sin(mo * 0.7)));
+    ctx.fillRect(x - 1, y - h * 0.085 * 0.9, 2, 2);
+  }
+  ctx.restore();
+}
+
 /** CCTV procedural camera scene (see drawCctv). */
 export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
   const t0 = performance.now();
@@ -1164,6 +1408,11 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
   const P = camPalette(T, effMode, sky);
   const horizon = h * 0.52;
   const span = h - horizon;
+  // S15c: deterministic camera events + night eggs + real floodlights (paint-only).
+  const worldSeed = state.meta && Number.isFinite(state.meta.worldSeed) ? state.meta.worldSeed : 0;
+  const camEvent = camOn ? camEventAt(worldSeed, clockMin) : null;
+  const camEgg = camOn ? nightEggAt(worldSeed, clockMin) : null;
+  const lightsOn = floodlit(state);
 
   canvas.dataset.camMode = effMode;
   canvas.dataset.camRequested = String(mode || 'AUTO').toUpperCase();
@@ -1173,6 +1422,11 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
   canvas.dataset.camCrisis = crisis || '';
   canvas.dataset.camSun = sky.sunEl.toFixed(3);
   canvas.dataset.camReduced = rm ? '1' : '0';
+  canvas.dataset.camEvent = camEvent ? camEvent.kind : '';
+  canvas.dataset.camEventKey = camEvent ? camEvent.key : '';
+  canvas.dataset.camEventP = camEvent ? camEvent.progress.toFixed(3) : '';
+  canvas.dataset.camLights = lightsOn ? '1' : '0';
+  canvas.dataset.camEgg = camEgg ? camEgg.kind : '';
 
   if (!camOn) {
     ctx.fillStyle = P.skyTop;
@@ -1301,6 +1555,9 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
     }
   }
 
+  // S15c: floodlight cones from the real LIGHTS relay — painted over the field before the figures.
+  paintFloodlights(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn);
+
   // ── livestock targets (count from the real herd) + operator walking the beds ──
   const qty = (state.livestock && Number.isFinite(state.livestock.quantity)) ? state.livestock.quantity : 0;
   const nTargets = Math.max(1, Math.min(4, Math.round(qty / 30)));
@@ -1335,6 +1592,10 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
       ctx.fill();
     }
   }
+
+  // S15c: live camera event (passerby / visitor / observer / intruder) + rare night egg.
+  if (camEvent) paintCamEvent(ctx, camEvent, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm);
+  if (camEgg) paintNightEgg(ctx, camEgg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm);
 
   const visionActive = state.ops.containers.VISION.status === 'ACTIVE';
   for (const tg of targets) {
@@ -1445,6 +1706,19 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
       ctx.fillStyle = withA(P.hot, 0.5 + 0.5 * blink);
       ctx.beginPath();
       ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // S15c: camera event blip on the radar (red for an intruder, amber otherwise).
+  if (camEvent) {
+    const ex = camEvent.kind === 'passerby' ? -0.06 + 1.12 * camEvent.progress : camEvent.kind === 'intruder' ? 0.94 - 0.72 * camEvent.progress : 0.56;
+    const bx = rx + (Math.max(0, Math.min(1, ex)) - 0.5) * rr * 1.3;
+    const by = ry + (0.1 - 0.35) * rr * 1.1;
+    if (Math.hypot(bx - rx, by - ry) < rr - 2) {
+      const bl = 0.55 + 0.45 * Math.sin(t * 6);
+      ctx.fillStyle = withA(camEvent.kind === 'intruder' ? T.crimson || P.hot : P.box, bl);
+      ctx.beginPath();
+      ctx.arc(bx, by, 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }

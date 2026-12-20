@@ -75,6 +75,7 @@ const REQUIRED = [
   'src/events.js',
   'src/ops.js',
   'src/audio.js',
+  'src/camera.js',
   'src/i18n.js',
   'src/store.js',
   'src/seed.js',

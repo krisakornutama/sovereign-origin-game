@@ -1112,3 +1112,69 @@
   line-height: 1;
   color: var(--text-2);
 }
+
+/* ── S15c: CAM-01 event chip + camera log ticker (WAR-ROOM · OPERATIONS) ── */
+.cam-ticker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 17, 36, 0.62);
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-dim);
+}
+.cam-tick-label {
+  flex: 0 0 auto;
+  padding-right: 10px;
+  border-right: 1px solid var(--line-soft);
+  color: var(--text-faint);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.cam-tick {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cam-tick em { font-style: normal; color: var(--text-faint); }
+.cam-tick b { color: var(--text-2); font-weight: 700; letter-spacing: 0.06em; }
+.cam-tick.is-intruder b, .cam-tick.is-intruder em { color: var(--crimson-2); }
+.cam-tick.is-amber b { color: var(--amber-2); }
+.cam-tick.is-empty { color: var(--text-faint); }
+.cam-tick.is-live {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 176, 32, 0.12);
+  border: 1px solid rgba(255, 176, 32, 0.38);
+}
+.cam-tick.is-live b { color: var(--amber-2); }
+.cam-tick.is-live.is-intruder {
+  background: rgba(255, 77, 109, 0.15);
+  border-color: rgba(255, 77, 109, 0.5);
+}
+.cam-tick.is-live.is-intruder b { color: var(--crimson-2); }
+.cam-tick-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  animation: cam-tick-pulse 1.1s ease-in-out infinite;
+}
+.cam-tick.is-intruder .cam-tick-dot { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
+.cam-event-chip.is-pulse { animation: cam-chip-pulse 1.2s ease-in-out infinite; }
+@keyframes cam-tick-pulse { 50% { opacity: 0.3; } }
+@keyframes cam-chip-pulse { 50% { opacity: 0.55; } }
+html[data-reduce-motion='on'] .cam-tick-dot,
+html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .cam-tick-dot, .cam-event-chip.is-pulse { animation: none; }
+}

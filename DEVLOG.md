@@ -2,6 +2,27 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15c: Camera & night (CAM-01 events, intruder siren, floodlights, night easter eggs, camera ticker)
+
+**คิวงาน:** S15c (P1) จากไทม์ไลน์คอมเมนต์ผู้เล่น T9 (คนเดินผ่าน/ผู้มาเยือน/ผู้สังเกตการณ์/ผู้บุกรุก + เงาขยับ + เปิดไฟแล้วเห็นแสงจริง) / T12 (อีสเตอร์เอ้กกลางคืน) + ปิด T2 (เสียงไซเรนผูก camera intruder) — visual-only + audio hook, ไม่แตะ logic/สมดุล/state/save schema
+
+**ทำอะไร:**
+- **Event engine (`src/camera.js` ใหม่, pure + Node-safe):** `CAM_EVENT_DEFS` — `passerby` 07:00±45 (18 นาที), `visitor` 12:30±35 (20), `observer` 15:00±55 (24), `intruder` 01:00±40 (13, กลางคืน); `RARE_DEFS` — observer 21:20 (30%), passerby 19:10 (22%), visitor 08:00 (18%); `camSchedule(worldSeed, day)` คำนวณเวลา jitter จาก hash ของ (seed, วัน) เรียงตาม start, id = `${kind}:${day}:${startMin}`, intruder ผ่านเฉพาะคืนที่ hash < 0.5 หรือ `day % 4 === 0` (ไม่ทุกคืนแต่กลับสม่ำเสมอ); `camEventAt(worldSeed, clockMin)` → `{...event, startAbs, endAbs, progress 0–1, key:${id}:${seed}}` หรือ `null`; `camTicker(worldSeed, clockMin, count=4, lookbackDays=2)` → เหตุการณ์ที่จบแล้วใหม่สุดก่อน (ข้ามเที่ยงคืนได้), ไม่รวมเหตุการณ์ที่ยัง LIVE; `NIGHT_EGGS`/`nightEggAt()` — `eyes` (คืน %3=1, 01:35–02:05, x0.70 y0.62), `lamp` (คืน %4=2, 02:20–02:50, x0.255 y0.575), `figure` (คืน %5=3, 03:05–03:25, x0.795 y0.60) เฉพาะก่อน 04:00; `floodlit(state)` / `cameraLive(state)` อ่านรีเลย์ LIGHTS/CAMERAS จริง + inverter blackout
+- **Paint (`src/ui/charts.js`):** `paintFigure()` — เงาพื้นตามตัว, ขาแกว่งตาม stride, ตัว/แขน/หัว, ท่าต้วม, rim เมื่อโดนไฟ, bloom ใน THERMAL; `paintFloodlights()` — เสาไฟซ้าย + โคมเพิงยาม (กรวยแสง additive, สระแสงพื้น, ฮาโลหลอด; กลางคืนเต็ม กลางวัน 0.32), เรียกก่อนเป้าหมายสัตว์; `paintCamEvent()` — passerby เดินซ้าย→ขวาบนถนนพร้อมเป้, visitor โบกมือหน้าประตู, observer ยกกล้องสองตากระพริบ glint, intruder วิ่งยองขวา→ซ้ายเลนหน้าแปลง (`y = horizon + span*0.62`) + trail + ชะแลง; `paintNightEgg()` — eyes กระพริบ + แสงเรือง, lamp flicker + สายแขวน, figure + ประกายหน้า; blip เหตุการณ์บนเรดาร์ (แดง=ผู้บุกรุก); `dataset.camEvent/camEventKey/camEventP/camLights/camEgg`; reduce-motion → ท่าเดิน/กระพริบ/trail แช่แข็งแต่ยังเพ้นต์
+- **WAR-ROOM (`src/ui/warRoom.js` + `styles/components.css`):** chip `camEventChip` บนหัวการ์ด CAM-01 (amber ปกติ / crimson ผู้บุกรุก + pulse), แถบ `camTicker` ใต้การ์ด CCTV — ป้าย `บันทึกกล้อง`/`CAMERA LOG` + chip LIVE `กำลังเห็น` + 4 รายการ `Dn HH:MM ชื่อเหตุการณ์` (ใหม่สุดก่อน, ชื่อตาม `war.cam.event.*`), `renderCamLog()` อัปเดตเมื่อ lang/clock/เหตุการณ์เปลี่ยน; `.cam-ticker/.cam-tick/.cam-tick-dot/.cam-event-chip.is-pulse` + keyframes, reduce-motion ปิด animation
+- **App wiring (`src/main.js`):** ขณะ CAM live และ `camEventAt(...).kind === 'intruder'` → `audio.play('intrusionSiren')` ครั้งเดียวต่อ `key` + `shell.toast(t('war.cam.intruder.toast'), 'warn', 4200)`; ปิด CAMERAS หรือ blackout → ไม่มีเสียง/ไม่เห็น event
+- **i18n:** `war.cam.log`, `war.cam.event.{passerby,visitor,observer,intruder}`, `war.cam.ticker.{empty,live}`, `war.cam.intruder.toast` TH/EN; **PWA/check:** `sw.js` PRECACHE + `scripts/check.mjs` REQUIRED `src/camera.js`
+- **Tests/QA:** `tests/s15c.test.mjs` 8 (schedule deterministic/sorted/core kinds, intruder rarity + day%4, camEventAt progress/key/null, sampling 4 วันเห็นครบ 4 ชนิด, camTicker จบแล้ว/ใหม่สุดก่อน/เที่ยงคืน, nightEggAt windows/rare/กลางวัน null, floodlit/cameraLive, i18n TH/EN); `scripts/qa/run-s15c.mjs` 22 (`qa:s15c`, port 9363, `profile-s15c`)
+
+**เจอระหว่าง QA ภาพ และแก้:**
+- ผู้บุกรุกวิ่งเลนเดิม (`span*0.34`) ไปทับป้าย/เป้าหมาย TRACK 01 ที่ถังน้ำในภาพ NV → ย้ายลงเลนหน้าแปลง (`span*0.62`, x 0.94→0.22), ขยายเป็น `h*0.07` + เพิ่มชะแลงสะท้อนแสง, อัปเดตตำแหน่ง blip เรดาร์
+- เงาคน easter egg (`figure`) ยืนกลืนกับผนังเพิงมืด → ขยับ x 0.865 → 0.795 (ยืนข้างเพิงเห็นเป็นเงาคนชัด)
+- ตะเกียงในโรงเรือนหรี่เกินในภาพ NV → เพิ่ม alpha ของแสงเรือง (0.85/0.3 × flick)
+- QA ล้ม 3 รอบจากความสุ่มของ worldSeed ต่อ run: (1) คืน Day 1 มี intruder ทับเวลา `eyes` → `findEgg` เลือกนาทีที่ไม่มี event; (2) ticker หลังเที่ยงคืนคาดว่าเป็น D3 ล้วน แต่บาง seed Day 3 ไม่มี rare event จึงย้อนไป D2 → ผ่อนเป็น newest-first, ไม่มี D4, มี D3 ≥ 3 รายการ; (3) จับ progress ผู้เดินผ่านที่ 4× ไม่ทัน/เลยปลายเหตุการณ์ → เริ่มที่ความเร็ว 0 แล้วกด 2× หลังเปิดแท็บ
+- `qa:s15c` ต้องรันเดี่ยว (เหมือน `qa:cam`) เพราะวัด luma/ภาพระหว่างเหตุการณ์
+
+**ผลตรวจ:** `npm test` **220/220** · `npm run check` **508/508** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `qa:s15c` **22/22** (`errors: []`; luma รวม 41.2→44.5, สระเสาไฟ 62.0→74.2 เมื่อเปิด LIGHTS) · `qa:s15a` 41/41 · `qa:s15b` 27/27 · `qa:holo` 25/25 · `qa:motion` 10/10 · `qa:title` 23/23 · `qa:cam` 13/13 · `qa:cyber-impact` 19/19 · `qa:layout` clean · ภาพ `.qa/s15c-*.png` 12 ภาพตรวจด้วยตา (passerby day, observer day, intruder night, intruder + floodlight, passerby walking, ticker, night eggs eyes/lamp/figure, 1280/1920 warroom, 1280 reduce-motion)
+
 ## 2026-12-21 — S15b: Audio & mood (piano, dawn cues, intrusion siren, rain/thunder/lightning, SFX + dim overlay)
 
 **คิวงาน:** S15b (P1) จากไทม์ไลน์คอมเมนต์ผู้เล่น T2 (🟡 — เสียงผูก camera intruder ต่อใน S15c) / T3 / T7 — เพิ่มชีวิตให้เสียงและอารมณ์เกมด้วย synth ล้วน โดยไม่แตะ logic/สมดุล/state/save schema

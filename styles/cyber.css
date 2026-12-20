@@ -119,6 +119,45 @@
 .fire-card { grid-area: fire; }
 .ids-card { grid-area: ids; }
 
+/* S15a: breach explainer strip — inserts one compact auto row above the bento */
+.war-view-cyber.has-breach {
+  grid-template-rows: auto minmax(0, 0.47fr) minmax(0, 0.53fr);
+  grid-template-areas:
+    'explain explain explain'
+    'sentinel posture crypto'
+    'fire ids crypto';
+}
+.breach-explainer {
+  grid-area: explain;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-left: 3px solid var(--cy-amber);
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.12), rgba(8, 17, 31, 0.94) 45%);
+  color: var(--cy-text);
+  z-index: 2;
+}
+.breach-explainer .bx-ico { color: var(--cy-amber); display: inline-flex; flex-shrink: 0; }
+.breach-explainer .bx-ico svg { width: 16px; height: 16px; }
+.breach-explainer .bx-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.breach-explainer .bx-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--cy-amber);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.breach-explainer .bx-text { font-size: 10px; line-height: 1.4; color: var(--cy-text); overflow-wrap: anywhere; }
+.breach-explainer .bx-actions { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
+.breach-explainer .btn-xs { height: 22px; font-size: 9px; white-space: nowrap; }
+
 /* ── HUD card chrome ─────────────────────────────────────────────── */
 .war-view-cyber .card {
   position: relative;

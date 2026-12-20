@@ -1005,15 +1005,61 @@ export function buyFeed(state, seed) {
 
 // ── Wellbeing actions (Phase 1 basic effects; Phase 2 formalises stress/sleep rules) ──
 
+/**
+ * S15a: shared constants for the three wellbeing actions. Both the actions below and
+ * `wellbeingPreview` read these so the hover preview can never drift from the real effect.
+ * Negative `stamina`/`sleepDebtH` means the action costs that resource.
+ */
+export const WELLBEING_ACTIONS = {
+  rest: { minutes: 360, stress: 38, stamina: 34, hp: 6, sleepDebtH: 5.5 },
+  meditate: { minutes: 20, stress: 12, stamina: 4, hp: 1, sleepDebtH: 0 },
+  study: { minutes: 45, stress: 0, stamina: 3, hp: 0, sleepDebtH: 0 },
+};
+
+/** Pure, side-effect-free preview of a wellbeing action for hover/tooltips. */
+export function wellbeingPreview(state, action) {
+  const def = WELLBEING_ACTIONS[action];
+  if (!def || !state || !state.operator) return null;
+  const o = state.operator;
+  const stressAfter = clamp(o.stress - def.stress, 0, 100);
+  const staminaAfter = clamp(o.stamina + (action === 'study' ? -def.stamina : def.stamina), 0, 100);
+  const hpAfter = clamp(o.hp + def.hp, 0, o.maxHp);
+  const sleepAfter = Math.max(0, (o.sleepDebtH || 0) - def.sleepDebtH);
+  const out = {
+    action,
+    ok: true,
+    minutes: def.minutes,
+    hours: def.minutes / 60,
+    stressDelta: stressAfter - o.stress,
+    staminaDelta: staminaAfter - o.stamina,
+    hpDelta: hpAfter - o.hp,
+    sleepDelta: sleepAfter - (o.sleepDebtH || 0),
+    stressAfter,
+    staminaAfter,
+    hpAfter,
+    sleepAfter,
+  };
+  if (action === 'study') {
+    const avail = studyAvailability(state);
+    out.ok = avail.ok;
+    out.reason = avail.reason || null;
+    out.cooldownMin = avail.cooldownMin || 0;
+    out.skillPoints = avail.ok ? 16 : 0;
+    out.xp = avail.ok ? 10 : 0;
+  }
+  return out;
+}
+
 /** REST 6H — time passes 6 game hours, then stamina/stress/sleep debt recover. */
 export function rest6h(state, seed) {
   if (state.status !== 'playing') return [];
-  const events = advanceMinutes(state, seed, 360);
+  const def = WELLBEING_ACTIONS.rest;
+  const events = advanceMinutes(state, seed, def.minutes);
   const o = state.operator;
-  o.stamina = clamp(o.stamina + 34, 0, 100);
-  o.stress = clamp(o.stress - 38, 0, 100);
-  o.sleepDebtH = Math.max(0, o.sleepDebtH - 5.5);
-  o.hp = clamp(o.hp + 6, 0, o.maxHp);
+  o.stamina = clamp(o.stamina + def.stamina, 0, 100);
+  o.stress = clamp(o.stress - def.stress, 0, 100);
+  o.sleepDebtH = Math.max(0, o.sleepDebtH - def.sleepDebtH);
+  o.hp = clamp(o.hp + def.hp, 0, o.maxHp);
   o.focus = computeFocus(state);
   if (state.status === 'playing') {
     pushAlert(state, events, {
@@ -1030,11 +1076,12 @@ export function rest6h(state, seed) {
 /** MEDITATION — 20 game minutes, −12 stress. */
 export function meditate(state, seed) {
   if (state.status !== 'playing') return [];
-  const events = advanceMinutes(state, seed, 20);
+  const def = WELLBEING_ACTIONS.meditate;
+  const events = advanceMinutes(state, seed, def.minutes);
   const o = state.operator;
-  o.stress = clamp(o.stress - 12, 0, 100);
-  o.stamina = clamp(o.stamina + 4, 0, 100);
-  o.hp = clamp(o.hp + 1, 0, o.maxHp);
+  o.stress = clamp(o.stress - def.stress, 0, 100);
+  o.stamina = clamp(o.stamina + def.stamina, 0, 100);
+  o.hp = clamp(o.hp + def.hp, 0, o.maxHp);
   o.focus = computeFocus(state);
   if (state.status === 'playing') {
     pushAlert(state, events, {
@@ -1066,7 +1113,8 @@ export function studySkill(state, seed) {
   if (state.status !== 'playing') return [];
   const avail = studyAvailability(state);
   if (!avail.ok) return [{ type: 'toast', code: `study_${avail.reason}`, reason: avail.reason }];
-  const events = advanceMinutes(state, seed, 45);
+  const def = WELLBEING_ACTIONS.study;
+  const events = advanceMinutes(state, seed, def.minutes);
   if (state.status !== 'playing') return events;
   const order = ['solar', 'soil', 'cold', 'crisis'];
   const skills = state.operator.skills;
@@ -1075,7 +1123,7 @@ export function studySkill(state, seed) {
     if (skills[k].lv < skills[key].lv || (skills[k].lv === skills[key].lv && skills[k].pct < skills[key].pct)) key = k;
   }
   const gained = gainSkill(state, key, 16, events);
-  state.operator.stamina = clamp(state.operator.stamina - 3, 0, 100);
+  state.operator.stamina = clamp(state.operator.stamina - def.stamina, 0, 100);
   addOperatorXp(state, 10, events);
   state.operator.studyCooldownUntil = state.clockMin + STUDY_COOLDOWN_MIN;
   state.operator.focus = computeFocus(state);

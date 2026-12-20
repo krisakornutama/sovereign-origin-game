@@ -206,6 +206,20 @@ export class AudioEngine {
           this._tone({ freq: 659.25, dur: 0.1, type: 'triangle', gain: 0.07 });
           this._tone({ freq: 880, dur: 0.14, type: 'triangle', gain: 0.07, when: 0.09 });
           break;
+        case 'fanfare':
+          // S15a: short achievement fanfare — rising triad + octave sparkle (synth only).
+          [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) =>
+            this._tone({
+              freq: f,
+              dur: i === 4 ? 0.5 : 0.22,
+              type: 'triangle',
+              gain: i === 4 ? 0.085 : 0.075,
+              when: i * 0.105,
+            })
+          );
+          this._tone({ freq: 261.63, dur: 0.72, type: 'sine', gain: 0.05, when: 0.1, attack: 0.03 });
+          this._noise({ dur: 0.45, gain: 0.018, freq: 5200, q: 1.2, type: 'bandpass', when: 0.42 });
+          break;
         case 'countdown':
           this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06 });
           this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06, when: 0.12 });

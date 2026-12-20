@@ -22,6 +22,20 @@ export const CYBER_INCIDENT_MAX = 32;
 export const CYBER_ATTACK_IDS = Object.freeze(['sqli', 'xss', 'cmdi', 'traversal', 'proto', 'forged', 'burst']);
 export const CYBER_EFFECT_TYPES = Object.freeze(['tamper', 'exfil', 'spoof', 'relay', 'service', 'command', 'flood']);
 export const CYBER_THREAT_LOG_MAX = 12;
+/**
+ * S15a: which defense layers can stop each catalogue attack. An attack only breaches
+ * when ALL of its stoppers are OFF (e.g. SQLi is stopped by WAF or by parameter binding).
+ * Kept next to the defense ids so the UI, alert copy and tests share one source of truth.
+ */
+export const CYBER_ATTACK_STOPPERS = Object.freeze({
+  sqli: Object.freeze(['waf', 'param']),
+  xss: Object.freeze(['waf']),
+  cmdi: Object.freeze(['waf']),
+  proto: Object.freeze(['waf']),
+  traversal: Object.freeze(['canonical', 'waf']),
+  forged: Object.freeze(['hmac']),
+  burst: Object.freeze(['rateLimit']),
+});
 export const CYBER_CORPUS = Object.freeze({
   clean: 'GET /api/health HTTP/1.1\nHost: api.sovereign.local',
 });
@@ -230,6 +244,18 @@ export function computePosture(defenses) {
   }
   const grade = score >= 90 ? 'A' : score >= 65 ? 'B' : score >= 45 ? 'C' : score >= 25 ? 'D' : 'F';
   return { score, grade, active, total: CYBER_DEFENSES.length };
+}
+
+/** Defense ids that could stop a given attack ([] when unknown/not a catalogue attack). */
+export function cyberAttackStoppers(attackOrKind) {
+  const list = CYBER_ATTACK_STOPPERS[attackOrKind];
+  return list ? [...list] : [];
+}
+
+/** Of the stoppers for this attack, which ones are currently switched OFF (sorted by pipeline order). */
+export function openCyberDefenseFixes(defenses, attackOrKind) {
+  const def = defenses || {};
+  return cyberAttackStoppers(attackOrKind).filter((id) => !def[id]);
 }
 
 export function setDefense(cyber, id, on) {

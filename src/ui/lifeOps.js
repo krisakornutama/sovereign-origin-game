@@ -6,8 +6,8 @@ import { t, getLang, alertText } from '../i18n.js';
 import { clamp, dayOf, fmtHM, formatSeedInt } from '../util.js';
 import { CONTAINER_ORDER } from '../ops.js';
 import { isOperationallyImpaired } from '../events.js';
-import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability } from '../simulation.js';
-import { ACHIEVEMENTS, isUnlocked, unlockedCount } from '../achievements.js';
+import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability, wellbeingPreview } from '../simulation.js';
+import { ACHIEVEMENTS, achievementStars, isUnlocked, unlockedCount } from '../achievements.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 
@@ -27,12 +27,12 @@ export function createLifeOps(container, ctx) {
       <div class="card-body">
         <div class="meter-row">
           <span class="meter-label">${t('life.hp')}</span>
-          <div class="bar"><div class="bar-fill is-emerald" data-b="mHpBar" style="width:0%"></div></div>
+          <div class="bar"><div class="bar-fill is-emerald" data-b="mHpBar" style="width:0%"></div><i class="bar-ghost" data-b="ghostHp"></i></div>
           <span class="meter-val" data-b="mHpVal">–</span>
         </div>
         <div class="meter-row">
           <span class="meter-label">${t('life.stamina')}</span>
-          <div class="bar"><div class="bar-fill is-cyan" data-b="mStamBar" style="width:0%"></div></div>
+          <div class="bar"><div class="bar-fill is-cyan" data-b="mStamBar" style="width:0%"></div><i class="bar-ghost" data-b="ghostStamina"></i></div>
           <span class="meter-val" data-b="mStamVal">–</span>
         </div>
         <div class="meter-row">
@@ -42,19 +42,20 @@ export function createLifeOps(container, ctx) {
         </div>
         <div class="meter-row">
           <span class="meter-label">${t('life.stress')}</span>
-          <div class="bar"><div class="bar-fill is-amber" data-b="mStressBar" style="width:0%"></div></div>
+          <div class="bar"><div class="bar-fill is-amber" data-b="mStressBar" style="width:0%"></div><i class="bar-ghost" data-b="ghostStress"></i></div>
           <span class="meter-val" data-b="mStressVal">–</span>
         </div>
         <div class="meter-row">
           <span class="meter-label">${t('life.sleep')}</span>
-          <div class="bar"><div class="bar-fill is-cyan" data-b="mSleepBar" style="width:0%"></div></div>
+          <div class="bar"><div class="bar-fill is-cyan" data-b="mSleepBar" style="width:0%"></div><i class="bar-ghost" data-b="ghostSleep"></i></div>
           <span class="meter-val" data-b="mSleepVal">–</span>
         </div>
         <div class="act-row">
-          <button class="btn btn-primary btn-sm" data-action="rest">${icon('clock')}${t('life.act.rest')}</button>
-          <button class="btn btn-cyan btn-sm" data-action="meditate">${icon('activity')}${t('life.act.meditate')}</button>
-          <button class="btn btn-amber btn-sm" data-action="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
+          <button class="btn btn-primary btn-sm" data-action="rest" data-preview="rest">${icon('clock')}${t('life.act.rest')}</button>
+          <button class="btn btn-cyan btn-sm" data-action="meditate" data-preview="meditate">${icon('activity')}${t('life.act.meditate')}</button>
+          <button class="btn btn-amber btn-sm" data-action="study" data-preview="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
         </div>
+        <div class="act-preview hidden" data-b="actPreview" role="status" aria-live="polite"></div>
         <div class="life-hint c-amber hidden" data-b="lifeImpaired">${t('life.impaired')}</div>
         <div class="life-hint" data-b="studyHint">${t('life.wellbeing.hint')}</div>
       </div>
@@ -187,9 +188,11 @@ export function createLifeOps(container, ctx) {
       </div>
       <div class="card-body">
         <div class="ach-list" data-b="achList">
-          ${ACHIEVEMENTS.map(
-            (a) => `<div class="ach-item" data-ach="${a.id}" title="${esc(t(`ach.${a.id}.desc`))}">${icon(a.icon)}<span>${esc(t(`ach.${a.id}.name`))}</span></div>`
-          ).join('')}
+          ${ACHIEVEMENTS.map((a) => {
+            const stars = achievementStars(a);
+            const tierLabel = t(`ach.tier.${a.tier}`);
+            return `<div class="ach-item" data-ach="${a.id}" title="${esc(`${t(`ach.${a.id}.desc`)} · ${tierLabel}`)}"><span class="ach-medal is-${esc(a.tier)}">${icon(a.icon)}</span><span class="ach-name">${esc(t(`ach.${a.id}.name`))}</span><span class="ach-stars" aria-label="${esc(tierLabel)}">${'★'.repeat(stars)}</span></div>`;
+          }).join('')}
         </div>
       </div>
     </section>
@@ -199,16 +202,21 @@ export function createLifeOps(container, ctx) {
   const refs = {
     mHpBar: $('[data-b="mHpBar"]'),
     mHpVal: $('[data-b="mHpVal"]'),
+    ghostHp: $('[data-b="ghostHp"]'),
     mStamBar: $('[data-b="mStamBar"]'),
     mStamVal: $('[data-b="mStamVal"]'),
+    ghostStamina: $('[data-b="ghostStamina"]'),
     mFocusBar: $('[data-b="mFocusBar"]'),
     mFocusVal: $('[data-b="mFocusVal"]'),
     mStressBar: $('[data-b="mStressBar"]'),
     mStressVal: $('[data-b="mStressVal"]'),
+    ghostStress: $('[data-b="ghostStress"]'),
     stressArc: $('[data-b="stressArc"]'),
     stressArcVal: $('[data-b="stressArcVal"]'),
     mSleepBar: $('[data-b="mSleepBar"]'),
     mSleepVal: $('[data-b="mSleepVal"]'),
+    ghostSleep: $('[data-b="ghostSleep"]'),
+    actPreview: $('[data-b="actPreview"]'),
     studyBtn: $('[data-b="studyBtn"]'),
     studyBtnLabel: $('[data-b="studyBtnLabel"]'),
     studyHint: $('[data-b="studyHint"]'),
@@ -250,6 +258,103 @@ export function createLifeOps(container, ctx) {
     };
   }
 
+  // S15a: hover/focus preview — ghost bars on HP/STAMINA/STRESS/SLEEP + a live tooltip line.
+  let latestState = null;
+  let previewAction = null;
+  const previewBtns = Array.from(container.querySelectorAll('[data-preview]'));
+
+  function signed(n, digits = 0) {
+    const v = digits ? Number(n).toFixed(digits) : Math.round(n);
+    const num = Number(v);
+    return `${num > 0 ? '+' : ''}${v}`;
+  }
+
+  function previewText(state, action) {
+    const pv = wellbeingPreview(state, action);
+    if (!pv) return '';
+    const time = fmtHM(state.clockMin + pv.minutes);
+    if (action === 'rest') {
+      return t('life.preview.rest', {
+        time,
+        stress: signed(pv.stressDelta),
+        stamina: signed(pv.staminaDelta),
+        hp: signed(pv.hpDelta),
+        sleep: signed(pv.sleepDelta, 1),
+      });
+    }
+    if (action === 'meditate') {
+      return t('life.preview.meditate', {
+        time,
+        stress: signed(pv.stressDelta),
+        stamina: signed(pv.staminaDelta),
+        hp: signed(pv.hpDelta),
+      });
+    }
+    const base = t('life.preview.study', {
+      time,
+      pts: pv.skillPoints,
+      xp: pv.xp,
+      stamina: signed(pv.staminaDelta),
+    });
+    return pv.ok ? base : `${base} · ${t('life.preview.locked')}`;
+  }
+
+  function setGhost(el, pct, good) {
+    if (!el) return;
+    if (pct == null) {
+      el.style.width = '0%';
+      el.className = 'bar-ghost';
+      return;
+    }
+    el.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
+    el.className = `bar-ghost ${good ? 'is-good' : 'is-cost'}`;
+  }
+
+  function renderPreview() {
+    if (!latestState || !previewAction) {
+      refs.actPreview.classList.add('hidden');
+      refs.actPreview.textContent = '';
+      setGhost(refs.ghostHp, null);
+      setGhost(refs.ghostStamina, null);
+      setGhost(refs.ghostStress, null);
+      setGhost(refs.ghostSleep, null);
+      return;
+    }
+    const o = latestState.operator;
+    const pv = wellbeingPreview(latestState, previewAction);
+    if (!pv) return;
+    refs.actPreview.textContent = previewText(latestState, previewAction);
+    refs.actPreview.classList.remove('hidden');
+    setGhost(refs.ghostHp, pv.hpDelta !== 0 ? (pv.hpAfter / o.maxHp) * 100 : null, pv.hpDelta > 0);
+    setGhost(refs.ghostStamina, pv.staminaDelta !== 0 ? pv.staminaAfter : null, pv.staminaDelta > 0);
+    setGhost(refs.ghostStress, pv.stressDelta !== 0 ? pv.stressAfter : null, pv.stressDelta < 0);
+    setGhost(refs.ghostSleep, pv.sleepDelta !== 0 ? (pv.sleepAfter / 10) * 100 : null, pv.sleepDelta < 0);
+  }
+
+  for (const btn of previewBtns) {
+    const action = btn.dataset.preview;
+    btn.addEventListener('mouseenter', () => {
+      previewAction = action;
+      renderPreview();
+    });
+    btn.addEventListener('mouseleave', () => {
+      if (previewAction === action) {
+        previewAction = null;
+        renderPreview();
+      }
+    });
+    btn.addEventListener('focus', () => {
+      previewAction = action;
+      renderPreview();
+    });
+    btn.addEventListener('blur', () => {
+      if (previewAction === action) {
+        previewAction = null;
+        renderPreview();
+      }
+    });
+  }
+
   function setBar(el, pct, cls) {
     el.style.width = `${clamp(pct, 0, 100).toFixed(0)}%`;
     el.className = `bar-fill ${cls}`;
@@ -271,6 +376,7 @@ export function createLifeOps(container, ctx) {
   }
 
   function update(state) {
+    latestState = state;
     const o = state.operator;
     const ops = state.ops;
 
@@ -311,10 +417,14 @@ export function createLifeOps(container, ctx) {
     }
     refs.studyBtn.disabled = !avail.ok;
     refs.studyBtn.classList.toggle('is-disabled', !avail.ok);
-    refs.studyBtn.title = studyHint;
+    refs.studyBtn.title = `${previewText(state, 'study')} — ${studyHint}`;
     refs.studyBtnLabel.textContent = studyLabel;
     refs.studyHint.textContent = studyHint;
     refs.studyHint.title = studyHint;
+    for (const btn of previewBtns) {
+      if (btn.dataset.preview !== 'study') btn.title = previewText(state, btn.dataset.preview);
+    }
+    if (previewAction) renderPreview();
 
     // Impaired operator (stress > 70 or sleep debt > 4h): repair work takes 40% longer, focus drops.
     refs.lifeImpaired.classList.toggle('hidden', !isOperationallyImpaired(state));

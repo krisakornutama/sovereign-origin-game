@@ -274,12 +274,18 @@ export function createShell({ actions }) {
     }
   }
 
-  function toast(text, severity = 'info', ms = 4200) {
+  function toast(text, severity = 'info', ms = 4200, opts = {}) {
     if (!toastRoot) return;
     while (toastRoot.children.length >= 4) toastRoot.removeChild(toastRoot.firstChild);
     const el = document.createElement('div');
-    el.className = `toast is-${severity}`;
-    el.innerHTML = `${sevIcon(severity)}<span>${esc(text)}</span>`;
+    const badge = opts && opts.badge ? opts.badge : null;
+    const tier = badge ? (['bronze', 'silver', 'gold'].includes(badge.tier) ? badge.tier : 'bronze') : '';
+    const stars = badge ? Math.max(1, Math.min(3, Number(badge.stars) || 1)) : 0;
+    el.className = `toast is-${severity}${badge ? ` has-medal is-medal-${tier}` : ''}`;
+    const badgeHtml = badge
+      ? `<span class="toast-medal is-${tier}" title="${esc(badge.label || '')}">${'★'.repeat(stars)}</span>`
+      : '';
+    el.innerHTML = `${sevIcon(severity)}<span class="toast-text">${esc(text)}</span>${badgeHtml}`;
     toastRoot.appendChild(el);
     const timer = setTimeout(() => {
       toastTimers.delete(timer);

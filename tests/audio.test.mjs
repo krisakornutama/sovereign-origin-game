@@ -9,7 +9,7 @@ test('audio: all 6 sound groups are callable headless and ambience follows day/n
   const names = [
     'click', 'relay', 'info', 'warn', 'critical', 'siren', // UI + alert + crisis
     'rain', 'thunder', 'storm', // weather
-    'backup', 'backupArpeggio', 'levelup', 'jobDone', // system / progress
+    'backup', 'backupArpeggio', 'levelup', 'jobDone', 'fanfare', // system / progress
     'countdown', 'freezerSiren', // crisis warnings
     'ambienceDay', 'ambienceNight', 'ambienceStorm', // ambience bed
   ];

@@ -196,6 +196,11 @@
 .bar-fill.is-crimson { background: var(--crimson); }
 .bar-fill.is-steel { background: var(--steel); }
 
+/* S15a: hover preview ghost marker on meters (target value after an action) */
+.bar-ghost { position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: 1; pointer-events: none; opacity: 0; transition: width var(--m-fast, 120ms) var(--ease-out, ease-out), opacity var(--m-fast, 120ms) linear; border-right: 2px solid transparent; }
+.bar-ghost.is-good { opacity: 0.9; background: rgba(25, 227, 160, 0.32); border-right-color: var(--emerald); }
+.bar-ghost.is-cost { opacity: 0.9; background: rgba(255, 77, 109, 0.32); border-right-color: var(--crimson); }
+
 /* ── Empty state ────────────────────────────────────────────────── */
 .empty {
   display: flex;
@@ -447,6 +452,8 @@
   overflow: hidden;
 }
 .fc-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.fc-day.is-daybreak { border-color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.22); }
+.fc-now { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-daylabel {
   flex: 1 1 auto;
   min-width: 0;
@@ -729,10 +736,15 @@
 .queue-active-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); white-space: nowrap; }
 .queue-active-meta .btn { padding: 0 5px; min-height: 16px; height: 18px; font-size: 8px; }
 .ai-queue-card .card-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.ai-results { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; }
+/* S15a: the queue rows yield space first (they scroll), so the payoff banner and
+   LATEST RESULTS never collapse to a sliver on 1280×800. */
+.ai-queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ai-payoff { flex: 0 0 auto; }
+.ai-results { flex: 0 0 auto; max-height: 132px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; }
 .ai-res-title { font-family: var(--font-mono); font-size: 9.5px; line-height: 1.4; font-weight: 700; letter-spacing: 0.08em; color: var(--text-faint); }
 .ai-res-empty { font-size: 10.5px; line-height: 1.45; color: var(--text-faint); }
 .ai-res-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; line-height: 1.5; padding: 4px 6px; border-radius: 0; background: var(--panel-2); border-left: 2px solid var(--line-strong); }
+.ai-res-row > span { min-width: 0; overflow-wrap: anywhere; }
 .ai-res-row.is-emerald { border-left-color: var(--emerald); }
 .ai-res-row.is-amber { border-left-color: var(--amber); }
 .ai-res-row.is-steel { border-left-color: var(--steel); }
@@ -743,6 +755,33 @@
 .queue-main { flex: 1 1 auto; min-width: 0; }
 .queue-name { font-size: 12px; line-height: 1.5; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .queue-meta { font-family: var(--font-mono); font-size: 10px; line-height: 1.4; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-reward { font-family: var(--font-mono); font-size: 9.5px; line-height: 1.4; color: var(--emerald-2, #6ee7b7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-row.is-off .queue-reward { color: var(--text-faint); }
+/* S15a: last-job payoff banner */
+.ai-payoff {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(25, 227, 160, 0.42);
+  border-left: 3px solid var(--emerald);
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(25, 227, 160, 0.13), rgba(9, 19, 42, 0.72) 62%);
+}
+.ai-payoff.is-cancel { border-color: rgba(255, 176, 32, 0.4); border-left-color: var(--amber); background: rgba(255, 176, 32, 0.06); }
+.ai-payoff-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.ai-payoff-k { font-family: var(--font-mono); font-size: 8.5px; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-payoff-t { font-size: 11px; line-height: 1.45; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-payoff-t b { margin-left: 6px; font-family: var(--font-mono); color: var(--emerald-2, #6ee7b7); }
+.ai-payoff.is-cancel .ai-payoff-t { color: var(--amber-2, #ffd37a); }
+.ai-payoff-s { font-size: 10px; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
+.ai-payoff .btn { flex-shrink: 0; white-space: nowrap; }
+.ai-payoff.is-fresh { animation: payoff-in 0.45s ease-out; }
+@keyframes payoff-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
 .ai-gauges { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
 .ai-gauge-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 92px; gap: 6px; align-items: center; }
 .ai-gauge-row .mini-label { letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -751,7 +790,9 @@
 .bar-fill.is-off { opacity: 0.25; }
 
 /* ── LIFE & OPS ─────────────────────────────────────────────────── */
-.life-card .card-body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.life-card .card-body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; position: relative; }
+.act-preview { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 3; padding: 6px 8px; border: 1px solid var(--cyan); border-radius: 6px; background: var(--panel-2, #0b1630); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); font-family: var(--font-mono); font-size: 10px; line-height: 1.45; color: var(--text); pointer-events: none; }
+.act-preview.hidden { display: none; }
 .meter-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 66px; gap: 9px; align-items: center; }
 .meter-label { font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: 0.05em; color: var(--text-dim); white-space: nowrap; }
 .meter-val { font-family: var(--font-mono); font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
@@ -786,15 +827,23 @@
 .set-save-row { display: flex; gap: 6px; min-width: 0; }
 .set-save-row .btn { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
 .ach-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; align-content: start; flex: 1 1 auto; min-height: 0; overflow: auto; }
-.ach-item { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 4px; border-left: 2px solid var(--line-soft); font-size: 10px; line-height: 1.55; color: var(--text-faint); }
-.ach-item svg { width: 12px; height: 12px; flex-shrink: 0; }
-.ach-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-item { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 4px 1px 3px; border-left: 2px solid var(--line-soft); font-size: 10px; line-height: 1.55; color: var(--text-faint); }
+.ach-item svg { width: 11px; height: 11px; flex-shrink: 0; }
+.ach-medal { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text-faint); }
+.ach-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-stars { flex-shrink: 0; font-family: var(--font-mono); font-size: 8.5px; line-height: 1; letter-spacing: -0.5px; color: var(--text-faint); }
 .ach-item.is-unlocked { color: var(--text); background: var(--panel-2); }
-.ach-item.is-unlocked svg { color: var(--amber-2); }
-.ach-item.is-unlocked.is-bronze { border-left-color: var(--steel); }
-.ach-item.is-unlocked.is-silver { border-left-color: var(--steel-2); }
+.ach-item.is-unlocked.is-bronze { border-left-color: #c58b5c; }
+.ach-item.is-unlocked.is-silver { border-left-color: #cbd5e1; }
 .ach-item.is-unlocked.is-gold { border-left-color: var(--amber-2); }
-.ach-item.is-unlocked.is-gold svg { color: var(--amber-2); }
+.ach-item.is-unlocked .ach-medal { color: #0b1220; }
+.ach-item.is-unlocked .ach-medal svg { color: #0b1220; filter: none; }
+.ach-item.is-unlocked.is-bronze .ach-medal { background: linear-gradient(135deg, #d9a273, #a96a3f); border-color: #e6b58a; box-shadow: 0 0 8px rgba(197, 139, 92, 0.45); }
+.ach-item.is-unlocked.is-silver .ach-medal { background: linear-gradient(135deg, #e2e8f0, #9aa8bb); border-color: #eef2f7; box-shadow: 0 0 8px rgba(203, 213, 225, 0.4); }
+.ach-item.is-unlocked.is-gold .ach-medal { background: linear-gradient(135deg, #ffe08a, #f59e0b); border-color: #ffe9a8; box-shadow: 0 0 10px rgba(255, 176, 32, 0.55); }
+.ach-item.is-unlocked.is-bronze .ach-stars { color: #e0a878; }
+.ach-item.is-unlocked.is-silver .ach-stars { color: #e2e8f0; }
+.ach-item.is-unlocked.is-gold .ach-stars { color: #ffd166; }
 
 /* Status colours */
 .st-OK, .st-ACTIVE { color: var(--emerald-2); }
@@ -836,6 +885,24 @@
 .toast svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; color: var(--cyan-2); }
 .toast.is-warn svg { color: var(--amber-2); }
 .toast.is-critical svg { color: var(--crimson-2); }
+.toast-text { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+/* S15a: achievement medal badge inside unlock toasts */
+.toast.has-medal { align-items: center; border-left-color: var(--amber); }
+.toast-medal {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+.toast-medal.is-bronze { color: #e6b58a; border-color: rgba(217, 162, 115, 0.7); background: rgba(197, 139, 92, 0.16); }
+.toast-medal.is-silver { color: #eef2f7; border-color: rgba(203, 213, 225, 0.72); background: rgba(203, 213, 225, 0.14); }
+.toast-medal.is-gold { color: #ffe08a; border-color: rgba(255, 209, 102, 0.8); background: rgba(255, 176, 32, 0.18); box-shadow: 0 0 10px rgba(255, 176, 32, 0.35); }
 
 /* ── Modal ──────────────────────────────────────────────────────── */
 .modal-backdrop {

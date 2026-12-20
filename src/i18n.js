@@ -2,6 +2,8 @@
 // Every user-facing string lives here as [th, en]. `alertText(alert, state)` resolves
 // alert title keys + special params (plot id → localized plot name, rule id → rule name).
 
+import { openCyberDefenseFixes } from './cyber.js';
+
 let currentLang = 'th';
 
 export function setLang(lang) {
@@ -188,9 +190,12 @@ const DICT = {
   'cmd.feed.empty': ['ยังไม่มีแจ้งเตือน — ระบบทำงานปกติ', 'No alerts — systems normal'],
   'cmd.forecast.title': ['3-DAY FORECAST', '3-DAY FORECAST'],
   'cmd.forecast.sub': ['SOLAR YIELD INDEX', 'SOLAR YIELD INDEX'],
+  'cmd.forecast.daybreak': ['เช้ามืดนี้', 'DAYBREAK'],
   'cmd.forecast.tomorrow': ['พรุ่งนี้', 'TMRW'],
   'cmd.forecast.inDays': ['อีก {n} วัน', '+{n}D'],
   'cmd.forecast.solar': ['SOLAR {p}%', 'SOLAR {p}%'],
+  'cmd.forecast.now': ['ตอนนี้ {weather} {temp}°C', 'NOW {weather} {temp}°C'],
+  'cmd.forecast.nowHint': ['อากาศปัจจุบันจากเซนเซอร์หน้างาน · แถว DAYBREAK คือสภาพหลักของวันนี้ก่อนพระอาทิตย์ขึ้น 06:00', 'Live sensor reading · the DAYBREAK row is today\'s main weather before the 06:00 block'],
   'cmd.knowledge.title': ['FIELD MANUAL', 'FIELD MANUAL'],
   'cmd.knowledge.sub': ['จากคลังความรู้ sovereign-origin', 'FROM THE SOVEREIGN-ORIGIN KNOWLEDGE BASE'],
 
@@ -503,12 +508,30 @@ const DICT = {
   'ai.queue.cancel': ['CANCEL', 'CANCEL'],
   'ai.queue.progress': ['เหลือ {m} นาที', '{m} min left'],
   'ai.queue.jobAcc': ['แม่น {acc}%', '{acc}% acc'],
+  'ai.queue.reward': ['ได้ +{xp} XP · {payoff}', 'Payoff +{xp} XP · {payoff}'],
+  'ai.payoff.forecast': ['พยากรณ์อากาศ + แผนวันถัดไป', 'weather digest + next-day plan'],
+  'ai.payoff.diagnose': ['รายชื่อแปลงเสี่ยงพร้อมสาเหตุ', 'at-risk beds with reasons'],
+  'ai.payoff.ruleSuggest': ['ร่างกฎ IF–THEN ที่เพิ่มได้ทันที', 'ready-to-add IF–THEN rule drafts'],
+  'ai.payoff.audit': ['สรุป alert ที่ถูกระงับ/วิกฤต', 'suppressed & critical alert audit'],
+  'ai.last.title': ['ผลงานล่าสุด', 'LAST JOB PAYOFF'],
+  'ai.last.done': ['เสร็จแล้ว: {job}', 'Done: {job}'],
+  'ai.last.cancelled': ['ยกเลิกแล้ว: {job} · ไม่ได้ XP', 'Cancelled: {job} · no XP'],
+  'ai.last.reward': ['+{xp} XP', '+{xp} XP'],
+  'ai.last.diagSub': ['พบ {n} แปลงเสี่ยง', '{n} at-risk bed(s) flagged'],
+  'ai.last.rulesSub': ['มี {n} กฎพร้อมเพิ่ม', '{n} rule draft(s) ready to add'],
+  'ai.last.openForecast': ['ดูพยากรณ์', 'VIEW FORECAST'],
+  'ai.last.openFarm': ['ไปหน้า FARM', 'OPEN FARM'],
+  'ai.last.openRules': ['ไปที่ ENERGY', 'OPEN ENERGY'],
+  'ai.last.openAlerts': ['ดู alert feed', 'VIEW ALERTS'],
   'ai.results.title': ['LATEST RESULTS', 'LATEST RESULTS'],
   'ai.results.empty': ['ยังไม่มีผลลัพธ์ — กด RUN ที่งานใดงานหนึ่ง', 'No results yet — press RUN on any job'],
   'ai.results.forecast': ['พยากรณ์ Day {day}: {weather} {lo}–{hi}°C · แม่น {acc}%', 'Forecast Day {day}: {weather} {lo}–{hi}°C · {acc}% acc'],
+  'ai.results.open': ['เปิด', 'OPEN'],
+  'ai.results.openFarm': ['ดูแปลง', 'OPEN FARM'],
   'ai.results.diag': ['{plot}: {issues}', '{plot}: {issues}'],
   'ai.results.diagNone': ['ไม่พบแปลงเสี่ยงจากค่าดินและความชื้น', 'No at-risk beds from soil and moisture data'],
   'ai.results.suggest': ['เสนอ: {name}', 'Suggested: {name}'],
+  'ai.results.suggestNone': ['ไม่มีกฎใหม่ที่จำเป็นตอนนี้ — กฎเดิมครอบคลุมความเสี่ยงหลักแล้ว', 'No new rules needed right now — existing rules cover the main risks'],
   'ai.results.add': ['ADD RULE', 'ADD RULE'],
   'ai.results.audit': ['ตรวจ {total} รายการ · ระงับ {suppressed} · เตือน {warns} · วิกฤต {crits}', 'Checked {total} alerts · suppressed {suppressed} · warn {warns} · critical {crits}'],
   'ai.issue.dry': ['ดินแห้ง', 'dry'],
@@ -536,6 +559,10 @@ const DICT = {
   'life.act.study': ['STUDY 45m', 'STUDY 45m'],
   'life.act.studyCooldown': ['STUDY 45m · {m}m', 'STUDY 45m · {m}m'],
   'life.wellbeing.hint': ['REST = 6 ชม. · MEDITATE = 20 นาที · STUDY = 45 นาที (สกิลต่ำสุด +16 แต้ม · ต้อง STAMINA ≥ 20% และ FOCUS ≥ 25% · คูลดาวน์ 90 นาทีเกม)', 'REST 6h · MEDITATE 20m · STUDY 45m (+16 pts lowest skill · needs STAMINA ≥ 20% and FOCUS ≥ 25% · 90 game-min cooldown)'],
+  'life.preview.rest': ['พัก 6 ชม. (ถึง {time}) · STRESS {stress} · STAMINA {stamina} · HP {hp} · หนี้การนอน {sleep} ชม.', 'REST 6h (until {time}) · STRESS {stress} · STAMINA {stamina} · HP {hp} · sleep debt {sleep} h'],
+  'life.preview.meditate': ['สมาธิ 20 นาที (ถึง {time}) · STRESS {stress} · STAMINA {stamina} · HP {hp}', 'MEDITATE 20m (until {time}) · STRESS {stress} · STAMINA {stamina} · HP {hp}'],
+  'life.preview.study': ['อ่านหนังสือ 45 นาที (ถึง {time}) · SKILL +{pts} แต้ม · XP +{xp} · STAMINA {stamina}', 'STUDY 45m (until {time}) · SKILL +{pts} pts · XP +{xp} · STAMINA {stamina}'],
+  'life.preview.locked': ['ยังกดไม่ได้', 'unavailable now'],
   'life.study.cooldown': ['คูลดาวน์ STUDY อีก {m} นาทีเกม', 'STUDY cooldown: {m} game-min left'],
   'life.study.lowStamina': ['STAMINA ต่ำกว่า {min}% — ต้องพักก่อน STUDY', 'STAMINA below {min}% — rest before STUDY'],
   'life.study.lowFocus': ['FOCUS ต่ำกว่า {min}% — ต้องพักหรือทำสมาธิก่อน STUDY', 'FOCUS below {min}% — rest or meditate before STUDY'],
@@ -667,6 +694,9 @@ const DICT = {
   'life.ach.title': ['ACHIEVEMENTS', 'ACHIEVEMENTS'],
   'life.ach.sub': ['{n}/{total} UNLOCKED', '{n}/{total} UNLOCKED'],
   'ach.unlocked': ['ปลดล็อกความสำเร็จ: {name}', 'Achievement unlocked: {name}'],
+  'ach.tier.bronze': ['บรอนซ์', 'Bronze'],
+  'ach.tier.silver': ['ซิลเวอร์', 'Silver'],
+  'ach.tier.gold': ['โกลด์', 'Gold'],
   'modal.stat.seed': ['SEED', 'SEED'],
   'ach.first_harvest.name': ['เก็บเกี่ยวครั้งแรก', 'First Harvest'],
   'ach.first_harvest.desc': ['เก็บเกี่ยวพืชได้สำเร็จเป็นครั้งแรก', 'Harvest your first crop successfully'],
@@ -917,6 +947,18 @@ const DICT = {
   'cyber.impact.loss': ['ความเสียหายสะสม — อาหาร {kcal} kcal · น้ำ {water} L · แบต {soc}%', 'Cumulative loss — food {kcal} kcal · water {water} L · battery {soc}%'],
   'cyber.impact.fire': ['ผลต่อเกม: {effect}', 'Game effect: {effect}'],
 
+  'cyber.explain.title': ['ทำไมการโจมตีครั้งนี้ทะลุ', 'WHY THIS ATTACK GOT THROUGH'],
+  'cyber.explain.auto': ['บอทภายนอกสุ่มโจมตีทุกชั่วโมงเกม — posture 100 บล็อกได้ทุกครั้ง', 'External bots probe every game hour — posture 100 blocks every probe'],
+  'cyber.explain.bench': ['คุณยิงคำขอนี้เองจาก LIVE-FIRE RANGE ขณะปิดชั้นที่หยุดมันได้', 'You sent this request from the live-fire range while its stoppers were OFF'],
+  'cyber.explain.why': ['{layers} ปิดอยู่ → {attack} ทะลุถึงปลายทาง: {effect}', '{layers} OFF → {attack} got through: {effect}'],
+  'cyber.explain.whyResolved': ['ชั้นที่หยุด {attack} ได้ ({layers}) เปิดอยู่แล้ว — การโจมตีแบบนี้จะถูกบล็อก', 'The layers that stop {attack} ({layers}) are ON now — this attack would be blocked'],
+  'cyber.explain.fix': ['เปิดคืน {layers}', 'RE-ENABLE {layers}'],
+  'cyber.explain.dismiss': ['รับทราบ', 'GOT IT'],
+  'cyber.explain.time': ['เวลาเกม {time}', 'game clock {time}'],
+  'toast.cyber_fixes_on': ['เปิดแนวป้องกันคืนแล้ว: {layers}', 'Defense layers restored: {layers}'],
+  'toast.cyber_breach_cause': ['โดนเจาะ: {attack} — {layers} ปิดอยู่ · เปิดคืนใน WAR-ROOM ▸ CYBER DEFENSE', 'Breached: {attack} — {layers} OFF · re-enable in WAR-ROOM ▸ CYBER DEFENSE'],
+  'toast.cyber_breach_cause_generic': ['โดนเจาะ: {attack} — เปิด WAR-ROOM ▸ CYBER DEFENSE เพื่อดูสาเหตุและแก้ไข', 'Breached: {attack} — open WAR-ROOM ▸ CYBER DEFENSE for the cause and fix'],
+
   'cyber.effect.tamper': ['อาหารแห้งถูกขโมย {value} kcal', 'dry food stolen: {value} kcal'],
   'cyber.effect.exfil': ['น้ำในแทงก์รั่วออก {value} L', 'water tank drained: {value} L'],
   'cyber.effect.spoof': ['ความเครียดผู้ดูแล +{value}', 'operator stress +{value}'],
@@ -926,6 +968,8 @@ const DICT = {
   'cyber.effect.flood': ['โหลดถล่ม: แบตเตอรี่ลด {value}% · ความเครียด +{extra}', 'request flood: battery −{value}% · stress +{extra}'],
 
   'alert.cyber_breach': ['การโจมตีไซเบอร์สำเร็จ ({attack}) — {effect}', 'Cyber attack succeeded ({attack}) — {effect}'],
+  'alert.cyber_breach.cause': ['สาเหตุ: {layers} ปิดอยู่ — เปิดคืนได้ที่ WAR-ROOM ▸ CYBER DEFENSE', 'Cause: {layers} OFF — re-enable in WAR-ROOM ▸ CYBER DEFENSE'],
+  'alert.cyber_breach.fixed': ['ชั้นป้องกันที่เกี่ยวข้องเปิดอยู่แล้ว', 'the layers that stop it are ON now'],
   'incident.zero': ['INCIDENT ZERO', 'INCIDENT ZERO'],
   'incident.active': ['เปิดแนวป้องกัน {on}/{total} ชั้น แล้วกด INTERCEPT ก่อนการโจมตีมาถึง', '{on}/{total} layers on — enable defenses, then press INTERCEPT before the attack lands'],
   'incident.won': ['บล็อกได้ครบ {blocked}/{total} — ระบบปลอดภัย (+40 XP)', 'Blocked all {blocked}/{total} — systems safe (+40 XP)'],
@@ -1041,7 +1085,12 @@ export function alertText(alert, state) {
 
   if (key === 'alert.cyber_breach') {
     const attack = hasKey(`cyber.kind.${p.kind}`) ? t(`cyber.kind.${p.kind}`) : String(p.kind || '');
-    return t(key, { attack, effect: cyberEffectText(p.effect) });
+    const base = t(key, { attack, effect: cyberEffectText(p.effect) });
+    const defs = state && state.cyber && state.cyber.defenses ? state.cyber.defenses : {};
+    const missing = Array.isArray(p.missing) ? p.missing : openCyberDefenseFixes(defs, p.kind);
+    if (!missing.length) return `${base} · ${t('alert.cyber_breach.fixed')}`;
+    const layers = missing.map((id) => (hasKey(`cyber.layer.${id}`) ? t(`cyber.layer.${id}`) : id)).join(' + ');
+    return `${base} · ${t('alert.cyber_breach.cause', { layers })}`;
   }
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);

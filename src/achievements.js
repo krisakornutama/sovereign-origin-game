@@ -47,6 +47,19 @@ export function achievementDef(id) {
   return BY_ID.get(id) || null;
 }
 
+/** S15a: medal tiers — stars drawn on the achievement card and unlock toast (1/2/3). */
+export const ACHIEVEMENT_TIERS = Object.freeze({ bronze: 1, silver: 2, gold: 3 });
+
+export function achievementTier(defOrId) {
+  const def = typeof defOrId === 'string' ? achievementDef(defOrId) : defOrId;
+  return def && ACHIEVEMENT_TIERS[def.tier] ? def.tier : 'bronze';
+}
+
+export function achievementStars(defOrId) {
+  const tier = achievementTier(defOrId);
+  return ACHIEVEMENT_TIERS[tier] || 1;
+}
+
 export function emptyAchievements() {
   return { unlocked: {} };
 }

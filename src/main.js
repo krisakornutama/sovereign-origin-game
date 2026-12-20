@@ -30,6 +30,7 @@ import {
   CYBER_PRESET_IDS,
   commandSecret,
   createSignedCommand,
+  openCyberDefenseFixes,
   presetRaw,
   processRequest,
   recordIdsSweep,
@@ -45,6 +46,9 @@ import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine } from './audio.js';
 import {
+  achievementDef,
+  achievementStars,
+  achievementTier,
   emptyAchievements,
   evaluateAchievements,
   applyUnlocks,
@@ -183,11 +187,16 @@ function checkAchievements({ silent = false } = {}) {
   for (const id of newly) {
     platformUnlockAchievement(id);
     if (!silent && shell) {
+      const def = achievementDef(id);
+      const tier = achievementTier(def);
+      const tierLabel = hasKey(`ach.tier.${tier}`) ? t(`ach.tier.${tier}`) : tier;
       const name = hasKey(`ach.${id}.name`) ? t(`ach.${id}.name`) : id;
-      shell.toast(t('ach.unlocked', { name }), 'info', 4600);
+      shell.toast(t('ach.unlocked', { name }), 'info', 5200, {
+        badge: { tier, stars: achievementStars(def), label: tierLabel },
+      });
     }
   }
-  if (!silent && audio) audio.play('jobDone');
+  if (!silent && audio) audio.play('fanfare');
   dirty = true;
   return newly;
 }
@@ -364,6 +373,13 @@ function showEndModal() {
   }
 }
 
+/** S15a: localized layer labels for breach toasts ("WAF + PARAM BINDING"). */
+function cyberLayerNames(ids) {
+  return (Array.isArray(ids) ? ids : [])
+    .map((id) => (hasKey(`cyber.layer.${id}`) ? t(`cyber.layer.${id}`) : String(id)))
+    .join(' + ');
+}
+
 // ── simulation events → audio / toasts / modals ────────────────────────────────
 function processEvents(events) {
   if (!events || !events.length) return;
@@ -387,6 +403,19 @@ function processEvents(events) {
           }
         } else if (sev === 'warn') audio.play('warn');
         else audio.play('info');
+        // S15a: an automatic breach explains itself in the toast (which layer is OFF + where to fix it).
+        if (ev.alert && ev.alert.titleKey === 'alert.cyber_breach' && ev.alert.titleParams?.source !== 'bench' && shell) {
+          const p = ev.alert.titleParams || {};
+          const attack = hasKey(`cyber.kind.${p.kind}`) ? t(`cyber.kind.${p.kind}`) : String(p.kind || '');
+          const layers = cyberLayerNames(p.missing);
+          shell.toast(
+            layers
+              ? t('toast.cyber_breach_cause', { attack, layers })
+              : t('toast.cyber_breach_cause_generic', { attack }),
+            'critical',
+            6500
+          );
+        }
         break;
       }
       case 'relay':
@@ -717,7 +746,18 @@ function applyBenchImpact(res, raw) {
   res.breached = true;
   res.effect = impact.effect;
   if (evs.length) processEvents(evs);
-  if (shell) shell.toast(t('toast.cyber_breach', { effect: cyberEffectText(impact.effect) }), 'warn');
+  if (shell) {
+    const attack = hasKey(`cyber.kind.${impact.attackId}`) ? t(`cyber.kind.${impact.attackId}`) : String(impact.attackId || '');
+    const layers = cyberLayerNames(openCyberDefenseFixes(state.cyber.defenses, impact.attackId));
+    const base = t('toast.cyber_breach', { effect: cyberEffectText(impact.effect) });
+    shell.toast(
+      layers
+        ? `${base} · ${t('toast.cyber_breach_cause', { attack, layers })}`
+        : base,
+      'warn',
+      6000
+    );
+  }
   return impact;
 }
 
@@ -1118,6 +1158,19 @@ const actions = {
     const on = !state.cyber.defenses[id];
     setDefense(state.cyber, id, on);
     audio.play(on ? 'click' : 'warn');
+    dirty = true;
+    saveNow();
+  },
+  /** S15a: the breach explainer's one-click fix — re-enable every layer that stops this attack. */
+  cyberEnableFixes(attackId) {
+    if (!state || !state.cyber) return;
+    const ids = openCyberDefenseFixes(state.cyber.defenses, attackId);
+    if (!ids.length) return;
+    for (const id of ids) {
+      if (CYBER_DEFENSES.includes(id)) setDefense(state.cyber, id, true);
+    }
+    audio.play('click');
+    if (shell) shell.toast(t('toast.cyber_fixes_on', { layers: cyberLayerNames(ids) }), 'info');
     dirty = true;
     saveNow();
   },

@@ -12,6 +12,8 @@ import {
   CYBER_THREAT_LOG_MAX,
   canonicalizePath,
   computePosture,
+  cyberAttackStoppers,
+  openCyberDefenseFixes,
   parseRequest,
   presetRaw,
   sqlMetaHit,
@@ -95,6 +97,40 @@ export function simulateAttack(defenses, attackId) {
     return { breach: false, verdict: 'neutralized', layer: 'param', code: 'param_bound', kind: 'sqli' };
   }
   return { breach: true, verdict: 'allowed', layer: 'origin', code: 'ok', kind: attack.kind };
+}
+
+/**
+ * S15a: explain why a breach happened and what to switch back on. Pure, no mutation.
+ * `entry` is a threat-log row (defaults to the latest breached row). Returns null when
+ * there is no breach to explain. `missing` is derived from the CURRENT defense switches;
+ * when it is empty the layers that stop this attack are already back on (`resolved`).
+ */
+export function explainBreach(state, entry = null) {
+  const cyber = state && state.cyber;
+  const th = cyber && cyber.threat;
+  if (!th) return null;
+  const row = entry || (Array.isArray(th.log) ? th.log.find((e) => e && e.breached) : null);
+  if (!row || !row.breached) return null;
+  const attack = CYBER_ATTACKS.find((a) => a.id === row.attackId) || null;
+  const stoppers = cyberAttackStoppers(row.attackId);
+  const missing = openCyberDefenseFixes(cyber.defenses, row.attackId);
+  const nowVerdict = attack ? simulateAttack(cyber.defenses, attack.id) : null;
+  return {
+    attackId: row.attackId,
+    kind: attack ? attack.kind : row.kind,
+    atClock: Number.isFinite(row.atClock) ? row.atClock : null,
+    // S15a: which breach this is (1-based, from the counter applyCyberBreach increments).
+    // Two breaches can share attackId + atClock (e.g. two bench shots in one paused minute),
+    // so UI dismiss keys need this to stay unique per breach.
+    seq: Number(th.breaches) || 0,
+    source: row.source === 'bench' ? 'bench' : 'auto',
+    effect: row.effect || null,
+    stoppers,
+    missing,
+    resolved: missing.length === 0,
+    wouldBreachNow: nowVerdict ? !!nowVerdict.breach : missing.length > 0,
+    risk: cyberRisk(cyber.defenses),
+  };
 }
 
 /** Malicious kinds that must never reach the origin unpunished. 'signed' (valid HMAC) is safe. */
@@ -271,7 +307,12 @@ export function applyCyberBreach(state, attack, opts = {}) {
     severity: 'critical',
     channel: 'TELEGRAM',
     titleKey: 'alert.cyber_breach',
-    titleParams: { kind: attack.kind, effect: effect },
+    titleParams: {
+      kind: attack.kind,
+      effect: effect,
+      missing: openCyberDefenseFixes(cyber.defenses, attack.id),
+      source: opts.source === 'bench' ? 'bench' : 'auto',
+    },
     source: 'cyber',
     cooldownMin: 0,
   });

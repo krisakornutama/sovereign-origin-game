@@ -84,6 +84,36 @@ export function getForecast(state, daysAhead = 3) {
   return out;
 }
 
+/**
+ * Rows for the COMMAND forecast card (UI only; does NOT change state.forecast).
+ * Between 00:00 and 06:00 the calendar day has already rolled over, but the player still
+ * thinks of the upcoming 06:00 block as "today". Showing only state.forecast (which starts
+ * tomorrow) there made 05:00 read as "TOMORROW · D+2" — off by one. Before 06:00 we prepend
+ * today's main weather as a DAYBREAK row and keep the next two forecast days (3 columns).
+ */
+export function forecastCardRows(state, daysAhead = 3) {
+  const today = dayOf(state.clockMin);
+  const hour = hourOf(state.clockMin);
+  const fc = (state.forecast || []).slice(0, daysAhead);
+  if (hour >= 6) return fc.map((d) => ({ ...d }));
+  const entry = state.weather && Array.isArray(state.weather.days)
+    ? state.weather.days.find((d) => d.day === today)
+    : null;
+  const rows = [];
+  if (entry) {
+    const mod = WEATHER_TEMP_MOD[entry.main];
+    rows.push({
+      day: today,
+      offset: 0,
+      weather: entry.main,
+      hiC: round(entry.baseTempC + mod + 4.5, 0),
+      loC: round(entry.baseTempC + mod - 4.5, 0),
+      daybreak: true,
+    });
+  }
+  return rows.concat(fc.slice(0, daysAhead - rows.length).map((d) => ({ ...d })));
+}
+
 /** Advance weather to the current clock: sets state.weather.current/tempC/forecast and emits storm alerts. */
 export function stepWeather(state, seed, events) {
   ensureWeather(state, seed);

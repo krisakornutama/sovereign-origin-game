@@ -3,11 +3,25 @@
 
 import { t, getLang } from '../i18n.js';
 import { getAiTier } from '../simulation.js';
-import { aiUsage, aiJobProgress, AI_JOBS, AI_RAM_DEVICE_GB, AI_VRAM_DEVICE_GB } from '../ai.js';
-import { clamp } from '../util.js';
+import {
+  aiUsage,
+  aiJobProgress,
+  aiJobReward,
+  aiLastJobSummary,
+  AI_JOBS,
+  AI_RAM_DEVICE_GB,
+  AI_VRAM_DEVICE_GB,
+} from '../ai.js';
+import { clamp, dayOf, fmtHM } from '../util.js';
 import { esc } from './dom.js';
 
 const ICONS = { forecast: '☀', diagnose: '❖', ruleSuggest: '⚙', audit: '⌕' };
+const JOB_ACTION = {
+  forecast: { tab: 'command', key: 'ai.last.openForecast' },
+  diagnose: { tab: 'farm', key: 'ai.last.openFarm' },
+  ruleSuggest: { tab: 'energy', key: 'ai.last.openRules' },
+  audit: { tab: 'command', key: 'ai.last.openAlerts' },
+};
 
 export function createAi(container, ctx) {
   const { seed } = ctx;
@@ -73,7 +87,8 @@ export function createAi(container, ctx) {
               <span class="plot-num" data-b="gAccVal">–</span>
             </div>
           </div>
-          <div data-b="queueList"></div>
+          <div class="ai-queue-list" data-b="queueList"></div>
+          <div class="ai-payoff hidden" data-b="aiPayoff" role="status" aria-live="polite"></div>
           <div class="ai-results" data-b="aiResults"></div>
         </div>
       </section>
@@ -125,6 +140,7 @@ export function createAi(container, ctx) {
     gAccVal: $('[data-b="gAccVal"]'),
     queueChip: $('[data-b="queueChip"]'),
     queueList: $('[data-b="queueList"]'),
+    aiPayoff: $('[data-b="aiPayoff"]'),
     aiResults: $('[data-b="aiResults"]'),
     nodeChip: $('[data-b="nodeChip"]'),
     nodeChipText: $('[data-b="nodeChipText"]'),
@@ -138,6 +154,9 @@ export function createAi(container, ctx) {
 
   let lastQueueSig = '';
   let lastResultsSig = '';
+  let lastPayoffSig = '';
+  let lastPayoffId = null; // `${jobId}:${status}:${clock}` of the banner currently shown
+  let payoffSeen = false;
 
   function renderQueue(state, tier, usage) {
     const ai = state.ai;
@@ -174,21 +193,74 @@ export function createAi(container, ctx) {
             <button class="btn btn-cyan btn-xs" data-action="ai-run-job" data-id="${esc(j.id)}">${esc(t('ai.queue.run'))}</button>
           </div>`;
       }
+      const reward = aiJobReward(seed, tier.id, j.id);
+      const rewardLine = reward ? t('ai.queue.reward', { xp: reward.xp, payoff: t(reward.payoffKey) }) : '';
       return `
       <div class="queue-row ${isActive ? 'is-active' : ''} ${usage.running ? '' : 'is-off'}">
         <span class="queue-ico">${ICONS[j.id] || '◆'}</span>
         <div class="queue-main">
           <div class="queue-name">${esc(t(j.nameKey))}${isActive ? ` <span class="chip is-steel is-pulse">${esc(t('ai.queue.running'))}</span>` : ''}</div>
           <div class="queue-meta">${esc(t(j.subKey))} · ${esc(meta)}</div>
+          <div class="queue-reward">${esc(rewardLine)}</div>
         </div>
         ${right}
       </div>`;
     }).join('');
   }
 
+  // S15a: last-job payoff banner — makes a finished job's reward visible without digging in the log.
+  function renderPayoff(state) {
+    const sum = aiLastJobSummary(state);
+    const sig = `${getLang()}|${sum ? `${sum.jobId}:${sum.status}:${sum.clock}:${sum.count}:${sum.xp}` : 'none'}|${sum ? sum.payoffKey : ''}`;
+    if (sig === lastPayoffSig) return;
+    lastPayoffSig = sig;
+    if (!sum) {
+      refs.aiPayoff.classList.add('hidden');
+      refs.aiPayoff.innerHTML = '';
+      payoffSeen = true;
+      lastPayoffId = null;
+      return;
+    }
+    const job = AI_JOBS.find((j) => j.id === sum.jobId);
+    const jobName = job ? t(job.nameKey) : String(sum.jobId);
+    // S15a: animate only when this banner is a NEW job event, never on first paint after boot
+    // (a saved lastJob must not replay its entrance) and never when the same event re-renders.
+    const payoffId = `${sum.jobId}:${sum.status}:${sum.clock}`;
+    const fresh = payoffSeen && lastPayoffId !== payoffId;
+    payoffSeen = true;
+    lastPayoffId = payoffId;
+    const when = sum.clock != null ? `D${dayOf(sum.clock)} ${fmtHM(sum.clock)}` : '';
+    if (sum.status === 'cancelled') {
+      refs.aiPayoff.className = `ai-payoff is-cancel${fresh ? ' is-fresh' : ''}`;
+      refs.aiPayoff.innerHTML = `
+        <div class="ai-payoff-main">
+          <span class="ai-payoff-k">${esc(t('ai.last.title'))}${when ? ` · ${esc(when)}` : ''}</span>
+          <span class="ai-payoff-t">${esc(t('ai.last.cancelled', { job: jobName }))}</span>
+        </div>`;
+      return;
+    }
+    let sub = t(sum.payoffKey);
+    if (sum.jobId === 'diagnose') sub = t('ai.last.diagSub', { n: sum.count });
+    else if (sum.jobId === 'ruleSuggest') sub = t('ai.last.rulesSub', { n: sum.count });
+    const act = JOB_ACTION[sum.jobId];
+    const actionBtn = act
+      ? `<button type="button" class="btn btn-cyan btn-xs" data-action="goto-tab" data-tab="${esc(act.tab)}">${esc(t(act.key))}</button>`
+      : '';
+    refs.aiPayoff.className = `ai-payoff is-done${fresh ? ' is-fresh' : ''}`;
+    refs.aiPayoff.innerHTML = `
+      <div class="ai-payoff-main">
+        <span class="ai-payoff-k">${esc(t('ai.last.title'))}${when ? ` · ${esc(when)}` : ''}</span>
+        <span class="ai-payoff-t">${esc(t('ai.last.done', { job: jobName }))}<b>${esc(t('ai.last.reward', { xp: sum.xp }))}</b></span>
+        <span class="ai-payoff-s">${esc(sub)}</span>
+      </div>
+      ${actionBtn}`;
+  }
+
   function renderResults(state) {
     const res = (state.ai && state.ai.results) || {};
-    const sig = `${getLang()}|${JSON.stringify(res)}`;
+    const lj = state.ai && state.ai.lastJob;
+    const ljSig = lj ? `${lj.jobId}:${lj.status}:${lj.clock}` : '';
+    const sig = `${getLang()}|${ljSig}|${JSON.stringify(res)}`;
     if (sig === lastResultsSig) return;
     lastResultsSig = sig;
     const lines = [];
@@ -196,16 +268,23 @@ export function createAi(container, ctx) {
       const f = res.forecast;
       const wLabel = f.weather ? t(`weather.${f.weather}`) : '–';
       lines.push(
-        `<div class="ai-res-row is-emerald">${esc(
+        `<div class="ai-res-row is-emerald"><span>${esc(
           t('ai.results.forecast', { day: f.day ?? '–', weather: wLabel, lo: f.loC ?? '–', hi: f.hiC ?? '–', acc: Math.round((f.accuracy || 0) * 100) })
-        )}</div>`
+        )}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="command">${esc(t('ai.results.open'))}</button></div>`
       );
     }
     if (res.diagnosis && res.diagnosis.length) {
       for (const p of res.diagnosis) {
         const issues = (p.issues || []).map((i) => t(`ai.issue.${i}`)).join(', ');
-        lines.push(`<div class="ai-res-row is-amber">${esc(t('ai.results.diag', { plot: `#${p.plotId}`, issues }))}</div>`);
+        lines.push(
+          `<div class="ai-res-row is-amber"><span>${esc(t('ai.results.diag', { plot: `#${p.plotId}`, issues }))}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="farm">${esc(t('ai.results.openFarm'))}</button></div>`
+        );
       }
+    } else if (lj && lj.jobId === 'diagnose' && lj.status === 'done') {
+      // S15a: an empty diagnosis is a real result ("all clear"), not "no results yet".
+      lines.push(
+        `<div class="ai-res-row is-emerald"><span>${esc(t('ai.results.diagNone'))}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="farm">${esc(t('ai.results.openFarm'))}</button></div>`
+      );
     }
     if (res.suggestions && res.suggestions.length) {
       res.suggestions.forEach((s, idx) => {
@@ -216,22 +295,20 @@ export function createAi(container, ctx) {
             <button class="btn btn-ghost btn-xs" data-action="ai-add-suggestion" data-idx="${idx}">${esc(t('ai.results.add'))}</button>
           </div>`);
       });
+    } else if (lj && lj.jobId === 'ruleSuggest' && lj.status === 'done') {
+      lines.push(`<div class="ai-res-row is-emerald"><span>${esc(t('ai.results.suggestNone'))}</span></div>`);
     }
     if (res.audit) {
       const a = res.audit;
       lines.push(
-        `<div class="ai-res-row is-cyan">${esc(
+        `<div class="ai-res-row is-cyan"><span>${esc(
           t('ai.results.audit', { total: a.total, suppressed: a.suppressed, warns: a.warns, crits: a.crits })
-        )}</div>`
+        )}</span></div>`
       );
-    }
-    if (res.forecast && res.diagnosis && res.diagnosis.length === 0 && !(res.suggestions && res.suggestions.length) && res.audit) {
-      // keep audit visible; nothing extra
     }
     refs.aiResults.innerHTML = `
       <div class="ai-res-title">${esc(t('ai.results.title'))}</div>
       ${lines.length ? lines.join('') : `<div class="ai-res-empty">${esc(t('ai.results.empty'))}</div>`}
-      ${res.diagnosis && res.diagnosis.length === 0 && res.forecast === null && !(res.suggestions && res.suggestions.length) && !res.audit ? '' : ''}
     `;
   }
 
@@ -266,6 +343,7 @@ export function createAi(container, ctx) {
     refs.gAccVal.textContent = `${Math.round(accPct)}%`;
 
     renderQueue(state, tier, usage);
+    renderPayoff(state);
     renderResults(state);
 
     // node control

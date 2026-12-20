@@ -16,7 +16,7 @@ import {
   presetRaw,
   rateSnapshot,
 } from '../cyber.js';
-import { cyberRisk, simulateAttack } from '../cyberImpact.js';
+import { cyberRisk, explainBreach, simulateAttack } from '../cyberImpact.js';
 import { INCIDENT_ZERO_WAVES } from '../incidentZero.js';
 
 const GRADE_KEY = { A: 'cyber.grade.A', B: 'cyber.grade.B', C: 'cyber.grade.C', D: 'cyber.grade.D', F: 'cyber.grade.F' };
@@ -235,6 +235,17 @@ export function createCyber(container, ctx) {
 
   container.innerHTML = `
     <canvas class="cyber-depth" data-b="cyberDepth" aria-hidden="true"></canvas>
+    <div class="breach-explainer hidden" data-b="breachExplain" role="status" aria-live="polite">
+      <span class="bx-ico">${icon('shield')}</span>
+      <div class="bx-main">
+        <div class="bx-title" data-b="bxTitle"></div>
+        <div class="bx-text" data-b="bxText"></div>
+      </div>
+      <div class="bx-actions">
+        <button type="button" class="btn btn-cyan btn-xs" data-b="bxFix"></button>
+        <button type="button" class="btn btn-ghost btn-xs" data-b="bxDismiss"></button>
+      </div>
+    </div>
     <div class="cyber-hero">
       <section class="card sentinel-card">
         <div class="card-head">
@@ -400,6 +411,11 @@ export function createCyber(container, ctx) {
 
   const $ = (s) => container.querySelector(s);
   const refs = {
+    breachExplain: $('[data-b="breachExplain"]'),
+    bxTitle: $('[data-b="bxTitle"]'),
+    bxText: $('[data-b="bxText"]'),
+    bxFix: $('[data-b="bxFix"]'),
+    bxDismiss: $('[data-b="bxDismiss"]'),
     threatChip: $('[data-b="threatChip"]'),
     threatText: $('[data-b="threatText"]'),
     sentinel: $('[data-b="sentinel"]'),
@@ -452,6 +468,47 @@ export function createCyber(container, ctx) {
     fn();
   };
   let canvasModel = null;
+
+  // S15a: inline breach explainer ("why did this attack get through?"). Local dismiss only;
+  // a newer breach gets a new key and re-opens the strip. Nothing here changes game state.
+  let latestState = null;
+  let explainNow = null;
+  let dismissedBreachKey = null;
+  const breachKey = (ex) => (ex ? `${ex.attackId}:${ex.atClock}:${ex.seq ?? 0}` : null);
+  const layerNames = (ids) => (ids || []).map((id) => tKey(LAYER_KEY, id, 'cyber.layer.origin')).join(' + ');
+  function renderExplain() {
+    const ex = explainNow;
+    const key = breachKey(ex);
+    const show = !!(ex && ex.missing.length > 0 && key !== dismissedBreachKey);
+    refs.breachExplain.classList.toggle('hidden', !show);
+    if (refs.breachExplain.parentElement) refs.breachExplain.parentElement.classList.toggle('has-breach', show);
+    if (!show) return;
+    const attack = KIND_KEY[ex.attackId] ? t(KIND_KEY[ex.attackId]) : String(ex.attackId || '');
+    const layers = layerNames(ex.missing);
+    const time = ex.atClock != null ? fmtHM(ex.atClock) : '—';
+    refs.bxTitle.textContent = `${t('cyber.explain.title')} · ${attack} · ${t('cyber.explain.time', { time })}`;
+    refs.bxText.textContent = `${t(ex.source === 'bench' ? 'cyber.explain.bench' : 'cyber.explain.auto')} ${t('cyber.explain.why', {
+      layers,
+      attack,
+      effect: cyberEffectText(ex.effect),
+    })}`;
+    refs.bxFix.textContent = t('cyber.explain.fix', { layers });
+    refs.bxDismiss.textContent = t('cyber.explain.dismiss');
+  }
+  refs.bxFix.addEventListener('click', () => {
+    if (!explainNow || !explainNow.missing.length) return;
+    if (ctx.actions && typeof ctx.actions.cyberEnableFixes === 'function') {
+      ctx.actions.cyberEnableFixes(explainNow.attackId);
+    }
+    // hide right away even if the parent update loop is throttled
+    explainNow = null;
+    renderExplain();
+  });
+  refs.bxDismiss.addEventListener('click', () => {
+    if (!explainNow) return;
+    dismissedBreachKey = breachKey(explainNow);
+    renderExplain();
+  });
 
   function renderIds(cyber) {
     const m = computeIdsMetrics(cyber.defenses);
@@ -527,6 +584,7 @@ export function createCyber(container, ctx) {
   }
 
   function update(state) {
+    latestState = state;
     const cyber = state.cyber;
     const def = cyber.defenses || {};
     const lang = getLang();
@@ -579,6 +637,12 @@ export function createCyber(container, ctx) {
       }
       tip += ` · ${t('cyber.impact.loss', { kcal: th.loss.kcal, water: th.loss.waterL, soc: th.loss.socPct })}`;
       refs.impactLine.title = tip;
+    });
+
+    // ── S15a: breach explainer strip (re-render when breach or defenses change) ──
+    explainNow = explainBreach(state);
+    once('explain', `${lang}|${explainNow ? `${explainNow.attackId}:${explainNow.atClock}:${explainNow.seq ?? 0}:${explainNow.missing.join(',')}` : 'none'}`, () => {
+      renderExplain();
     });
 
     // ── sentinel HUD counters + rate window ──

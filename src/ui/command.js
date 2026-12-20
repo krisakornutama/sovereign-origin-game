@@ -5,6 +5,7 @@ import { t, alertText, getLang, fmtNum } from '../i18n.js';
 import { dayOf, fmtHM, fmtW } from '../util.js';
 import { computeRunway } from '../simulation.js';
 import { alertFeedAlerts } from '../alerts.js';
+import { forecastCardRows } from '../weather.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 import { animateNumber } from './motion.js';
@@ -95,6 +96,7 @@ export function createCommand(container, ctx) {
               <div class="card-title">${t('cmd.forecast.title')}</div>
               <div class="card-sub">${t('cmd.forecast.sub')}</div>
             </div>
+            <div class="card-tools"><span class="chip fc-now" data-b="fcNow">–</span></div>
           </div>
           <div class="card-body">
             <div class="fc-grid" data-b="fcGrid"></div>
@@ -157,6 +159,7 @@ export function createCommand(container, ctx) {
     ovOverride: $('[data-b="ovOverride"]'),
     ovOverrideState: $('[data-b="ovOverrideState"]'),
     fcGrid: $('[data-b="fcGrid"]'),
+    fcNow: $('[data-b="fcNow"]'),
     feedCount: $('[data-b="feedCount"]'),
     feedBody: $('[data-b="feedBody"]'),
     feedList: $('[data-b="feedList"]'),
@@ -177,6 +180,7 @@ export function createCommand(container, ctx) {
   let lastChartKey = '';
   let lastFeedSig = '';
   let lastFcSig = '';
+  let lastNowSig = '';
   let lastKnowIdx = -1;
   let lastKnowLang = '';
   const knowledge = (seed && seed.knowledge) || [];
@@ -216,21 +220,31 @@ export function createCommand(container, ctx) {
   }
 
   function renderForecast(seedData, state) {
-    const fc = state.forecast || [];
-    const sig = fc.map((d) => `${d.day}:${d.weather}:${d.hiC}:${d.loC}`).join('|') + '|' + lang() + '|' + todayKey(state);
+    const fc = forecastCardRows(state);
+    const sig = fc.map((d) => `${d.day}:${d.weather}:${d.hiC}:${d.loC}:${d.daybreak ? 'b' : d.offset}`).join('|') + '|' + lang() + '|' + Math.floor(state.clockMin / 360);
     if (sig === lastFcSig) return;
     lastFcSig = sig;
+    const nowKey = `${state.weather.current}|${Math.round(state.weather.tempC)}|${lang()}`;
+    if (nowKey !== lastNowSig) {
+      lastNowSig = nowKey;
+      refs.fcNow.textContent = t('cmd.forecast.now', {
+        weather: t(`weather.${state.weather.current}`),
+        temp: Math.round(state.weather.tempC),
+      });
+      refs.fcNow.title = t('cmd.forecast.nowHint');
+    }
     const factors = seedData.constants.weatherSolarFactor;
     refs.fcGrid.innerHTML = fc
       .map((d) => {
         const pct = Math.round((factors[d.weather] ?? 1) * 100);
-        const label =
-          d.offset === 1
+        const label = d.offset === 0
+          ? t('cmd.forecast.daybreak')
+          : d.offset === 1
             ? t('cmd.forecast.tomorrow')
             : t('cmd.forecast.inDays', { n: d.offset });
         const cls = pct >= 70 ? 'is-emerald' : pct >= 35 ? 'is-amber' : 'is-crimson';
         return `
-        <div class="fc-day">
+        <div class="fc-day${d.offset === 0 ? ' is-daybreak' : ''}">
           <div class="fc-top">
             <span class="fc-daylabel">${esc(label)} · D${d.day}</span>
             <span class="wx-${d.weather}">${weatherIcon(d.weather)}</span>

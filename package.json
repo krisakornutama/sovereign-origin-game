@@ -29,6 +29,7 @@
     "qa:dataviz": "node scripts/qa/run-dataviz.mjs",
     "qa:title": "node scripts/qa/run-title.mjs",
     "qa:tutorial": "node scripts/qa/run-tutorial.mjs",
+    "qa:s15a": "node scripts/qa/run-s15a.mjs",
     "qa:shots": "node scripts/qa/shots.mjs",
     "store:assets": "node scripts/store/build-assets.mjs"
   },

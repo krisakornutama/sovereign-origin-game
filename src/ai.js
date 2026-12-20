@@ -159,6 +159,57 @@ export function cancelAiJob(state) {
   return { ok: true };
 }
 
+/**
+ * S15a: real payoff a job returns when it completes (XP + the result artefact it writes).
+ * Pure preview for the queue UI/tests; mirrors completeJob without touching state.
+ */
+export function aiJobReward(seed, tierId, jobId) {
+  const job = getAiJob(jobId);
+  if (!job) return null;
+  const tier = tierFor(seed, tierId);
+  const baseW = tier ? tier.gamePowerW : 280;
+  const baseAcc = tier ? tier.gameAccuracy : 0.86;
+  return {
+    jobId: job.id,
+    xp: job.xp,
+    durationMin: job.durationMin,
+    extraW: Math.round(baseW * job.wFactor),
+    ramGB: job.ramGB,
+    vramGB: job.vramGB,
+    acc: clamp(baseAcc + job.accDelta, 0, 1),
+    payoffKey: `ai.payoff.${job.id}`,
+  };
+}
+
+/**
+ * S15a: summarize the last finished/cancelled job for the payoff banner.
+ * Returns null before any job has run; never mutates. `count` is the number of result
+ * rows the job produced (forecast=1, audit=alerts checked, etc.).
+ */
+export function aiLastJobSummary(state) {
+  const ai = state && state.ai;
+  const lj = ai && ai.lastJob;
+  if (!lj || !lj.jobId) return null;
+  const job = getAiJob(lj.jobId);
+  if (!job) return null;
+  const cancelled = lj.status === 'cancelled';
+  const res = ai.results || {};
+  const out = {
+    jobId: job.id,
+    status: cancelled ? 'cancelled' : 'done',
+    clock: Number.isFinite(lj.clock) ? lj.clock : null,
+    xp: cancelled ? 0 : job.xp,
+    payoffKey: `ai.payoff.${job.id}`,
+    count: 0,
+  };
+  if (cancelled) return out;
+  if (job.id === 'forecast' && res.forecast) out.count = 1;
+  else if (job.id === 'diagnose') out.count = Array.isArray(res.diagnosis) ? res.diagnosis.length : 0;
+  else if (job.id === 'ruleSuggest') out.count = Array.isArray(res.suggestions) ? res.suggestions.length : 0;
+  else if (job.id === 'audit' && res.audit) out.count = res.audit.total || 0;
+  return out;
+}
+
 function pickAtRiskPlots(state) {
   const out = [];
   for (const p of state.farm.plots) {

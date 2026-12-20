@@ -19,6 +19,7 @@ import {
   meditate,
   studySkill,
   waterPlot,
+  wellbeingPreview,
 } from './simulation.js';
 import { addRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
@@ -43,8 +44,8 @@ import {
 } from './cyber.js';
 import { applyBenchBreach } from './cyberImpact.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
-import { isDaylightClock, randomSeedInt, formatSeedInt } from './util.js';
-import { AudioEngine } from './audio.js';
+import { randomSeedInt, formatSeedInt } from './util.js';
+import { AudioEngine, mixProfile, dawnCue, pickThunder } from './audio.js';
 import {
   achievementDef,
   achievementStars,
@@ -108,7 +109,12 @@ const TITLE_PARAM = QA_PARAMS.get('title');
 const TUTORIAL_PARAM = QA_PARAMS.get('tutorial');
 let booted = false;
 let lastCountdownKey = '';
-let lastAmbienceKey = '';
+// S15b audio state (audio-only; never persisted): mix signature, dawn cue key, auto-thunder timer.
+let lastMixKey = '';
+let lastDawnKey = '';
+let nextThunderAt = 0;
+let thunderAutoOn = false;
+let moodFxTimer = 0;
 let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
@@ -172,6 +178,53 @@ function buildUI() {
 function applyReduceMotion() {
   const on = !!(state && state.settings && state.settings.reduceMotion);
   document.documentElement.dataset.reduceMotion = on ? 'on' : 'off';
+  // S15b: reduce-motion also stops the looping audio beds (piano, rain, hum, auto-thunder).
+  if (audio && state) audio.setMix(currentMix());
+}
+
+/** S15b: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion). */
+function currentMix() {
+  return mixProfile({
+    clockMin: state ? state.clockMin : 360,
+    weather: state && state.weather ? state.weather.current : 'SUNNY',
+    stress: state && state.operator ? state.operator.stress : 0,
+    crisis: !!(state && state.crisis && state.crisis.active),
+    reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
+  });
+}
+
+/**
+ * S15b: REST / MEDITATE / STUDY feedback — a one-shot SFX plus a transient dim overlay
+ * (#mood-overlay) that fades out on its own. Purely cosmetic: no game state is touched.
+ */
+function wellbeingFx(action) {
+  if (!action) return;
+  if (audio) audio.play(action);
+  const el = document.getElementById('mood-overlay');
+  if (!el) return;
+  const kickerKey = `mood.${action}.kicker`;
+  const titleKey = `mood.${action}.title`;
+  const subKey = `mood.${action}.sub`;
+  const k = el.querySelector('[data-b="moodKicker"]');
+  const ti = el.querySelector('[data-b="moodTitle"]');
+  const su = el.querySelector('[data-b="moodSub"]');
+  if (k) k.textContent = t(kickerKey);
+  if (ti) ti.textContent = t(titleKey);
+  if (su) su.textContent = t(subKey);
+  const rm = !!(state && state.settings && state.settings.reduceMotion);
+  el.dataset.action = action;
+  el.dataset.reduce = rm ? 'on' : 'off';
+  el.classList.remove('is-rest', 'is-meditate', 'is-study', 'is-leaving');
+  el.classList.add(`is-${action}`, 'is-on');
+  if (moodFxTimer) clearTimeout(moodFxTimer);
+  // Reduce motion: a short static dim (no breathing animation); otherwise a longer soft fade.
+  const holdMs = rm ? 900 : action === 'rest' ? 2800 : action === 'meditate' ? 2400 : 2000;
+  moodFxTimer = setTimeout(() => {
+    moodFxTimer = 0;
+    el.classList.remove('is-on');
+    el.classList.add('is-leaving');
+    setTimeout(() => el.classList.remove('is-leaving'), 700);
+  }, holdMs);
 }
 
 /**
@@ -389,9 +442,13 @@ function processEvents(events) {
       case 'alert': {
         const sev = ev.alert?.severity || 'info';
         const key = ev.alert?.event_key || '';
-        if (key.startsWith('STORM_START')) audio.play('thunder');
-        else if (key.startsWith('RAIN_START')) audio.play('rain');
+        if (key.startsWith('STORM_START')) {
+          // S15b: storm front = heavy rain sheet + first close thunder crack.
+          audio.play('rainStorm');
+          audio.play('thunderNear');
+        } else if (key.startsWith('RAIN_START')) audio.play('rainHeavy');
         else if (key.startsWith('BACKUP_OK')) audio.play('backupArpeggio');
+        else if (key.startsWith('CRISIS:perimeter_breach')) audio.play('intrusionSiren'); // S15b: someone at the fence
         else if (key.startsWith('CRISIS:')) audio.play(sev === 'critical' ? 'siren' : 'warn');
         else if (key.startsWith('FREEZER_CRIT')) audio.play('freezerSiren');
         else if (key.startsWith('AI_JOB')) audio.play('jobDone');
@@ -1097,17 +1154,23 @@ const actions = {
     saveNow();
   },
   rest() {
+    if (state.status !== 'playing') return;
     processEvents(rest6h(state, seed));
+    wellbeingFx('rest'); // S15b: rest pad + dim overlay (audio/visual only)
     dirty = true;
     saveNow();
   },
   meditate() {
+    if (state.status !== 'playing') return;
     processEvents(meditate(state, seed));
+    wellbeingFx('meditate'); // S15b: singing bowl + dim overlay
     dirty = true;
     saveNow();
   },
   study() {
+    const willStudy = state.status === 'playing' && !!(wellbeingPreview(state, 'study') || {}).ok;
     processEvents(studySkill(state, seed));
+    if (willStudy) wellbeingFx('study'); // S15b: book-open SFX + dim overlay (only when the study really runs)
     dirty = true;
     saveNow();
   },
@@ -1724,12 +1787,38 @@ function loop(now) {
     refresh();
   }
 
-  // Audio group hooks: ambience bed follows weather/daylight, countdown beeps near a crisis deadline.
+  // S15b audio hooks: mood-aware mix (piano/rain/hum/SFX tilt), dawn cues, auto-thunder, countdown.
   if (audio) {
-    const aKey = state.weather.current === 'STORM' ? 'storm' : isDaylightClock(state.clockMin) ? 'day' : 'night';
-    if (aKey !== lastAmbienceKey) {
-      lastAmbienceKey = aKey;
-      audio.setAmbience(aKey);
+    const mix = currentMix();
+    if (mix.key !== lastMixKey) {
+      lastMixKey = mix.key;
+      audio.setMix(mix);
+      // Entering an auto-thunder window (storm / heavy rain): first rumble soon, then a random cadence.
+      if (mix.thunder.auto) {
+        if (!thunderAutoOn) {
+          thunderAutoOn = true;
+          const f = mix.thunder.firstMs;
+          nextThunderAt = now + f[0] + Math.random() * Math.max(0, f[1] - f[0]);
+        }
+      } else {
+        thunderAutoOn = false;
+        nextThunderAt = 0;
+      }
+      document.documentElement.dataset.mood = mix.period;
+      document.documentElement.dataset.moodPiano = mix.piano;
+    }
+    if (state.status === 'playing' && !modalPaused) {
+      const cue = dawnCue(state.clockMin);
+      if (cue && cue.key !== lastDawnKey) {
+        lastDawnKey = cue.key;
+        audio.play(cue.name);
+      }
+      if (mix.thunder.auto && now >= nextThunderAt) {
+        const name = pickThunder(mix);
+        if (name) audio.play(name);
+        const g = mix.thunder.gapMs;
+        nextThunderAt = now + g[0] + Math.random() * Math.max(0, g[1] - g[0]);
+      }
     }
     const act = state.crisis && state.crisis.active;
     if (act) {
@@ -1811,6 +1900,14 @@ async function boot() {
     syncPlatformStats(true);
 
     buildUI();
+    // S15b: read-only debug handle for QA (audio cue history, current mix profile, event → audio bridge).
+    window.OUTPOST_DEBUG = Object.freeze({
+      audio: () => audio,
+      mix: () => (state ? currentMix() : null),
+      events: (list) => {
+        if (Array.isArray(list)) processEvents(list);
+      },
+    });
     booted = true;
     updateAll();
     if (state.status !== 'playing') showEndModal();

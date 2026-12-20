@@ -1,0 +1,141 @@
+/* styles/mood.css — S15b paint-only layer: transient dim overlay for REST / MEDITATE / STUDY.
+   Purely cosmetic feedback shown for ~2–3 s after the action fires (see wellbeingFx() in main.js).
+   No game state, no layout impact (position: fixed, pointer-events: none). Reduce-motion keeps a
+   short static dim with all animation/transition removed. */
+
+#mood-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130; /* above the shell, below #tutorial (140), #title (150), toasts (220) and modals (300) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+}
+#mood-overlay.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.32s ease, visibility 0s;
+}
+
+.mood-wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 72% 64% at 50% 48%, rgba(3, 5, 11, 0.7) 0%, rgba(2, 4, 9, 0.87) 60%, rgba(1, 2, 6, 0.95) 100%);
+}
+#mood-overlay.is-rest .mood-wash {
+  background:
+    radial-gradient(ellipse 72% 64% at 50% 48%, rgba(12, 36, 72, 0.72) 0%, rgba(3, 8, 18, 0.88) 60%, rgba(1, 2, 6, 0.95) 100%);
+}
+#mood-overlay.is-meditate .mood-wash {
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 48%, rgba(36, 28, 88, 0.7) 0%, rgba(4, 6, 17, 0.88) 62%, rgba(1, 2, 6, 0.95) 100%);
+}
+#mood-overlay.is-study .mood-wash {
+  background:
+    radial-gradient(ellipse 70% 62% at 50% 48%, rgba(62, 42, 12, 0.68) 0%, rgba(8, 7, 5, 0.88) 62%, rgba(2, 2, 4, 0.95) 100%);
+}
+
+.mood-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  max-width: min(560px, 80vw);
+  padding: 24px 40px 26px;
+  text-align: center;
+  border: 1px solid rgba(134, 236, 255, 0.22);
+  border-top-color: rgba(134, 236, 255, 0.42);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(7, 13, 28, 0.95), rgba(5, 9, 20, 0.9));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.62), 0 0 44px rgba(34, 211, 238, 0.12);
+  opacity: 0;
+}
+#mood-overlay.is-on .mood-card {
+  opacity: 1;
+  animation: mood-rise 0.9s ease-out both;
+}
+
+.mood-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.mood-title {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  color: var(--text);
+}
+.mood-sub {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* Accent per action */
+#mood-overlay.is-rest .mood-title { color: var(--cyan-2); text-shadow: 0 0 18px rgba(34, 211, 238, 0.45); }
+#mood-overlay.is-meditate .mood-title { color: #c9bcff; text-shadow: 0 0 18px rgba(167, 139, 250, 0.5); }
+#mood-overlay.is-study .mood-title { color: var(--amber-2); text-shadow: 0 0 18px rgba(255, 176, 32, 0.45); }
+#mood-overlay.is-meditate .mood-card { border-color: rgba(167, 139, 250, 0.28); border-top-color: rgba(167, 139, 250, 0.55); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.62), 0 0 46px rgba(167, 139, 250, 0.18); }
+#mood-overlay.is-study .mood-card { border-color: rgba(255, 179, 71, 0.24); border-top-color: rgba(255, 179, 71, 0.52); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.62), 0 0 44px rgba(255, 176, 32, 0.15); }
+
+/* Thin progress hairline that fills over the hold time (visualises the action's duration). */
+.mood-card::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  width: 0;
+  height: 1px;
+  transform: translateX(-50%);
+  background: currentColor;
+  opacity: 0.75;
+}
+#mood-overlay.is-rest .mood-card::after { background: var(--cyan-2); }
+#mood-overlay.is-meditate .mood-card::after { background: #c9bcff; }
+#mood-overlay.is-study .mood-card::after { background: var(--amber-2); }
+#mood-overlay.is-on.is-rest .mood-card::after { animation: mood-line-rest 2.8s linear both; }
+#mood-overlay.is-on.is-meditate .mood-card::after { animation: mood-line-meditate 2.4s linear both; }
+#mood-overlay.is-on.is-study .mood-card::after { animation: mood-line-study 2s linear both; }
+
+@keyframes mood-rise {
+  0% { opacity: 0; transform: translateY(10px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mood-line-rest { from { width: 0; } to { width: 64%; } }
+@keyframes mood-line-meditate { from { width: 0; } to { width: 50%; } }
+@keyframes mood-line-study { from { width: 0; } to { width: 58%; } }
+
+/* Reduce motion: short static dim — no transition, no keyframes, no blurred backdrop. */
+html[data-reduce-motion='on'] #mood-overlay,
+#mood-overlay[data-reduce='on'] {
+  transition: none;
+}
+html[data-reduce-motion='on'] #mood-overlay .mood-card,
+html[data-reduce-motion='on'] #mood-overlay .mood-card::after,
+#mood-overlay[data-reduce='on'] .mood-card,
+#mood-overlay[data-reduce='on'] .mood-card::after {
+  animation: none !important;
+  transform: none !important;
+  opacity: 1;
+}
+html[data-reduce-motion='on'] #mood-overlay .mood-card::after,
+#mood-overlay[data-reduce='on'] .mood-card::after {
+  width: 56%;
+}
+@media (prefers-reduced-motion: reduce) {
+  #mood-overlay { transition: none; }
+  #mood-overlay.is-on .mood-card { animation: none; opacity: 1; }
+  #mood-overlay.is-on .mood-card::after { animation: none; width: 56%; }
+}

@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="./styles/holo.css" />
     <link rel="stylesheet" href="./styles/title.css" />
     <link rel="stylesheet" href="./styles/tutorial.css" />
+    <link rel="stylesheet" href="./styles/mood.css" />
   </head>
   <body>
     <div id="app">
@@ -170,6 +171,16 @@
           <button class="btn btn-primary btn-sm" data-action="tutorial-next" data-b="tutNext"></button>
           <button class="btn btn-ghost btn-sm" data-action="tutorial-end" data-b="tutEnd"></button>
         </div>
+      </div>
+    </div>
+
+    <!-- S15b: transient dim overlay for REST / MEDITATE / STUDY (cosmetic only; fades by itself) -->
+    <div id="mood-overlay" class="mood-overlay" aria-hidden="true" data-reduce="off">
+      <i class="mood-wash" aria-hidden="true"></i>
+      <div class="mood-card">
+        <span class="mood-kicker" data-b="moodKicker"></span>
+        <b class="mood-title" data-b="moodTitle"></b>
+        <span class="mood-sub" data-b="moodSub"></span>
       </div>
     </div>
 

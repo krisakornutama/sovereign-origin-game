@@ -1106,6 +1106,43 @@ function paintCamStatic(c, w, h, P, sky, opt) {
  * and the selected camera mode (AUTO / DAY / NV / THERMAL).
  * Colours come from the Canvas Theme Bridge (T = CSS tokens, optionally passed in by warRoom.js).
  */
+// ── S15b: varied storm lightning (pure, deterministic, paint-only) ──────────
+// A 2.6 s cycle walks through four strike styles so storms don't repeat one flicker:
+//   0 fork    — jagged bolt + bright flash (classic cloud-to-ground)
+//   1 sheet   — broad soft flash across the sky, no bolt
+//   2 double  — two quick pulses with a faint fork
+//   3 distant — faint low flash moving along the horizon band
+// Returns { kind, alpha, bolt, x, cycle } while a flash is visible, or null between strikes.
+export const LIGHTNING_KINDS = ['fork', 'sheet', 'double', 'distant'];
+export function camLightning(t) {
+  const time = Number(t) || 0;
+  const period = 2.6;
+  const cycle = Math.floor(time / period);
+  const ph = time - cycle * period;
+  const kind = LIGHTNING_KINDS[((cycle % 4) + 4) % 4];
+  const seed = Math.sin(cycle * 12.9898 + 7.13) * 43758.5453;
+  const x = 0.18 + (seed - Math.floor(seed)) * 0.64;
+  let alpha = 0;
+  let bolt = false;
+  if (kind === 'fork') {
+    if (ph >= 0.05 && ph < 0.42) { alpha = ph < 0.13 ? 0.22 : ph < 0.21 ? 0.09 : 0.17; bolt = true; }
+  } else if (kind === 'sheet') {
+    if (ph >= 0.0 && ph < 0.55) {
+      const u = ph / 0.55;
+      alpha = 0.15 * Math.pow(Math.sin(Math.PI * u), 0.7);
+    }
+  } else if (kind === 'double') {
+    if (ph >= 0.1 && ph < 0.2) { alpha = 0.2; bolt = ph < 0.15; }
+    else if (ph >= 0.3 && ph < 0.45) { alpha = 0.13; bolt = false; }
+  } else if (ph >= 0.15 && ph < 0.6) {
+    alpha = 0.075 * Math.sin(Math.PI * ((ph - 0.15) / 0.45));
+    bolt = false;
+  }
+  if (alpha <= 0.001) return null;
+  return { kind, alpha, bolt, x, cycle };
+}
+
+/** CCTV procedural camera scene (see drawCctv). */
 export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
   const t0 = performance.now();
   const g = prepCanvas(canvas);
@@ -1429,24 +1466,52 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO') {
       ctx.lineTo(rx0 + (y + len) * slant, y + len);
       ctx.stroke();
     }
-    if (storm) {
-      const fl = Math.sin(t * 1.7) * Math.sin(t * 5.3);
-      if (fl > 0.9) {
-        ctx.fillStyle = withA(T.flash, 0.2);
-        ctx.fillRect(0, 0, w, h);
-        const bx = w * (0.2 + prand(Math.floor(t * 2.2)) * 0.6);
-        ctx.strokeStyle = withA(T.flash, 0.85);
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        let ly = 0;
-        let lx = bx;
-        ctx.moveTo(lx, ly);
-        while (ly < horizon * 0.9) {
-          lx += (prand(ly * 0.13 + bx) - 0.5) * w * 0.06;
-          ly += horizon * 0.12;
-          ctx.lineTo(lx, ly);
-        }
-        ctx.stroke();
+    const fl = rm ? null : camLightning(t); // S15b: four deterministic strike styles, one per ~2.6 s cycle
+    if (fl) {
+      ctx.fillStyle = withA(T.flash, fl.alpha);
+      ctx.fillRect(0, 0, w, h);
+      if (fl.kind === 'sheet') {
+        // Soft canopy glow instead of a bolt.
+        const g = ctx.createLinearGradient(0, 0, 0, horizon);
+        g.addColorStop(0, withA(T.flash, Math.min(0.5, fl.alpha * 2.6)));
+        g.addColorStop(1, withA(T.flash, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, horizon);
+      } else if (fl.kind === 'distant') {
+        // Low horizon flicker behind the treeline.
+        const g = ctx.createLinearGradient(0, horizon * 0.35, 0, horizon);
+        g.addColorStop(0, withA(T.flash, 0));
+        g.addColorStop(1, withA(T.flash, Math.min(0.4, fl.alpha * 3.4)));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, horizon * 0.35, w, horizon * 0.65);
+      }
+      if (fl.bolt) {
+        const bx = w * fl.x;
+        const flake = Math.floor(t * 2.2);
+        ctx.strokeStyle = withA(T.flash, fl.kind === 'double' ? 0.6 : 0.85);
+        ctx.lineWidth = fl.kind === 'double' ? 1.4 : 1.8;
+        const drawBolt = (x0, y0, x1, y1, depth) => {
+          ctx.beginPath();
+          let ly = y0;
+          let lx = x0;
+          ctx.moveTo(lx, ly);
+          const steps = 6;
+          while (ly < y1) {
+            lx += (prand(ly * 0.13 + x0 * 0.01 + flake) - 0.5) * (x1 - x0) * 0.6;
+            ly += (y1 - y0) / steps;
+            ctx.lineTo(Math.max(x0 - w * 0.06, Math.min(x0 + w * 0.06, lx)), ly);
+          }
+          ctx.stroke();
+          if (depth > 0) {
+            // One small fork branching off the main channel (varies per cycle).
+            const branchAt = 0.45 + prand(flake * 3.1 + x0) * 0.3;
+            const by = y0 + (y1 - y0) * branchAt;
+            const bx0 = x0 + (prand(flake * 1.7) - 0.5) * w * 0.02;
+            const dir = prand(flake * 5.3 + 1.1) > 0.5 ? 1 : -1;
+            drawBolt(bx0, by, x0 + dir * w * 0.09, by + (y1 - y0) * (0.2 + branchAt * 0.15), depth - 1);
+          }
+        };
+        drawBolt(bx, 0, bx, horizon * 0.9, 1);
       }
     }
   }

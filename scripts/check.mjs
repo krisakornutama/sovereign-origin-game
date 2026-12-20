@@ -115,6 +115,7 @@ const REQUIRED = [
   'styles/holo.css',
   'styles/title.css',
   'styles/tutorial.css',
+  'styles/mood.css',
   'src/ui/bootIntro.js',
   'src/ui/title.js',
   'tests/intro.test.mjs',

@@ -9,8 +9,10 @@ test('audio: all 6 sound groups are callable headless and ambience follows day/n
   const names = [
     'click', 'relay', 'info', 'warn', 'critical', 'siren', // UI + alert + crisis
     'rain', 'thunder', 'storm', // weather
+    'rainLight', 'rainHeavy', 'rainStorm', 'thunderDistant', 'thunderNear', 'thunderRoll', // S15b weather variants
     'backup', 'backupArpeggio', 'levelup', 'jobDone', 'fanfare', // system / progress
     'countdown', 'freezerSiren', // crisis warnings
+    'rooster', 'roosterFar', 'chickens', 'intrusionSiren', 'rest', 'meditate', 'study', // S15b cues + wellbeing SFX
     'ambienceDay', 'ambienceNight', 'ambienceStorm', // ambience bed
   ];
   for (const n of names) assert.doesNotThrow(() => a.play(n), `play(${n}) must not throw`);

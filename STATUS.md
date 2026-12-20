@@ -9,6 +9,12 @@
 2. งานที่ต้องทำต่อ (ตามที่ผู้ใช้สั่งโฟกัสเกม/กราฟิกก่อน): **ตรวจเกม/ภาพรวมรอบสุดท้าย ✅ (2026-12-19)** — ครบทุกแท็บ TH/EN, CYBER+Incident Zero, About, victory/defeat modal, title EN บน save; เจอ+แก้ป้ายพยากรณ์ EN ถูกตัดแล้ว; **เกม + กราฟิกฝั่งเกมสมบูรณ์**; งานถัดไป (Steam S3b installer + Steamworks live/Cloud → M4 store presence + S14 Store Kit & Trailer → M5 launch) อยู่นอกตัวเกม ต้องรอไฟเขียวผู้ใช้/ทรัพยากรภายนอก (ดูหัวข้อ "Next up" + `desktop/README.md`)
 3. รัน: `npm run dev` → http://localhost:5173 · `npm test` (160) · `npm run sim` · `npm run check` (404) · `npm run qa:title` / `qa:holo` / `qa:dataviz` / `qa:cam` / `qa:motion` / `qa:layout` / `qa:incident` / `qa:cyber` / `qa:s2` / `qa:s1` (ต้องเปิด dev server + มี Chrome) · `cd desktop && npm install && npm run smoke` (Electron; `SMOKE_RESULT ok:true`)
 
+## คิวใหม่ 2026-12-20 — S15 Season & Immersion (backlog จากคอมเมนต์ผู้เล่น)
+
+- เพิ่มไทม์ไลน์คอมเมนต์ผู้เล่น T1–T12 + backlog S15a–S15e ใน `QUEUE.md` (เสียงเปียโน/ไก่เช้ามืด/ไซเรน, mood SFX, rest/meditate/study FX, hover preview, cyber AI monitor + explainer, 5AM weather, ฝน/ฟ้าแลบสมจริง, AI payoff, camera events/เงา/แสงไฟ, achievement medals, decision consequences, night easter eggs, Day 27 challenge)
+- ลำดับ implement: S15a feedback fixes → S15b audio/mood → S15c camera/night → S15d directives/challenge → S15e cyber AI; งานภาพ/เสียงต้องรักษา sim เดิม, งาน challenge เป็น opt-in
+- สถานะ: เริ่ม implement ต่อทันทีหลัง commit เอกสารนี้
+
 ## สิ่งที่ทำเสร็จแล้ว
 
 - [x] สร้าง GitHub repo ใหม่ `krisakornutama/sovereign-origin-game` (public, AGPL-3.0-only) + GitHub Actions `pages.yml` (test → check → deploy Pages)

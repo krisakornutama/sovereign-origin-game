@@ -46,6 +46,46 @@
 
 ---
 
+## คิวงาน S15 — Season & Immersion (2026-12-20)
+
+> **ที่มา:** คอมเมนต์ผู้เล่นรอบ 2026-12-20 หลังเล่นถึง Day 27 (Normal / 4X) — สรุปเป็น backlog เดียวพร้อมไทม์ไลน์ด้านล่าง
+> **เป้าหมาย:** เกมต้องมีชีวิตขึ้น (เสียง/ภาพ/กล้อง/กลางคืน), อธิบายระบบให้เข้าใจ, ให้รางวัลกับคิว AI ชัดเจน, และเพิ่มความกดดัน/การตัดสินใจหลัง Day 20 โดยไม่ทำให้ผู้เล่นใหม่หลงทาง
+> **ข้อจำกัดที่ยังคงอยู่:** vanilla ES Modules, runtime 0 dependency, ไม่มี raster ในเกม, TH/EN ผ่าน `t()`, reduce-motion หยุดทุก animation/particle, ไม่แตะ save key เดิม; งานภาพ/เสียงต้องไม่เปลี่ยน logic/สมดุล/state shape ของเกมหลัก (งาน challenge ที่เพิ่มใหม่ต้องเป็น opt-in และมี test ของตัวเอง)
+
+### ไทม์ไลน์คอมเมนต์ผู้เล่น → งาน (2026-12-20)
+
+| # | คอมเมนต์ผู้เล่น (สรุปจากรอบ feedback 2026-12-20) | ความหมาย/ปัญหาที่พบ | งานในคิว | สถานะ |
+|---|---|---|---|---|
+| T1 | "เล่นถึง Day 27 โหมด Normal 4X แล้วเริ่มน่าเบื่อ ไม่มีความกดดัน" | หลังผ่านช่วงแรก เกมไม่มีเป้าหมายใหม่ ระบบเดิมซ้ำ | S15d — Directives/สัญญาภายในฐาน + แรงกดดันตามวัน (opt-in) | ⬜ |
+| T2 | "อยากได้เสียงเปียโนผ่อนคลายเป็นบรรยากาศ + ไก่ขันตอนเช้ามืด + ไซเรนตอนมีคนบุกรุก" | ambience เดิมเป็น hum เดียว ไม่มีเอกลักษณ์/เหตุการณ์ | S15b — Piano ambience, dawn chickens 05:00–06:30, intrusion siren | ⬜ |
+| T3 | "เสียง SFX ควรเปลี่ยนตามอารมณ์/ช่วงเวลา และตอนพัก/นั่งสมาธิ/อ่านหนังสือต้องมีเสียงกับภาพหรี่ลง" | ตอน REST/MEDITATE/STUDY ไม่มี feedback ทางเสียง/ภาพ | S15b — Mood-based SFX + rest/meditate/study SFX + dim overlay | ⬜ |
+| T4 | "ปุ่ม REST/MEDITATE/STUDY ควรมี ghost bar/tooltip บอกเวลาและค่า stress/ stamina ที่จะเปลี่ยนก่อนกด" | ผู้เล่นเดาไม่ออกว่ากดแล้วเสียเวลาเท่าไร ได้/เสียอะไร | S15a — Hover/focus preview bar + tooltip เวลา/ผลต่าง | ⬜ |
+| T5 | "AI ควรมีโหมด auto/manual และช่วย monitor ไซเบอร์; แจ้งเตือน Telegram ว่าโดนโจมตีสำเร็จทั้งที่ไม่ได้ทำอะไร ต้องอธิบายให้เข้าใจ" | ผู้เล่นงงว่าทำไมโดนโจมตีและควรทำอะไรต่อ | S15a — Breach explainer (ทำไมทะลุ + ชั้นไหนเปิด/ปิด + ควรแก้อย่างไร) + S15e — Cyber AI monitor | ⬜ |
+| T6 | "เวลา 05:00 ป้ายอากาศไม่ตรงกัน" | ช่วงก่อน 06:00 day counter ขึ้นวันใหม่แล้ว แต่ forecast เริ่มพรุ่งนี้ ข้ามวันปัจจุบัน | S15a — Daybreak forecast + NOW chip + test | ⬜ |
+| T7 | "ฝน/ฟ้าแลบ/ฟ้าร้องควรสมจริงและหลากหลาย" | ฝน/thunder เดิมเป็น noise ซ้ำ ๆ | S15b — Rain layers, random distant/near thunder, lightning variety | ⬜ |
+| T8 | "คิว AI ต้องมีผลตอบแทนที่มองเห็นได้ชัด" | งาน AI จบแล้วผลลัพธ์จมอยู่ใน log | S15a — Reward preview ในคิว + last-job payoff banner + ปุ่มใช้ผลทันที | ⬜ |
+| T9 | "กล้องควรมีคนเดินผ่าน/ผู้มาเยือน/ผู้บุกรุก/ผู้สังเกตการณ์ และเงาคนขยับได้; เลือกเปิดไฟแล้วต้องเห็นแสงจริง" | CAM-01 มีแค่เป้าหมายนิ่ง/ฝูงสัตว์ | S15c — Deterministic camera events + moving shadows + floodlight reveal | ⬜ |
+| T10 | "ความสำเร็จควรมีดาว/เหรียญและเสียงแฟนแฟร์" | toast ธรรมดา ไม่รู้สึกว่าภาคภูมิใจ | S15a — Tier medal/stars + fanfare + toast medal | ⬜ |
+| T11 | "การตัดสินใจต้องมีผลกระทบที่จับต้องได้ ไม่ใช่แค่ข้อความ" | ตัวเลือกวิกฤต/นโยบายบางครั้งรู้สึกไม่ต่างกัน | S15d — ผลลัพธ์ทันที/ต่อเนื่องของ directive + crisis choice สรุปผลใน alert | ⬜ |
+| T12 | "กลางคืนควรมีเงาลึกลับ/อีสเตอร์เอ้กให้ค้นหา" | กลางคืนเงียบและซ้ำ | S15c — Night silhouettes / rare events (pure visual + camera log) | ⬜ |
+
+### Backlog แบ่งเป็น sprint
+
+- [ ] **S15a — Feedback fixes (P0, เร็ว):** daybreak/05:00 forecast fix + `NOW` chip; ghost preview bars/tooltip REST/MEDITATE/STUDY; cyber breach explainer + AI monitor; AI queue reward preview + payoff banner; achievement medal/stars + fanfare sound; unit tests + QA
+- [ ] **S15b — Audio & mood (P1):** piano ambience (procedural, เบา ๆ ตามช่วงเวลา), dawn chickens, intrusion siren, rest/meditate/study SFX, mood-aware mix (day/night/storm/stress), varied rain/thunder/lightning, screen dimming สำหรับ REST/MEDITATE + reduce-motion; audio tests + QA screenshots
+- [ ] **S15c — Camera & night (P1):** CAM-01 event engine (passerby / visitor / observer / intruder), moving intruder shadow, floodlight cones เมื่อ LIGHTS on (เห็นเงาจริง), night easter eggs (เช่นเงาที่แนวต้นไม้/แสงในโรงเรือนร้าง) + camera event ticker; visual-only ไม่แตะ state logic; tests/QA
+- [ ] **S15d — Challenge & consequences (P1):** ระบบ `directives` (สัญญา/เป้าหมายในฐาน) เริ่มหลัง Day 10 และถี่ขึ้นหลัง Day 20 — รับ/ปฏิเสธ, สำเร็จได้รางวัลจริง, ล้มเหลวเสียจริง (stress/อาหาร/ชื่อเสียง), มีผลสรุปใน feed; เพิ่ม crisis choice consequences ให้เห็นตัวเลขทันที; sim เดิมต้องไม่ขยับถ้าไม่รับ directive
+- [ ] **S15e — Cyber AI monitor (P2):** โหมด AUTO/MANUAL สำหรับแนวป้องกัน (AUTO = AI เสนอ/เปิดชั้นที่ปิดให้อัตโนมัติหลังพ้น incident + แจ้งเตือนเป็นภาษาคน), บันทึกการตัดสินใจของ AI, ปุ่ม override; ต้องทดสอบว่า default (manual/full defense) ไม่เปลี่ยน sim
+
+### เกณฑ์ตรวจรับ S15
+
+- `npm test` / `npm run check` / `npm run sim` ผ่าน; ถ้าไม่ใช่ S15d ตัวเลข sim ต้องเท่าเดิมทุกตัว
+- QA ที่เกี่ยวข้อง (`qa:layout`, `qa:holo`, `qa:cam`, `qa:title`, `qa:s2`, `qa:data...`) ผ่าน `errors: []`; ตรวจ screenshot ด้วยตา
+- reduce-motion ปิด animation/particle/เสียงพื้นหลังที่เพิ่มใหม่ตามสมควร (เสียงยังเล่นได้แต่ไม่ loop ถ้าปิด ambience)
+- อัปเดต `QUEUE.md`/`STATUS.md`/`DEVLOG.md` + push ทุก phase
+
+---
+
 ## งานด่วน — Next up สำหรับ agent คนถัดไป
 
 > อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `docs/steam/STEAM_PLAN.md` → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในส่วนที่ยังไม่ ✅

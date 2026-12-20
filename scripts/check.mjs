@@ -76,6 +76,7 @@ const REQUIRED = [
   'src/ops.js',
   'src/audio.js',
   'src/camera.js',
+  'src/directives.js',
   'src/i18n.js',
   'src/store.js',
   'src/seed.js',
@@ -340,6 +341,15 @@ families.push(
   ['cyber.defenseEffect', cyberSpec.CYBER_DEFENSES],
   ['cyber.preset', cyberSpec.CYBER_PRESET_IDS]
 );
+// S15d: Base Directives — every directive id needs name + goal keys, every effect key needs a label.
+const directivesSpec = await import('../src/directives.js');
+families.push(
+  ['directive.result', ['completed', 'failed', 'declined', 'expired']],
+  ['fx', ['xp', 'hp', 'stress', 'stamina', 'focus', 'kcalDry', 'kcalFresh', 'feedKg', 'batterySoc', 'batteryTemp', 'freezerTemp',
+    'relays_off', 'override_on', 'cool_boost', 'container_ok', 'container_restore', 'charge_throttle', 'relay_on', 'sensor_fixed',
+    'diet', 'plot_isolated', 'compost_used', 'plot_burned']]
+);
+for (const d of directivesSpec.DIRECTIVE_DEFS) families.push([`directive.${d.id}`, ['name', 'goal']]);
 for (const k of relayKeys) families.push(['energy.relay', [k]], ['energy.relaySub', [k]]);
 // Rule names: `ruleName(id)` looks up `rule.<id>.name` for every seed rule.
 const RULE_IDS = seed.automationRules.map((r) => r.id);

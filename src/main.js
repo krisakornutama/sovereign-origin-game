@@ -4,7 +4,7 @@
 import { loadSeed } from './seed.js';
 import { loadRaw, saveState, clearSave } from './store.js';
 import { createInitialState, hydrateState, summarizeRun } from './state.js';
-import { setLang, t, hasKey, cyberEffectText } from './i18n.js';
+import { setLang, t, hasKey, cyberEffectText, effectListText, directiveName } from './i18n.js';
 import {
   stepMinute,
   toggleRelay,
@@ -25,6 +25,7 @@ import { addRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
+import { acceptDirective, declineDirective } from './directives.js';
 import { runRestoreDrill } from './ops.js';
 import {
   CYBER_DEFENSES,
@@ -480,6 +481,20 @@ function processEvents(events) {
       case 'relay':
         audio.play('relay');
         break;
+      // S15d: opt-in Base Directives — offer / accepted / declined / expired / completed / failed.
+      case 'directive': {
+        if (ev.kind === 'offer') {
+          audio.play('info');
+          if (shell) shell.toast(t('toast.directive_offer'), 'info', 5200);
+        } else if (ev.kind === 'completed') {
+          audio.play('fanfare');
+          if (shell) shell.toast(t('toast.directive_done', { directive: directiveName(ev.defId), gains: effectListText(ev.gains) || '—' }), 'info', 5200);
+        } else if (ev.kind === 'failed') {
+          audio.play('warn');
+          if (shell) shell.toast(t('toast.directive_failed', { directive: directiveName(ev.defId), losses: effectListText(ev.losses) || '—' }), 'warn', 5200);
+        }
+        break;
+      }
       case 'sound':
         audio.play(ev.name);
         break;
@@ -1195,6 +1210,29 @@ const actions = {
     }
     audio.play('click');
     processEvents(res.events);
+    // S15d: show the numeric consequences of the choice right away (same list stored in the alert/log).
+    const logEntry = state.crisis && state.crisis.log && state.crisis.log[0];
+    const fxTxt = effectListText(logEntry && logEntry.effects);
+    if (fxTxt && shell) shell.toast(t('toast.crisis_effects', { effects: fxTxt }), 'info', 5200);
+    dirty = true;
+    saveNow();
+  },
+  // ── S15d: Base Directives (opt-in contracts) ─────────────────────────────────
+  directiveAccept() {
+    if (!state || state.status !== 'playing') return;
+    const res = acceptDirective(state, seed);
+    processEvents(res.events);
+    if (!res.ok && shell) shell.toast(t('toast.directive_none'), 'warn');
+    audio.play(res.ok ? 'click' : 'warn');
+    dirty = true;
+    saveNow();
+  },
+  directiveDecline() {
+    if (!state || state.status !== 'playing') return;
+    const res = declineDirective(state, seed);
+    processEvents(res.events);
+    if (!res.ok && shell) shell.toast(t('toast.directive_none'), 'warn');
+    audio.play(res.ok ? 'click' : 'warn');
     dirty = true;
     saveNow();
   },
@@ -1522,6 +1560,12 @@ function dispatchClick(action, el) {
       break;
     case 'crisis-choice':
       actions.crisisChoice(el.dataset.id);
+      break;
+    case 'directive-accept':
+      actions.directiveAccept();
+      break;
+    case 'directive-decline':
+      actions.directiveDecline();
       break;
     case 'confirm-pending':
       actions.confirmPending();

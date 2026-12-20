@@ -397,6 +397,74 @@ const DICT = {
   'war.cam.ticker.empty': ['ไม่มีเหตุการณ์ในช่วง 2 วันที่ผ่านมา', 'No camera events in the last 2 days'],
   'war.cam.ticker.live': ['กำลังเห็น', 'LIVE'],
   'war.cam.intruder.toast': ['CAM-01 เห็นคนบุกรุกที่แปลงปลูก — ไซเรนเตือนดังขึ้น', 'CAM-01 spotted an intruder in the crop beds — intrusion siren sounding'],
+  // S15d: Base Directives (opt-in contracts) + numeric effect summaries
+  'directive.title': ['สัญญาฐาน', 'BASE DIRECTIVES'],
+  'directive.sub': ['สัญญาเสริมแบบเลือกเอง — รับแล้วมีกำหนดส่ง รางวัล และบทลงโทษจริง', 'Optional contracts — accept for real rewards, or decline with no cost'],
+  'directive.chip.offer': ['ข้อเสนอใหม่', 'NEW'],
+  'directive.chip.active': ['กำลังทำ', 'ACTIVE'],
+  'directive.chip.idle': ['ว่าง', 'IDLE'],
+  'directive.idle': ['ยังไม่มีข้อเสนอ — ข้อเสนอถัดไป Day {day}', 'No offer yet — next offer Day {day}'],
+  'directive.offerLeft': ['รอคำตอบอีก {m} นาที', 'Awaiting answer · {m}m left'],
+  'directive.remaining': ['เหลือ {d} วัน {h} ชม.', '{d}d {h}h left'],
+  'directive.reward': ['รางวัล', 'Reward'],
+  'directive.penalty': ['บทลงโทษ', 'Penalty'],
+  'directive.accept': ['รับสัญญา', 'ACCEPT'],
+  'directive.decline': ['ปฏิเสธ', 'DECLINE'],
+  'directive.progress': ['ความคืบหน้า', 'Progress'],
+  'directive.result.completed': ['สำเร็จ', 'COMPLETED'],
+  'directive.result.failed': ['ล้มเหลว', 'FAILED'],
+  'directive.result.declined': ['ปฏิเสธแล้ว', 'DECLINED'],
+  'directive.result.expired': ['หมดอายุ', 'EXPIRED'],
+  'directive.lastResult': ['ผลล่าสุด: {name} — {result}', 'Last result: {name} — {result}'],
+  'directive.stockpile.name': ['สำรองอาหาร', 'STOCKPILE'],
+  'directive.stockpile.goal': ['สะสมอาหารเพิ่ม +{target} kcal ภายใน {days} วัน', 'Grow food stores by +{target} kcal within {days} days'],
+  'directive.blackout_free.name': ['คืนที่ไม่มีไฟดับ', 'BLACKOUT-FREE'],
+  'directive.blackout_free.goal': ['ห้ามไฟดับเลยตลอด {days} วัน', 'Zero blackouts for {days} days'],
+  'directive.steady_hands.name': ['มือที่มั่นคง', 'STEADY HANDS'],
+  'directive.steady_hands.goal': ['คุมความเครียดไม่เกิน {target} ตลอด {days} วัน', 'Keep stress at or below {target} for {days} days'],
+  'directive.cyber_shield.name': ['โล่ไซเบอร์', 'CYBER SHIELD'],
+  'directive.cyber_shield.goal': ['ห้ามมีไซเบอร์ทะลุเลยตลอด {days} วัน', 'Zero cyber breaches for {days} days'],
+  'directive.field_drill.name': ['ซ้อมกู้คืนระบบ', 'FIELD DRILL'],
+  'directive.field_drill.goal': ['ซ้อมกู้คืนระบบ (Restore Drill) {target} ครั้งภายใน {days} วัน', 'Run {target} restore drill(s) within {days} days'],
+  'directive.prog.food_delta': ['{cur} / {target} kcal', '{cur} / {target} kcal'],
+  'directive.prog.stress_cap': ['เครียด {cur} / ไม่เกิน {target}', 'Stress {cur} / ≤ {target}'],
+  'directive.prog.count': ['{cur} / {target}', '{cur} / {target}'],
+  'directive.prog.clear': ['ไม่พบเหตุ — ผ่านฉลุย', 'Nothing happened — on track'],
+  'directive.prog.breached': ['พลาดแล้ว: {cur} ครั้ง', 'Breached: {cur} time(s)'],
+  'alert.directive_accepted': ['รับสัญญา: {directive} — กำหนดส่ง Day {day}', 'Accepted directive: {directive} — due Day {day}'],
+  'alert.directive_declined': ['ปฏิเสธสัญญา: {directive}', 'Declined directive: {directive}'],
+  'alert.directive_done': ['ทำสัญญาสำเร็จ: {directive} — รับ {gains}', 'Directive completed: {directive} — earned {gains}'],
+  'alert.directive_failed': ['สัญญาล้มเหลว: {directive} — เสีย {losses}', 'Directive failed: {directive} — lost {losses}'],
+  'toast.directive_offer': ['มีข้อเสนอสัญญาใหม่ — เปิดแท็บ COMMAND เพื่อรับหรือปฏิเสธ', 'New directive offer — open COMMAND to accept or decline'],
+  'toast.directive_none': ['ไม่มีข้อเสนอสัญญาให้ตอบรับตอนนี้', 'No directive offer to respond to right now'],
+  'toast.directive_done': ['ทำสัญญาสำเร็จ: {directive} — {gains}', 'Directive complete: {directive} — {gains}'],
+  'toast.directive_failed': ['สัญญาล้มเหลว: {directive} — {losses}', 'Directive failed: {directive} — {losses}'],
+  'toast.crisis_effects': ['ผลลัพธ์: {effects}', 'Effects: {effects}'],
+  // S15d: numeric effect labels (crisis choices + directive rewards/penalties)
+  'fx.xp': ['{v} XP', '{v} XP'],
+  'fx.hp': ['HP {v}', 'HP {v}'],
+  'fx.stress': ['ความเครียด {v}', 'stress {v}'],
+  'fx.stamina': ['Stamina {v}', 'Stamina {v}'],
+  'fx.focus': ['Focus {v}', 'Focus {v}'],
+  'fx.kcalDry': ['อาหารแห้ง {v} kcal', 'dry stores {v} kcal'],
+  'fx.kcalFresh': ['อาหารสด {v} kcal', 'fresh food {v} kcal'],
+  'fx.feedKg': ['อาหารไก่ {v} กก.', 'chicken feed {v} kg'],
+  'fx.batterySoc': ['แบตเตอรี่ {v}%', 'battery {v}%'],
+  'fx.batteryTemp': ['อุณหภูมิแบต {v}°C', 'battery temp {v}°C'],
+  'fx.freezerTemp': ['ตู้แช่ {v}°C', 'freezer {v}°C'],
+  'fx.relays_off': ['ปิด {keys} {min} นาที', '{keys} off for {min}m'],
+  'fx.override_on': ['สลับเป็น MANUAL override', 'Switched to MANUAL override'],
+  'fx.cool_boost': ['เร่งระบายความร้อน {min} นาที', 'Cooling boost {min}m'],
+  'fx.container_ok': ['{name} กลับมาปกติทันที', '{name} restored immediately'],
+  'fx.container_restore': ['{name} ฟื้นใน {min} นาที', '{name} recovers in {min}m'],
+  'fx.container_restore_slow': ['{name} ฟื้นใน {min} นาที (ช้าเพราะร่างกายไม่พร้อม)', '{name} recovers in {min}m (slowed by impairment)'],
+  'fx.charge_throttle': ['จำกัดการชาร์จ {min} นาที', 'Charge throttled {min}m'],
+  'fx.relay_on': ['เปิด {key} {min} นาที', '{key} on for {min}m'],
+  'fx.sensor_fixed': ['สอบเทียบเซนเซอร์ใหม่ทันที', 'Sensors recalibrated immediately'],
+  'fx.diet': ['ลดการบริโภค {pct}% นาน {days} วัน', 'Rations −{pct}% for {days} days'],
+  'fx.plot_isolated': ['แยกแปลงที่ติดเชื้อ — สุขภาพแปลงลดลง', 'Infected bed isolated — plot health reduced'],
+  'fx.compost_used': ['ใช้ปุ๋ยหมักที่พร้อมแล้ว — NPK +10, สุขภาพ +8', 'Used ready compost — NPK +10, health +8'],
+  'fx.plot_burned': ['เผาแปลงทิ้ง — กลับเป็นแปลงว่าง', 'Burned the bed — returned to fallow'],
   'war.cctv.modeCrisis.storm_outage': ['ALERT · STORM OUTAGE · LOW LIGHT', 'ALERT · STORM OUTAGE · LOW LIGHT'],
   'war.cctv.modeCrisis.thermal_spike': ['ALERT · THERMAL SPIKE · HEAT HAZE', 'ALERT · THERMAL SPIKE · HEAT HAZE'],
   'war.cctv.modeCrisis.service_crash': ['ALERT · SERVICE CRASH · SIGNAL DEGRADED', 'ALERT · SERVICE CRASH · SIGNAL DEGRADED'],
@@ -666,8 +734,8 @@ const DICT = {
   'alert.studied': ['ฝึกทักษะ {skill} +16%', 'Studied {skill} +16%'],
   'activity.studied': ['ฝึกทักษะ {skill} +{pct}% → LV {lv}', 'Studied {skill} +{pct}% → LV {lv}'],
   'alert.crisis_start': ['วิกฤต: {event} — ต้องตัดสินใจ', 'Crisis: {event} — decision required'],
-  'alert.crisis_resolved': ['จัดการวิกฤต {event} แล้ว — {choice}', 'Crisis resolved: {event} — {choice}'],
-  'alert.crisis_timeout': ['วิกฤต {event} หมดเวลา — ใช้แผนสำรอง: {choice}', 'Crisis {event} timed out — fallback: {choice}'],
+  'alert.crisis_resolved': ['จัดการวิกฤต {event} แล้ว — {choice} · {effects}', 'Crisis resolved: {event} — {choice} · {effects}'],
+  'alert.crisis_timeout': ['วิกฤต {event} หมดเวลา — ใช้แผนสำรอง: {choice} · {effects}', 'Crisis {event} timed out — fallback: {choice} · {effects}'],
 
   // ── End-game modal ─────────────────────────────────────────────
   'defeat.STARVATION': ['อดอาหาร — แคลอรีหมดติดต่อกัน 24 ชม.', 'STARVATION — zero calories for 24 straight hours'],
@@ -1114,7 +1182,12 @@ export function alertText(alert, state) {
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);
     const chName = p.choice && hasKey(`crisis.${p.event}.choice.${p.choice}`) ? t(`crisis.${p.event}.choice.${p.choice}`) : (p.choice || '');
-    return t(key, { ...p, event: evName, choice: chName });
+    const fx = effectListText(p.effects);
+    return t(key, { ...p, event: evName, choice: chName, effects: fx || '—' });
+  }
+  if (typeof key === 'string' && key.startsWith('alert.directive_')) {
+    const dir = directiveName(p.directive);
+    return t(key, { ...p, directive: dir, gains: effectListText(p.gains) || '—', losses: effectListText(p.losses) || '—' });
   }
   if (p.job && hasKey(`ai.queue.${p.job}`)) {
     return t(key, { ...p, job: t(`ai.queue.${p.job}`) });
@@ -1138,6 +1211,58 @@ const CYBER_EFFECT_KEYS = {
   command: 'cyber.effect.command',
   flood: 'cyber.effect.flood',
 };
+
+/** Localized name of a directive id (`directive.<id>.name`). */
+export function directiveName(id) {
+  const k = `directive.${id}.name`;
+  return hasKey(k) ? t(k) : String(id || '');
+}
+
+/** Signed number for effect summaries: +120 / −8 / 0. */
+function signedNum(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '0';
+  const abs = Math.abs(n);
+  const body = Number.isInteger(abs) ? fmtNum(abs) : fmtNum(abs, 1);
+  return n > 0 ? `+${body}` : n < 0 ? `−${body}` : '0';
+}
+
+const EFFECT_KEYS = new Set(['xp', 'hp', 'stress', 'stamina', 'focus', 'kcalDry', 'kcalFresh', 'feedKg', 'batterySoc', 'batteryTemp', 'freezerTemp']);
+const EFFECT_CODES = new Set([
+  'relays_off', 'override_on', 'cool_boost', 'container_ok', 'container_restore', 'charge_throttle',
+  'relay_on', 'sensor_fixed', 'diet', 'plot_isolated', 'compost_used', 'plot_burned',
+]);
+
+/**
+ * One localized effect record → sentence fragment.
+ *   { k: 'stress', v: +8 }                       numeric deltas (crisis choices, directive rewards/penalties)
+ *   { code: 'relays_off', keys: [...], min: 180 } structural consequences
+ */
+export function effectText(e) {
+  if (!e || typeof e !== 'object') return '';
+  if (e.k) {
+    if (!EFFECT_KEYS.has(e.k) || !hasKey(`fx.${e.k}`)) return '';
+    return t(`fx.${e.k}`, { v: signedNum(e.v) });
+  }
+  const code = e.code;
+  if (!code || !EFFECT_CODES.has(code) || !hasKey(`fx.${code}`)) return '';
+  if (code === 'relays_off') {
+    const keys = Array.isArray(e.keys) ? e.keys.map((k) => targetLabel(k)).join(' + ') : '';
+    return t('fx.relays_off', { keys, min: e.min });
+  }
+  if (code === 'relay_on') return t('fx.relay_on', { key: targetLabel(e.key), min: e.min });
+  if (code === 'container_restore') return t(e.slow ? 'fx.container_restore_slow' : 'fx.container_restore', { name: e.name, min: e.min });
+  if (code === 'container_ok') return t('fx.container_ok', { name: e.name });
+  if (code === 'diet') return t('fx.diet', { pct: e.pct, days: e.days });
+  if (code === 'cool_boost' || code === 'charge_throttle') return t(`fx.${code}`, { min: e.min });
+  return t(`fx.${code}`);
+}
+
+/** Join a list of effect records into one localized line (or '' when empty). */
+export function effectListText(list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  return list.map(effectText).filter(Boolean).join(' · ');
+}
 
 export function cyberEffectText(effect) {
   if (!effect || typeof effect !== 'object') return '';

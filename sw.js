@@ -28,6 +28,7 @@ const PRECACHE = [
   './src/camera.js',
   './src/cyber.js',
   './src/cyberImpact.js',
+  './src/directives.js',
   './src/events.js',
   './src/gamepad.js',
   './src/incidentZero.js',

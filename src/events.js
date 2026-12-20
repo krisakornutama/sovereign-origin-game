@@ -319,7 +319,43 @@ export function choiceAvailability(state, active, choiceId) {
   return { ok: true, reason: null };
 }
 
-function applyChoice(state, seed, ev, active, choice, events) {
+// ── S15d: numeric consequence tracking for crisis choices ────────────────────
+// Snapshot the operator / stock / thermal numbers before applyChoice, diff after, and merge
+// with explicit structural notes pushed by applyChoice. The result is stored on the crisis log
+// entry and on the resolved alert so the player sees real numbers ("−8 stamina · +6 stress").
+const FX_TRACKED = [
+  ['hp', (s) => s.operator.hp],
+  ['stress', (s) => s.operator.stress],
+  ['stamina', (s) => s.operator.stamina],
+  ['focus', (s) => s.operator.focus],
+  ['xp', (s) => s.operator.xp],
+  ['kcalDry', (s) => s.food.kcalDry],
+  ['kcalFresh', (s) => s.food.kcalFresh],
+  ['feedKg', (s) => s.farm.livestock.feedKg],
+  ['batterySoc', (s) => s.energy.battery.soc],
+  ['batteryTemp', (s) => s.energy.battery.tempC],
+  ['freezerTemp', (s) => s.freezer.tempC],
+];
+
+function snapshotFx(state) {
+  const out = {};
+  for (const [k, fn] of FX_TRACKED) out[k] = Number(fn(state)) || 0;
+  return out;
+}
+
+function diffFx(before, state) {
+  const out = [];
+  for (const [k, fn] of FX_TRACKED) {
+    const a = Number(fn(state)) || 0;
+    let d = a - before[k];
+    if (!d) continue;
+    d = k === 'xp' || k === 'kcalDry' || k === 'kcalFresh' ? Math.round(d) : Math.round(d * 10) / 10;
+    if (d) out.push({ k, v: d });
+  }
+  return out;
+}
+
+function applyChoice(state, seed, ev, active, choice, events, notes = []) {
   const clock = state.clockMin;
   const C = state.crisis;
   const impaired = isOperationallyImpaired(state);
@@ -328,8 +364,10 @@ function applyChoice(state, seed, ev, active, choice, events) {
   if (ev.id === 'storm_outage') {
     if (choice === 'shed') {
       for (const key of ['AI_NODE', 'LIGHTS', 'WATER_PUMP']) pushRestore(state, key, 180);
+      notes.push({ code: 'relays_off', keys: ['AI_NODE', 'LIGHTS', 'WATER_PUMP'], min: 180 });
     } else if (choice === 'override') {
       state.energy.inverter.manualOverride = true;
+      notes.push({ code: 'override_on' });
       pushAlert(state, events, {
         key: `OVERRIDE_ON:${clock}`,
         severity: 'warn',
@@ -346,6 +384,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
   if (ev.id === 'thermal_spike') {
     if (choice === 'cool') {
       C.effects.coolBoostUntil = clock + 180;
+      notes.push({ code: 'cool_boost', min: 180 });
     } else if (choice === 'vent') {
       state.freezer.tempC = clamp(state.freezer.tempC - 2, -2, 45);
       state.energy.battery.tempC = clamp(state.energy.battery.tempC - 2, 5, 70);
@@ -361,10 +400,13 @@ function applyChoice(state, seed, ev, active, choice, events) {
       if (c) c.status = 'OK';
       C.effects.containerRestore = C.effects.containerRestore.filter((e) => e.name !== name);
       addOperatorXp(state, 10, events);
+      notes.push({ code: 'container_ok', name });
       return;
     }
     const base = choice === 'restart' ? 45 : 90; // manual repair is slower but always available
-    scheduleContainerRestore(state, name, Math.round(base * mul));
+    const mins = Math.round(base * mul);
+    scheduleContainerRestore(state, name, mins);
+    notes.push({ code: 'container_restore', name, min: mins, slow: mul > 1 });
     if (choice === 'restart') {
       state.operator.stress = clamp(state.operator.stress + 3, 0, 100);
     } else {
@@ -378,9 +420,11 @@ function applyChoice(state, seed, ev, active, choice, events) {
   if (ev.id === 'battery_thermal') {
     if (choice === 'shed') {
       for (const key of ['AI_NODE', 'WATER_PUMP', 'LIGHTS']) pushRestore(state, key, 180);
+      notes.push({ code: 'relays_off', keys: ['AI_NODE', 'WATER_PUMP', 'LIGHTS'], min: 180 });
     } else if (choice === 'shade') {
       C.effects.chargeThrottleUntil = clock + 240;
       state.energy.battery.tempC = clamp(state.energy.battery.tempC - 2, 5, 70);
+      notes.push({ code: 'charge_throttle', min: 240 });
     }
     return;
   }
@@ -388,9 +432,11 @@ function applyChoice(state, seed, ev, active, choice, events) {
   if (ev.id === 'perimeter_breach') {
     if (choice === 'lights') {
       scheduleRelay(state, 'LIGHTS', true, 240);
+      notes.push({ code: 'relay_on', key: 'LIGHTS', min: 240 });
     } else if (choice === 'cameras') {
       scheduleRelay(state, 'CAMERAS', true, 240);
       state.operator.stamina = clamp(state.operator.stamina - 1, 0, 100);
+      notes.push({ code: 'relay_on', key: 'CAMERAS', min: 240 });
     }
     return;
   }
@@ -400,6 +446,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
       C.effects.sensorDriftUntil = 0;
       state.operator.stamina = clamp(state.operator.stamina - 2, 0, 100);
       addOperatorXp(state, 8, events);
+      notes.push({ code: 'sensor_fixed' });
     }
     return;
   }
@@ -414,6 +461,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
         state.food.dailyBurnKcal = Math.round(state.food.dailyBurnKcal * 0.85);
       }
       state.operator.stress = clamp(state.operator.stress + 4, 0, 100);
+      notes.push({ code: 'diet', pct: 15, days: 7 });
     } else if (choice === 'trade') {
       const L = state.farm.livestock;
       state.food.kcalDry = Math.max(0, state.food.kcalDry - 2000);
@@ -432,6 +480,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
     if (choice === 'isolate') {
       if (plot && !plot.dead) plot.health = clamp(plot.health - 6, 0, 100);
       state.operator.stamina = clamp(state.operator.stamina - 3, 0, 100);
+      notes.push({ code: 'plot_isolated' });
     } else if (choice === 'compost') {
       if (plot && !plot.dead) {
         plot.n = Math.min(100, plot.n + 10);
@@ -441,6 +490,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
       }
       state.farm.compost.batch = null;
       state.stats.compostApplied = (state.stats.compostApplied || 0) + 1;
+      notes.push({ code: 'compost_used' });
     } else if (choice === 'burn') {
       if (plot) {
         plot.status = 'fallow';
@@ -450,6 +500,7 @@ function applyChoice(state, seed, ev, active, choice, events) {
         plot.harvestedClock = clock;
       }
       state.stats.cropsLost = (state.stats.cropsLost || 0) + 1;
+      notes.push({ code: 'plot_burned' });
     }
   }
 }
@@ -477,7 +528,10 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     if (!choiceAvailability(state, active, choice).ok) choice = 'manual';
   }
   const clock = state.clockMin;
-  applyChoice(state, seed, ev, active, choice, events);
+  const fxBefore = snapshotFx(state);
+  const fxNotes = [];
+  applyChoice(state, seed, ev, active, choice, events, fxNotes);
+  const fxEffects = [...diffFx(fxBefore, state), ...fxNotes];
   C.log.unshift({
     id: `${active.id}@${active.startedClock}#${choice}`,
     event: active.id,
@@ -487,6 +541,7 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     timeout: !!opts.timeout,
     container: active.meta?.container || null,
     plotId: active.meta?.plotId || null,
+    effects: fxEffects,
   });
   if (C.log.length > MAX_CRISIS_LOG) C.log.length = MAX_CRISIS_LOG;
   C.active = null;
@@ -495,7 +550,7 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     severity: 'info',
     channel: 'SYSTEM',
     titleKey: opts.timeout ? 'alert.crisis_timeout' : 'alert.crisis_resolved',
-    titleParams: { event: active.id, choice },
+    titleParams: { event: active.id, choice, effects: fxEffects },
     source: 'crisis',
     cooldownMin: 0,
   });

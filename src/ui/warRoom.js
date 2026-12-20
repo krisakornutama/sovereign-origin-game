@@ -2,7 +2,7 @@
 // (OPERATIONS = live CCTV + alert fanout + decision matrix; CYBER DEFENSE = Sentinel Grid,
 // live-fire attack range, IDS telemetry, Web Crypto lab) bound to real state.
 
-import { t, alertText, getLang, plotName, hasKey } from '../i18n.js';
+import { t, alertText, getLang, plotName, hasKey, effectListText } from '../i18n.js';
 import { dayOf, fmtHM, isDaylightClock } from '../util.js';
 import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
@@ -218,9 +218,10 @@ export function createWarRoom(container, ctx) {
         const choiceLabel = hasKey(chKey) ? t(chKey) : String(e.choice);
         const auto = e.timeout ? ` · ${t('war.log.timeout')}` : '';
         const target = e.container ? ` · ${e.container}` : e.plotId ? ` · ${plotName(e.plotId, state)}` : '';
+        const fx = effectListText(e.effects); // S15d: numeric + structural consequences of the choice
         return `<div class="log-row">
           <span class="log-when">D${dayOf(e.resolvedClock)} ${fmtHM(e.resolvedClock)}</span>
-          <span class="log-text"><b>${esc(evName)}</b> → ${esc(choiceLabel)}${esc(target)}${esc(auto)}</span>
+          <span class="log-text"><b>${esc(evName)}</b> → ${esc(choiceLabel)}${esc(target)}${esc(auto)}${fx ? `<span class="log-fx">${esc(fx)}</span>` : ''}</span>
         </div>`;
       })
       .join('');

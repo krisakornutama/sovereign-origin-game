@@ -10,6 +10,7 @@ import { clearAlert, pushActivity, pushAlert } from './alerts.js';
 import { stepEvents } from './events.js';
 import { stepCyberThreat } from './cyberImpact.js';
 import { stepIncidentZero } from './incidentZero.js';
+import { stepDirectives } from './directives.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -664,6 +665,7 @@ export function stepMinute(state, seed) {
   stepEvents(state, seed, events);
   stepIncidentZero(state, seed, events);
   stepCyberThreat(state, seed, events);
+  stepDirectives(state, seed, events); // S15d: opt-in contracts — no-op unless the player accepted one
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);
   checkEndConditions(state, seed, events);

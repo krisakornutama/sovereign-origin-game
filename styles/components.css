@@ -1178,3 +1178,46 @@ html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .cam-tick-dot, .cam-event-chip.is-pulse { animation: none; }
 }
+
+/* ── S15d: Base Directives card (COMMAND right column) ─────────────────── */
+.cmd-right { grid-template-rows: minmax(0, 1fr) auto auto; }
+.dir-card .card-body { overflow: hidden; }
+.dir-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.dir-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.dir-name { font-size: 12.5px; font-weight: 700; letter-spacing: 0.03em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-time { flex: 0 0 auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--amber-2); white-space: nowrap; }
+.dir-goal { font-size: 11px; line-height: 1.4; color: var(--text-2); }
+.dir-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; min-width: 0; }
+.dir-fx { font-family: var(--font-mono); font-size: 9.5px; line-height: 1.45; color: var(--text-dim); white-space: normal; overflow-wrap: anywhere; }
+.dir-fx em { font-style: normal; font-weight: 700; letter-spacing: 0.06em; margin-right: 3px; }
+.dir-fx.is-good em { color: var(--emerald-2); }
+.dir-fx.is-good { color: var(--emerald-2); }
+.dir-fx.is-bad em { color: var(--crimson-2); }
+.dir-fx.is-bad { color: var(--crimson-2); }
+.dir-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6px; margin-top: 1px; }
+.dir-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 17, 36, 0.62);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.dir-btn:hover { border-color: var(--crimson); color: var(--text); }
+.dir-btn.is-accept { border-color: rgba(25, 227, 160, 0.5); color: var(--emerald-2); background: rgba(25, 227, 160, 0.1); }
+.dir-btn.is-accept:hover { border-color: var(--emerald); box-shadow: 0 0 12px rgba(25, 227, 160, 0.28); }
+.dir-bar { height: 6px; border-radius: 999px; background: rgba(20, 35, 69, 0.9); overflow: hidden; }
+.dir-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--emerald), var(--cyan)); }
+.dir-bar.is-bad i { background: linear-gradient(90deg, var(--crimson), var(--amber)); }
+.dir-prog { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); }
+.dir-prog b { color: var(--text-2); font-weight: 700; }
+.dir-idle { font-size: 11px; line-height: 1.45; color: var(--text-dim); }
+.dir-last { font-size: 10px; line-height: 1.4; color: var(--text-faint); font-family: var(--font-mono); }
+.dir-last.is-good { color: var(--emerald-2); }
+.dir-last.is-bad { color: var(--crimson-2); }
+.log-fx { display: block; font-family: var(--font-mono); font-size: 9px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }

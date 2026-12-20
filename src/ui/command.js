@@ -1,11 +1,12 @@
 // src/ui/command.js — COMMAND tab: KPI tiles, 24h SOC/load trend, quick relay override,
 // 3-day forecast, alert feed (live from state.alerts) and rotating field manual card.
 
-import { t, alertText, getLang, fmtNum } from '../i18n.js';
-import { dayOf, fmtHM, fmtW } from '../util.js';
+import { t, alertText, getLang, fmtNum, effectListText, directiveName } from '../i18n.js';
+import { dayOf, fmtHM, fmtW, MIN_PER_DAY } from '../util.js';
 import { computeRunway } from '../simulation.js';
 import { alertFeedAlerts } from '../alerts.js';
 import { forecastCardRows } from '../weather.js';
+import { getDirectiveDef, directiveProgress, directiveEffects } from '../directives.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 import { animateNumber } from './motion.js';
@@ -117,6 +118,17 @@ export function createCommand(container, ctx) {
         <div class="card-body" data-b="feedBody"><div class="alert-list" data-b="feedList"></div></div>
       </section>
 
+      <section class="card dir-card" data-b="dirCard">
+        <div class="card-head">
+          <div class="card-head-main">
+            <div class="card-title">${t('directive.title')}</div>
+            <div class="card-sub">${t('directive.sub')}</div>
+          </div>
+          <div class="card-tools"><span class="chip" data-b="dirChip">–</span>${icon('target')}</div>
+        </div>
+        <div class="card-body"><div class="dir-body" data-b="dirBody"></div></div>
+      </section>
+
       <section class="card know-card">
         <div class="card-head">
           <div class="card-head-main">
@@ -166,6 +178,9 @@ export function createCommand(container, ctx) {
     knowTitle: $('[data-b="knowTitle"]'),
     knowText: $('[data-b="knowText"]'),
     knowSrc: $('[data-b="knowSrc"]'),
+    dirCard: $('[data-b="dirCard"]'),
+    dirChip: $('[data-b="dirChip"]'),
+    dirBody: $('[data-b="dirBody"]'),
   };
   const ovRefs = {};
   for (const key of RELAY_KEYS) {
@@ -183,6 +198,7 @@ export function createCommand(container, ctx) {
   let lastNowSig = '';
   let lastKnowIdx = -1;
   let lastKnowLang = '';
+  let lastDirSig = '';
   const knowledge = (seed && seed.knowledge) || [];
 
   function setKpiClass(el, cls) {
@@ -255,6 +271,112 @@ export function createCommand(container, ctx) {
         </div>`;
       })
       .join('');
+  }
+
+  // ── S15d: Base Directives card (opt-in contracts; DOM is only rebuilt when the contract changes) ──
+  function dirFxText(def, ok) {
+    return effectListText(directiveEffects(def, ok).map((e) => ({ k: e.k, v: !ok && e.k !== 'stress' ? -e.v : e.v })));
+  }
+
+  function dirGoalText(def) {
+    const g = def.goal;
+    const target = g.kind === 'food_delta' ? fmtNum(g.target) : g.target;
+    return t(`directive.${def.id}.goal`, { target, days: def.days });
+  }
+
+  function dirProgText(def, p) {
+    const g = def.goal;
+    const pr = p || { current: 0, target: g.target || 0, frac: 0, breached: false };
+    if (g.kind === 'no_blackout' || g.kind === 'no_breach') {
+      return pr.breached ? t('directive.prog.breached', { cur: Math.abs(pr.current) }) : t('directive.prog.clear');
+    }
+    if (g.kind === 'food_delta') {
+      const cur = `${pr.current > 0 ? '+' : ''}${fmtNum(pr.current)}`;
+      return t('directive.prog.food_delta', { cur, target: fmtNum(g.target) });
+    }
+    if (g.kind === 'stress_cap') return t('directive.prog.stress_cap', { cur: pr.current, target: g.target });
+    return t('directive.prog.count', { cur: pr.current, target: pr.target });
+  }
+
+  function dirTimeText(state, d) {
+    const clock = state.clockMin;
+    if (d.active) {
+      const rem = Math.max(0, d.active.deadlineClock - clock);
+      return t('directive.remaining', { d: Math.floor(rem / 1440), h: Math.floor((rem % 1440) / 60) });
+    }
+    if (d.offer) return t('directive.offerLeft', { m: Math.max(0, Math.ceil((d.offer.expiresClock - clock))) });
+    return '';
+  }
+
+  function renderDirectives(state) {
+    const d = state.directives && typeof state.directives === 'object'
+      ? state.directives
+      : { active: null, offer: null, history: [], nextOfferDay: 10 };
+    const activeDef = d.active ? getDirectiveDef(d.active.defId) : null;
+    const offerDef = d.offer ? getDirectiveDef(d.offer.defId) : null;
+    const prog = activeDef ? directiveProgress(state, d.active) : null;
+    const last = d.history && d.history[0];
+    const kind = activeDef ? 'active' : offerDef ? 'offer' : 'idle';
+    const sig = kind === 'active'
+      ? `active|${d.active.id}|${lang()}|${prog ? `${prog.current}|${prog.breached}|${prog.frac}` : ''}`
+      : kind === 'offer'
+        ? `offer|${d.offer.id}|${lang()}`
+        : `idle|${lang()}|${d.nextOfferDay}|${last ? `${last.id}:${last.result}` : ''}`;
+    if (sig === lastDirSig) {
+      const el = refs.dirBody.querySelector('[data-b="dirTime"]');
+      if (el) {
+        const txt = dirTimeText(state, d);
+        if (el.textContent !== txt) el.textContent = txt;
+      }
+      return;
+    }
+    lastDirSig = sig;
+
+    if (kind === 'offer') {
+      refs.dirChip.textContent = t('directive.chip.offer');
+      refs.dirChip.className = 'chip is-amber';
+      refs.dirBody.innerHTML = `
+        <div class="dir-head"><b class="dir-name">${esc(directiveName(offerDef.id))}</b><span class="dir-time" data-b="dirTime"></span></div>
+        <div class="dir-goal">${esc(dirGoalText(offerDef))}</div>
+        <div class="dir-meta">
+          <span class="dir-fx is-good"><em>${esc(t('directive.reward'))}</em> ${esc(dirFxText(offerDef, true))}</span>
+          <span class="dir-fx is-bad"><em>${esc(t('directive.penalty'))}</em> ${esc(dirFxText(offerDef, false))}</span>
+        </div>
+        <div class="dir-actions">
+          <button type="button" class="dir-btn is-accept" data-action="directive-accept" data-b="dirAccept">${esc(t('directive.accept'))}</button>
+          <button type="button" class="dir-btn" data-action="directive-decline" data-b="dirDecline">${esc(t('directive.decline'))}</button>
+        </div>`;
+    } else if (kind === 'active') {
+      const pct = Math.round(clamp01(prog ? prog.frac : 0) * 100);
+      const bad = !!(prog && prog.breached);
+      refs.dirChip.textContent = t('directive.chip.active');
+      refs.dirChip.className = `chip ${bad ? 'is-crimson' : 'is-emerald'}`;
+      refs.dirBody.innerHTML = `
+        <div class="dir-head"><b class="dir-name">${esc(directiveName(activeDef.id))}</b><span class="dir-time" data-b="dirTime"></span></div>
+        <div class="dir-goal">${esc(dirGoalText(activeDef))}</div>
+        <div class="dir-bar${bad ? ' is-bad' : ''}"><i style="width:${pct}%"></i></div>
+        <div class="dir-prog"><span>${esc(dirProgText(activeDef, prog))}</span><b>${pct}%</b></div>
+        <div class="dir-meta">
+          <span class="dir-fx is-good"><em>${esc(t('directive.reward'))}</em> ${esc(dirFxText(activeDef, true))}</span>
+          <span class="dir-fx is-bad"><em>${esc(t('directive.penalty'))}</em> ${esc(dirFxText(activeDef, false))}</span>
+        </div>`;
+    } else {
+      const nextDay = Math.max(10, Number(d.nextOfferDay) || 10);
+      refs.dirChip.textContent = t('directive.chip.idle');
+      refs.dirChip.className = 'chip';
+      const lastTxt = last && getDirectiveDef(last.defId)
+        ? t('directive.lastResult', { name: directiveName(last.defId), result: t(`directive.result.${last.result}`) })
+        : '';
+      const tone = last && last.result === 'completed' ? ' is-good' : last && last.result === 'failed' ? ' is-bad' : '';
+      refs.dirBody.innerHTML = `<div class="dir-idle">${esc(t('directive.idle', { day: nextDay }))}</div>${lastTxt ? `<div class="dir-last${tone}">${esc(lastTxt)}</div>` : ''}`;
+    }
+    const el = refs.dirBody.querySelector('[data-b="dirTime"]');
+    if (el) el.textContent = dirTimeText(state, d);
+  }
+
+  function clamp01(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
   }
 
   function todayKey(state) {
@@ -334,9 +456,10 @@ export function createCommand(container, ctx) {
     refs.ovHint.textContent = lockedCount ? `${lockedCount} ${t('energy.relayLocked')}` : inv.blackout ? t('energy.blackout') : t('status.ACTIVE');
     refs.ovHint.className = `chip ${lockedCount || inv.blackout ? 'is-crimson' : 'is-emerald'}`;
 
-    // ── forecast + feed ──
+    // ── forecast + feed + directives ──
     renderForecast(seed, state);
     renderFeed(state);
+    renderDirectives(state);
 
     // ── field manual ──
     if (knowledge.length) {

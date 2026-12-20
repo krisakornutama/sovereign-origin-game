@@ -12,6 +12,7 @@ import { ensureWeather, getForecast, weatherAt } from './weather.js';
 import { dayOf, levelForXp, mix32, round } from './util.js';
 import { DEFAULT_DIFFICULTY, dailyBurnFor, difficultyMods, normalizeDifficulty, startingFoodKcal } from './difficulty.js';
 import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
+import { defaultDirectivesState, hydrateDirectives } from './directives.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -294,6 +295,8 @@ export function createInitialState(seed, opts = {}) {
     cyber: defaultCyberState(),
     incident: defaultIncidentState(),
     tutorial: defaultTutorial(),
+    // S15d: base directives (opt-in contracts) — empty & idle until the player accepts one.
+    directives: defaultDirectivesState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -394,6 +397,8 @@ export function hydrateState(raw, seed) {
   raw.cyber = hydrateCyber(raw.cyber);
   // S6 Incident Zero: older saves get an idle block; active deadlines are repaired.
   raw.incident = hydrateIncident(raw.incident);
+  // S15d: base directives (legacy saves get the idle schedule starting Day 10).
+  raw.directives = hydrateDirectives(raw.directives);
   return raw;
 }
 

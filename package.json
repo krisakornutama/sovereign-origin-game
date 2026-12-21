@@ -38,6 +38,7 @@
     "qa:s15e": "node scripts/qa/run-s15e.mjs",
     "qa:s15g": "node scripts/qa/run-s15g.mjs",
     "qa:s15h": "node scripts/qa/run-s15h.mjs",
+    "qa:s15i": "node scripts/qa/run-s15i.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },
   "engines": {

@@ -27,6 +27,17 @@
 //     flips and rolling thunder; clicks alternate micro-pans and micro-pitch so no two are identical.
 //   - richer synthesis: FM bells (inharmonic partials), filtered saw/supersaw alarms with formants and
 //     vibrato, multi-band foley (book cover/paper flutter/pen), layered storm and rain sheets.
+// S15i "organic" pass (audio-only — same cues, same API, same mixProfile numbers): the remaining
+// synth tells are replaced with rendered physical-ish material at runtime (no audio files):
+//   - felt piano: rendered per note into a buffer (stiff-string inharmonic partials, unison string
+//     beating, two-stage decay, soft hammer noise + body thunk, velocity-dependent brightness) and
+//     played as phrased phrases (rolled bass, grace notes, rests, micro-timing, accents).
+//   - clicks / relay: modal-foley buffers (inharmonic housing modes + contact noise + release tick
+//     + armature bounce) instead of pure tone pips.
+//   - bells: struck-bar modal buffers with mallet transient and per-partial beating/stereo spread.
+//   - rooster / chickens: formant voice calls (glottal saw through three vocal-tract band-passes
+//     with a curved pitch contour, flutter and breath) instead of raw saw slides.
+//   - rain/wind beds: longer decorrelated noise loops (6 s) so the loop point is hard to hear.
 // Reduce-motion rule: looping beds (hum, rain, wind, piano, auto-thunder, auto-gusts) stop;
 // one-shot cues still play (they are the only way to preview the mix).
 
@@ -37,6 +48,19 @@ const HISTORY_MAX = 64;
 // S15h reverb: one shared stereo hall generated from noise (no audio files). Decay 1.8 → RT60 ≈ 3.8 s;
 // each channel's impulse is normalised to wetScale² energy, so the wet gain is predictable.
 const REVERB = { seconds: 3.2, decay: 1.8, bright: 0.5, pre: 0.014, return: 1.25, wetScale: 1.5 };
+
+// S15i: rendered voices (piano/bell/click/relay) are built at 24 kHz and resampled by Web Audio —
+// halves render time and memory while keeping every partial (all are clamped below 10 kHz).
+const RENDER_SR = 24000;
+// S15i: shared 4096-point sine table so buffer-rendered voices (piano/bell/click) stay cheap.
+let SINE_TABLE = null;
+function sineTable() {
+  if (!SINE_TABLE) {
+    SINE_TABLE = new Float32Array(4096);
+    for (let i = 0; i < 4096; i++) SINE_TABLE[i] = Math.sin((i / 4096) * Math.PI * 2);
+  }
+  return SINE_TABLE;
+}
 
 // ── S15b pure helpers (Node-safe — unit tests import these) ───────────────────
 
@@ -87,6 +111,38 @@ export function clickHumanize(seq = 0) {
   const n = Math.max(0, Math.floor(Number(seq) || 0));
   const j = (((n * 37) % 9) - 4) / 4; // -1..1 in 0.25 steps
   return { pitch: 1 + j * 0.04, pan: (n % 2 ? 1 : -1) * (0.055 + Math.abs(j) * 0.03), gain: 1 + Math.abs(j) * 0.16 };
+}
+
+/**
+ * S15i: build a smooth pitch contour (Hz) from [position 0..1, Hz] breakpoints, with per-point
+ * jitter (fraction of frequency). Used by the rooster/chicken voice calls so pitch bends in curves
+ * (glottal rise/fall) instead of a straight oscillator slide; endpoints stay steady.
+ */
+export function vocalContour(points, steps = 32, jitter = 0, rand = Math.random) {
+  const n = Math.max(2, Math.floor(Number(steps) || 32));
+  const pts = (Array.isArray(points) ? points : [])
+    .filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+    .map((p) => [Math.max(0, Math.min(1, Number(p[0]))), Math.max(20, Number(p[1]))])
+    .sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return new Float32Array(n).fill(440);
+  if (pts.length === 1) return new Float32Array(n).fill(pts[0][1]);
+  const out = new Float32Array(n);
+  const j = Math.max(0, Math.min(0.2, Number(jitter) || 0));
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    let k = 0;
+    while (k < pts.length - 2 && u > pts[k + 1][0]) k++;
+    const [u0, f0] = pts[k];
+    const [u1, f1] = pts[Math.min(pts.length - 1, k + 1)];
+    const w = u1 > u0 ? Math.max(0, Math.min(1, (u - u0) / (u1 - u0))) : 1;
+    const s = w * w * (3 - 2 * w);
+    const base = f0 + (f1 - f0) * s;
+    const r = typeof rand === 'function' ? (Number(rand()) || 0) : 0;
+    out[i] = Math.max(20, base * (1 + (r * 2 - 1) * j));
+  }
+  out[0] = pts[0][1];
+  out[n - 1] = pts[pts.length - 1][1];
+  return out;
 }
 
 /** SFX names whose pitch/gain tilt with the mood (alerts + siren stay full strength). */
@@ -383,6 +439,122 @@ export class AudioEngine {
     }
   }
 
+  /** S15i: render a short buffer from a fill callback (stereo = true gives 2 channels). Null headless. */
+  _makeBuffer(seconds, fill, stereo = false, sampleRate = 0) {
+    const ctx = this.ctx;
+    if (!ctx || typeof ctx.createBuffer !== 'function' || typeof fill !== 'function') return null;
+    try {
+      const sr = sampleRate || ctx.sampleRate || 48000;
+      const len = Math.max(1, Math.floor(sr * Math.max(0.01, Number(seconds) || 0.1)));
+      const buf = ctx.createBuffer(stereo ? 2 : 1, len, sr);
+      const data = [];
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) data.push(buf.getChannelData(ch));
+      fill(data, sr, len);
+      return buf;
+    } catch {
+      return null;
+    }
+  }
+
+  /** S15i: play a rendered buffer through optional pan + hall send (gainScale = mood tilt). */
+  _playBuffer(buf, when = 0, gain = 0.1, { pan = 0, send = 0, rate = 1 } = {}) {
+    const ctx = this.ctx;
+    if (!ctx || !buf) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      if (rate && rate !== 1) src.playbackRate.value = Math.max(0.25, Math.min(4, rate));
+      const g = ctx.createGain();
+      g.gain.value = Math.max(0.0001, gain * (this._sfx.gainScale || 1));
+      src.connect(g);
+      this._out(g, send, pan);
+      src.start(ctx.currentTime + Math.max(0, Number(when) || 0));
+    } catch {
+      /* optional */
+    }
+  }
+
+  /**
+   * S15i: formant voice call — glottal saw through three parallel band-pass "vocal tract" formants
+   * plus a low body path, driven by a curved pitch contour (vocalContour) with optional flutter.
+   * This turns rooster/chicken cues from raw saw slides into animal voices.
+   */
+  _voiceCall(points, { dur = 0.2, gain = 0.1, when = 0, formants = [[720, 0.17, 5], [1250, 0.09, 6], [2600, 0.04, 5]], jitter = 0.014, flutter = null, breath = 0.0, pan = 0, send = 0.35 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + Math.max(0, when);
+      const fScale = this._sfx.freqScale || 1;
+      const gScale = this._sfx.gainScale || 1;
+      const length = Math.max(0.04, dur);
+      const raw = vocalContour(points, 40, jitter);
+      const curve = new Float32Array(raw.length);
+      for (let i = 0; i < raw.length; i++) curve[i] = Math.max(40, raw[i] * fScale);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      try {
+        osc.frequency.setValueCurveAtTime(curve, t0, length);
+      } catch {
+        osc.frequency.setValueAtTime(curve[0], t0);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, curve[curve.length - 1]), t0 + length);
+      }
+      const env = ctx.createGain();
+      const peak = Math.max(0.0005, gain * gScale);
+      const atk = Math.min(0.03, length * 0.28), rel = Math.min(0.085, length * 0.42);
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.exponentialRampToValueAtTime(peak, t0 + atk);
+      env.gain.setValueAtTime(peak * 0.88, t0 + Math.max(atk, length - rel));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + length);
+      formants.forEach(([f, amp, q], idx) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(Math.max(80, f * fScale), t0);
+        bp.Q.value = q || 6;
+        const fg = ctx.createGain();
+        fg.gain.setValueAtTime(amp * 4.6 * (idx === 0 ? 0.82 : 1), t0);
+        if (idx === 0) fg.gain.linearRampToValueAtTime(amp * 4.6, t0 + Math.min(0.05, length * 0.4));
+        osc.connect(bp);
+        bp.connect(fg);
+        fg.connect(env);
+      });
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 430 * fScale;
+      lp.Q.value = 0.7;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.22;
+      osc.connect(lp);
+      lp.connect(lg);
+      lg.connect(env);
+      let tail = env;
+      if (flutter && flutter.rate > 0 && flutter.depth > 0) {
+        const fl = ctx.createOscillator();
+        fl.frequency.value = flutter.rate;
+        const fg = ctx.createGain();
+        fg.gain.value = flutter.depth * peak;
+        const trem = ctx.createGain();
+        trem.gain.value = 1 - flutter.depth;
+        fl.connect(fg);
+        fg.connect(trem.gain);
+        env.connect(trem);
+        tail = trem;
+        fl.start(t0);
+        fl.stop(t0 + length + 0.05);
+      }
+      this._out(tail, send, pan);
+      osc.start(t0);
+      osc.stop(t0 + length + 0.05);
+      if (breath > 0) {
+        this._noise({
+          dur: Math.min(0.3, length * 1.15), gain: breath, freq: 1700 * fScale, q: 0.9, type: 'bandpass',
+          when: Math.max(0, when), attack: 0.02, hold: Math.min(0.12, length * 0.5), send, pan: pan * 0.6,
+        });
+      }
+    } catch {
+      /* a voice call must never break playback */
+    }
+  }
+
   /** S15h: build the shared hall impulse (each channel carries wetScale² energy, so the wet level is predictable). */
   _impulseResponse(seconds = REVERB.seconds, decay = REVERB.decay, bright = REVERB.bright, pre = REVERB.pre) {
     const ctx = this.ctx;
@@ -480,7 +652,8 @@ export class AudioEngine {
     try {
       const ctx = this.ctx;
       const mkBuf = () => {
-        const len = Math.floor(ctx.sampleRate * 2.4);
+        // S15i: 6 s loop (was 2.4 s) — the repeat point sits far outside the ear's pattern memory.
+        const len = Math.floor(ctx.sampleRate * 6.0);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = buf.getChannelData(0);
         let last = 0;
@@ -491,7 +664,7 @@ export class AudioEngine {
           data[i] = white * 0.55 + last * 0.9;
         }
         // Sparse droplets on top of the wash — the "patter" that makes rain read as rain.
-        for (let k = 0; k < 110; k++) {
+        for (let k = 0; k < 280; k++) {
           const at = Math.floor(Math.random() * (len - 200));
           const amp = (0.25 + Math.random() * 0.75) * 0.5;
           for (let j = 0; j < 80; j++) data[at + j] += Math.sin(j * 0.5) * Math.exp(-j / 11) * amp;
@@ -556,7 +729,8 @@ export class AudioEngine {
       // S15h: two decorrelated wind voices (left/right) with their own slow filter drifts give a wide
       // howl; a shared tremolo (inside the profile gain, so gain 0 is truly silent) breathes the gusts.
       const mkBuf = () => {
-        const len = Math.floor(ctx.sampleRate * 3.2);
+        // S15i: longer 6.4 s wind loop keeps the howl from repeating audibly.
+        const len = Math.floor(ctx.sampleRate * 6.4);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = buf.getChannelData(0);
         let last = 0;
@@ -687,88 +861,128 @@ export class AudioEngine {
     }, Math.max(0, delayMs));
   }
 
-  /** One step of the procedural piano: walk the mood's scale, occasional soft fifth / bass. */
+  /**
+   * S15i: one phrase step of the procedural piano — scale walk with human micro-timing, accents,
+   * a rolled left-hand root on phrase starts, a soft upper-neighbour grace note, a scale-aware
+   * harmony note and an occasional rest (so the loop breathes instead of ticking on a grid).
+   */
   _pianoTick() {
     const p = this.profile;
     const v = PIANO_VOICINGS[p.piano] || PIANO_VOICINGS.day;
     const step = this.pianoStep++;
     const seed = Math.sin(step * 12.9898 + 4.1414) * 43758.5453;
     const r = seed - Math.floor(seed);
+    if (step > 0 && step % 11 === 9) return; // phrase breathing rest
     const walk = [-2, -1, -1, 0, 1, 1, 2][Math.floor(r * 7) % 7];
     const span = v.notes.length;
     if (this.pianoIdx < 0) this.pianoIdx = Math.floor(span * 0.4);
     this.pianoIdx = Math.max(0, Math.min(span - 1, this.pianoIdx + walk));
     const freq = v.notes[this.pianoIdx];
-    const t = this.ctx.currentTime + 0.03;
-    const gain = (p.pianoGain || v.gain) * (p.tense ? 1.02 : 1);
+    const t = this.ctx.currentTime + 0.03 + r * 0.04;
+    const accent = step % 4 === 0 ? 1.06 : 0.88 + r * 0.2;
+    const gain = (p.pianoGain || v.gain) * (p.tense ? 1.02 : 1) * accent;
     const dur = p.pianoDur || v.dur;
+    if (step % 8 === 0) {
+      this._pianoNote(v.notes[0] / 2, t - 0.012, gain * 0.44, dur * 1.28);
+      this._pianoNote(v.notes[2] / 2, t + 0.036, gain * 0.22, dur * 1.2);
+    }
+    if (step % 7 === 2 && span > 3) {
+      const gIdx = Math.max(0, Math.min(span - 1, this.pianoIdx + (r > 0.5 ? 1 : -1)));
+      this._pianoNote(v.notes[gIdx], t - 0.075, gain * 0.38, dur * 0.8);
+    }
     this._pianoNote(freq, t, gain, dur);
     const fifth = p.pianoFifth ?? v.fifth;
     if ((step % 4 === 1 || step % 7 === 3) && fifth) {
-      this._pianoNote(freq * 1.4983, t + 0.26, gain * fifth, dur * 0.9);
+      const hIdx = Math.min(span - 1, this.pianoIdx + 2);
+      this._pianoNote(v.notes[hIdx], t + 0.03 + r * 0.035, gain * fifth, dur * 0.9);
     }
-    if (step % 6 === 5) {
-      this._pianoNote(v.notes[0] / 2, t + 0.07, gain * 0.5, dur * 1.25);
-    }
+    if (step % 6 === 5) this._pianoNote(v.notes[0] / 2, t + 0.07, gain * 0.5, dur * 1.25);
   }
 
   /**
-   * S15h felt piano: detuned beating pair on the fundamental, faster-decaying upper partials, a soft
-   * hammer thump + key noise, pitch-mapped stereo pan, slight velocity humanisation, and a generous
-   * hall send so the loop sounds like a recorded instrument rather than a dry oscillator.
+   * S15i felt-piano buffer: stiff-string inharmonic partials (n·f0·√(1+B·n²)), two slightly detuned
+   * strings per partial (slow unison beating), two-stage decay (prompt + aftersound), velocity-
+   * dependent felt brightness, a soft 5–9 ms attack, low-passed hammer noise and a wooden thunk.
+   * Rendering to a buffer gives each note a natural evolving spectrum instead of a static sine bank.
    */
+  _pianoBuffer(freq, dur, vel = 1) {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const sr = ctx.sampleRate || 48000;
+    const f = Math.max(27.5, Math.min(4200, Number(freq) || 261.63));
+    const d = Math.max(0.1, Number(dur) || 2.4);
+    const v = Math.max(0.3, Math.min(1.4, Number(vel) || 1));
+    return this._makeBuffer(d * 1.18, (data, sr, len) => {
+      const d0 = data[0];
+      const tbl = sineTable();
+      const TAU = Math.PI * 2;
+      const B = Math.min(0.0016, 0.00016 + (18 / f) * 0.001);
+      const bright = 0.26 + 0.5 * Math.min(1.3, v);
+      const maxN = Math.min(14, Math.max(5, Math.floor(9000 / f)));
+      const partials = [];
+      for (let n = 1; n <= maxN; n++) {
+        const hf = n * f * Math.sqrt(1 + B * n * n);
+        if (hf > 10000) break;
+        const felt = Math.exp(-n / (1.4 + bright * 5.6));
+        const amp = (1 / Math.pow(n, 1.32)) * felt * (n === 1 ? 1 : n % 2 ? 0.8 : 0.92);
+        const baseT60 = Math.max(0.5, d * 0.62) / (1 + 0.2 * (n - 1) * Math.pow(f / 261.63, 0.22));
+        const fast = 6.9 / Math.max(0.12, baseT60 * 0.38);
+        const slow = 6.9 / Math.max(0.3, baseT60);
+        const beat = (n === 1 ? 1.15 : 0.55) * (0.35 + 0.65 * (((n * 7) % 5) / 4));
+        const det = Math.pow(2, beat / 1200) - 1;
+        partials.push({
+          inc1: ((hf / sr) * 4096) % 4096, inc2: ((hf * (1 + det) / sr) * 4096) % 4096,
+          p1: ((n * 0.6180339) % 1) * 4096, p2: ((n * 0.7548777 + 0.21) % 1) * 4096,
+          e1: amp * 0.76, e2: amp * 0.3, m1: Math.exp(-fast / sr), m2: Math.exp(-slow / sr), mix: 0.4,
+        });
+      }
+      for (const p of partials) {
+        let p1 = p.p1, p2 = p.p2, e1 = p.e1, e2 = p.e2;
+        const { inc1, inc2, m1, m2, mix } = p;
+        for (let i = 0; i < len; i++) {
+          const s = (1 - mix) * tbl[p1 | 0] + mix * tbl[p2 | 0];
+          d0[i] += s * (e1 + e2);
+          p1 += inc1; if (p1 >= 4096) p1 -= 4096;
+          p2 += inc2; if (p2 >= 4096) p2 -= 4096;
+          e1 *= m1; e2 *= m2;
+        }
+      }
+      let nz = 0;
+      const thudW = (TAU * (68 + 46 * Math.min(1, 261.63 / f))) / sr;
+      const noiseAmp = 0.05 * (0.55 + 0.45 * v);
+      const attackLen = Math.floor(sr * (0.005 + 0.0035 / Math.max(0.5, v)));
+      const hammerLen = Math.floor(sr * 0.06);
+      for (let i = 0; i < len; i++) {
+        const atk = i >= attackLen ? 1 : i / Math.max(1, attackLen);
+        const soft = atk * atk * (3 - 2 * atk);
+        let x = d0[i] * soft;
+        if (i < hammerLen) {
+          const t = i / sr;
+          nz += ((Math.random() * 2 - 1) - nz) * 0.28;
+          const env = Math.exp(-t / 0.017);
+          x += (Math.sin(thudW * i) * 0.13 * Math.exp(-t / 0.013) + nz * noiseAmp) * Math.min(1, t / 0.0008) * env;
+        }
+        d0[i] = x;
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d0[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      for (let i = 0; i < len; i++) d0[i] *= sc;
+      const fade = Math.min(len, Math.floor(sr * 0.12));
+      for (let i = 0; i < fade; i++) d0[len - 1 - i] *= i / fade;
+    }, false, RENDER_SR);
+  }
+
+  /** S15i felt piano note: rendered piano buffer, pitch-mapped stereo seat, random velocity + micro-timing. */
   _pianoNote(freq, t0, gain, dur) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const pan = Math.max(-0.35, Math.min(0.35, Math.log2(Math.max(30, freq) / 261.63) * 0.22));
-    const vel = 0.88 + Math.random() * 0.24;
-    const partials = [
-      [0.5, 0.12, 1.15, 'sine'],
-      [1, 1, 1, 'sine'],
-      [1.0016, 0.5, 1.02, 'sine'],
-      [2.004, 0.34, 0.72, 'sine'],
-      [3.012, 0.13, 0.5, 'triangle'],
-      [4.03, 0.055, 0.36, 'sine'],
-      [5.06, 0.026, 0.28, 'sine'],
-      [6.21, 0.012, 0.2, 'sine'],
-    ];
-    for (const [mult, amp, dscale, type] of partials) {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq * mult, t0);
-      osc.detune.value = (Math.random() - 0.5) * 3;
-      const g = ctx.createGain();
-      const peak = Math.max(0.0003, gain * amp * vel);
-      const tail = dur * dscale;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012 + (mult > 1 ? 0.004 : 0));
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
-      osc.connect(g);
-      this._out(g, 0.5, pan + (mult === 2.004 ? 0.07 : 0));
-      osc.start(t0);
-      osc.stop(t0 + tail + 0.06);
-    }
-    // Hammer: a tiny band-limited noise thump at the attack.
-    try {
-      const hlen = Math.max(1, Math.floor(ctx.sampleRate * 0.035));
-      const hbuf = ctx.createBuffer(1, hlen, ctx.sampleRate);
-      const hd = hbuf.getChannelData(0);
-      for (let i = 0; i < hlen; i++) hd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (hlen * 0.22));
-      const hsrc = ctx.createBufferSource();
-      hsrc.buffer = hbuf;
-      const hf = ctx.createBiquadFilter();
-      hf.type = 'bandpass';
-      hf.frequency.value = Math.min(3200, 700 + freq * 1.6);
-      hf.Q.value = 1.1;
-      const hg = ctx.createGain();
-      hg.gain.value = Math.max(0.0003, gain * 0.55 * vel);
-      hsrc.connect(hf);
-      hf.connect(hg);
-      this._out(hg, 0.35, pan);
-      hsrc.start(t0);
-    } catch {
-      /* hammer is seasoning */
-    }
+    const pan = Math.max(-0.38, Math.min(0.38, Math.log2(Math.max(30, freq) / 261.63) * 0.24));
+    const vel = 0.82 + Math.random() * 0.32;
+    const buf = this._pianoBuffer(freq, dur, vel);
+    if (!buf) return;
+    const when = Math.max(0, Number(t0) - ctx.currentTime);
+    this._playBuffer(buf, when, gain * 2.0 * vel, { pan, send: 0.42, rate: 1 + (Math.random() - 0.5) * 0.0018 });
   }
 
   /**
@@ -893,44 +1107,66 @@ export class AudioEngine {
   }
 
   /**
-   * S15h: additive bell — inharmonic partials with a slow-beating fundamental pair, an FM strike
-   * layer and per-partial stereo spread. Total amplitude ≈ 1.65 × gain so gains stay predictable.
+   * S15i: struck-bar modal bell rendered to a stereo buffer — inharmonic bronze/glass modes with
+   * slow-beating pairs, individual decay rates, faint stereo fan on the upper modes and a short
+   * felt-mallet click. Slight random detune/timing keeps repeated strikes from being clones.
    */
   _bell(freq, { when = 0, gain = 0.1, dur = 1.4, send = 0.45, pan = 0 } = {}) {
     const ctx = this._ctx();
     if (!ctx) return;
-    const fScale = this._sfx.freqScale || 1;
-    const gScale = this._sfx.gainScale || 1;
-    const t0 = ctx.currentTime + when;
-    const f = Math.max(20, freq * fScale);
-    const partials = [
-      [0.5, 0.18, 1.15, 'sine'],
-      [1, 0.62, 1, 'sine'],
-      [1.003, 0.3, 1.02, 'sine'],
-      [2.01, 0.26, 0.76, 'sine'],
-      [2.76, 0.16, 0.56, 'sine'],
-      [4.07, 0.09, 0.4, 'sine'],
-      [5.43, 0.055, 0.3, 'triangle'],
-      [8.93, 0.03, 0.22, 'sine'],
+    const f = Math.max(20, Number(freq) || 440);
+    const d = Math.max(0.1, Number(dur) || 1.4);
+    const modes = [
+      [0.5, 0.2, 1.12], [1, 0.56, 1], [1.0032, 0.28, 1.01], [2.008, 0.25, 0.72],
+      [2.756, 0.16, 0.54], [4.072, 0.095, 0.38], [5.404, 0.055, 0.28], [8.933, 0.028, 0.2],
     ];
-    partials.forEach(([mult, amp, dscale, type], i) => {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(20, f * mult), t0);
-      const g = ctx.createGain();
-      const peak = Math.max(0.0002, gain * amp * gScale);
-      const tail = dur * dscale;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.004 + (i > 4 ? 0.002 : 0));
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
-      osc.connect(g);
-      const spread = i === 0 ? 0 : (i % 2 ? 0.16 : -0.16);
-      this._out(g, send, pan + spread);
-      osc.start(t0);
-      osc.stop(t0 + tail + 0.05);
+    const buf = this._makeBuffer(d * 1.05 + 0.22, (data, sr, len) => {
+      const tbl = sineTable();
+      const L = data[0], R = data[1];
+      modes.forEach(([mult, amp, dscale], i) => {
+        const det = 1 + (Math.random() - 0.5) * 0.0018;
+        const hf = f * mult * det;
+        if (hf > 11000) return;
+        const tau = Math.max(0.02, (d * dscale) / 4.2);
+        const m = Math.exp(-1 / (tau * sr));
+        const inc = ((hf / sr) * 4096) % 4096;
+        let ph = Math.random() * 4096;
+        let p2 = Math.random() * 4096;
+        let e = amp * (0.86 + Math.random() * 0.26);
+        const spread = i === 0 ? 0 : (i % 2 ? 0.12 : -0.12);
+        const lG = Math.sqrt((1 - spread) / 2), rG = Math.sqrt((1 + spread) / 2);
+        for (let k = 0; k < len; k++) {
+          const s = tbl[ph | 0] * (1 + 0.08 * tbl[p2 | 0]);
+          ph += inc; if (ph >= 4096) ph -= 4096;
+          p2 += inc * 1.0006; if (p2 >= 4096) p2 -= 4096;
+          L[k] += s * e * lG;
+          R[k] += s * e * rG;
+          e *= m;
+        }
+      });
+      // Mallet transient: soft band-limited thump + a glassy tick at the very start.
+      let nz = 0;
+      const clickLen = Math.floor(sr * 0.022);
+      for (let k = 0; k < clickLen; k++) {
+        const t = k / sr;
+        nz += ((Math.random() * 2 - 1) - nz) * 0.5;
+        const x = nz * Math.exp(-t / 0.0028) * 0.16 + Math.sin(2 * Math.PI * Math.min(7000, f * 5.2) * t) * Math.exp(-t / 0.0016) * 0.05;
+        L[k] += x;
+        R[k] += x * 0.94;
+      }
+      let peak = 0.0001;
+      for (let k = 0; k < len; k++) { const a = Math.max(Math.abs(L[k]), Math.abs(R[k])); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      const fade = Math.min(len, Math.floor(sr * 0.08));
+      for (let k = 0; k < len; k++) { L[k] *= sc; R[k] *= sc; }
+      for (let k = 0; k < fade; k++) { const g = k / fade; L[len - 1 - k] *= g; R[len - 1 - k] *= g; }
+    }, true, RENDER_SR);
+    if (!buf) return;
+    this._playBuffer(buf, when + Math.random() * 0.006, gain * 1.0, {
+      pan: Math.max(-1, Math.min(1, pan + (Math.random() - 0.5) * 0.04)),
+      send,
+      rate: (this._sfx.freqScale || 1) * (1 + (Math.random() - 0.5) * 0.002),
     });
-    this._fm({ freq: f, ratio: 3.5, index: 1.7, dur: dur * 0.5, gain: gain * 0.32, when, attack: 0.002, send, pan });
-    this._noise({ dur: 0.03, gain: gain * 0.22, freq: Math.min(9000, f * 4.5), q: 1.2, when, attack: 0.002, send: send * 0.5, pan });
   }
 
   /** S15h: subtractive pluck — a filtered saw bloom plus an octave triangle for body. */
@@ -945,25 +1181,103 @@ export class AudioEngine {
   // ── S15h studio recipes ─────────────────────────────────────────────────────
 
   /**
-   * UI click: a soft mechanical keycap, not a beep — low "thock" body, a short glass tick and a
-   * breath of air. Pitch, gain, timing and micro-pan are humanised per click so rapid clicking
-   * sounds tactile instead of robotic.
+   * S15i UI click: rendered key-switch foley — inharmonic housing modes (the low "thock" and plastic
+   * overtones), a 3 ms rubber/plastic contact burst and a faint release tick 22 ms later. Pitch, pan
+   * and gain change per click (clickHumanize), and the contact noise is fresh every time.
    */
   _click() {
     const { pitch, pan, gain } = clickHumanize(this.clickSeq++);
-    this._tone({ freq: 172 * pitch, dur: 0.085, type: 'sine', gain: 0.088 * gain, slideTo: 84, attack: 0.002, pan });
-    this._tone({ freq: 540 * pitch, dur: 0.045, type: 'triangle', gain: 0.07 * gain, slideTo: 420, attack: 0.0015, pan: pan * 0.5, send: 0.06 });
-    this._noise({ dur: 0.026, gain: 0.04 * gain, freq: 2900 * pitch, q: 1.2, type: 'bandpass', attack: 0.001, pan: -pan });
-    this._tone({ freq: 2650 * pitch, dur: 0.014, type: 'sine', gain: 0.03 * gain, attack: 0.001, pan: -pan * 0.6 });
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const buf = this._makeBuffer(0.12, (data, sr, len) => {
+      const d = data[0];
+      const tbl = sineTable();
+      const modes = [
+        [156, 0.78, 0.026, 0.3], [338, 0.5, 0.017, 1.1], [624, 0.34, 0.011, 2.2],
+        [1188, 0.22, 0.0072, 0.7], [2130, 0.13, 0.0046, 1.9], [3650, 0.06, 0.003, 2.8],
+      ];
+      for (const [f, amp, tau, ph] of modes) {
+        const inc = (((f * fScale) / sr) * 4096) % 4096;
+        let p = (ph * 4096) % 4096;
+        let e = amp;
+        const m = Math.exp(-1 / (tau * sr));
+        for (let i = 0; i < len; i++) {
+          d[i] += tbl[p | 0] * e;
+          p += inc; if (p >= 4096) p -= 4096;
+          e *= m;
+        }
+      }
+      let lp = 0, hp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        lp += (n - lp) * 0.32;
+        hp += (lp - hp) * 0.055;
+        const burst = (lp - hp) * Math.exp(-t / 0.0032) * 0.9;
+        const rt = t - 0.022;
+        const rel = rt > 0
+          ? Math.sin(2 * Math.PI * 910 * fScale * rt) * Math.exp(-rt / 0.006) * 0.1 + (Math.random() * 2 - 1) * Math.exp(-rt / 0.0018) * 0.12
+          : 0;
+        d[i] = (d[i] * 0.58 + burst + rel) * Math.min(1, t / 0.0006);
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      for (let i = 0; i < len; i++) d[i] *= sc;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, 0, 0.21 * gain, { pan, send: 0.06, rate: pitch });
   }
 
-  /** Relay: coil thump + armature clack + contact bounce + a short spring ring. */
+  /** S15i relay: rendered armature clack — resonant housing modes, two contact bounces, spring ring. */
   _relay() {
-    this._tone({ freq: 152, dur: 0.09, type: 'sine', gain: 0.12, slideTo: 60, attack: 0.002 });
-    this._noise({ dur: 0.035, gain: 0.1, freq: 1900, q: 1.0, type: 'bandpass', attack: 0.001, pan: -0.08 });
-    this._tone({ freq: 310, dur: 0.045, type: 'square', gain: 0.045, slideTo: 205, attack: 0.001, filter: { type: 'lowpass', freq: 1700, q: 0.8 }, pan: 0.08 });
-    this._noise({ dur: 0.028, gain: 0.065, freq: 3500, q: 1.6, when: 0.036, attack: 0.001, pan: 0.12 });
-    this._tone({ freq: 2460, dur: 0.16, type: 'sine', gain: 0.016, when: 0.008, attack: 0.002, send: 0.15, pan: 0.05 });
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const buf = this._makeBuffer(0.24, (data, sr, len) => {
+      const d = data[0];
+      const tbl = sineTable();
+      const modes = [
+        [112, 0.7, 0.05, 0.5], [246, 0.55, 0.03, 1.4], [538, 0.5, 0.019, 0.2],
+        [1480, 0.26, 0.012, 2.0], [2870, 0.14, 0.007, 0.9], [4080, 0.07, 0.0045, 1.7],
+      ];
+      for (const [f, amp, tau, ph] of modes) {
+        const inc = (((f * fScale) / sr) * 4096) % 4096;
+        let p = (ph * 4096) % 4096;
+        let e = amp;
+        const m = Math.exp(-1 / (tau * sr));
+        for (let i = 0; i < len; i++) {
+          d[i] += tbl[p | 0] * e;
+          p += inc; if (p >= 4096) p -= 4096;
+          e *= m;
+        }
+      }
+      let lp = 0, hp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        lp += (n - lp) * 0.35;
+        hp += (lp - hp) * 0.06;
+        const env = Math.exp(-t / 0.0026) + (t > 0.031 ? 0.42 * Math.exp(-(t - 0.031) / 0.0022) : 0) + (t > 0.049 ? 0.2 * Math.exp(-(t - 0.049) / 0.002) : 0);
+        d[i] = (d[i] * 0.55 + (lp - hp) * env * 0.95) * Math.min(1, t / 0.0007);
+      }
+      // Spring ring: a faint high sine that outlives the clack.
+      let e = 0.05, p = 0;
+      const inc = (((2460 * fScale) / sr) * 4096) % 4096;
+      const m = Math.exp(-1 / (0.035 * sr));
+      for (let i = 0; i < len; i++) {
+        d[i] += tbl[p | 0] * e;
+        p += inc; if (p >= 4096) p -= 4096;
+        e *= m;
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      const fade = Math.min(len, Math.floor(sr * 0.02));
+      for (let i = 0; i < len; i++) d[i] *= sc;
+      for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, 0, 0.24, { pan: -0.07, send: 0.1 });
   }
 
   /** Info: two-note glass bell (additive inharmonic + FM strike) floating in the hall. */
@@ -1016,30 +1330,41 @@ export class AudioEngine {
     this._noise({ dur: 2.5, gain: 0.028, freq: 900, q: 0.8, type: 'bandpass', attack: 0.25, hold: 1.2, send: 0.3 });
   }
 
-  /** Cock-a-doodle-doo: rising calls with vibrato and a formant low-pass, then the long falling "doo". */
+  /**
+   * S15i cock-a-doodle-doo: formant voice calls — curved pitch arcs per syllable, three vocal-tract
+   * formants, fast flutter, a soft chest octave and breath/beak noise. The long final "doo" falls
+   * from 1180 Hz to 480 Hz like a real rooster instead of a linear saw slide.
+   */
   _rooster(vol = 1, delay = 0) {
-    const g = 0.1 * vol;
-    const call = (f, slide, dur, when, gain = g, pan = 0) => {
-      this._tone({ freq: f, dur, type: 'sawtooth', gain, when: delay + when, slideTo: slide, attack: 0.02, vibrato: { rate: 27, depth: 15 }, filter: { type: 'lowpass', freq: 3000, q: 1.8, to: 1700 }, send: 0.4, pan });
-      this._tone({ freq: f * 2, dur: dur * 0.85, type: 'triangle', gain: gain * 0.26, when: delay + when, slideTo: slide * 2, attack: 0.02, send: 0.35, pan: -pan });
+    const g = 0.13 * vol;
+    const F = [[760, 0.17, 5.5], [1380, 0.095, 6.5], [2650, 0.045, 5.5]];
+    const call = (points, dur, when, gain = g, pan = 0) => {
+      this._voiceCall(points, { dur, gain, when: delay + when, formants: F, jitter: 0.016, flutter: { rate: 24, depth: 0.08 }, pan, send: 0.38 });
+      this._tone({ freq: points[0][1] / 2, dur: dur * 0.8, type: 'triangle', gain: gain * 0.18, when: delay + when, slideTo: points[points.length - 1][1] / 2, attack: 0.02, filter: { type: 'lowpass', freq: 900, q: 0.7 }, send: 0.3, pan: -pan });
+      this._noise({ dur: 0.035, gain: gain * 0.28, freq: 2100, q: 1.1, type: 'bandpass', when: delay + when, attack: 0.003, send: 0.2, pan });
     };
-    call(640, 700, 0.12, 0);
-    call(650, 690, 0.1, 0.17, g, 0.05);
-    call(690, 780, 0.16, 0.33, g, -0.05);
-    call(780, 900, 0.24, 0.55, g, 0.04);
-    call(900, 980, 0.3, 0.83, g, 0);
-    call(980, 600, 0.62, 1.18, g * 1.12, 0);
+    call([[0, 600], [0.45, 760], [1, 640]], 0.14, 0, g, -0.04);
+    call([[0, 640], [0.5, 760], [1, 690]], 0.11, 0.17, g, 0.04);
+    call([[0, 680], [0.55, 880], [1, 790]], 0.18, 0.33, g * 1.02, -0.03);
+    call([[0, 760], [0.5, 1000], [1, 880]], 0.24, 0.55, g, 0.03);
+    call([[0, 840], [0.55, 1060], [1, 960]], 0.28, 0.83, g * 1.04, 0);
+    call([[0, 980], [0.32, 1180], [0.68, 960], [1, 480]], 0.74, 1.16, g * 1.15, 0);
     this._noise({ dur: 0.5, gain: 0.015 * vol, freq: 1800, q: 1.2, when: delay + 1.2, send: 0.3 });
   }
 
-  /** Hens waking: a scatter of short clucks and peeps, each with a tiny beak transient and pan. */
+  /** S15i hens: formant clucks with high vocal-tract resonances, curved pitch drops and beak ticks. */
   _chickens() {
+    const F = [[1150, 0.18, 6], [2450, 0.1, 7], [3600, 0.05, 6]];
     const clucks = [
-      [1150, 820, 0.06, 0.0, -0.25], [1250, 900, 0.05, 0.13, 0.2], [1080, 760, 0.07, 0.27, -0.12],
-      [1320, 980, 0.045, 0.36, 0.3], [1180, 860, 0.06, 0.52, -0.2], [1500, 1180, 0.05, 0.63, 0.1],
+      [[[0, 1180], [0.35, 1320], [1, 900]], 0.07, 0.0, -0.25],
+      [[[0, 1280], [0.3, 1420], [1, 980]], 0.06, 0.13, 0.2],
+      [[[0, 1080], [0.4, 1240], [1, 800]], 0.08, 0.27, -0.12],
+      [[[0, 1340], [0.3, 1480], [1, 1020]], 0.055, 0.36, 0.3],
+      [[[0, 1200], [0.4, 1340], [1, 920]], 0.07, 0.52, -0.2],
+      [[[0, 1500], [0.35, 1640], [1, 1180]], 0.06, 0.63, 0.1],
     ];
-    for (const [f, to, dur, when, pan] of clucks) {
-      this._tone({ freq: f, dur, type: 'triangle', gain: 0.075, when, slideTo: to, vibrato: { rate: 38, depth: 26 }, send: 0.32, pan });
+    for (const [points, dur, when, pan] of clucks) {
+      this._voiceCall(points, { dur, gain: 0.22, when, formants: F, jitter: 0.02, flutter: { rate: 32, depth: 0.1 }, pan, send: 0.32 });
       this._noise({ dur: 0.018, gain: 0.03, freq: 3400, q: 1.5, when, attack: 0.002, send: 0.15, pan });
     }
   }
@@ -1072,10 +1397,10 @@ export class AudioEngine {
   /** S15f/S15h storm gust: a wide, swelling howl — two staggered resonant sweeps left/right, a
    *  dark body underneath and a trailing whistle, all sent into the hall. */
   _windGust(vol = 1) {
-    this._noise({ dur: 2.9, gain: 0.42 * vol, freq: 280, q: 2.6, type: 'bandpass', sweepTo: 860, attack: 0.95, hold: 1.2, send: 0.28, pan: -0.3 });
-    this._noise({ dur: 2.7, gain: 0.34 * vol, freq: 420, q: 3.1, type: 'bandpass', when: 0.15, sweepTo: 680, attack: 1.0, hold: 1.1, send: 0.28, pan: 0.35 });
-    this._noise({ dur: 2.3, gain: 0.24 * vol, freq: 150, q: 0.9, type: 'lowpass', when: 0.2, sweepTo: 78, attack: 0.6, hold: 0.9 });
-    this._noise({ dur: 1.8, gain: 0.14 * vol, freq: 640, q: 2.8, type: 'bandpass', when: 0.95, sweepTo: 300, attack: 0.4, send: 0.2, pan: 0.1 });
+    this._noise({ dur: 2.9, gain: 0.5 * vol, freq: 280, q: 2.6, type: 'bandpass', sweepTo: 860, attack: 0.95, hold: 1.2, send: 0.28, pan: -0.3 });
+    this._noise({ dur: 2.7, gain: 0.41 * vol, freq: 420, q: 3.1, type: 'bandpass', when: 0.15, sweepTo: 680, attack: 1.0, hold: 1.1, send: 0.28, pan: 0.35 });
+    this._noise({ dur: 2.3, gain: 0.29 * vol, freq: 150, q: 0.9, type: 'lowpass', when: 0.2, sweepTo: 78, attack: 0.6, hold: 0.9 });
+    this._noise({ dur: 1.8, gain: 0.17 * vol, freq: 640, q: 2.8, type: 'bandpass', when: 0.95, sweepTo: 300, attack: 0.4, send: 0.2, pan: 0.1 });
   }
 
   /** Rest: a warm detuned pad descending to a low C, with a breath of air and a hall tail. */
@@ -1198,7 +1523,7 @@ export class AudioEngine {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, i) => {
       const pan = -0.3 + i * 0.2;
-      this._bell(f, { when: i * 0.075, gain: 0.06, dur: 1.05, send: 0.5, pan });
+      this._bell(f, { when: i * 0.075, gain: 0.045, dur: 1.05, send: 0.5, pan });
       this._fm({ freq: f * 2, ratio: 2.0, index: 0.9, dur: 0.32, gain: 0.026, when: i * 0.075, attack: 0.003, send: 0.4, pan: -pan });
     });
     this._tone({ freq: 261.63, dur: 1.2, type: 'sine', gain: 0.05, attack: 0.12, send: 0.3 });
@@ -1210,7 +1535,7 @@ export class AudioEngine {
     const notes = [440, 554.37, 659.25, 880, 1108.73];
     notes.forEach((f, i) => {
       const last = i === notes.length - 1;
-      this._bell(f, { when: i * 0.07, gain: last ? 0.075 : 0.056, dur: last ? 1.45 : 0.95, send: 0.52, pan: -0.28 + i * 0.14 });
+      this._bell(f, { when: i * 0.07, gain: last ? 0.058 : 0.043, dur: last ? 1.45 : 0.95, send: 0.52, pan: -0.28 + i * 0.14 });
     });
     this._tone({ freq: 110, dur: 0.6, type: 'sine', gain: 0.06, attack: 0.04, send: 0.1 });
     this._noise({ dur: 0.65, gain: 0.026, freq: 6200, q: 1.1, type: 'bandpass', when: 0.22, attack: 0.12, send: 0.5 });

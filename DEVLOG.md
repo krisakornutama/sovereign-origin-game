@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15i: Organic audio realism (buffer-rendered felt piano, modal-foley click/relay/bell, formant rooster/chickens, longer bed loops)
+
+**คิวงาน:** S15i — ต่อจาก feedback ผู้เล่นหลัง S15h: "เสียงยังเหมือนบอทเกินไป" — audio-only; คง API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema เดิมทั้งหมด
+
+**สาเหตุที่ยังรู้สึกเป็นบอท:** voice หลักยังเป็น oscillator บริสุทธิ์ + เส้นตรง: click/relay เป็น sine/triangle/square สั้น ๆ, เปียโนเป็น sine bank คงที่ทุกโน้ต + โน้ตเดี่ยวตรงกริด, ระฆังเป็น additive oscillator, ไก่เป็น saw slide ตรง ๆ, rain/wind loop สั้น (2.4/3.2 วิ) จนได้ยินรอยต่อ
+
+**ทำอะไร (ทั้งหมดใน `src/audio.js`):**
+- **buffer renderer:** `_makeBuffer(seconds, fill, stereo, sampleRate)` + `_playBuffer(buf, when, gain, {pan, send, rate})` สร้าง rendered voice ที่ 24 kHz (`RENDER_SR`) แล้วให้ Web Audio resample — half CPU/memory, สูงสุด < 12 ms/โน้ต
+- **click / relay:** เปลี่ยนจาก tone pip เป็น modal-foley buffer — inharmonic housing modes (156/338/624/1188/2130/3650 Hz), contact noise 3 ms, release tick 22 ms หลังคลิก; relay มี bounce 2 จังหวะ (31/49 ms) + spring ring; ยังใช้ `clickHumanize(seq)` (pitch ±4 %, pan สลับ, gain 1.0–1.16)
+- **bell (`_bell`):** stereo struck-bar modal buffer (8 inharmonic modes + beating pair + mallet tick), random detune/timing ต่อครั้ง; ระดับ gain ของ `_bell` ลดลง (`×1.0`) และ trim `backupArpeggio`/`levelup` ให้อยู่ในช่วง -16…-8 dBFS
+- **piano:** `_pianoBuffer(freq, dur, vel)` เป็น felt piano จริงเชิงฟิสิกส์ — partial ความถี่ `n·f0·√(1+B·n²)` (stiff string), 2 สาย detuned ต่อ partial (unison beating), two-stage decay (prompt + aftersound), felt roll-off ตาม velocity, attack 5–9 ms, hammer noise + body thunk, normalize peak 0.9 + fade 120 ms; `_pianoNote` สุ่ม velocity/micro-timing/pan; `_pianoTick` มี rest ทุก step ที่ 11, rolled left-hand root+third ทุก step ที่ 8, grace note ทุก step ที่ 7, harmony note ตาม scale index (+2), accent + micro-timing
+- **rooster / chickens:** `vocalContour(points, steps, jitter, rand)` (exported pure; smooth S-curve ระหว่าง [u, Hz], endpoints steady) + `_voiceCall` — glottal saw → 3 parallel band-pass formants + low body path, curved pitch ต่อ syllable, flutter LFO, breath/beak noise; rooster 6 syllable ("doo" ยาวตก 1180→480 Hz), chickens 6 clucks formant สูง; `chickens` gain 0.22, `windGust` เพิ่ม ~20 % ให้ผ่าน floor
+- **beds:** rain loop 2.4 → 6.0 s (droplets 110 → 280), wind loop 3.2 → 6.4 s ลดการได้ยินรอยต่อ
+- **tests/QA:** `tests/s15i.test.mjs` 2 (vocalContour interpolation/jitter/robustness + headless safety ของ rendered voices), `scripts/qa/run-s15i.mjs` ใหม่ (`qa:s15i`, port 9369, `profile-s15i`) 5 ข้อ — วัด `_pianoBuffer` (24 kHz, dur 3.304 s, peak 0.900, RMS 0.069, DC 0.0001, render 11.3 ms), `_pianoNote` บนบัส (peak 0.217, RMS 0.133), modal click 3 ครั้ง (0.343–0.371), rooster 0.243 / chickens 0.201, errors/scroll; `scripts/check.mjs` ส่วน `[27]`; `package.json` `qa:s15i`
+
+**ผลตรวจ:** `npm test` **247/247** · `npm run check` **539/539** · `qa:s15i` **5/5** (`errors: []`) · `qa:s15g` **10/10** (weak/hot ว่าง; click -8.6 dB, relay -8.6, info -8.6, levelup -11.7, backupArpeggio -9.7, rooster/chickens ผ่าน floor) · `qa:s15h` **8/8** (bell bloom early 0.323 / tail 0.0063, click 0.331–0.401 สลับซ้าย/ขวา 7/7, stacked stress ผ่าน) · `npm run sim` ไม่แตะ logic จึงไม่เปลี่ยนแปลง — **agent ฟังเสียงเองไม่ได้ จึงยืนยันได้แค่ระดับ/รูปคลื่น/เวลา render; ผู้เล่นต้องฟังจริงว่า "เหมือนบอทน้อยลง" หรือไม่**
+
 ## 2026-12-21 — S15h: Studio audio engine v2 (mastering chain, procedural convolution reverb, stereo beds, humanised click, layered voices)
 
 **คิวงาน:** S15h — ต่อจาก feedback ผู้เล่น "เสียงคลิกดังปิ๊ก ๆ … ธรรมดามาก เอาวิศวกรรมเสียงให้ล้ำกว่านี้" — audio-only ไม่แตะ API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema

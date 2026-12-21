@@ -1082,6 +1082,17 @@ ok(JSON.parse(read('package.json')).scripts['qa:s15h'] === 'node scripts/qa/run-
 const qaH = read('scripts/qa/run-s15h.mjs');
 ok(/createChannelSplitter/.test(qaH) && /reverbConv/.test(qaH) && /clickSeq/.test(qaH) && /stacked stress/.test(qaH), 'qa:s15h measures the studio chain, stereo beds (channel splitter), reverb IR, click humanisation and stacked-peak limiter headroom');
 
+// ── S15i: Organic audio realism (buffer-rendered piano/bell/click/relay, formant voice calls) ──
+console.log('\n[27] Organic audio realism (S15i)');
+ok(/const RENDER_SR = 24000;/.test(audioSrc) && /_pianoBuffer\(freq, dur, vel = 1\)/.test(audioSrc) && /_makeBuffer\(seconds, fill, stereo = false, sampleRate = 0\)/.test(audioSrc) && /_playBuffer\(buf, when = 0, gain = 0\.1/.test(audioSrc), 'audio.js renders voices into 24 kHz AudioBuffers (piano/bell/click/relay) and plays them through _playBuffer with pan + hall send');
+ok(/Math\.sqrt\(1 \+ B \* n \* n\)/.test(audioSrc) && /const fast = 6\.9/.test(audioSrc) && /const slow = 6\.9/.test(audioSrc) && /hammerLen/.test(audioSrc) && /step % 11 === 9/.test(audioSrc) && /this\._pianoNote\(v\.notes\[gIdx\]/.test(audioSrc), 'felt piano: stiff-string inharmonic partials, two-stage decay, hammer noise + body thunk, plural phrase logic (rests, rolled bass, grace notes, accents)');
+ok(/export function vocalContour\(points, steps = 32, jitter = 0, rand = Math\.random\)/.test(audioSrc) && /_voiceCall\(points/.test(audioSrc) && /bp\.type = 'bandpass'/.test(audioSrc) && /flutter: \{ rate: 24/.test(audioSrc), 'rooster/chickens use formant voice calls: vocalContour pitch arcs through three band-pass formants with flutter + breath (no raw saw slide)');
+ok(/this\._makeBuffer\(0\.12/.test(audioSrc) && /this\._playBuffer\(buf, 0, 0\.21 \* gain, \{ pan, send: 0\.06, rate: pitch \}\)/.test(audioSrc) && /_relay\(\) \{[\s\S]{0,500}this\._makeBuffer\(0\.24/.test(audioSrc), 'click + relay are modal-foley buffers (inharmonic housing modes + contact noise + delayed ticks/bounces) instead of tone pips');
+ok(/modes\.forEach\(\(\[mult, amp, dscale\], i\) =>/.test(audioSrc) && /_playBuffer\(buf, when \+ Math\.random\(\) \* 0\.006, gain \* 1\.0/.test(audioSrc) && /ctx\.sampleRate \* 6\.0/.test(audioSrc) && /ctx\.sampleRate \* 6\.4/.test(audioSrc), 'bell is a stereo struck-bar modal buffer (mallet transient, per-mode detune/beat) and rain/wind beds loop 6.0 s / 6.4 s');
+ok(JSON.parse(read('package.json')).scripts['qa:s15i'] === 'node scripts/qa/run-s15i.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15i.mjs')) && existsSync(join(ROOT, 'tests/s15i.test.mjs')), 'scripts/qa/run-s15i.mjs + tests/s15i.test.mjs exist and package.json exposes qa:s15i');
+const qaI = read('scripts/qa/run-s15i.mjs');
+ok(/_pianoBuffer\(261\.63, 2\.8, 1\)/.test(qaI) && /_pianoNote\(261\.63/.test(qaI) && /play\('rooster'\)/.test(qaI) && /play\('chickens'\)/.test(qaI), 'qa:s15i measures piano buffer render + bus playback, modal click band and rooster/chickens levels');
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

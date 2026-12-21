@@ -33,6 +33,7 @@ const PRECACHE = [
   './src/cyberAi.js',
   './src/directives.js',
   './src/events.js',
+  './src/homeEvents.js',
   './src/gamepad.js',
   './src/incidentZero.js',
   './src/i18n.js',

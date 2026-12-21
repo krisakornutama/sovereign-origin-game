@@ -452,6 +452,54 @@ const DICT = {
   'toast.directive_failed': ['สัญญาล้มเหลว: {directive} — {losses}', 'Directive failed: {directive} — {losses}'],
   'toast.crisis_effects': ['ผลลัพธ์: {effects}', 'Effects: {effects}'],
   // S15d: numeric effect labels (crisis choices + directive rewards/penalties)
+  'fx.parts': ['อะไหล่ {v} ชิ้น', 'spare parts {v}'],
+  'fx.waterL': ['น้ำในถัง {v} L', 'tank water {v} L'],
+  // ── S16b: home events (knock at the door in the dark + water leak at the pipe) ──
+  'home.knock.name': ['เสียงเคาะประตูกลางดึก', 'Knock at the door'],
+  'home.leak.name': ['น้ำรั่วที่ท่อโรงเรือน', 'Water leak at the pipe'],
+  'home.knock.decide.desc': ['มีคนเคาะประตูหน้าบ้าน 4 ครั้งในความมืด — จะเปิดออกไปดู ตอบจากในบ้าน หรือเงียบไว้ดี? (เหลือเวลา {m} นาที)', 'Someone is knocking on the front door in the dark — open up, answer from inside, or stay quiet? ({m} min left)'],
+  'home.leak.decide.desc': ['น้ำรั่วที่ข้อต่อท่อโรงเรือน เสียงหยดน้ำดังถี่ขึ้นเรื่อย ๆ ถ้าปล่อยไว้ถังน้ำจะพร่องหนัก — ไปซ่อมเลยไหม? (เหลือเวลา {m} นาที)', 'Water is leaking at the greenhouse pipe joint and the drip keeps getting faster. Leave it and the tank drains hard — go fix it? ({m} min left)'],
+  'home.leak.locate.desc': ['หาจุดรั่ว: ตามรอยน้ำช้า ๆ 15 นาที (ปลอดภัย) หรือรีบไล่ตามเสียงในที่มืด 5 นาที (40% เสี่ยงบาดเจ็บ)', 'Find the leak: trace the wet trail carefully for 15 min (safe), or rush toward the sound in the dark for 5 min (40% risk of injury).'],
+  'home.leak.isolate.desc': ['ตัดแรงดันก่อนอุด: ปิดวาล์ว WATER_PUMP 10 นาที (น้ำหยุดไหลเกือบสนิท) หรืออุดทันทีทั้งที่แรงดันยังสูง 8 นาที (บาดเจ็บแน่นอน)', 'Isolate the pressure first: close the WATER_PUMP valve for 10 min (almost stops the flow), or patch under full pressure for 8 min (guaranteed injury).'],
+  'home.leak.patch.desc': ['อุดรอยรั่ว: ใช้ชิ้นส่วนอะไหล่ 1 ชิ้น (เหลือ {parts} ชิ้น) 20 นาที แล้วทดสอบแรงดัน หรือพันเทปชั่วคราว 8 นาที (จะรั่วซ้ำใน ~2 วัน)', 'Patch the leak: seat a spare-part patch (1 of {parts} left) for 20 min and pressure-test, or wrap it with tape for 8 min (leaks again in ~2 days).'],
+  'home.leak.patch.descNoParts': ['อุดรอยรั่ว: ไม่มีอะไหล่เหลือ — พันเทปชั่วคราว 8 นาที (จะรั่วซ้ำใน ~2 วัน)', 'Patch the leak: no spare parts left — wrap it with tape for 8 min (leaks again in ~2 days).'],
+  'home.leak.test.desc': ['ทดสอบแรงดัน: เปิดวาล์วทดสอบ 10 นาที (ปลอดภัย +{xp} XP) หรือข้ามการทดสอบ 2 นาที (35% จะรั่วซ้ำใน ~1 วัน)', 'Pressure test: open the valve and test for 10 min (safe, +{xp} XP), or skip the test for 2 min (35% chance it leaks again in ~1 day).'],
+  'home.leak.working': ['กำลังทำงาน: {step} — อีก {m} นาที', 'Working: {step} — {m} min left'],
+  'home.leak.leakNote': ['น้ำยังไหลอยู่ {rate} L/นาที', 'Water still draining at {rate} L/min'],
+  'home.leak.workingChip': ['กำลังซ่อม · {m} นาที', 'repairing · {m} min'],
+  'home.needParts': ['ต้องมีอะไหล่อย่างน้อย 1 ชิ้น', 'Needs at least 1 spare part'],
+  'home.busy': ['กำลังทำงานอยู่ รอให้ขั้นนี้เสร็จก่อน', 'Busy — wait for this step to finish'],
+  'home.step.decide': ['ตัดสินใจ', 'DECIDE'],
+  'home.step.locate': ['หาจุดรั่ว', 'LOCATE'],
+  'home.step.isolate': ['ตัดแรงดัน', 'ISOLATE'],
+  'home.step.patch': ['อุดรอยรั่ว', 'PATCH'],
+  'home.step.test': ['ทดสอบแรงดัน', 'TEST'],
+  'home.step.skip': ['ข้ามการทดสอบ', 'SKIP TEST'],
+  'home.step.tape': ['พันเทปชั่วคราว', 'TAPE UP'],
+  'home.step.working': ['กำลังทำงาน', 'WORKING'],
+  'home.choice.open': ['เปิดประตูออกไปดู', 'Open the door and look outside'],
+  'home.choice.talk': ['ตอบจากในบ้าน (ไม่เปิดประตู)', 'Answer from inside (keep the door shut)'],
+  'home.choice.ignore': ['เงียบไว้ ไม่ตอบ', 'Stay quiet'],
+  'home.choice.attend': ['ไปดูที่ท่อเองเดี๋ยวนี้', 'Go to the pipe now'],
+  'home.choice.shutoff': ['ปิดวาล์วน้ำก่อนแล้วค่อยซ่อม', 'Close the water valve first, then fix it'],
+  'home.choice.ignore_leak': ['ปล่อยไว้ก่อน (ถังน้ำพร่องหนักทันที)', 'Leave it (the tank drains hard now)'],
+  'home.choice.trace': ['ค่อย ๆ ตามรอยน้ำ (15 นาที ปลอดภัย)', 'Trace the wet trail (15 min, safe)'],
+  'home.choice.rush': ['รีบไล่ตามเสียงในที่มืด (5 นาที เสี่ยงบาดเจ็บ)', 'Rush toward the sound in the dark (5 min, risk of injury)'],
+  'home.choice.valve': ['ปิดวาล์ว WATER_PUMP ตัดแรงดัน (10 นาที)', 'Close the WATER_PUMP valve (10 min)'],
+  'home.choice.plug_wet': ['อุดทันทีทั้งที่แรงดันยังสูง (8 นาที เสี่ยงบาดเจ็บ)', 'Patch under full pressure (8 min, risk of injury)'],
+  'home.choice.patch': ['ใช้ชิ้นส่วนอะไหล่ 1 ชิ้นอุดรอยรั่ว (20 นาที)', 'Seat a spare-part patch (20 min, uses 1 part)'],
+  'home.choice.tape': ['พันเทปชั่วคราว (8 นาที จะรั่วซ้ำใน ~2 วัน)', 'Wrap with tape (8 min, leaks again in ~2 days)'],
+  'home.choice.test': ['เปิดวาล์วทดสอบแรงดัน (10 นาที)', 'Open the valve and pressure-test (10 min)'],
+  'home.choice.skip': ['ข้ามการทดสอบ เปิดใช้งานเลย (2 นาที เสี่ยงรั่วซ้ำ)', 'Skip the test and switch on (2 min, may leak again)'],
+  'home.choice.fixed': ['ซ่อมสำเร็จ', 'repaired'],
+  'home.choice.taped': ['พันเทปชั่วคราว', 'taped up'],
+  'home.choice.timeout': ['ปล่อยเลยกำหนด', 'left past the deadline'],
+  'alert.home_start': ['เหตุการณ์รอบบ้าน: {event} — ต้องตัดสินใจที่ WAR-ROOM', 'Home event: {event} — decision needed in WAR-ROOM'],
+  'alert.home_done': ['{event} → {choice} · {effects}', '{event} → {choice} · {effects}'],
+  'alert.home_timeout': ['{event} หมดเวลา → {choice} · {effects}', '{event} timed out → {choice} · {effects}'],
+  'toast.home_knock': ['มีคนเคาะประตูหน้าบ้านกลางดึก — ไปดูการ์ดใน WAR-ROOM', 'Someone is knocking at the front door — check the WAR-ROOM card'],
+  'toast.home_leak': ['น้ำรั่วที่ท่อโรงเรือน — เสียงหยดน้ำดังไม่หยุด', 'Water is leaking at the greenhouse pipe — constant dripping'],
+  'toast.home_effects': ['ผลลัพธ์: {effects}', 'Result: {effects}'],
   'fx.xp': ['{v} XP', '{v} XP'],
   'fx.hp': ['HP {v}', 'HP {v}'],
   'fx.stress': ['ความเครียด {v}', 'stress {v}'],
@@ -1240,6 +1288,11 @@ export function alertText(alert, state) {
       .join(' + ');
     return t(key, { ...p, attack, layers: layers || '—' });
   }
+  if (typeof key === 'string' && key.startsWith('alert.home_')) {
+    const evName = hasKey(`home.${p.event}.name`) ? t(`home.${p.event}.name`) : String(p.event || '');
+    const chName = p.choice && hasKey(`home.choice.${p.choice}`) ? t(`home.choice.${p.choice}`) : (p.choice || '');
+    return t(key, { ...p, event: evName, choice: chName, effects: effectListText(p.effects) || '—' });
+  }
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);
     const chName = p.choice && hasKey(`crisis.${p.event}.choice.${p.choice}`) ? t(`crisis.${p.event}.choice.${p.choice}`) : (p.choice || '');
@@ -1288,7 +1341,7 @@ function signedNum(v) {
   return n > 0 ? `+${body}` : n < 0 ? `−${body}` : '0';
 }
 
-const EFFECT_KEYS = new Set(['xp', 'hp', 'stress', 'stamina', 'focus', 'kcalDry', 'kcalFresh', 'feedKg', 'batterySoc', 'batteryTemp', 'freezerTemp']);
+const EFFECT_KEYS = new Set(['xp', 'hp', 'stress', 'stamina', 'focus', 'kcalDry', 'kcalFresh', 'feedKg', 'batterySoc', 'batteryTemp', 'freezerTemp', 'parts', 'waterL']);
 const EFFECT_CODES = new Set([
   'relays_off', 'override_on', 'cool_boost', 'container_ok', 'container_restore', 'charge_throttle',
   'relay_on', 'sensor_fixed', 'diet', 'plot_isolated', 'compost_used', 'plot_burned',

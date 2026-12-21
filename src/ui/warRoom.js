@@ -9,6 +9,7 @@ import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
 import { camEventAt, camTicker, cameraLive, camLastClip } from '../camera.js';
+import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
@@ -28,6 +29,23 @@ const CHOICE_ICONS = {
   manual: 'wrench',
   shade: 'sun',
   ignore: 'clock',
+};
+// S16b: decision-card icons for the home-event choices.
+const HOME_ICONS = {
+  open: 'energy',
+  talk: 'shield',
+  ignore: 'clock',
+  attend: 'wrench',
+  shutoff: 'energy',
+  ignore_leak: 'clock',
+  trace: 'activity',
+  rush: 'play',
+  valve: 'rotate',
+  plug_wet: 'wrench',
+  patch: 'wrench',
+  tape: 'wrench',
+  test: 'shield',
+  skip: 'play',
 };
 
 function postureTone(score) {
@@ -246,6 +264,51 @@ export function createWarRoom(container, ctx) {
     return t(`crisis.${ev.id}.desc`, params);
   }
 
+  // S16b: localized description of the active home event (knock / leak step).
+  function homeDesc(state, h) {
+    const rem = Math.max(0, Math.ceil(h.deadlineClock - state.clockMin));
+    if (h.kind === 'knock') return t('home.knock.decide.desc', { m: rem });
+    const parts = (state.home && state.home.parts) || 0;
+    if (h.step === 'decide') return t('home.leak.decide.desc', { m: rem, parts });
+    if (h.step === 'locate') return t('home.leak.locate.desc', { m: rem, parts });
+    if (h.step === 'isolate') return t('home.leak.isolate.desc', { m: rem, parts });
+    if (h.step === 'patch') return t(parts > 0 ? 'home.leak.patch.desc' : 'home.leak.patch.descNoParts', { m: rem, parts });
+    if (h.step === 'test') return t('home.leak.test.desc', { m: rem, parts, xp: LEAK_FIX_XP });
+    if (h.step === 'working') return t('home.leak.leakNote', { rate: (h.valveClosed ? LEAK_RATE_VALVE : LEAK_RATE_FULL).toFixed(2) });
+    return '';
+  }
+
+  // S16b: the DECISION MATRIX card shows the active home event when no crisis is running.
+  function renderHomeCard(state, h) {
+    const rem = Math.max(0, Math.ceil(h.deadlineClock - state.clockMin));
+    refs.dmChip.textContent = h.step === 'working' ? t('home.leak.workingChip', { m: rem }) : t('war.crisis.timeLeft', { m: rem });
+    refs.dmChip.className = `chip is-${h.kind === 'knock' ? 'crimson' : 'amber'} is-pulse`;
+    const stepLabel = t(`home.step.${h.step === 'working' ? h.task || 'patch' : h.step}`);
+    let body = '';
+    if (h.step === 'working') {
+      body = `<div class="dm-idle home-working">${icon('clock')}<span>${esc(t('home.leak.working', { step: stepLabel, m: rem }))}</span></div>`;
+    } else {
+      const choices = homeChoices(state)
+        .map((c) => {
+          const icoName = HOME_ICONS[c.id] || 'arrow';
+          const hint = c.ok ? '' : t(c.reason === 'need_parts' ? 'home.needParts' : 'home.busy');
+          return `
+          <button class="dm-btn ${c.ok ? '' : 'is-disabled'}" data-action="home-choice" data-id="${esc(c.id)}" ${c.ok ? '' : 'disabled'} title="${esc(hint || t('war.crisis.resolve'))}">
+            <span class="dm-ico">${icon(icoName)}</span>
+            <span class="dm-text"><span class="dm-t">${esc(t(`home.choice.${c.id}`))}</span>${hint ? `<span class="dm-s">${esc(hint)}</span>` : ''}</span>
+          </button>`;
+        })
+        .join('');
+      body = `<div class="dm-grid">${choices}</div>`;
+    }
+    refs.dmBody.innerHTML = `
+      <div class="dm-event">
+        <div class="dm-event-name">${esc(t(`home.${h.kind}.name`))} <span class="dm-event-step">· ${esc(stepLabel)}</span></div>
+        <div class="dm-event-desc">${esc(homeDesc(state, h))}</div>
+      </div>
+      ${body}`;
+  }
+
   function computeBanner(state) {
     const active = state.crisis && state.crisis.active;
     if (active) {
@@ -260,6 +323,17 @@ export function createWarRoom(container, ctx) {
           clock: t('war.crisis.timeLeft', { m: rem }),
         };
       }
+    }
+    // S16b: a home event (knock / leak) sits on the banner as WATCH while no crisis is active.
+    const home = state.home && state.home.event;
+    if (home) {
+      const rem = Math.max(0, Math.ceil(home.deadlineClock - state.clockMin));
+      return {
+        level: 'watch',
+        title: t(`home.${home.kind}.name`),
+        detail: homeDesc(state, home),
+        clock: t('war.crisis.timeLeft', { m: rem }),
+      };
     }
     const inv = state.energy.inverter;
     const runway = computeRunway(state);
@@ -289,14 +363,22 @@ export function createWarRoom(container, ctx) {
     const clock = state.clockMin;
     const rem = active ? Math.max(0, Math.ceil(active.deadlineClock - clock)) : 0;
     const ev = active ? getCrisisEvent(active.id) : null;
+    const home = !active ? state.home && state.home.event : null;
+    const homeSig = home
+      ? `|home:${home.id}|${home.step}|${home.task || ''}|${Math.max(0, Math.ceil(home.deadlineClock - clock))}|${state.home.parts}`
+      : '';
     const sig = active
       ? `${getLang()}|${active.id}|${rem}|${(active.meta && active.meta.container) || ''}|${state.ops.restoreDrill.verified ? 1 : 0}|${queueLen}`
-      : `${getLang()}|idle|${queueLen}`;
+      : `${getLang()}|idle|${queueLen}${homeSig}`;
     if (sig === lastMatrixSig) return;
     lastMatrixSig = sig;
 
     refs.dmNote.textContent = t('war.matrix.note');
     if (!active || !ev) {
+      if (home) {
+        renderHomeCard(state, home);
+        return;
+      }
       refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : t('war.clock.standby');
       refs.dmChip.className = `chip ${queueLen ? 'is-amber' : ''}`;
       refs.dmBody.innerHTML = `<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;

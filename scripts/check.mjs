@@ -77,6 +77,7 @@ const REQUIRED = [
   'src/audio.js',
   'src/camera.js',
   'src/directives.js',
+  'src/homeEvents.js',
   'src/i18n.js',
   'src/store.js',
   'src/seed.js',
@@ -1124,6 +1125,25 @@ ok(/function paintPlaybackOverlay\(/.test(camSrcA) && /opt = \{ clip: \{ ev: las
 ok(!/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(camSrcA.slice(camSrcA.indexOf('S16a'), camSrcA.indexOf('drawCrisisOverlay'))) && !/new Image\(|createElement\('video'\)|<video/.test(camSrcA) && /\.(mp4|webm|png|jpe?g|gif|webp)/i.test('skip') === false, 'camera alive work stays Canvas 2D: no image/video files or elements are created');
 ok(JSON.parse(read('package.json')).scripts['qa:s16a'] === 'node scripts/qa/run-s16a.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16a.mjs')) && existsSync(join(ROOT, 'tests/s16a.test.mjs')), 'scripts/qa/run-s16a.mjs + tests/s16a.test.mjs exist and package.json exposes qa:s16a');
 ok(['war.cam.playback.btn','war.cam.playback.stop','war.cam.playback.empty','war.cctv.subPlayback','war.cctv.modePlayback'].every((k) => i18nUi.includes(k)), 'i18n has TH/EN strings for clip playback');
+
+// ── S16b: Home events (knock at the door in the dark + water leak repair mini-flow) ──
+console.log('\n[30] Home events — knock at the door in the dark, water leak repair mini-flow (S16b)');
+const homePure = await import('../src/homeEvents.js');
+const homeSrc = read('src/homeEvents.js');
+const homeI18n = read('src/i18n.js');
+const homeMain = read('src/main.js');
+const homeAudio = read('src/audio.js');
+const homeWar = read('src/ui/warRoom.js');
+ok(['HOME_EVENT_DEFS','KNOCK_VARIANTS','homeSchedule','defaultHomeState','hydrateHome','homeChoices','homeChoiceAvailability','homeChoose','stepHomeEvents','homeLeakRate','LEAK_FIX_XP','LEAK_STEP_MIN'].every((k) => homePure[k] !== undefined), 'homeEvents.js exports schedule / state / choices / step helpers (pure, Node-safe)');
+ok(homePure.HOME_START_DAY === 3 && homePure.homeSchedule(12345, 1).length === 0 && homePure.homeSchedule(12345, 2).length === 0 && JSON.stringify(Array.from({ length: 30 }, (_, i) => homePure.homeSchedule(777, i + 3))) === JSON.stringify(Array.from({ length: 30 }, (_, i) => homePure.homeSchedule(777, i + 3))) && Array.from({ length: 30 }, (_, i) => homePure.homeSchedule(777, i + 3)).some((l) => l.length > 0), 'schedule is deterministic per (worldSeed, day) and quiet during the first two days');
+ok(/stepHomeEvents\(state, seed, events\)/.test(read('src/simulation.js')) && /home: defaultHomeState\(\)/.test(read('src/state.js')) && /raw\.home = hydrateHome\(raw\.home\)/.test(read('src/state.js')), 'stepMinute calls stepHomeEvents; state.home defaults + old saves hydrate without a SAVE_VERSION bump');
+ok(/export function homeChoose\(state, seed, choiceId\)/.test(homeSrc) && /fxHp\(state, -18\)/.test(homeSrc) && /fxParts\(state, -2\)/.test(homeSrc) && /fxDry\(state, -Math\.round\(state\.food\.kcalDry \* KNOCK_THIEF_STEAL_KCAL_FRAC\)\)/.test(homeSrc) && /closeValve\(state, ev\)/.test(homeSrc) && /LEAK_RATE_FULL = 0\.9/.test(homeSrc) && /LEAK_RATE_VALVE = 0\.08/.test(homeSrc) && /state\.crisis && state\.crisis\.active/.test(homeSrc), 'knock variants + thief heavy outcome, valve slows the leak (0.9 → 0.08 L/min), repair tasks yield/complete, crisis freezes the event');
+ok(/case 'home-choice':[\s\S]{0,120}actions\.homeChoice\(el\.dataset\.id\)/.test(homeMain) && /homeChoice\(id\)[\s\S]{0,2200}effectListText\(res\.effects\)/.test(homeMain) && /HOME_START:knock/.test(homeMain) && /HOME_START:leak/.test(homeMain) && /HOME_DONE:/.test(homeMain) && /audio\.play\('drip'\)/.test(homeMain), 'main.js wires home-choice dispatch, toasts/effects, HOME_START/HOME_DONE cues and the leak drip loop');
+ok(/renderHomeCard\(state, home\)/.test(homeWar) && /data-action="home-choice"/.test(homeWar) && /homeChoices\(state\)/.test(homeWar) && /home\.leak\.workingChip/.test(homeWar), 'WAR-ROOM decision matrix renders the active home event with its choice buttons and working countdown');
+ok(/case 'knock':[\s\S]{0,80}this\._knock\(\)/.test(homeAudio) && /case 'drip':[\s\S]{0,80}this\._drip\(\)/.test(homeAudio) && /case 'valve':[\s\S]{0,80}this\._valve\(\)/.test(homeAudio) && /case 'wrench':[\s\S]{0,80}this\._wrench\(\)/.test(homeAudio) && /case 'repairDone':[\s\S]{0,80}this\._repairDone\(\)/.test(homeAudio), 'audio.js synthesises the five new S16b voices (knock, drip, valve, wrench, repairDone) - no audio files');
+ok(['home.knock.name','home.leak.name','alert.home_start','alert.home_done','alert.home_timeout','toast.home_knock','toast.home_leak','toast.home_effects','home.choice.open','home.choice.ignore_leak','home.choice.plug_wet','home.choice.tape','home.choice.skip'].every((k) => homeI18n.includes(k)), 'i18n has the S16b home-event keys (TH/EN)');
+ok(/'\.\/src\/homeEvents\.js'/.test(read('sw.js')) && JSON.parse(read('package.json')).scripts['qa:s16b'] === 'node scripts/qa/run-s16b.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16b.mjs')) && existsSync(join(ROOT, 'tests/s16b.test.mjs')), 'sw.js precaches homeEvents.js and package.json exposes qa:s16b with its script + tests');
+ok(!/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(homeSrc) && !/\.(mp4|webm|png|jpe?g|gif|webp|mp3|wav|ogg)/i.test((homeAudio.match(/S16b:[\s\S]*?case 'ambienceDay'/) || [''])[0]), 'S16b stays pure JS + synthesised audio (no raster/video/audio assets)');
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {

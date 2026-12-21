@@ -12,6 +12,7 @@ import { stepCyberThreat } from './cyberImpact.js';
 import { stepCyberAi } from './cyberAi.js';
 import { stepIncidentZero } from './incidentZero.js';
 import { stepDirectives } from './directives.js';
+import { stepHomeEvents } from './homeEvents.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -667,6 +668,7 @@ export function stepMinute(state, seed) {
   stepIncidentZero(state, seed, events);
   stepCyberThreat(state, seed, events);
   stepDirectives(state, seed, events); // S15d: opt-in contracts — no-op unless the player accepted one
+  stepHomeEvents(state, seed, events); // S16b: knock at the door + water leak (pure, deterministic; tam-stop while a crisis is active)
   stepCyberAi(state, seed, events); // S15e: Cyber AI monitor — no-op in MANUAL (default)
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);

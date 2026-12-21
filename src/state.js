@@ -13,6 +13,7 @@ import { dayOf, levelForXp, mix32, round } from './util.js';
 import { DEFAULT_DIFFICULTY, dailyBurnFor, difficultyMods, normalizeDifficulty, startingFoodKcal } from './difficulty.js';
 import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
 import { defaultDirectivesState, hydrateDirectives } from './directives.js';
+import { defaultHomeState, hydrateHome } from './homeEvents.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -297,6 +298,8 @@ export function createInitialState(seed, opts = {}) {
     tutorial: defaultTutorial(),
     // S15d: base directives (opt-in contracts) — empty & idle until the player accepts one.
     directives: defaultDirectivesState(),
+    // S16b: home events (knock at the door / water leak) — idle, 2 spare parts, no log.
+    home: defaultHomeState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -399,6 +402,8 @@ export function hydrateState(raw, seed) {
   raw.incident = hydrateIncident(raw.incident);
   // S15d: base directives (legacy saves get the idle schedule starting Day 10).
   raw.directives = hydrateDirectives(raw.directives);
+  // S16b: home events (legacy saves get idle home state with 2 spare parts).
+  raw.home = hydrateHome(raw.home);
   return raw;
 }
 

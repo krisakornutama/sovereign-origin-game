@@ -26,6 +26,7 @@ import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
+import { homeChoose } from './homeEvents.js';
 import { runRestoreDrill } from './ops.js';
 import {
   CYBER_DEFENSES,
@@ -120,6 +121,8 @@ let thunderAutoOn = false;
 // S15f audio state (audio-only): auto-gust timer + one-time "sound is on" hint flag.
 let nextGustAt = 0;
 let gustAutoOn = false;
+// S16b audio state: water-leak drip timer (ms, real time).
+let nextDripAt = 0;
 let audioHintShown = false;
 const SOUND_TESTS = {
   siren: ['siren'],
@@ -459,7 +462,17 @@ function processEvents(events) {
       case 'alert': {
         const sev = ev.alert?.severity || 'info';
         const key = ev.alert?.event_key || '';
-        if (key.startsWith('STORM_START')) {
+        if (key.startsWith('HOME_START:knock')) {
+          // S16b: somebody is at the door in the dark — wooden knocks + a toast pointing at WAR-ROOM.
+          audio.play('knock');
+          if (shell) shell.toast(t('toast.home_knock'), 'warn', 5600);
+        } else if (key.startsWith('HOME_START:leak')) {
+          audio.play('drip');
+          if (shell) shell.toast(t('toast.home_leak'), 'warn', 5600);
+        } else if (key.startsWith('HOME_DONE:')) {
+          audio.play(sev === 'warn' ? 'warn' : 'info');
+          if (shell) shell.toast(alertText(ev.alert, state), sev === 'warn' ? 'warn' : 'info', 5600);
+        } else if (key.startsWith('STORM_START')) {
           // S15b: storm front = heavy rain sheet + first close thunder crack.
           audio.play('rainStorm');
           audio.play('thunderNear');
@@ -1269,6 +1282,22 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  // ── S16b: home events (knock at the door in the dark / water leak + repair steps) ──
+  homeChoice(id) {
+    if (!state || state.status !== 'playing') return;
+    const res = homeChoose(state, seed, id);
+    if (!res.ok) {
+      if (shell) shell.toast(t(res.reason === 'need_parts' ? 'home.needParts' : 'home.busy'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    if (res.sfx) audio.play(res.sfx);
+    processEvents(res.events);
+    const fxTxt = effectListText(res.effects);
+    if (res.done && fxTxt && shell) shell.toast(t('toast.home_effects', { effects: fxTxt }), res.tone === 'bad' ? 'warn' : 'info', 5600);
+    dirty = true;
+    saveNow();
+  },
   goto(tab) {
     setTab(tab);
     audio.play('click');
@@ -1629,6 +1658,9 @@ function dispatchClick(action, el) {
     case 'crisis-choice':
       actions.crisisChoice(el.dataset.id);
       break;
+    case 'home-choice':
+      actions.homeChoice(el.dataset.id);
+      break;
     case 'directive-accept':
       actions.directiveAccept();
       break;
@@ -1983,6 +2015,13 @@ function loop(now) {
         lastCountdownKey = cKey;
         if (state.status === 'playing' && state.settings.speed > 0 && rem <= 5 && rem >= 1) audio.play('countdown');
       }
+    }
+    // S16b: water leak — the drip keeps tapping while the leak is open (slower after the valve is closed).
+    const hEv = state.home && state.home.event;
+    if (hEv && hEv.kind === 'leak' && state.status === 'playing' && state.settings.speed > 0 && now >= nextDripAt) {
+      audio.play('drip');
+      const base = hEv.valveClosed ? 2400 : 1250;
+      nextDripAt = now + base + Math.random() * 600;
     }
   }
 

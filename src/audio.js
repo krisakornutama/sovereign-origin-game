@@ -1727,6 +1727,108 @@ export class AudioEngine {
     this._noise({ dur: 0.9, gain: 0.02, freq: 4200, q: 1.0, type: 'bandpass', when: 0.1, attack: 0.3, send: 0.5 });
   }
 
+  /** S16b: wooden knocks on the front door — four humanised raps on a hollow panel. */
+  _knock() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const hits = 4;
+    const base = [
+      [92, 0.85, 0.075, 0.3], [176, 0.65, 0.048, 1.1], [312, 0.42, 0.03, 2.2],
+      [548, 0.28, 0.018, 0.7], [980, 0.16, 0.011, 1.9], [1860, 0.08, 0.006, 2.8],
+    ];
+    const buf = this._makeBuffer(1.45, (data, sr, len) => {
+      const d = data[0];
+      const tbl = sineTable();
+      for (let k = 0; k < hits; k++) {
+        const t0 = 0.02 + k * 0.238 + (k === 2 ? 0.035 : 0) + (k % 2) * 0.012;
+        const i0 = Math.floor(t0 * sr);
+        if (i0 >= len) continue;
+        const amp = k === hits - 1 ? 0.82 : 0.92 + (k % 2) * 0.1;
+        const pitch = 1 + ((k % 3) - 1) * 0.04;
+        const win = Math.min(len - i0, Math.floor(sr * 0.42));
+        for (const [f, a, tau, ph] of base) {
+          const inc = (((f * pitch * fScale) / sr) * 4096) % 4096;
+          let p = (ph * 4096) % 4096;
+          let e = a * amp;
+          const m = Math.exp(-1 / (tau * sr));
+          for (let i = 0; i < win; i++) {
+            d[i0 + i] += tbl[p | 0] * e;
+            p += inc; if (p >= 4096) p -= 4096;
+            e *= m;
+          }
+        }
+        let lp = 0, hp = 0;
+        for (let i = 0; i < win; i++) {
+          const t = i / sr;
+          const n = Math.random() * 2 - 1;
+          lp += (n - lp) * 0.3;
+          hp += (lp - hp) * 0.06;
+          const burst = (lp - hp) * Math.exp(-t / 0.0045) * 1.15;
+          d[i0 + i] += burst * amp * Math.min(1, t / 0.0007);
+        }
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      for (let i = 0; i < len; i++) d[i] *= sc;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, 0, 0.34, { pan: -0.08, send: 0.16 });
+  }
+
+  /** S16b: one water drip from the leaking pipe — a rising plink, a smaller second bubble and a tiny splash. */
+  _drip() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const buf = this._makeBuffer(0.42, (data, sr, len) => {
+      const d = data[0];
+      let p = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const f = 760 + 1450 * Math.min(1, t / 0.035);
+        p += (f / sr) * 4096; if (p >= 4096) p -= 4096;
+        const env = Math.exp(-t / 0.04) * Math.min(1, t / 0.0015);
+        d[i] += Math.sin((p / 4096) * Math.PI * 2) * env;
+        const t2 = t - 0.075;
+        if (t2 > 0) d[i] += Math.sin(2 * Math.PI * (1250 + 600 * Math.min(1, t2 / 0.02)) * t2) * Math.exp(-t2 / 0.022) * 0.35;
+        d[i] += (Math.random() * 2 - 1) * Math.exp(-t / 0.012) * 0.18;
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      for (let i = 0; i < len; i++) d[i] *= sc;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, 0, 0.14, { pan: 0.2, send: 0.28, rate: 0.92 + Math.random() * 0.16 });
+  }
+
+  /** S16b: closing a stiff brass gate valve — squeak sweep, band-passed hiss and a pipe thunk. */
+  _valve() {
+    this._tone({ freq: 640, dur: 0.28, type: 'triangle', gain: 0.05, slideTo: 390, attack: 0.03, send: 0.18, detune: 12 });
+    this._tone({ freq: 655, dur: 0.24, type: 'triangle', gain: 0.03, slideTo: 402, attack: 0.04, send: 0.16, when: 0.012, detune: -10 });
+    this._noise({ dur: 0.26, gain: 0.028, freq: 2100, q: 5.5, type: 'bandpass', sweepTo: 1300, attack: 0.03, send: 0.16 });
+    this._tone({ freq: 118, dur: 0.16, type: 'sine', gain: 0.075, slideTo: 76, when: 0.24, attack: 0.004, send: 0.12 });
+    this._noise({ dur: 0.32, gain: 0.018, freq: 3200, q: 0.8, type: 'highpass', when: 0.26, attack: 0.05, send: 0.12 });
+  }
+
+  /** S16b: a ratchet turning five fast clicks, then the soft seat of a clamp. */
+  _wrench() {
+    for (let k = 0; k < 5; k++) {
+      const w = k * 0.085;
+      this._noise({ dur: 0.03, gain: 0.05, freq: 2600 + (k % 2) * 900, q: 2.4, type: 'bandpass', when: w, attack: 0.002, send: 0.12, pan: -0.1 });
+      this._tone({ freq: 1850 + (k % 3) * 240, dur: 0.03, type: 'triangle', gain: 0.022, when: w, attack: 0.002, send: 0.1, pan: -0.1 });
+    }
+    this._tone({ freq: 150, dur: 0.16, type: 'sine', gain: 0.08, slideTo: 92, when: 0.5, attack: 0.004, send: 0.12 });
+    this._noise({ dur: 0.08, gain: 0.042, freq: 700, q: 1.2, type: 'bandpass', when: 0.5, attack: 0.002, send: 0.12 });
+  }
+
+  /** S16b: leak fixed — a warm two-note confirm (F4 → C5) with a soft bed and hall tail. */
+  _repairDone() {
+    this._bell(392, { gain: 0.06, dur: 0.9, send: 0.4, pan: -0.1 });
+    this._bell(523.25, { when: 0.11, gain: 0.06, dur: 1.2, send: 0.45, pan: 0.12 });
+    this._tone({ freq: 261.63, dur: 0.5, type: 'sine', gain: 0.045, attack: 0.03, send: 0.2 });
+    this._noise({ dur: 0.5, gain: 0.018, freq: 4200, q: 1.2, type: 'bandpass', when: 0.05, attack: 0.12, send: 0.4 });
+  }
+
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
   play(name) {
     // S15b: remember every requested cue (even when muted / not yet unlocked) for QA + debugging.
@@ -1823,6 +1925,21 @@ export class AudioEngine {
           break;
         case 'boot':
           this._boot();
+          break;
+        case 'knock':
+          this._knock();
+          break;
+        case 'drip':
+          this._drip();
+          break;
+        case 'valve':
+          this._valve();
+          break;
+        case 'wrench':
+          this._wrench();
+          break;
+        case 'repairDone':
+          this._repairDone();
           break;
         case 'ambienceDay':
           this.setAmbience('day');

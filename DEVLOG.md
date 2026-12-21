@@ -2,6 +2,18 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S16 plan: Living Outpost (camera alive + home events + visitors)
+
+**คิวงาน:** บันทึกแผน S16a–S16d ลง `QUEUE.md` (หัวข้อ "คิวงาน S16 — Living Outpost") + `STATUS.md` ตามคำสั่งเจ้าของโปรเจกต์ (2026-12-21) — รอบนี้เอกสารเท่านั้น ยังไม่แตะโค้ด
+
+**คำยืนยันจากเจ้าของ:** (1) คลิปผู้มาเยือนวาดสดบน Canvas แทนไฟล์วิดีโอจริงได้ (2) เหตุการณ์บ้านลงโทษหนักได้ เพราะประชิดตัว (3) เริ่มได้ทันที และให้แผน/คิวขึ้น GitHub พร้อมความคืบหน้า
+
+**แผนย่อ:**
+- **S16a** — กล้องมีชีวิต: rig motion (sway/drift/autofocus/detection punch/storm shake), โหมด PATROL (ส่องกวาดอัตโนมัติ + searchlight), แยกความต่าง DAY/NV/THERMAL ให้เห็นได้จริง (NV ตาสะท้อนแสง, THERMAL รอยเท้าความร้อน + เงาความร้อนคนที่สอง + รอยมือบนรั้ว), ปุ่ม ▶ CLIP เล่นคลิปเหตุการณ์ล่าสุดซ้ำแบบวาดสดบน Canvas
+- **S16b** — `src/homeEvents.js`: เคาะประตูกลางคืน + น้ำรั่ว พร้อมการ์ดตัดสินใจและ mini-flow ซ่อม (หาจุดรั่ว → ปิดวาล์ว → อุด → เปิดทดสอบ) บทลงโทษหนัก (HP/stress/น้ำ/อาหาร) + save hydrate ไม่ bump version
+- **S16c** — `src/visitors.js`: เจตนาผู้มาเยือน (ใจดี/ขอความช่วยเหลือ/ไม่ทราบ), เบาะแสในคลิป Canvas, trust, event chains, ความคาดเดาไม่ได้
+- **S16d** — สมดุล + QA + i18n + เอกสาร
+
 ## 2026-12-21 — S15j: Natural alert & siren voices (modal resonators for warn/critical, rendered additive sirens, no raw saw/square)
 
 **คิวงาน:** S15j — feedback ผู้เล่น: "เสียงแจ้งเตือน warn/critical กับไซเรนยังเป็นคลื่น saw/square ตรง ๆ อยู่ ช่วยทำรอบถัดไปให้ฟังเป็นธรรมชาติและเหมือนบอทน้อยลง โดยยังคงความดังและระดับเสียงเดิม" — audio-only; คง API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema

@@ -1175,6 +1175,12 @@
 }
 .cam-tick.is-intruder .cam-tick-dot { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
 .cam-event-chip.is-pulse { animation: cam-chip-pulse 1.2s ease-in-out infinite; }
+/* S16a: ▶ CLIP playback button in the CCTV card tools */
+.cam-play-btn { color: var(--text-2); }
+.cam-play-btn.is-active { color: var(--amber-2); border-color: rgba(255, 176, 32, 0.5); background: rgba(255, 176, 32, 0.14); }
+.cam-play-btn.is-off { opacity: 0.55; }
+/* S16a: during ▶ CLIP playback the canvas draws its own progress bar along the bottom — lift the HUD labels above it */
+.cctv-wrap.is-playback .cctv-hud.bl, .cctv-wrap.is-playback .cctv-hud.br { bottom: 34px; }
 @keyframes cam-tick-pulse { 50% { opacity: 0.3; } }
 @keyframes cam-chip-pulse { 50% { opacity: 0.55; } }
 html[data-reduce-motion='on'] .cam-tick-dot,

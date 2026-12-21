@@ -748,9 +748,9 @@ ok(prec9.includes('./src/ui/motion.js'), 'sw.js PRECACHE includes ./src/ui/motio
 console.log('\n[17] CAM-01 Layered World (S10 pseudo-3D multi-layer scene + 3 camera modes)');
 const camSrc = read('src/ui/charts.js');
 const camSpec = await import('../src/ui/charts.js');
-ok(Array.isArray(camSpec.CAM_MODES) && camSpec.CAM_MODES.join(',') === 'AUTO,DAY,NV,THERMAL', 'charts.js exports CAM_MODES (AUTO / DAY / NV / THERMAL)');
-ok(camSpec.nextCamMode('AUTO') === 'DAY' && camSpec.nextCamMode('DAY') === 'NV' && camSpec.nextCamMode('NV') === 'THERMAL' && camSpec.nextCamMode('THERMAL') === 'AUTO', 'nextCamMode cycles AUTO → DAY → NV → THERMAL → AUTO');
-ok(camSpec.effectiveCamMode('AUTO', true) === 'DAY' && camSpec.effectiveCamMode('AUTO', false) === 'NV' && camSpec.effectiveCamMode('THERMAL', true) === 'THERMAL' && camSpec.effectiveCamMode('NV', true) === 'NV', 'effectiveCamMode resolves AUTO by real daylight and keeps forced modes');
+ok(Array.isArray(camSpec.CAM_MODES) && camSpec.CAM_MODES.join(',') === 'AUTO,DAY,NV,THERMAL,PATROL', 'charts.js exports CAM_MODES (AUTO / DAY / NV / THERMAL / PATROL)');
+ok(camSpec.nextCamMode('AUTO') === 'DAY' && camSpec.nextCamMode('DAY') === 'NV' && camSpec.nextCamMode('NV') === 'THERMAL' && camSpec.nextCamMode('THERMAL') === 'PATROL' && camSpec.nextCamMode('PATROL') === 'AUTO', 'nextCamMode cycles AUTO → DAY → NV → THERMAL → PATROL → AUTO');
+ok(camSpec.effectiveCamMode('AUTO', true) === 'DAY' && camSpec.effectiveCamMode('AUTO', false) === 'NV' && camSpec.effectiveCamMode('THERMAL', true) === 'THERMAL' && camSpec.effectiveCamMode('NV', true) === 'NV' && camSpec.effectiveCamMode('PATROL', false) === 'PATROL', 'effectiveCamMode resolves AUTO by real daylight and keeps forced modes (including PATROL)');
 const skyNoon = camSpec.camSky(720), skyMidnight = camSpec.camSky(0), skyDawn = camSpec.camSky(6 * 60 + 20);
 ok(skyNoon.daylight === true && skyNoon.sunEl > 0.95 && skyMidnight.daylight === false && skyMidnight.sunEl === 0 && skyDawn.daylight === true && skyDawn.twilight > 0.5, 'camSky derives daylight / sun elevation / twilight from the real clock');
 ok(/function paintCamStatic\(/.test(camSrc) && /function getCamStatic\(/.test(camSrc) && /CAM_CACHE = new WeakMap\(\)/.test(camSrc) && /ctx\.drawImage\(off, 0, 0, w, h\)/.test(camSrc), 'static layers are cached offscreen and blitted per frame (CAM_CACHE)');
@@ -763,9 +763,9 @@ const camTok = read('styles/tokens.css');
 ok(['--cam-dawn-sky-top','--cam-dusk-sky-top','--cam-dark-sky-top','--cam-mtn-far','--cam-fog','--cam-cloud','--cam-sun','--cam-greenhouse','--cam-tank','--cam-shadow','--cam-shaft','--cam-thermal-bg','--cam-thermal-warm','--cam-thermal-hot'].every((v) => camTok.includes(v + ':')), 'tokens.css defines the S10 CAM-01 palette tokens (sky phases, mountains, buildings, thermal)');
 ok(/paintCamStatic/.test(camSrc) && !/getContext\(['"](webgl|experimental-webgl)|WebGLRenderingContext/.test(camSrc.slice(camSrc.indexOf('S10: CAM-01'), camSrc.indexOf('drawCrisisOverlay'))), 'CAM-01 remains Canvas 2D only (no WebGL context or API)');
 const warUi = read('src/ui/warRoom.js'), mainUi = read('src/main.js'), i18nUi = read('src/i18n.js');
-ok(/data-action="cam-mode"/.test(warUi) && /cycleCamMode\(\)/.test(warUi) && /effectiveCamMode\(camMode, daylight\)/.test(warUi) && /drawCctv\(refs\.cctv, state, nowMs, getCanvasTheme\(\), camMode\)/.test(warUi), 'warRoom.js has the cam-mode button, mode state, HUD mode text and passes the mode to drawCctv');
+ok(/data-action="cam-mode"/.test(warUi) && /cycleCamMode\(\)/.test(warUi) && /effectiveCamMode\(camMode, daylight\)/.test(warUi) && /drawCctv\(refs\.cctv, state, nowMs, getCanvasTheme\(\), camMode, opt\)/.test(warUi), 'warRoom.js has the cam-mode button, mode state, HUD mode text and passes the mode to drawCctv');
 ok(/case 'cam-mode'/.test(mainUi) && /cycleCamMode\(\)/.test(mainUi), 'main.js handles the cam-mode action without touching game state or save');
-ok(['auto','day','nv','thermal'].every((m) => i18nUi.includes('war.cctv.camMode.' + m)) && i18nUi.includes('war.cctv.modeThermal') && i18nUi.includes('war.cctv.subThermal'), 'i18n has TH/EN strings for all camera modes');
+ok(['auto','day','nv','thermal','patrol'].every((m) => i18nUi.includes('war.cctv.camMode.' + m)) && i18nUi.includes('war.cctv.modeThermal') && i18nUi.includes('war.cctv.subThermal') && i18nUi.includes('war.cctv.subPatrol'), 'i18n has TH/EN strings for all camera modes');
 
 // ── S11: Data-viz Depth ──
 console.log('\n[18] Data-viz Depth (S11 glow charts, markers, crosshair, power flow, arc gauges)');
@@ -1109,6 +1109,21 @@ ok(/this\._playBuffer\(buf, 0, 0\.19, \{ send: 0\.2 \}\)/.test(sirenJ) && /this\
 ok(JSON.parse(read('package.json')).scripts['qa:s15j'] === 'node scripts/qa/run-s15j.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15j.mjs')) && existsSync(join(ROOT, 'tests/s15j.test.mjs')), 'scripts/qa/run-s15j.mjs + tests/s15j.test.mjs exist and package.json exposes qa:s15j');
 const qaJ = read('scripts/qa/run-s15j.mjs');
 ok(/fftSize = 4096/.test(qaJ) && /_sirenBuffer\(\{ seconds: 2\.58, cycleDur: 0\.86, f1: 470, f2: 1040 \}\)/.test(qaJ) && /warn 0\.28–0\.44/.test(qaJ) && /all five alert\/siren voices stacked/.test(qaJ), 'qa:s15j measures the rendered siren buffer and all five alert/siren peaks on the real bus (4096-sample windows), plus the stacked limiter check');
+
+// ── S16a: Camera alive (rig motion, PATROL sweep, mode reveals, canvas clip playback) ──
+console.log('\n[29] Camera alive — rig motion, PATROL, day/night/thermal reveals, canvas clip playback (S16a)');
+const camJsA = read('src/camera.js');
+const camSrcA = read('src/ui/charts.js');
+const warUiA = read('src/ui/warRoom.js');
+const camPure = await import('../src/camera.js');
+ok(['camEventPoint','camDetect','camMotion','camLastClip','CAM_PAN_MAX','CAM_ZOOM_MAX'].every((k) => camPure[k] !== undefined), 'camera.js exports S16a helpers (camEventPoint / camDetect / camMotion / camLastClip)');
+ok(/camMotion\(\{ t, mode: effMode, daylight: sky\.daylight, storm, event: camEvent, reduced: rm, seed: worldSeed \}\)/.test(camSrcA) && /ctx\.scale\(motion\.zoom, motion\.zoom\)/.test(camSrcA) && /ctx\.rotate\(motion\.roll\)/.test(camSrcA) && /canvas\.dataset\.camZoom = motion\.zoom\.toFixed\(3\)/.test(camSrcA) && /canvas\.dataset\.camTrack = motion\.track/.test(camSrcA) && /canvas\.dataset\.camPan = motion\.panX/.test(camSrcA), 'charts.js applies camMotion every frame (pan / zoom / roll / shake) and exposes camZoom / camTrack / camPan for QA');
+ok(/function paintEyeShine\(/.test(camSrcA) && /paintEyeShine\(ctx, x, y, hgt, (false|true)/.test(camSrcA) && /second, cooler heat signature trails behind the intruder/.test(camSrcA) && /canvas\.dataset\.camSecond = second/.test(camSrcA) && /heat left behind \(footprints fade with age\)/.test(camSrcA), 'mode reveals: NV eye-shine on every figure, THERMAL footprints + gate handprint + second heat signature behind the intruder (dataset camSecond)');
+ok(/function paintPatrolBeam\(/.test(camSrcA) && /if \(effMode === 'PATROL'\) paintPatrolBeam\(/.test(camSrcA) && /canvas\.dataset\.camPatrol = motion\.patrol/.test(camSrcA), 'PATROL mode paints a sweeping searchlight beam tied to the camera motion');
+ok(/function paintPlaybackOverlay\(/.test(camSrcA) && /opt = \{ clip: \{ ev: lastClip, progress:/.test(warUiA) && /data-action="cam-playback"/.test(warUiA) && /cycleCamPlayback\(\)/.test(warUiA) && /cycleCamPlayback\(\)/.test(mainUi) && /case 'cam-playback'/.test(mainUi) && /paintPlaybackOverlay\(ctx, w, h, clip, camEvent\.progress, T\)/.test(camSrcA), '▶ CLIP playback: warRoom button + main action + drawCctv opt.clip re-draws the last finished event live on canvas (no video/raster)');
+ok(!/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(camSrcA.slice(camSrcA.indexOf('S16a'), camSrcA.indexOf('drawCrisisOverlay'))) && !/new Image\(|createElement\('video'\)|<video/.test(camSrcA) && /\.(mp4|webm|png|jpe?g|gif|webp)/i.test('skip') === false, 'camera alive work stays Canvas 2D: no image/video files or elements are created');
+ok(JSON.parse(read('package.json')).scripts['qa:s16a'] === 'node scripts/qa/run-s16a.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16a.mjs')) && existsSync(join(ROOT, 'tests/s16a.test.mjs')), 'scripts/qa/run-s16a.mjs + tests/s16a.test.mjs exist and package.json exposes qa:s16a');
+ok(['war.cam.playback.btn','war.cam.playback.stop','war.cam.playback.empty','war.cctv.subPlayback','war.cctv.modePlayback'].every((k) => i18nUi.includes(k)), 'i18n has TH/EN strings for clip playback');
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {

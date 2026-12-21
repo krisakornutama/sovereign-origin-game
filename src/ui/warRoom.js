@@ -8,8 +8,9 @@ import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
-import { camEventAt, camTicker, cameraLive } from '../camera.js';
+import { camEventAt, camTicker, cameraLive, camLastClip } from '../camera.js';
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
+import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
 import { createCyber } from './cyber.js';
 
@@ -67,7 +68,7 @@ export function createWarRoom(container, ctx) {
                 <div class="card-title">${t('war.cctv.title')}</div>
                 <div class="card-sub" data-b="cctvSub">${t('war.cctv.sub')}</div>
               </div>
-              <div class="card-tools"><span class="chip cam-event-chip hidden" data-b="camEventChip"></span><button type="button" class="chip cam-mode-btn" data-action="cam-mode" data-b="camModeBtn" title="${esc(t('war.cctv.camBtnTitle'))}">AUTO</button><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
+              <div class="card-tools"><span class="chip cam-event-chip hidden" data-b="camEventChip"></span><button type="button" class="chip cam-play-btn" data-action="cam-playback" data-b="camPlayBtn" title="${esc(t('war.cam.playback.title'))}">${esc(t('war.cam.playback.btn'))}</button><button type="button" class="chip cam-mode-btn" data-action="cam-mode" data-b="camModeBtn" title="${esc(t('war.cctv.camBtnTitle'))}">AUTO</button><span class="chip is-emerald" data-b="camChip"><span class="dot"></span><span data-b="camChipText">LIVE</span></span></div>
             </div>
             <div class="card-body">
               <div class="cctv-wrap" data-b="cctvWrap">
@@ -173,6 +174,7 @@ export function createWarRoom(container, ctx) {
     cctv: $('[data-b="cctv"]'),
     cctvWrap: $('[data-b="cctvWrap"]'),
     camModeBtn: $('[data-b="camModeBtn"]'),
+    camPlayBtn: $('[data-b="camPlayBtn"]'),
     cctvClock: $('[data-b="cctvClock"]'),
     cctvSub: $('[data-b="cctvSub"]'),
     cctvMode: $('[data-b="cctvMode"]'),
@@ -199,6 +201,10 @@ export function createWarRoom(container, ctx) {
   let lastViewSig = '';
   let lastCamSig = '';
   let camMode = 'AUTO';
+  // S16a: ▶ CLIP playback state (view-only, never saved) — replays the latest finished event.
+  let lastClip = null;
+  let camPlaying = false;
+  let camPlayT0 = 0;
 
   function renderCrisisLog(state) {
     const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
@@ -443,20 +449,43 @@ export function createWarRoom(container, ctx) {
     refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
     const daylight = isDaylightClock(state.clockMin);
     const effMode = effectiveCamMode(camMode, daylight);
-    refs.cctvSub.textContent = t(effMode === 'THERMAL' ? 'war.cctv.subThermal' : effMode === 'NV' ? 'war.cctv.subNight' : daylight ? 'war.cctv.subDay' : 'war.cctv.subNight');
+    lastClip = camOn ? camLastClip((state.meta && state.meta.worldSeed) || 0, state.clockMin) : null;
+    if (!lastClip) camPlaying = false;
+    const subKey =
+      effMode === 'THERMAL'
+        ? 'war.cctv.subThermal'
+        : effMode === 'NV'
+          ? 'war.cctv.subNight'
+          : effMode === 'PATROL'
+            ? 'war.cctv.subPatrol'
+            : daylight
+              ? 'war.cctv.subDay'
+              : 'war.cctv.subNight';
+    refs.cctvSub.textContent = t(camPlaying ? 'war.cctv.subPlayback' : subKey);
     refs.camModeBtn.textContent = t(`war.cctv.camMode.${camMode.toLowerCase()}`);
     refs.camModeBtn.dataset.camMode = camMode;
     refs.cctvWrap.dataset.camMode = effMode;
     if (document.documentElement.dataset.camMode !== effMode) document.documentElement.dataset.camMode = effMode;
+    refs.cctvWrap.classList.toggle('is-playback', camPlaying && !!lastClip);
     const crisisId = state.crisis && state.crisis.active ? state.crisis.active.id : null;
-    refs.cctvMode.textContent = crisisId
-      ? t(`war.cctv.modeCrisis.${crisisId}`)
-      : effMode === 'THERMAL'
-        ? t('war.cctv.modeThermal')
-        : effMode === 'NV'
-          ? t('war.cctv.modeNight')
-          : t('war.cctv.modeDay');
-    refs.cctvMode.classList.toggle('is-alert', !!crisisId);
+    const clipWhen = lastClip ? `D${lastClip.day} ${fmtHM((lastClip.day - 1) * 1440 + lastClip.startMin)}` : '';
+    const clipKind = lastClip ? t(`war.cam.event.${lastClip.kind}`) : '';
+    refs.cctvMode.textContent = camPlaying && lastClip
+      ? t('war.cctv.modePlayback', { when: clipWhen, kind: clipKind })
+      : crisisId
+        ? t(`war.cctv.modeCrisis.${crisisId}`)
+        : effMode === 'THERMAL'
+          ? t('war.cctv.modeThermal')
+          : effMode === 'NV'
+            ? t('war.cctv.modeNight')
+            : effMode === 'PATROL'
+              ? t('war.cctv.modePatrol')
+              : t('war.cctv.modeDay');
+    refs.cctvMode.classList.toggle('is-alert', !!crisisId && !camPlaying);
+    refs.camPlayBtn.textContent = t(camPlaying ? 'war.cam.playback.stop' : 'war.cam.playback.btn');
+    refs.camPlayBtn.className = `chip cam-play-btn${camPlaying ? ' is-active is-amber' : ''}${lastClip ? '' : ' is-off'}`;
+    refs.camPlayBtn.dataset.clip = lastClip ? lastClip.kind : '';
+    refs.camPlayBtn.dataset.playing = camPlaying ? '1' : '0';
     refs.cctvRec.textContent = camOn ? t('war.cctv.rec') : t('war.cctv.noSignal');
     refs.cctvRec.classList.toggle('is-rec', camOn);
     refs.cctvVision.textContent = t('war.cctv.vision', {
@@ -507,7 +536,15 @@ export function createWarRoom(container, ctx) {
     }
     const rect = refs.cctv.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
-    drawCctv(refs.cctv, state, nowMs, getCanvasTheme(), camMode);
+    // S16a: ▶ CLIP — replay the latest finished event in the same canvas (loop, ~3–9 s real time).
+    let opt = null;
+    if (camPlaying && lastClip) {
+      const span = Math.max(1, lastClip.endMin - lastClip.startMin);
+      const playMs = Math.max(3200, Math.min(9000, span * 260));
+      const elapsed = reducedMotion() ? playMs * 0.55 : Math.max(0, nowMs - camPlayT0);
+      opt = { clip: { ev: lastClip, progress: (elapsed % playMs) / playMs } };
+    }
+    drawCctv(refs.cctv, state, nowMs, getCanvasTheme(), camMode, opt);
   }
 
   return {
@@ -515,6 +552,12 @@ export function createWarRoom(container, ctx) {
     frame,
     cycleCamMode() {
       camMode = nextCamMode(camMode);
+    },
+    cycleCamPlayback() {
+      if (!lastClip) return false;
+      camPlaying = !camPlaying;
+      camPlayT0 = performance.now();
+      return true;
     },
   };
 }

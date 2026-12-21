@@ -1289,6 +1289,16 @@ const actions = {
       updateAll();
     }
   },
+  cycleCamPlayback() {
+    const mod = modules.warroom;
+    if (mod && mod.cycleCamPlayback) {
+      const ok = mod.cycleCamPlayback();
+      audio.play('click');
+      updateAll();
+      return ok;
+    }
+    return false;
+  },
   cyberToggleDefense(id) {
     if (!state || !CYBER_DEFENSES.includes(id)) return;
     const on = !state.cyber.defenses[id];
@@ -1684,6 +1694,9 @@ function dispatchClick(action, el) {
       break;
     case 'cam-mode':
       actions.cycleCamMode();
+      break;
+    case 'cam-playback':
+      if (!actions.cycleCamPlayback() && shell) shell.toast(t('war.cam.playback.empty'), 'info', 2800);
       break;
     case 'cyber-toggle':
       actions.cyberToggleDefense(el.dataset.id);

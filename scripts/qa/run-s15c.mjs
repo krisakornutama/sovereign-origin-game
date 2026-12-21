@@ -47,8 +47,9 @@ try {
       let s = 0, n = 0;
       for (let i = 0; i < d.length; i += 4 * 53) { s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
       luma = s / n;
-      // lower-left floodlight cone region (left mast pool) for a targeted brightness check
-      const x0 = Math.floor(W * 0.05), x1 = Math.floor(W * 0.3), y0 = Math.floor(H * 0.6), y1 = Math.floor(H * 0.95);
+      // S16a: the camera now zooms onto the intruder, so the mast pool sits lower and wider — sample the
+      // bottom-left floodlit band (x 2–36 %, y 80–100 %) instead of the old static-camera box.
+      const x0 = Math.floor(W * 0.02), x1 = Math.floor(W * 0.36), y0 = Math.floor(H * 0.8), y1 = Math.floor(H * 1.0);
       let s2 = 0, n2 = 0;
       for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) { const i = (y * W + x) * 4; s2 += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n2++; }
       lumaRegion = s2 / n2;

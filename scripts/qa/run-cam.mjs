@@ -151,11 +151,15 @@ try {
   await sleep(300);
   const thMode = { cap: await checksum(), mode: await ds('camMode'), btn: await txt('[data-b="camModeBtn"]'), hud: await txt('[data-b="cctvMode"]') };
   await b.shot('cam-mode-thermal');
+  await b.click('[data-action="cam-mode"]'); // THERMAL → PATROL (S16a)
+  await sleep(300);
+  const ptMode = { cap: await checksum(), mode: await ds('camMode'), btn: await txt('[data-b="camModeBtn"]'), hud: await txt('[data-b="cctvMode"]'), patrol: await ds('camPatrol') };
+  await b.shot('cam-mode-patrol');
   const saveCam = await getSave();
   const savedCamMode = saveCam && saveCam.settings ? saveCam.settings.camMode : undefined;
-  check('camera-mode button cycles AUTO → DAY → NV → THERMAL and each mode paints a different frame', dayForced.mode === 'DAY' && nvMode.mode === 'NV' && thMode.mode === 'THERMAL' && dayForced.btn === 'DAY' && nvMode.btn === 'NV' && thMode.btn === 'THERMAL' && dayForced.cap.sum !== nvMode.cap.sum && nvMode.cap.sum !== thMode.cap.sum && dayForced.cap.sum !== thMode.cap.sum && /THERMAL/.test(thMode.hud), JSON.stringify({ day: dayForced, nv: { ...nvMode, cap: nvMode.cap.sum }, th: { ...thMode, cap: thMode.cap.sum } }).slice(0, 420));
+  check('camera-mode button cycles AUTO → DAY → NV → THERMAL → PATROL and each mode paints a different frame', dayForced.mode === 'DAY' && nvMode.mode === 'NV' && thMode.mode === 'THERMAL' && ptMode.mode === 'PATROL' && dayForced.btn === 'DAY' && nvMode.btn === 'NV' && thMode.btn === 'THERMAL' && ptMode.btn === 'PATROL' && ptMode.patrol === '1' && dayForced.cap.sum !== nvMode.cap.sum && nvMode.cap.sum !== thMode.cap.sum && dayForced.cap.sum !== thMode.cap.sum && ptMode.cap.sum !== dayForced.cap.sum && ptMode.cap.sum !== nvMode.cap.sum && ptMode.cap.sum !== thMode.cap.sum && /THERMAL/.test(thMode.hud) && /PATROL/.test(ptMode.hud), JSON.stringify({ day: dayForced, nv: { ...nvMode, cap: nvMode.cap.sum }, th: { ...thMode, cap: thMode.cap.sum }, pt: { ...ptMode, cap: ptMode.cap.sum } }).slice(0, 460));
   check('switching camera mode is view-only (no game state / save schema field added)', savedCamMode === undefined, `save.settings.camMode=${savedCamMode}`);
-  await b.click('[data-action="cam-mode"]'); // THERMAL → AUTO
+  await b.click('[data-action="cam-mode"]'); // PATROL → AUTO
   await sleep(200);
 
   // ── E. real weather drives the scene: SUNNY vs STORM at the same clock ──

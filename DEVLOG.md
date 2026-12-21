@@ -2,6 +2,26 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S16a: Camera alive (rig motion, PATROL sweep, NV/THERMAL reveals, Canvas clip playback)
+
+**คิวงาน:** S16a — feedback ผู้เล่น 2026-12-21: ภาพกล้องนิ่งและแต่ละโหมดแทบไม่เห็นความต่าง; เจ้าของยืนยัน "คลิปวาดสดใน Canvas แทนไฟล์วิดีโอได้" และ "เริ่มได้ทันที" — visual-only คง state/save/สมดุล/ตัวเลข sim เดิม
+
+**สิ่งที่ทำ:**
+- **Rig motion (`src/camera.js`, pure/Node-safe):** `camEventPoint(kind, p)` (anchor กลางฉาก ใช้ร่วมกับ paint layer), `camDetect(ev)` (0 → ramp progress 0.06–0.20 → hold 1 → release 0.94–1), `camMotion({ t, mode, daylight, storm, event, reduced, seed })` — hand-held drift + micro sway (อัตราไม่ลงตัวจึงไม่วนซ้ำ), zoom breathing + autofocus hunt, PATROL sweep ±0.15 พร้อม ease/dwell, motion-lock zoom (+0.16·detect) + swing เข้าหาเป้า, detection punch `sin(π·detect)` + shake, storm shake; zoom ถูกดันให้ครอบขอบเฟรมเสมอ (`|pan| ≤ (1−1/zoom)/2`, cap 1.68); reduce-motion = เฟรมนิ่ง zoom 1.04 ไม่มี shake/sweep
+- **กล้องในฉาก (`src/ui/charts.js`):** `CAM_MODES = AUTO, DAY, NV, THERMAL, PATROL` (AUTO → DAY/NV ตามนาฬิกาจริง); `drawCctv(canvas, state, nowMs, theme, mode, opt)` ห่อทุกชั้นด้วย translate/rotate/scale จาก `camMotion` (sensor overlay/playback chrome/crisis frame อยู่นิ่ง), detection flash, dataset ใหม่ `camTrack/camZoom/camPan/camRoll/camShake/camDetect/camPunch/camPatrol/camSweep/camPlayback/camPlaybackKind/camPlaybackP/camSecond`
+- **โหมดเห็นต่างกันจริง:** DAY สีธรรมชาติ + เงาตามดวงอาทิตย์เหมือนเดิม; NV ตาสะท้อนแสงทุกคน (`paintEyeShine`) + กระบอกน้ำ/บuckles สะท้อน IR; THERMAL รอยเท้าความร้อนที่จางตามเวลา + รอยมือบนรั้วของผู้มาเยือน + **เงาความร้อนคนที่สองตามหลัง intruder** (เฉพาะ LWIR — `camSecond=1`); PATROL ลำแสง searchlight ขยับตามการกวาด (`paintPatrolBeam`)
+- **▶ CLIP playback (วาดสดบน Canvas ไม่มีไฟล์วิดีโอ/ภาพ):** `camLastClip(worldSeed, clockMin)` = เหตุการณ์ล่าสุดที่จบแล้ว (record เดียวกับ ticker); ปุ่ม `[data-action="cam-playback"]` ใน card-tools ของกล้อง, `cycleCamPlayback()` ใน `warRoom.js` + `actions.cycleCamPlayback()` ใน `main.js`, `frame()` ส่ง `opt.clip = { ev, progress }` (loop 3.2–9 วิ ตามความยาวเหตุการณ์, reduce-motion หยุดที่ 55%), HUD เป็น `▶ เล่นคลิป · D3 HH:MM · ชื่อเหตุการณ์` + subtitle `CLIP PLAYBACK · RECORDED FOOTAGE`, แถบ progress + playhead (`paintPlaybackOverlay`), `.cctv-wrap.is-playback` ยก HUD เหนือแถบ; ยังไม่มีคลิป → ปุ่มจาง + toast `war.cam.playback.empty`
+- **i18n/CSS:** `war.cctv.camMode.patrol`, `subPatrol`, `modePatrol`, `subPlayback`, `modePlayback` ({when},{kind}), `war.cam.playback.btn/stop/title/empty` TH/EN; `.cam-play-btn` + `.cctv-wrap.is-playback .cctv-hud`
+- **Tests/QA:** `tests/s16a.test.mjs` 7 (anchors, detect envelope, motion determinism + reduce-motion, frame-edge coverage ทุกโหมด/เวลา, PATROL sweep + lock/punch/storm, camLastClip, i18n); `scripts/qa/run-s16a.mjs` 15 ข้อ (`qa:s16a`, port 9375, `profile-s16a`); `scripts/qa/run-cam.mjs` อัปเดตเป็น 5 โหมด (+ `cam-mode-patrol.png`); `scripts/qa/run-s15c.mjs` สุ่มบริเวณ floodlight เป็นแถบล่างซ้าย (x 2–36%, y 80–100%) เพราะกล้องซูมเข้าหา intruder แล้ว; `scripts/check.mjs` อัปเดต `[17]` + เพิ่ม `[29]` (8 checks); `package.json` `qa:s16a`
+
+**หลักฐาน (รันจริง):** `npm test` **256/256** · `check` **553/553** · `sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6 · careless 2.5) · `qa:s16a` **15/15** (`errors: []`; paused drift pan/zoom เปลี่ยน, 5 โหมด checksum ต่างกัน, PATROL pan range 0.106, idle zoom 1.045 → lock 1.204, ramp punch 0.859 @ detect 0.671, camSecond NV 0 / THERMAL 1 / DAY 0, CLIP observer D3 15:30 progress 0.012→0.084, reduce-motion นิ่ง 1.04, frame 1.5/0.98 ms, ไม่มี scroll 1440/1280) · `qa:cam` **13/13** (avg 2.23 ms max 5.17 ms) · `qa:s15c` **22/22**; ภาพ `.qa/s16a-*.png` ตรวจด้วยตา: THERMAL เห็นเงาคนที่สองข้าง intruder, PATROL เห็นลำแสง searchlight + เอียง/ซูมตาม sweep, CLIP เห็นแถบเล่นคลิปและ HUD ไม่ทับกัน, NV เห็นตาสะท้อนแสง
+
+**Problems ที่เจอ:** (1) สูตร punch แรกเป็น `sin(π·detect/0.5)` ทำให้เป็น 0 ที่ detect 0.5 → เปลี่ยนเป็น `sin(π·detect)` ให้พีคกลาง ramp; (2) `run-s16a` รอเฉลี่ย frame time ทันทีหลัง reload ได้ 6.7 ms (รวมเฟรมสร้าง cache) → รอ 6×110 ms ให้ meter นิ่ง ได้ 1.5 ms; (3) `run-s15c` floodlight region เดิมสมมติกล้องนิ่ง พอซูมเข้าหา intruder สระแสงเลื่อนลงล่าง → ปรับ region เป็นแถบล่างซ้าย
+
+**ข้อจำกัด:** ตรวจภาพด้วยตา 4 ภาพ; frame time วัดใน headless Chrome; S16a ไม่มีเสียงใหม่
+
+**ไฟล์:** `src/camera.js`, `src/ui/charts.js`, `src/ui/warRoom.js`, `src/main.js`, `src/i18n.js`, `styles/components.css`, `tests/s16a.test.mjs`, `scripts/qa/run-s16a.mjs`, `scripts/qa/run-cam.mjs`, `scripts/qa/run-s15c.mjs`, `scripts/check.mjs`, `package.json`, `QUEUE.md`, `STATUS.md`, `DEVLOG.md`
+
 ## 2026-12-21 — S16 plan: Living Outpost (camera alive + home events + visitors)
 
 **คิวงาน:** บันทึกแผน S16a–S16d ลง `QUEUE.md` (หัวข้อ "คิวงาน S16 — Living Outpost") + `STATUS.md` ตามคำสั่งเจ้าของโปรเจกต์ (2026-12-21) — รอบนี้เอกสารเท่านั้น ยังไม่แตะโค้ด

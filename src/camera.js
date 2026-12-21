@@ -1,4 +1,4 @@
-// src/camera.js — S15c CAM-01 event engine + night easter eggs (pure, Node-safe).
+// src/camera.js — S15c CAM-01 event engine + night easter eggs + S16a rig motion (pure, Node-safe).
 //
 // Everything here is a *deterministic function of (worldSeed, clockMin)* — no state shape,
 // no save fields, no game logic. The WAR-ROOM paint layer (src/ui/charts.js) and the camera
@@ -155,4 +155,132 @@ export function cameraLive(state) {
   const e = state && state.energy;
   if (!e || !e.relays || !e.relays.CAMERAS || !e.relays.CAMERAS.on) return false;
   return !(e.inverter && e.inverter.blackout);
+}
+
+// ── S16a: camera rig motion, detection envelope, clip lookup (pure, paint-only) ──
+// Nothing here touches state or the save: the CCTV paint layer calls these every frame so the
+// camera feels like a real pan/tilt/zoom head instead of a fixed picture.
+
+const clampP = (v) => Math.max(0, Math.min(1, v));
+const round5 = (v) => Math.round(v * 100000) / 100000;
+
+/**
+ * Normalised anchor of an event figure at progress p (0..1): x = fraction of scene width,
+ * y = fraction of the ground span below the horizon. Shared by the paint layer and camMotion.
+ */
+export function camEventPoint(kind, progress) {
+  const p = clampP(Number(progress) || 0);
+  if (kind === 'passerby') return { x: -0.06 + 1.12 * p, y: 0.33 + 0.05 * Math.sin(p * Math.PI) };
+  if (kind === 'visitor') return { x: 0.565 - 0.055 * p, y: 0.36 };
+  if (kind === 'observer') return { x: 0.635, y: 0.29 };
+  if (kind === 'intruder') return { x: 0.94 - 0.72 * p, y: 0.62 };
+  return { x: 0.5, y: 0.4 };
+}
+
+/**
+ * How strongly the camera "notices" a live event: 0 while it is only just entering,
+ * ramps 0→1 over progress 0.06→0.20, holds at 1, then falls in the last 6 % of the window.
+ */
+export function camDetect(ev) {
+  if (!ev) return 0;
+  const p = clampP(Number(ev.progress) || 0);
+  if (p < 0.06) return 0;
+  if (p < 0.2) return Math.round(((p - 0.06) / 0.14) * 1000) / 1000;
+  if (p > 0.94) return Math.round(((1 - p) / 0.06) * 1000) / 1000;
+  return 1;
+}
+
+export const CAM_PAN_MAX = 0.18;
+export const CAM_ZOOM_MAX = 1.68;
+
+/**
+ * Camera head motion for one frame — pure, deterministic function of its inputs.
+ *   t        real seconds (paint clock; frozen under reduce motion)
+ *   mode     effective camera mode (DAY / NV / THERMAL / PATROL)
+ *   daylight real sky phase, storm = storm weather / crisis
+ *   event    live event object ({kind, progress}) or null
+ *   reduced  reduce motion → fixed framing (no drift, no sweep, no shake)
+ * Returns panX / panY (fraction of frame width / height), zoom (>= 1), roll (radians),
+ * shake (fraction of width), track ('idle' | 'moving' | 'locked'), detect (0..1),
+ * punch (detection kick 0..1), sweep (-1..1, PATROL only), patrol (bool), lock (anchor or null).
+ */
+export function camMotion(o = {}) {
+  const t = Number(o.t) || 0;
+  const mode = String(o.mode || 'DAY').toUpperCase();
+  const seed = ((Number(o.seed) || 0) % 97) * 0.37;
+  const ev = o.event && o.event.kind ? o.event : null;
+  const detect = camDetect(ev);
+  const patrol = mode === 'PATROL';
+  const track = ev ? (detect > 0.15 ? 'locked' : 'moving') : 'idle';
+  const lock = ev && detect > 0 ? camEventPoint(ev.kind, ev.progress) : null;
+
+  if (o.reduced) {
+    return { panX: 0, panY: 0, zoom: 1.04, roll: 0, shake: 0, track, detect, punch: 0, sweep: 0, patrol, lock };
+  }
+
+  const amp = mode === 'NV' ? 0.8 : mode === 'THERMAL' ? 0.7 : 1;
+  // slow hand-held drift + faster micro sway (incommensurate rates so it never loops on a short cycle)
+  let panX = amp * (0.0055 * Math.sin(0.37 * t + seed) + 0.0022 * Math.sin(1.13 * t + seed * 0.7 + 1.3));
+  let panY = amp * (0.0032 * Math.sin(0.29 * t + seed * 0.5 + 2.1) + 0.0014 * Math.sin(0.97 * t + 0.6));
+  let roll = amp * (0.0028 * Math.sin(0.31 * t + seed * 1.3) + 0.0012 * Math.sin(0.89 * t));
+  // zoom breathing + autofocus hunt
+  let zoom = 1.035 + amp * (0.008 * Math.sin(0.21 * t + 0.4) + 0.0035 * Math.sin(1.7 * t + seed));
+  let shake = 0;
+  let punch = 0;
+  let sweep = 0;
+
+  if (patrol) {
+    // motorised sweep: ~16 s per full left ↔ right ↔ left pass; the ease dwells at each end
+    sweep = Math.sin(0.39 * t + seed * 0.1);
+    const ease = sweep * (1.5 - 0.5 * sweep * sweep);
+    panX += 0.15 * ease;
+    panY += 0.012 * Math.sin(0.78 * t + 0.9);
+    zoom += 0.06 + 0.02 * Math.abs(ease);
+  }
+
+  if (ev) {
+    // detection punch: the camera snaps toward the motion (peaks half-way up the ramp), then settles on the lock
+    punch = detect < 1 ? Math.sin(Math.PI * clampP(detect)) : 0;
+    zoom += 0.16 * detect + 0.075 * punch;
+    if (lock) {
+      panX += (0.5 - lock.x) * 0.2 * detect; // swing the figure toward the centre
+      panY += (0.45 - lock.y) * 0.12 * detect;
+    }
+    shake += punch * 0.006 + detect * (ev.kind === 'intruder' ? 0.0022 : 0.0012) * (0.6 + 0.4 * Math.sin(t * 13));
+  }
+  if (o.storm) {
+    shake += 0.0022 + 0.0018 * Math.sin(t * 7.3 + seed) * Math.sin(t * 2.1);
+    roll += 0.0015 * Math.sin(t * 3.7);
+  }
+
+  panX = Math.max(-CAM_PAN_MAX, Math.min(CAM_PAN_MAX, panX));
+  panY = Math.max(-0.1, Math.min(0.1, panY));
+  // a zoomed frame must always cover its own edges: |pan| <= (1 - 1/zoom) / 2
+  const need = Math.max(1 / (1 - 2 * Math.abs(panX) + 1e-6), 1 / (1 - 2 * Math.abs(panY) + 1e-6));
+  zoom = Math.min(CAM_ZOOM_MAX, Math.max(1.02, zoom, need + 0.008));
+
+  return {
+    panX: round5(panX),
+    panY: round5(panY),
+    zoom: Math.round(zoom * 1000) / 1000,
+    roll: round5(roll),
+    shake: round5(shake),
+    track,
+    detect,
+    punch: Math.round(punch * 1000) / 1000,
+    sweep: Math.round(sweep * 1000) / 1000,
+    patrol,
+    lock,
+  };
+}
+
+/**
+ * Latest finished camera event before `clockMin` (for the ▶ CLIP playback button):
+ * the same deterministic record the camera ticker uses, newest first, looking back 2 days.
+ */
+export function camLastClip(worldSeed, clockMin) {
+  const clock = Number(clockMin);
+  if (!Number.isFinite(clock) || clock <= 0) return null;
+  const rows = camTicker(worldSeed, clock, 1, 2);
+  return rows.length ? rows[0] : null;
 }

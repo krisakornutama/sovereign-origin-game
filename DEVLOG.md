@@ -2,6 +2,27 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15j: Natural alert & siren voices (modal resonators for warn/critical, rendered additive sirens, no raw saw/square)
+
+**คิวงาน:** S15j — feedback ผู้เล่น: "เสียงแจ้งเตือน warn/critical กับไซเรนยังเป็นคลื่น saw/square ตรง ๆ อยู่ ช่วยทำรอบถัดไปให้ฟังเป็นธรรมชาติและเหมือนบอทน้อยลง โดยยังคงความดังและระดับเสียงเดิม" — audio-only; คง API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema
+
+**ทำอะไร (ทั้งหมดใน `src/audio.js`):**
+- **`_modalTone(freq, {...})`:** tuned struck-resonator buffer (24 kHz) — inharmonic modes + detuned mode twins (beating ช้า), mallet noise + tick, rounded attack, fade, normalize peak 0.9
+- **`_sirenBuffer({...})`:** stereo additive siren renderer — cosine rise/fall pitch contour, 10–14 harmonics ถ่วงน้ำหนักด้วย horn formant bump, rotor flutter + wobble เล็กน้อย, soft tanh drive, air noise, ช่องขวา detune +0.09 %, render 24 kHz ~50 ms (ไม่มี oscillator node)
+- **`_warn`:** 2 modal chimes E5 (523.25 Hz, dur 0.42 วิ) + soft G5 sine, sub 130.81→96 Hz, air noise — ไม่มี saw/square
+- **`_critical`:** 4 modal alarm bars สลับ 880/659.25 Hz (ทุก 0.145 วิ) + half-pitch modal body + sub drop 110→76 Hz + air riser
+- **`_siren`:** additive wail 470↔1040 Hz, 3×0.86 วิ (2.58 วิ), formant [1050, 650], drive 1.45, play gain 0.19 / send 0.20 + sub/air layers เดิม
+- **`_intrusionSiren`:** additive yelp 470↔980 Hz, 3×0.96 วิ (2.88 วิ), formant [1350, 700], drive 1.65, gain 0.10 / send 0.25 + sub/air per cycle
+- **`_freezerSiren`:** additive 760↔1120 Hz, 2×0.62 วิ (1.24 วิ), formant [2300, 900], drive 1.15, gain 0.078 / send 0.24 + sine shimmer/body
+- **`_info`:** trim hall send 0.50/0.55 → 0.28/0.32 (tone 0.2 → 0.16) — พบใน regression ว่า noise IR สุ่มบางรอบ couple กับ 740/988 Hz แรง ทำให้ tail 2.2 วิของ S15h หลุด ratio −35 dB; dry bell ไม่เปลี่ยน
+- **tests/QA/check:** `tests/s15j.test.mjs` 2 (headless safety + source purity ไม่มี saw/square ใน 5 method และคง timing/pitch centres), `scripts/qa/run-s15j.mjs` (`qa:s15j`, port 9370, `profile-s15j`) 5 checks (fftSize 4096), `scripts/check.mjs` `[28]`, `package.json` `qa:s15j`
+
+**หลักฐาน:** `npm test` **249/249** · `npm run check` **545/545** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 · farmer 75.6 · careless 2.5) · `qa:s15j` **5/5** (`errors: []`: siren buffer stereo 24 kHz 2.58 วิ peak 0.900 RMS 0.588 diff 0.738 render 49.4 ms; warn 0.402 / −7.9 dB, critical 0.407 / −7.8 dB, siren 0.725 / −2.8 dB, intrusion 0.485 / −6.3 dB, freezer 0.377 / −8.5 dB; stack 0.840; ไม่มี scroll) · `qa:s15g` **10/10** (weak/hot ว่าง) · `qa:s15h` **8/8** (bell bloom early 0.414 / tail 0.0042 = −47.6 dB; stacked stress 0.78; click band 0.342–0.393) — เทียบ base เดิมก่อน S15j (วัดด้วย `qa:s15g` รอบ S15i): warn 0.363–0.389, critical 0.394–0.422, siren 0.70–0.73, intrusion 0.495–0.50, freezer 0.38–0.39 → หลังแก้ต่างกันไม่เกิน ~1 dB
+
+**ปัญหาที่พบ:** (1) `AnalyserNode` fftSize 1024 ทำให้ตัววัดพลาด transient ระหว่าง CDP poll → ใช้ fftSize 4096 (หน้าต่าง 85 ms) ใน `qa:s15j`; (2) siren ใหม่ส่งเข้า convolution hall มากเกินไปจน wet สะสมทำให้ดังเกินเป้า → ลด send/gain และสอบเทียบหลายรอบ; (3) noise IR สุ่มทำ tail ของ `info` แกว่งจนบางรอบหลุด ratio ของ `qa:s15h` → trim send ของ `info`
+
+**ต่อไป:** agent ฟังเสียงเองไม่ได้ จึงยืนยันแค่ระดับ/รูปคลื่น/เวลา render; ผู้เล่นต้องฟังยืนยันว่า warn/critical/ไซเรนเป็นธรรมชาติขึ้นและดังเท่าเดิม — ถ้ายังไม่พอ บอกลักษณะที่ต้องการ (เช่น air-raid ช้าลง/ทุ้มขึ้น, critical คมขึ้น)
+
 ## 2026-12-21 — S15i: Organic audio realism (buffer-rendered felt piano, modal-foley click/relay/bell, formant rooster/chickens, longer bed loops)
 
 **คิวงาน:** S15i — ต่อจาก feedback ผู้เล่นหลัง S15h: "เสียงยังเหมือนบอทเกินไป" — audio-only; คง API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema เดิมทั้งหมด

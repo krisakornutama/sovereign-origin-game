@@ -1093,6 +1093,23 @@ ok(JSON.parse(read('package.json')).scripts['qa:s15i'] === 'node scripts/qa/run-
 const qaI = read('scripts/qa/run-s15i.mjs');
 ok(/_pianoBuffer\(261\.63, 2\.8, 1\)/.test(qaI) && /_pianoNote\(261\.63/.test(qaI) && /play\('rooster'\)/.test(qaI) && /play\('chickens'\)/.test(qaI), 'qa:s15i measures piano buffer render + bus playback, modal click band and rooster/chickens levels');
 
+// ── S15j: Natural alert & siren voices (modal resonators + additive siren buffers, no saw/square) ──
+console.log('\n[28] Natural alert & siren voices (S15j)');
+const alertBody = (from, to) => { const i = audioSrc.indexOf(from); const j = audioSrc.indexOf(to, i + from.length); return i >= 0 && j > i ? audioSrc.slice(i, j) : ''; };
+const warnJ = alertBody('_warn() {', 'S15j critical:');
+const critJ = alertBody('_critical() {', 'S15j air-raid siren:');
+const sirenJ = alertBody('_siren() {', 'S15i cock-a-doodle-doo:');
+const intrJ = alertBody('_intrusionSiren() {', 'S15j freezer alarm:');
+const frzJ = alertBody('_freezerSiren() {', 'S15f/S15h storm gust:');
+const sirenBufSrc = alertBody('_sirenBuffer({ seconds = 2.58', 'S15h: build the shared hall impulse');
+ok(warnJ && critJ && sirenJ && intrJ && frzJ && !/sawtooth|square/.test(warnJ + critJ + sirenJ + intrJ + frzJ) && /_modalTone\(523\.25/.test(warnJ) && /_modalTone\(f,/.test(critJ) && /_sirenBuffer\(/.test(sirenJ) && /_sirenBuffer\(/.test(intrJ) && /_sirenBuffer\(/.test(frzJ), 'S15j: warn/critical use modal resonators and all three sirens use rendered additive buffers; none of the five methods uses sawtooth/square oscillators');
+ok(/Math\.cos\(Math\.PI \* uc \/ up\)/.test(sirenBufSrc) && /Math\.pow\(\(hf - F0\) \/ BW, 2\)/.test(sirenBufSrc) && /Math\.tanh\(drive \* sl\)/.test(sirenBufSrc) && /stepR = step \* 1\.0009/.test(sirenBufSrc) && !/createOscillator/.test(sirenBufSrc), 'audio.js _sirenBuffer: pure additive harmonics on a cosine rise/fall contour, horn-formant weights, soft tanh drive and detuned stereo twin at 24 kHz (no oscillator nodes)');
+ok(/cycleDur: 0\.86, f1: 470, f2: 1040/.test(sirenJ) && /cycleDur: 0\.96, f1: 470, f2: 980/.test(intrJ) && /cycleDur: 0\.62, f1: 760, f2: 1120/.test(frzJ) && /523\.25/.test(warnJ) && /659\.25 : 880/.test(critJ), 'S15j keeps original timing and pitch centres (warn E5/G5, critical 880/659.25, siren 470↔1040, intrusion 470↔980, freezer 760↔1120)');
+ok(/this\._playBuffer\(buf, 0, 0\.19, \{ send: 0\.2 \}\)/.test(sirenJ) && /this\._playBuffer\(buf, 0, 0\.1, \{ send: 0\.25 \}\)/.test(intrJ) && /this\._playBuffer\(buf, 0, 0\.078, \{ send: 0\.24 \}\)/.test(frzJ) && /when: w, gain: 0\.13/.test(warnJ) && /when: w, gain: 0\.125/.test(critJ) && /send: 0\.28/.test(audioSrc) && /send: 0\.32/.test(audioSrc), 'S15j alert/siren gains are calibrated to the pre-S15j measured peak bands (warn ≈ 0.38, critical ≈ 0.39, siren ≈ 0.70, intrusion ≈ 0.50, freezer ≈ 0.38) and info hall sends are trimmed for a stable bloom ratio');
+ok(JSON.parse(read('package.json')).scripts['qa:s15j'] === 'node scripts/qa/run-s15j.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15j.mjs')) && existsSync(join(ROOT, 'tests/s15j.test.mjs')), 'scripts/qa/run-s15j.mjs + tests/s15j.test.mjs exist and package.json exposes qa:s15j');
+const qaJ = read('scripts/qa/run-s15j.mjs');
+ok(/fftSize = 4096/.test(qaJ) && /_sirenBuffer\(\{ seconds: 2\.58, cycleDur: 0\.86, f1: 470, f2: 1040 \}\)/.test(qaJ) && /warn 0\.28–0\.44/.test(qaJ) && /all five alert\/siren voices stacked/.test(qaJ), 'qa:s15j measures the rendered siren buffer and all five alert/siren peaks on the real bus (4096-sample windows), plus the stacked limiter check');
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

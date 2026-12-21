@@ -38,6 +38,12 @@
 //   - rooster / chickens: formant voice calls (glottal saw through three vocal-tract band-passes
 //     with a curved pitch contour, flutter and breath) instead of raw saw slides.
 //   - rain/wind beds: longer decorrelated noise loops (6 s) so the loop point is hard to hear.
+// S15j alert & siren pass (audio-only — same cues/API/mixProfile numbers, same loudness band):
+//   - warn/critical: tuned modal-resonator buffers (_modalTone — inharmonic modes, detuned mode
+//     twins, mallet tick + soft attack) instead of raw filtered saw/square pips.
+//   - siren/intrusionSiren/freezerSiren: rendered electromechanical siren buffers (_sirenBuffer —
+//     additive harmonics on a cosine rise/fall contour, horn formant weighting, rotor flutter,
+//     soft tanh drive, air noise, slightly detuned stereo twin) instead of saw/square nodes.
 // Reduce-motion rule: looping beds (hum, rain, wind, piano, auto-thunder, auto-gusts) stop;
 // one-shot cues still play (they are the only way to preview the mix).
 
@@ -553,6 +559,127 @@ export class AudioEngine {
     } catch {
       /* a voice call must never break playback */
     }
+  }
+
+  /**
+   * S15j: tuned struck-resonator buffer (modal "bar/reed" tone) for alert cues — inharmonic partials,
+   * detuned mode twins for slow beating, soft mallet/contact noise and a rounded attack. Replaces
+   * raw saw/square pips with a physical, slightly imperfect struck tone. Mono buffer at 24 kHz.
+   */
+  _modalTone(freq, { when = 0, gain = 0.1, dur = 0.4, modes = null, attack = 0.003, mallet = 0.1, malletFreq = 2600, beat = 1.6, send = 0.25, pan = 0, rate = 1 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const f = Math.max(20, Number(freq) || 440);
+    const d = Math.max(0.08, Number(dur) || 0.4);
+    const M = modes || [[1, 1, 1], [2.01, 0.3, 0.55], [3.02, 0.14, 0.4], [4.1, 0.07, 0.28]];
+    const buf = this._makeBuffer(d, (data, sr, len) => {
+      const d0 = data[0];
+      const tbl = sineTable();
+      M.forEach(([ratio, amp, dscale], i) => {
+        const det = 1 + (i === 0 ? 0.5 : 1) * beat / 1200;
+        const tau = Math.max(0.015, (d * dscale) / 4.4);
+        const m = Math.exp(-1 / (tau * sr));
+        for (const [mult, level] of [[1, 0.7], [det, 0.34]]) {
+          const hf = f * ratio * mult;
+          if (hf > 10000) break;
+          let p = Math.random() * 4096;
+          const inc = ((hf / sr) * 4096) % 4096;
+          let e = amp * level * (0.86 + Math.random() * 0.24);
+          for (let k = 0; k < len; k++) {
+            d0[k] += tbl[p | 0] * e;
+            p += inc; if (p >= 4096) p -= 4096;
+            e *= m;
+          }
+        }
+      });
+      // Mallet: soft contact noise + brief high tick (an organic strike, not an instant synth edge).
+      let nz = 0;
+      const mlen = Math.min(len, Math.floor(sr * 0.022));
+      for (let k = 0; k < mlen; k++) {
+        const t = k / sr;
+        nz += ((Math.random() * 2 - 1) - nz) * 0.42;
+        const tick = Math.sin(2 * Math.PI * Math.min(8000, malletFreq) * t) * Math.exp(-t / 0.0018) * mallet * 0.35;
+        d0[k] += nz * Math.exp(-t / 0.0032) * mallet + tick;
+      }
+      const atkLen = Math.max(1, Math.floor(sr * Math.max(0.0005, attack)));
+      const fade = Math.min(len, Math.floor(sr * 0.06));
+      let peak = 0.0001;
+      for (let k = 0; k < len; k++) {
+        if (k < atkLen) { const w = k / atkLen; d0[k] *= w * w * (3 - 2 * w); }
+        const a = Math.abs(d0[k]); if (a > peak) peak = a;
+      }
+      const sc = 0.9 / peak;
+      for (let k = 0; k < len; k++) d0[k] *= sc;
+      for (let k = 0; k < fade; k++) d0[len - 1 - k] *= k / fade;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, when, gain, { pan, send, rate: rate * (this._sfx.freqScale || 1) });
+  }
+
+  /**
+   * S15j: rendered electromechanical siren — additive harmonics on a cosine rise/fall pitch contour,
+   * horn-formant weighting, rotor flutter, soft tanh drive, air noise and a slightly detuned right
+   * channel, rendered to a stereo buffer at 24 kHz (no saw/square nodes).
+   */
+  _sirenBuffer({ seconds = 2.58, cycleDur = 0.86, f1 = 470, f2 = 1040, rise = 0.5, harmonics = 14, rolloff = 1.25, formant = [1050, 650], drive = 1.7, flutterRate = 5.6, flutterDepth = 0.045, attack = 0.04, release = 0.16, air = 0.05, wobble = 0.005 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx) return null;
+    const total = Math.max(0.1, Number(seconds) || cycleDur * 3);
+    const cyc = Math.max(0.1, Number(cycleDur) || 0.86);
+    const up = Math.max(0.05, Math.min(0.95, Number(rise) || 0.5));
+    return this._makeBuffer(total, (data, sr, len) => {
+      const tbl = sineTable();
+      const L = data[0], R = data[1];
+      const TAU = Math.PI * 2;
+      const Hn = Math.max(3, Math.min(24, Math.floor(harmonics || 14)));
+      const fmid = (f1 + f2) / 2;
+      const [F0, BW] = formant;
+      const weights = [];
+      let wmax = 0;
+      for (let h = 1; h <= Hn; h++) {
+        const hf = fmid * h;
+        const bump = 0.28 + Math.exp(-Math.pow((hf - F0) / BW, 2));
+        const w = bump / Math.pow(h, rolloff);
+        weights.push(w);
+        if (w > wmax) wmax = w;
+      }
+      let wsum = 0;
+      for (let h = 0; h < Hn; h++) { weights[h] /= wmax; wsum += weights[h]; }
+      for (let h = 0; h < Hn; h++) weights[h] /= Math.max(1e-6, wsum);
+      const phL = new Float64Array(Hn), phR = new Float64Array(Hn);
+      for (let h = 0; h < Hn; h++) { phL[h] = ((h + 1) * 0.137) % 1; phR[h] = ((h + 1) * 0.237 + 0.05) % 1; }
+      let nl = 0, nr = 0;
+      const dt = 1 / sr;
+      for (let i = 0; i < len; i++) {
+        const t = i * dt;
+        const uc = (t % cyc) / cyc;
+        const s = uc < up ? 0.5 - 0.5 * Math.cos(Math.PI * uc / up) : 0.5 + 0.5 * Math.cos(Math.PI * (uc - up) / (1 - up));
+        let f = f1 + (f2 - f1) * s;
+        f *= 1 + wobble * Math.sin(TAU * 5.6 * t + 0.7);
+        const step = f * dt;
+        const stepR = step * 1.0009;
+        let sl = 0, sr2 = 0;
+        for (let h = 0; h < Hn; h++) {
+          const hh = h + 1;
+          phL[h] += step * hh; if (phL[h] >= 1) phL[h] -= 1;
+          phR[h] += stepR * hh; if (phR[h] >= 1) phR[h] -= 1;
+          const w = weights[h];
+          sl += tbl[(phL[h] * 4096) | 0] * w;
+          sr2 += tbl[(phR[h] * 4096) | 0] * w;
+        }
+        const am = 1 + flutterDepth * (0.7 * Math.sin(TAU * flutterRate * t) + 0.3 * Math.sin(TAU * flutterRate * 0.37 * t + 1.1));
+        nl += ((Math.random() * 2 - 1) - nl) * 0.12;
+        nr += ((Math.random() * 2 - 1) - nr) * 0.12;
+        const env = Math.min(1, t / Math.max(0.005, attack)) * Math.min(1, (total - t) / Math.max(0.01, release));
+        L[i] = Math.tanh(drive * sl) * am * env + nl * air * env;
+        R[i] = Math.tanh(drive * sr2) * am * env + nr * air * env;
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      for (let i = 0; i < len; i++) { L[i] *= sc; R[i] *= sc; }
+      const fade = Math.min(len, Math.floor(sr * 0.03));
+      for (let i = 0; i < fade; i++) { const g = i / fade; L[len - 1 - i] *= g; R[len - 1 - i] *= g; }
+    }, true, RENDER_SR);
   }
 
   /** S15h: build the shared hall impulse (each channel carries wetScale² energy, so the wet level is predictable). */
@@ -1282,50 +1409,65 @@ export class AudioEngine {
 
   /** Info: two-note glass bell (additive inharmonic + FM strike) floating in the hall. */
   _info() {
-    this._bell(739.99, { gain: 0.095, dur: 1.3, send: 0.5, pan: -0.14 });
-    this._bell(987.77, { when: 0.09, gain: 0.085, dur: 1.6, send: 0.55, pan: 0.16 });
-    this._tone({ freq: 369.99, dur: 0.4, type: 'sine', gain: 0.045, attack: 0.012, send: 0.2 });
+    // S15j: hall sends trimmed from 0.50/0.55 to 0.28/0.32 — the random noise IR can occasionally
+    // couple hard at 740/988 Hz and push the 2.2 s tail over the S15h "-35 dB" bloom ratio; the
+    // dry bell is unchanged and the bloom (~-38 dB behind the strike) is still clearly audible.
+    this._bell(739.99, { gain: 0.095, dur: 1.3, send: 0.28, pan: -0.14 });
+    this._bell(987.77, { when: 0.09, gain: 0.085, dur: 1.6, send: 0.32, pan: 0.16 });
+    this._tone({ freq: 369.99, dur: 0.4, type: 'sine', gain: 0.045, attack: 0.012, send: 0.16 });
   }
 
-  /** Warn: two filtered-saw sonar pips with a sub thump — urgent but not harsh. */
+  /**
+   * S15j warn: two warm modal-resonator chimes (E5 + soft G5) with mallet ticks, gentle mode
+   * beating and a rounded sub swell — urgent sonar "bonk-bonk" without any saw/square edge.
+   */
   _warn() {
     for (let i = 0; i < 2; i++) {
       const w = i * 0.2;
       const pan = i ? 0.12 : -0.12;
-      this._tone({ freq: 523.25, dur: 0.16, type: 'sawtooth', gain: 0.075, when: w, hold: 0.1, attack: 0.008, filter: { type: 'lowpass', freq: 2400, q: 2.2, to: 1250 }, send: 0.22, pan });
-      this._tone({ freq: 784, dur: 0.13, type: 'triangle', gain: 0.04, when: w + 0.01, attack: 0.006, send: 0.22, pan: -pan });
+      this._modalTone(523.25, {
+        when: w, gain: 0.13, dur: 0.42, modes: [[1, 1, 1], [2.0, 0.34, 0.55], [3.01, 0.16, 0.4], [4.12, 0.075, 0.28], [5.42, 0.035, 0.2]],
+        attack: 0.004, mallet: 0.1, malletFreq: 3200, beat: 1.6, send: 0.28, pan,
+      });
+      this._tone({ freq: 784, dur: 0.24, type: 'sine', gain: 0.032, when: w + 0.008, attack: 0.012, hold: 0.08, send: 0.25, pan: -pan });
     }
-    this._tone({ freq: 130.81, dur: 0.42, type: 'sine', gain: 0.085, attack: 0.01, slideTo: 96, send: 0.08 });
+    this._tone({ freq: 130.81, dur: 0.46, type: 'sine', gain: 0.085, attack: 0.012, slideTo: 96, send: 0.08 });
+    this._noise({ dur: 0.35, gain: 0.018, freq: 2200, q: 0.8, type: 'bandpass', attack: 0.04, hold: 0.12, send: 0.22 });
   }
 
-  /** Critical: four urgent klaxon notes — filtered square + half-pitch saw + sub drop, panned in alternation. */
+  /**
+   * S15j critical: four urgent struck-metal alarm bars (A5/E5 alternating, hard mallet, bright
+   * inharmonic modes + half-pitch body and sub drop) plus a short air riser — louder/brighter than
+   * warn but with zero square/saw oscillators.
+   */
   _critical() {
     for (let i = 0; i < 4; i++) {
       const f = i % 2 ? 659.25 : 880;
       const w = i * 0.145;
       const pan = i % 2 ? 0.16 : -0.16;
-      this._tone({ freq: f, dur: 0.125, type: 'square', gain: 0.075, when: w, hold: 0.07, attack: 0.004, filter: { type: 'lowpass', freq: 3200, q: 1.6, to: 1500 }, send: 0.22, pan });
-      this._tone({ freq: f / 2, dur: 0.13, type: 'sawtooth', gain: 0.045, when: w, hold: 0.06, attack: 0.004, filter: { type: 'lowpass', freq: 900, q: 1.0 }, send: 0.1, pan: -pan });
-      this._tone({ freq: 110, dur: 0.12, type: 'sine', gain: 0.065, when: w, attack: 0.004, slideTo: 76 });
+      this._modalTone(f, {
+        when: w, gain: 0.125, dur: 0.32, modes: [[1, 1, 1], [2.76, 0.38, 0.55], [5.4, 0.2, 0.35], [8.93, 0.09, 0.22]],
+        attack: 0.0025, mallet: 0.18, malletFreq: 5200, beat: 3.2, send: 0.22, pan,
+      });
+      this._modalTone(f * 0.5, {
+        when: w, gain: 0.05, dur: 0.3, modes: [[1, 1, 1], [2.02, 0.3, 0.5], [3.05, 0.12, 0.35]],
+        attack: 0.004, mallet: 0.06, malletFreq: 1800, beat: 1.2, send: 0.1, pan: -pan,
+      });
+      this._tone({ freq: 110, dur: 0.13, type: 'sine', gain: 0.065, when: w, attack: 0.004, slideTo: 76 });
     }
+    this._noise({ dur: 0.5, gain: 0.016, freq: 3600, q: 0.9, type: 'bandpass', attack: 0.1, hold: 0.2, send: 0.2 });
   }
 
-  /** Air-raid siren: three rise/fall wail cycles of detuned saws (supersaw pair) with a resonant
-   *  low-pass sweep, vibrato, sub rumble and a long hall tail. */
+  /**
+   * S15j air-raid siren: rendered additive electromechanical wail (three rise/fall cycles 470↔1040 Hz,
+   * 0.86 s each) through a horn formant with rotor flutter and soft drive, plus sub rumble and air.
+   */
   _siren() {
-    const wail = (f1, f2, when, dur, pan) => {
-      for (const [det, p] of [[-9, -0.22], [9, 0.22]]) {
-        this._tone({
-          freq: f1, dur, type: 'sawtooth', gain: 0.09, when, hold: dur * 0.8, attack: 0.03, slideTo: f2, detune: det,
-          filter: { type: 'lowpass', freq: 1800, q: 3.4, to: 3400 }, vibrato: { rate: 5.6, depth: 4 }, send: 0.38, pan: pan + p,
-        });
-      }
-    };
-    for (let i = 0; i < 3; i++) {
-      const w = i * 0.86;
-      wail(470, 1040, w, 0.42, -0.05);
-      wail(1040, 470, w + 0.42, 0.42, 0.05);
-    }
+    const buf = this._sirenBuffer({
+      seconds: 2.58, cycleDur: 0.86, f1: 470, f2: 1040, rise: 0.5, harmonics: 14, rolloff: 1.25,
+      formant: [1050, 650], drive: 1.45, flutterRate: 5.6, flutterDepth: 0.045, attack: 0.04, release: 0.16, air: 0.05, wobble: 0.005,
+    });
+    this._playBuffer(buf, 0, 0.19, { send: 0.2 });
     this._tone({ freq: 98, dur: 2.6, type: 'sine', gain: 0.085, attack: 0.08, send: 0.1 });
     this._noise({ dur: 2.5, gain: 0.028, freq: 900, q: 0.8, type: 'bandpass', attack: 0.25, hold: 1.2, send: 0.3 });
   }
@@ -1369,27 +1511,36 @@ export class AudioEngine {
     }
   }
 
-  /** Intrusion wail: three urgent yelp cycles (rise/fall detuned saws + square sub + air), distinct from the air-raid siren. */
+  /**
+   * S15j intrusion wail: three urgent rendered yelp cycles (470↔980 Hz, 0.96 s each) with a brighter
+   * formant, faster attack and harder drive than the air-raid siren, plus sub thump and air.
+   */
   _intrusionSiren() {
+    const buf = this._sirenBuffer({
+      seconds: 2.88, cycleDur: 0.96, f1: 470, f2: 980, rise: 0.5, harmonics: 14, rolloff: 1.15,
+      formant: [1350, 700], drive: 1.65, flutterRate: 6.4, flutterDepth: 0.055, attack: 0.018, release: 0.12, air: 0.045, wobble: 0.006,
+    });
+    this._playBuffer(buf, 0, 0.1, { send: 0.25 });
     for (let i = 0; i < 3; i++) {
       const w = i * 0.96;
-      for (const [f1, f2, dt, pan] of [[470, 980, 0, -0.08], [980, 470, 0.48, 0.08]]) {
-        this._tone({ freq: f1, dur: 0.48, type: 'sawtooth', gain: 0.082, when: w + dt, hold: 0.36, attack: 0.012, slideTo: f2, detune: -7, filter: { type: 'bandpass', freq: 900, q: 2.4, to: 1600 }, vibrato: { rate: 6.4, depth: 5 }, send: 0.34, pan: pan - 0.16 });
-        this._tone({ freq: f1, dur: 0.48, type: 'sawtooth', gain: 0.082, when: w + dt, hold: 0.36, attack: 0.012, slideTo: f2, detune: 7, filter: { type: 'bandpass', freq: 900, q: 2.4, to: 1600 }, vibrato: { rate: 6.4, depth: 5 }, send: 0.34, pan: pan + 0.16 });
-        this._tone({ freq: f1 / 2, dur: 0.44, type: 'square', gain: 0.05, when: w + dt, hold: 0.3, attack: 0.02, filter: { type: 'lowpass', freq: 520, q: 0.9 }, send: 0.1 });
-      }
       this._tone({ freq: 86, dur: 0.24, type: 'sine', gain: 0.075, when: w, attack: 0.01, slideTo: 58 });
       this._noise({ dur: 0.9, gain: 0.02, freq: 1400, q: 0.9, when: w, attack: 0.15, send: 0.25 });
     }
   }
 
-  /** Freezer alarm: two fast bright 760↔1120 Hz cycles with a glassy sparkle on top. */
+  /**
+   * S15j freezer alarm: two fast rendered cycles (760↔1120 Hz, 0.62 s each) through a bright glassy
+   * formant with light drive, soft sine shimmer and low body — urgent but no saw/square edge.
+   */
   _freezerSiren() {
+    const buf = this._sirenBuffer({
+      seconds: 1.24, cycleDur: 0.62, f1: 760, f2: 1120, rise: 0.47, harmonics: 10, rolloff: 1.5,
+      formant: [2300, 900], drive: 1.15, flutterRate: 7.2, flutterDepth: 0.035, attack: 0.012, release: 0.08, air: 0.035, wobble: 0.003,
+    });
+    this._playBuffer(buf, 0, 0.078, { send: 0.24 });
     for (let i = 0; i < 2; i++) {
       const w = i * 0.62;
-      this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.085, when: w, hold: 0.2, attack: 0.008, slideTo: 1120, detune: 5, filter: { type: 'lowpass', freq: 3600, q: 2.0 }, send: 0.3, pan: -0.12 });
-      this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.085, when: w + 0.31, hold: 0.2, attack: 0.008, slideTo: 760, detune: -5, filter: { type: 'lowpass', freq: 3600, q: 2.0 }, send: 0.3, pan: 0.12 });
-      this._tone({ freq: 1520, dur: 0.2, type: 'triangle', gain: 0.03, when: w, attack: 0.004, slideTo: 2240, send: 0.35, pan: 0.18 });
+      this._tone({ freq: 1520, dur: 0.3, type: 'sine', gain: 0.028, when: w, attack: 0.004, slideTo: 1900, send: 0.35, pan: 0.18 });
       this._tone({ freq: 380, dur: 0.26, type: 'sine', gain: 0.05, when: w, attack: 0.006, slideTo: 300 });
     }
   }

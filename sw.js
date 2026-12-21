@@ -1,7 +1,9 @@
 // sw.js — offline-first service worker for OUTPOST 90 (Sovereign Origin OS, zero dependencies, no build step).
-// Precaches the full static app shell on install, then serves stale-while-revalidate for
-// same-origin GET requests: cached files answer instantly (works offline) while the network
-// copy refreshes the cache in the background. Navigation requests fall back to index.html.
+// Precaches the full static app shell on install, then serves same-origin GET requests:
+// S15h: navigations and code/style assets (scripts, stylesheets) are network-first with a cache
+// fallback, so a reload right after a deploy always runs the new build (no "old cached audio.js"
+// reload) while still working offline; other files (seed data, manifest, icons) stay
+// stale-while-revalidate and answer instantly from cache.
 
 const CACHE = 'sovereign-origin-os-v1';
 
@@ -97,6 +99,23 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
+      const freshFirst = req.mode === 'navigate' || req.destination === 'script' || req.destination === 'style';
+      if (freshFirst) {
+        // Network-first (S15h): always run the deployed build when online, cached copy when offline.
+        try {
+          const res = await fetch(req);
+          if (res && res.ok) cache.put(req, res.clone());
+          return res;
+        } catch {
+          const cached = await cache.match(req, { ignoreSearch: true });
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            const shell = await cache.match('./index.html');
+            if (shell) return shell;
+          }
+          return new Response('', { status: 503, statusText: 'offline' });
+        }
+      }
       const cached = await cache.match(req, { ignoreSearch: true });
       if (cached) {
         // Stale-while-revalidate: answer from cache, refresh it in the background.
@@ -112,10 +131,6 @@ self.addEventListener('fetch', (event) => {
         if (res && res.ok) cache.put(req, res.clone());
         return res;
       } catch {
-        if (req.mode === 'navigate') {
-          const shell = await cache.match('./index.html');
-          if (shell) return shell;
-        }
         return new Response('', { status: 503, statusText: 'offline' });
       }
     })()

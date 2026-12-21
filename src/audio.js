@@ -16,14 +16,27 @@
 //     full howl on STORM; auto gust one-shots (gust cadence) while the wind is up.
 //   - louder, fuller master: BASE_GAIN 0.9 into a soft-knee compressor; stronger thunder,
 //     siren, intrusion wail and rain bed so the storm and alarms are clearly audible.
+// S15g hotfix: BASE_GAIN 2.4 into a -6 dB soft limiter; every [data-action] gets a click cue.
+// S15h "studio" audio engine (audio-only — same cues, same API, same mixProfile numbers):
+//   - chain: mixBus → master (volume/mute) → HPF 28 Hz → low shelf → presence peak → air shelf
+//     → glue compressor (-12 dB, 3:1) → bus limiter (-6 dB, 12:1) → speakers.
+//   - procedural convolution reverb: a stereo impulse response (damped, decaying noise + early
+//     reflections, normalised to unit energy) is generated at runtime into a ConvolverNode; each
+//     voice decides how much of itself it sends there, so bells/piano/thunder bloom and clicks stay dry.
+//   - stereo field: StereoPanner per voice, decorrelated L/R noise beds (rain + wind), panning page
+//     flips and rolling thunder; clicks alternate micro-pans and micro-pitch so no two are identical.
+//   - richer synthesis: FM bells (inharmonic partials), filtered saw/supersaw alarms with formants and
+//     vibrato, multi-band foley (book cover/paper flutter/pen), layered storm and rain sheets.
 // Reduce-motion rule: looping beds (hum, rain, wind, piano, auto-thunder, auto-gusts) stop;
-// one-shot cues still play.
+// one-shot cues still play (they are the only way to preview the mix).
 
-/** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the bus compressor. */
-// S15g: 0.9 -> 2.4. Measured post-master peaks for most cues were only -20..-24 dBFS (RMS -30 dB), i.e.
-// inaudible on laptop speakers; the bus compressor is now a soft limiter (-6 dB, 12:1) so boosted cues stay clean.
+/** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the studio chain. */
+// S15g: 0.9 -> 2.4 (the old level measured -20..-24 dBFS and was inaudible on laptop speakers).
 const BASE_GAIN = 2.4;
 const HISTORY_MAX = 64;
+// S15h reverb: one shared stereo hall generated from noise (no audio files). Decay 1.8 → RT60 ≈ 3.8 s;
+// each channel's impulse is normalised to wetScale² energy, so the wet gain is predictable.
+const REVERB = { seconds: 3.2, decay: 1.8, bright: 0.5, pre: 0.014, return: 1.25, wetScale: 1.5 };
 
 // ── S15b pure helpers (Node-safe — unit tests import these) ───────────────────
 
@@ -67,6 +80,14 @@ export const PIANO_VOICINGS = {
   storm: { notes: [110.0, 130.81, 146.83, 164.81, 196.0, 220.0, 261.63], gap: [2300, 4000], gain: 0.036, dur: 3.2, fifth: 0.2 },
   tense: { notes: [138.59, 155.56, 164.81, 207.65, 233.08, 277.18, 311.13], gap: [1300, 2400], gain: 0.04, dur: 2.6, fifth: 0.15 },
 };
+
+/** S15h: pure deterministic micro-variation for the n-th UI click. Pitch ±4 %, micro-pan that
+ *  alternates sides and gain 1.0–1.16, so rapid clicking sounds hand-made instead of robotic. */
+export function clickHumanize(seq = 0) {
+  const n = Math.max(0, Math.floor(Number(seq) || 0));
+  const j = (((n * 37) % 9) - 4) / 4; // -1..1 in 0.25 steps
+  return { pitch: 1 + j * 0.04, pan: (n % 2 ? 1 : -1) * (0.055 + Math.abs(j) * 0.03), gain: 1 + Math.abs(j) * 0.16 };
+}
 
 /** SFX names whose pitch/gain tilt with the mood (alerts + siren stay full strength). */
 export const MOODED_SFX = ['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare'];
@@ -167,7 +188,13 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.mixBus = null;
     this.bus = null;
+    this.glue = null;
+    this.eq = null;
+    this.reverbIn = null;
+    this.reverbConv = null;
+    this.reverbReturn = null;
     this.ambience = null;
     this.rainBed = null;
     this.windBed = null;
@@ -179,6 +206,7 @@ export class AudioEngine {
     this.pianoTimer = 0;
     this.pianoStep = 0;
     this.pianoIdx = -1;
+    this.clickSeq = 0;
     this.history = [];
     this._sfx = { freqScale: 1, gainScale: 1 };
   }
@@ -199,11 +227,13 @@ export class AudioEngine {
     this.ambienceKind = profile.ambience === 'night' || profile.ambience === 'storm' ? profile.ambience : 'day';
     if (this.ctx && this.ambience) {
       try {
-        const { g, o1, o2 } = this.ambience;
+        const { g, o1, o2, lfoGain } = this.ambience;
         const now = this.ctx.currentTime;
-        g.gain.setTargetAtTime(profile.humGain ?? 0, now, 1.2);
+        const hum = profile.humGain ?? 0;
+        g.gain.setTargetAtTime(hum, now, 1.2);
         o1.frequency.setTargetAtTime(profile.humBase ?? 54, now, 1.2);
         o2.frequency.setTargetAtTime((profile.humBase ?? 54) * 2.008, now, 1.2);
+        if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? 0.006 : 0, now, 0.35);
       } catch {
         /* ambience is optional */
       }
@@ -218,11 +248,12 @@ export class AudioEngine {
     this.ambienceKind = kind === 'night' || kind === 'storm' ? kind : 'day';
     if (!this.ambience || !this.ctx || this.muted) return;
     try {
-      const { g, o1, o2 } = this.ambience;
+      const { g, o1, o2, lfoGain } = this.ambience;
       const now = this.ctx.currentTime;
       const gain = this.ambienceKind === 'storm' ? 0.16 : this.ambienceKind === 'night' ? 0.015 : 0.022;
       const base = this.ambienceKind === 'storm' ? 44 : this.ambienceKind === 'night' ? 48 : 54;
       g.gain.setTargetAtTime(gain, now, 1.2);
+      if (lfoGain) lfoGain.gain.setTargetAtTime(0.006, now, 0.35);
       o1.frequency.setTargetAtTime(base, now, 1.2);
       o2.frequency.setTargetAtTime(base * 2.008, now, 1.2);
     } catch {
@@ -258,25 +289,61 @@ export class AudioEngine {
     try {
       const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
       if (!AC) return null;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
+      const ctx = new AC();
+      this.ctx = ctx;
+      // Every voice and bed feeds mixBus; the reverb return rejoins at master so volume/mute still
+      // control the whole signal, wet tail included.
+      this.mixBus = ctx.createGain();
+      this.mixBus.gain.value = 1;
+      this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : BASE_GAIN * this.volume;
-      // S15f: soft-knee bus compressor after the master gain — lifts the quiet beds while keeping
-      // thunder/siren peaks comfortable (no clipping, no audio-file dependency).
+      this.mixBus.connect(this.master);
       try {
-        const comp = this.ctx.createDynamicsCompressor();
-        // S15g: soft limiter — lets the boosted quiet cues through untouched below -6 dBFS and
-        // squashes stacked thunder/siren peaks so the output never clips.
+        // S15h studio chain: sub-sonic cleanup, low warmth, presence, air, gentle glue, then the
+        // S15g bus limiter (kept as the final safety stage so nothing ever clips).
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 28;
+        hp.Q.value = 0.7;
+        const low = ctx.createBiquadFilter();
+        low.type = 'lowshelf';
+        low.frequency.value = 110;
+        low.gain.value = 2.5;
+        const peak = ctx.createBiquadFilter();
+        peak.type = 'peaking';
+        peak.frequency.value = 2600;
+        peak.Q.value = 0.8;
+        peak.gain.value = 2.2;
+        const air = ctx.createBiquadFilter();
+        air.type = 'highshelf';
+        air.frequency.value = 7500;
+        air.gain.value = 1.8;
+        const glue = ctx.createDynamicsCompressor();
+        glue.threshold.value = -12;
+        glue.knee.value = 18;
+        glue.ratio.value = 3;
+        glue.attack.value = 0.008;
+        glue.release.value = 0.22;
+        const comp = ctx.createDynamicsCompressor();
+        // S15g: soft limiter — passes quiet cues intact below -6 dBFS, squashes stacked peaks.
         comp.threshold.value = -6;
         comp.knee.value = 6;
         comp.ratio.value = 12;
         comp.attack.value = 0.003;
         comp.release.value = 0.2;
-        this.master.connect(comp);
-        comp.connect(this.ctx.destination);
+        this.master.connect(hp);
+        hp.connect(low);
+        low.connect(peak);
+        peak.connect(air);
+        air.connect(glue);
+        glue.connect(comp);
+        comp.connect(ctx.destination);
+        this.eq = { hp, low, peak, air };
+        this.glue = glue;
         this.bus = comp;
+        this._startReverb();
       } catch {
-        this.master.connect(this.ctx.destination);
+        this.master.connect(ctx.destination);
         this.bus = null;
       }
       this._startAmbience();
@@ -288,12 +355,97 @@ export class AudioEngine {
     return this.ctx;
   }
 
+  /** S15h: per-voice output — dry into mixBus, plus an optional send into the shared convolution reverb. */
+  _out(node, send = 0, pan = 0) {
+    const ctx = this.ctx;
+    if (!ctx || !node) return;
+    let tail = node;
+    if (pan && typeof ctx.createStereoPanner === 'function') {
+      try {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, pan));
+        tail.connect(p);
+        tail = p;
+      } catch {
+        /* stereo is optional */
+      }
+    }
+    tail.connect(this.mixBus || this.master);
+    if (send > 0 && this.reverbIn) {
+      try {
+        const s = ctx.createGain();
+        s.gain.value = Math.min(1, send);
+        tail.connect(s);
+        s.connect(this.reverbIn);
+      } catch {
+        /* reverb is optional */
+      }
+    }
+  }
+
+  /** S15h: build the shared hall impulse (each channel carries wetScale² energy, so the wet level is predictable). */
+  _impulseResponse(seconds = REVERB.seconds, decay = REVERB.decay, bright = REVERB.bright, pre = REVERB.pre) {
+    const ctx = this.ctx;
+    if (!ctx || typeof ctx.createBuffer !== 'function') return null;
+    const sr = ctx.sampleRate || 48000;
+    const len = Math.max(1, Math.floor(sr * seconds));
+    const buf = ctx.createBuffer(2, len, sr);
+    const preN = Math.floor(sr * pre);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      let energy = 0;
+      for (let i = preN; i < len; i++) {
+        const t = (i - preN) / sr;
+        const env = Math.exp(-t * decay);
+        const n = Math.random() * 2 - 1;
+        // High frequencies fade faster than the low tail: a warmer, darker hall.
+        const k = Math.max(0.035, bright * Math.exp(-t * 1.1));
+        lp += (n - lp) * k;
+        const v = lp * env;
+        d[i] = v;
+        energy += v * v;
+      }
+      [0.011, 0.023, 0.037, 0.053, 0.071].forEach((ms, j) => {
+        const idx = preN + Math.floor(sr * (ms + ch * 0.0027));
+        if (idx < len) d[idx] += (j % 2 ? -1 : 1) * (0.28 / (j + 1));
+      });
+      energy = energy > 0 ? Math.sqrt(energy) / REVERB.wetScale : 1; // sum of squares = wetScale² per channel
+      for (let i = 0; i < len; i++) d[i] /= energy;
+    }
+    return buf;
+  }
+
+  /** S15h: shared reverb send → convolver (procedural hall) → return into master. */
+  _startReverb() {
+    try {
+      const ctx = this.ctx;
+      const conv = ctx.createConvolver();
+      conv.normalize = false;
+      conv.buffer = this._impulseResponse();
+      const send = ctx.createGain();
+      send.gain.value = 1;
+      const ret = ctx.createGain();
+      ret.gain.value = REVERB.return;
+      send.connect(conv);
+      conv.connect(ret);
+      ret.connect(this.master);
+      this.reverbIn = send;
+      this.reverbConv = conv;
+      this.reverbReturn = ret;
+    } catch {
+      this.reverbIn = null;
+      this.reverbConv = null;
+      this.reverbReturn = null;
+    }
+  }
+
   _startAmbience() {
     try {
       const ctx = this.ctx;
       const g = ctx.createGain();
       g.gain.value = 0.0;
-      g.connect(this.master);
+      g.connect(this.mixBus || this.master);
       const o1 = ctx.createOscillator();
       o1.type = 'sine';
       o1.frequency.value = 54;
@@ -315,44 +467,69 @@ export class AudioEngine {
       o1.start();
       o2.start();
       lfo.start();
-      this.ambience = { g, o1, o2, lfo };
+      // S15h: keep the tremolo depth handle so a zero hum profile is truly silent (the LFO adds
+      // ±depth to g.gain, which otherwise leaks a 54 Hz murmur even when humGain is 0).
+      this.ambience = { g, o1, o2, lfo, lfoGain };
     } catch {
       /* ambience is optional */
     }
   }
 
-  /** S15b: looping filtered-noise rain bed (silent until the mix asks for rain). */
+  /** S15b/S15h: stereo filtered-noise rain bed, two decorrelated channels plus sparse droplet patter. */
   _startRainBed() {
     try {
       const ctx = this.ctx;
-      const len = Math.floor(ctx.sampleRate * 2.4);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) {
-        // Pink-ish noise: white noise through a one-pole low-pass so the bed is soft, not hissy.
-        const white = Math.random() * 2 - 1;
-        last = last * 0.72 + white * 0.28;
-        data[i] = white * 0.55 + last * 0.9;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 700;
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 5200;
-      lp.Q.value = 0.4;
+      const mkBuf = () => {
+        const len = Math.floor(ctx.sampleRate * 2.4);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          // Pink-ish noise: white noise through a one-pole low-pass so the bed is soft, not hissy.
+          const white = Math.random() * 2 - 1;
+          last = last * 0.72 + white * 0.28;
+          data[i] = white * 0.55 + last * 0.9;
+        }
+        // Sparse droplets on top of the wash — the "patter" that makes rain read as rain.
+        for (let k = 0; k < 110; k++) {
+          const at = Math.floor(Math.random() * (len - 200));
+          const amp = (0.25 + Math.random() * 0.75) * 0.5;
+          for (let j = 0; j < 80; j++) data[at + j] += Math.sin(j * 0.5) * Math.exp(-j / 11) * amp;
+        }
+        return buf;
+      };
+      const voice = (pan) => {
+        const src = ctx.createBufferSource();
+        src.buffer = mkBuf();
+        src.loop = true;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 700;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 5200;
+        lp.Q.value = 0.4;
+        src.connect(hp);
+        hp.connect(lp);
+        let tail = lp;
+        if (typeof ctx.createStereoPanner === 'function') {
+          const p = ctx.createStereoPanner();
+          p.pan.value = pan;
+          lp.connect(p);
+          tail = p;
+        }
+        return { src, tail };
+      };
+      const L = voice(-0.45);
+      const R = voice(0.45);
       const g = ctx.createGain();
       g.gain.value = 0;
-      src.connect(hp);
-      hp.connect(lp);
-      lp.connect(g);
-      g.connect(this.master);
-      src.start();
-      this.rainBed = { g, src };
+      L.tail.connect(g);
+      R.tail.connect(g);
+      g.connect(this.mixBus || this.master);
+      L.src.start();
+      R.src.start();
+      this.rainBed = { g, src: L.src, srcR: R.src };
       this._applyRainBed(this.muted ? 0 : this.profile.rainGain || 0);
     } catch {
       this.rainBed = null;
@@ -376,74 +553,95 @@ export class AudioEngine {
   _startWindBed() {
     try {
       const ctx = this.ctx;
-      const len = Math.floor(ctx.sampleRate * 3.2);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) {
-        const white = Math.random() * 2 - 1;
-        last = last * 0.9 + white * 0.1;
-        data[i] = white * 0.5 + last * 1.6;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const bp1 = ctx.createBiquadFilter();
-      bp1.type = 'bandpass';
-      bp1.frequency.value = 360;
-      bp1.Q.value = 7;
-      const bp2 = ctx.createBiquadFilter();
-      bp2.type = 'bandpass';
-      bp2.frequency.value = 620;
-      bp2.Q.value = 9;
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 150;
-      lp.Q.value = 0.6;
-      const h1 = ctx.createGain();
-      h1.gain.value = 1.7;
-      const h2 = ctx.createGain();
-      h2.gain.value = 1.25;
-      const lo = ctx.createGain();
-      lo.gain.value = 0.9;
-      const amp = ctx.createGain();
-      amp.gain.value = 0.72;
-      src.connect(bp1);
-      src.connect(bp2);
-      src.connect(lp);
-      bp1.connect(h1);
-      bp2.connect(h2);
-      lp.connect(lo);
-      h1.connect(amp);
-      h2.connect(amp);
-      lo.connect(amp);
+      // S15h: two decorrelated wind voices (left/right) with their own slow filter drifts give a wide
+      // howl; a shared tremolo (inside the profile gain, so gain 0 is truly silent) breathes the gusts.
+      const mkBuf = () => {
+        const len = Math.floor(ctx.sampleRate * 3.2);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = last * 0.9 + white * 0.1;
+          data[i] = white * 0.5 + last * 1.6;
+        }
+        return buf;
+      };
+      const drift = (param, rate, depth) => {
+        const o = ctx.createOscillator();
+        o.frequency.value = rate;
+        const d = ctx.createGain();
+        d.gain.value = depth;
+        o.connect(d);
+        d.connect(param);
+        o.start();
+      };
+      const voice = (pan, baseF) => {
+        const src = ctx.createBufferSource();
+        src.buffer = mkBuf();
+        src.loop = true;
+        const bp1 = ctx.createBiquadFilter();
+        bp1.type = 'bandpass';
+        bp1.frequency.value = baseF;
+        bp1.Q.value = 7;
+        const bp2 = ctx.createBiquadFilter();
+        bp2.type = 'bandpass';
+        bp2.frequency.value = baseF * 1.72;
+        bp2.Q.value = 9;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 150;
+        lp.Q.value = 0.6;
+        const h1 = ctx.createGain();
+        h1.gain.value = 1.9;
+        const h2 = ctx.createGain();
+        h2.gain.value = 1.4;
+        const lo = ctx.createGain();
+        lo.gain.value = 1.0;
+        const amp = ctx.createGain();
+        amp.gain.value = 0.72;
+        src.connect(bp1);
+        src.connect(bp2);
+        src.connect(lp);
+        bp1.connect(h1);
+        bp2.connect(h2);
+        lp.connect(lo);
+        h1.connect(amp);
+        h2.connect(amp);
+        lo.connect(amp);
+        let tail = amp;
+        if (typeof ctx.createStereoPanner === 'function') {
+          const p = ctx.createStereoPanner();
+          p.pan.value = pan;
+          amp.connect(p);
+          tail = p;
+        }
+        return { src, tail, amp, bp1, bp2 };
+      };
+      const L = voice(-0.55, 360);
+      const R = voice(0.55, 300);
+      const trem = ctx.createGain();
+      trem.gain.value = 0.86;
+      L.tail.connect(trem);
+      R.tail.connect(trem);
       const g = ctx.createGain();
       g.gain.value = 0;
-      amp.connect(g);
-      g.connect(this.master);
-      const lfoA = ctx.createOscillator();
-      lfoA.frequency.value = 0.11;
-      const lfoAG = ctx.createGain();
-      lfoAG.gain.value = 120;
-      lfoA.connect(lfoAG);
-      lfoAG.connect(bp1.frequency);
-      const lfoB = ctx.createOscillator();
-      lfoB.frequency.value = 0.17;
-      const lfoBG = ctx.createGain();
-      lfoBG.gain.value = 190;
-      lfoB.connect(lfoBG);
-      lfoBG.connect(bp2.frequency);
+      trem.connect(g);
+      g.connect(this.mixBus || this.master);
       const lfoC = ctx.createOscillator();
       lfoC.frequency.value = 0.075;
       const lfoCG = ctx.createGain();
-      lfoCG.gain.value = 0.3;
+      lfoCG.gain.value = 0.14;
       lfoC.connect(lfoCG);
-      lfoCG.connect(amp.gain);
-      src.start();
-      lfoA.start();
-      lfoB.start();
+      lfoCG.connect(trem.gain);
       lfoC.start();
-      this.windBed = { g, src, amp, bp1, bp2 };
+      drift(L.bp1.frequency, 0.11, 120);
+      drift(L.bp2.frequency, 0.17, 190);
+      drift(R.bp1.frequency, 0.093, 110);
+      drift(R.bp2.frequency, 0.14, 170);
+      L.src.start();
+      R.src.start();
+      this.windBed = { g, src: L.src, srcR: R.src, amp: L.amp, bp1: L.bp1, bp2: L.bp2 };
       this._applyWindBed(this.muted ? 0 : this.profile.windGain || 0);
     } catch {
       this.windBed = null;
@@ -514,54 +712,125 @@ export class AudioEngine {
     }
   }
 
-  /** Felt-piano-like pluck: a few decaying partials starting together. */
+  /**
+   * S15h felt piano: detuned beating pair on the fundamental, faster-decaying upper partials, a soft
+   * hammer thump + key noise, pitch-mapped stereo pan, slight velocity humanisation, and a generous
+   * hall send so the loop sounds like a recorded instrument rather than a dry oscillator.
+   */
   _pianoNote(freq, t0, gain, dur) {
     const ctx = this.ctx;
     if (!ctx) return;
+    const pan = Math.max(-0.35, Math.min(0.35, Math.log2(Math.max(30, freq) / 261.63) * 0.22));
+    const vel = 0.88 + Math.random() * 0.24;
     const partials = [
-      [1, 1, 'sine'],
-      [2.003, 0.36, 'sine'],
-      [3.008, 0.13, 'triangle'],
-      [4.02, 0.05, 'sine'],
+      [0.5, 0.12, 1.15, 'sine'],
+      [1, 1, 1, 'sine'],
+      [1.0016, 0.5, 1.02, 'sine'],
+      [2.004, 0.34, 0.72, 'sine'],
+      [3.012, 0.13, 0.5, 'triangle'],
+      [4.03, 0.055, 0.36, 'sine'],
+      [5.06, 0.026, 0.28, 'sine'],
+      [6.21, 0.012, 0.2, 'sine'],
     ];
-    for (const [mult, amp, type] of partials) {
+    for (const [mult, amp, dscale, type] of partials) {
       const osc = ctx.createOscillator();
       osc.type = type;
       osc.frequency.setValueAtTime(freq * mult, t0);
+      osc.detune.value = (Math.random() - 0.5) * 3;
       const g = ctx.createGain();
-      const peak = Math.max(0.0003, gain * amp);
-      const tail = dur * (mult === 1 ? 1 : 1 / Math.sqrt(mult));
+      const peak = Math.max(0.0003, gain * amp * vel);
+      const tail = dur * dscale;
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.014);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012 + (mult > 1 ? 0.004 : 0));
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
       osc.connect(g);
-      g.connect(this.master);
+      this._out(g, 0.5, pan + (mult === 2.004 ? 0.07 : 0));
       osc.start(t0);
       osc.stop(t0 + tail + 0.06);
     }
+    // Hammer: a tiny band-limited noise thump at the attack.
+    try {
+      const hlen = Math.max(1, Math.floor(ctx.sampleRate * 0.035));
+      const hbuf = ctx.createBuffer(1, hlen, ctx.sampleRate);
+      const hd = hbuf.getChannelData(0);
+      for (let i = 0; i < hlen; i++) hd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (hlen * 0.22));
+      const hsrc = ctx.createBufferSource();
+      hsrc.buffer = hbuf;
+      const hf = ctx.createBiquadFilter();
+      hf.type = 'bandpass';
+      hf.frequency.value = Math.min(3200, 700 + freq * 1.6);
+      hf.Q.value = 1.1;
+      const hg = ctx.createGain();
+      hg.gain.value = Math.max(0.0003, gain * 0.55 * vel);
+      hsrc.connect(hf);
+      hf.connect(hg);
+      this._out(hg, 0.35, pan);
+      hsrc.start(t0);
+    } catch {
+      /* hammer is seasoning */
+    }
   }
 
-  _tone({ freq = 440, dur = 0.09, type = 'sine', gain = 0.16, when = 0, slideTo = null, attack = 0.005 }) {
+  /**
+   * S15h oscillator voice. Extra options: hold (sustain plateau in seconds), filter {type,freq,q,to},
+   * detune (cents), vibrato {rate,depth} (depth in Hz), send (reverb 0..1), pan (-1..1).
+   */
+  _tone({ freq = 440, dur = 0.09, type = 'sine', gain = 0.16, when = 0, slideTo = null, attack = 0.005, hold = 0, filter = null, detune = 0, vibrato = null, send = 0, pan = 0 }) {
     const ctx = this._ctx();
     if (!ctx) return;
     const fScale = this._sfx.freqScale || 1;
     const gScale = this._sfx.gainScale || 1;
     const t0 = ctx.currentTime + when;
+    const f = Math.max(20, freq * fScale);
     const osc = ctx.createOscillator();
-    const g = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq * fScale, t0);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo * fScale), t0 + dur);
+    osc.frequency.setValueAtTime(f, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo * fScale), t0 + dur);
+    if (detune) osc.detune.value = detune;
+    const g = ctx.createGain();
+    const peak = Math.max(0.0002, gain * gScale);
+    const rise = Math.max(0.002, Math.min(attack, dur * 0.6));
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * gScale), t0 + attack);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + rise);
+    if (hold > rise && hold < dur) g.gain.setValueAtTime(peak, t0 + hold);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g);
-    g.connect(this.master);
+    let tail = g;
+    if (filter) {
+      const bq = ctx.createBiquadFilter();
+      bq.type = filter.type || 'lowpass';
+      bq.Q.value = filter.q ?? 0.8;
+      bq.frequency.setValueAtTime(Math.max(30, (filter.freq || 2000) * fScale), t0);
+      if (filter.to) bq.frequency.exponentialRampToValueAtTime(Math.max(30, filter.to * fScale), t0 + (filter.dur || dur));
+      osc.connect(bq);
+      bq.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    if (vibrato && vibrato.rate > 0 && vibrato.depth > 0) {
+      try {
+        const lfo = ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.value = vibrato.rate;
+        const vg = ctx.createGain();
+        vg.gain.value = vibrato.depth * fScale;
+        lfo.connect(vg);
+        vg.connect(osc.frequency);
+        lfo.start(t0);
+        lfo.stop(t0 + dur + 0.05);
+      } catch {
+        /* vibrato is optional */
+      }
+    }
+    this._out(tail, send, pan);
     osc.start(t0);
-    osc.stop(t0 + dur + 0.03);
+    osc.stop(t0 + dur + 0.04);
   }
 
-  _noise({ dur = 0.35, gain = 0.1, freq = 1400, q = 0.8, type = 'bandpass', when = 0, sweepTo = null }) {
+  /**
+   * S15h filtered-noise voice. Extra options: attack (rise seconds), hold (plateau seconds),
+   * send (reverb 0..1), pan (-1..1). Great for foley, weather and impacts.
+   */
+  _noise({ dur = 0.35, gain = 0.1, freq = 1400, q = 0.8, type = 'bandpass', when = 0, sweepTo = null, attack = null, hold = 0, send = 0, pan = 0 }) {
     const ctx = this._ctx();
     if (!ctx) return;
     const gScale = this._sfx.gainScale || 1;
@@ -575,142 +844,411 @@ export class AudioEngine {
     src.buffer = buf;
     const filter = ctx.createBiquadFilter();
     filter.type = type;
-    filter.frequency.setValueAtTime(freq * fScale, t0);
-    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(Math.max(40, sweepTo), t0 + dur);
+    filter.frequency.setValueAtTime(Math.max(30, freq * fScale), t0);
+    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(Math.max(30, sweepTo * fScale), t0 + dur);
     filter.Q.value = q;
     const g = ctx.createGain();
+    const peak = Math.max(0.0002, gain * gScale);
+    const rise = attack != null ? Math.max(0.003, Math.min(attack, dur * 0.9)) : Math.min(0.05, dur * 0.25);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * gScale), t0 + Math.min(0.05, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime(peak, t0 + rise);
+    if (hold > rise && hold < dur) g.gain.setValueAtTime(peak, t0 + hold);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    this._out(g, send, pan);
     src.start(t0);
     src.stop(t0 + dur + 0.03);
   }
 
+  /** S15h: 2-operator FM voice (modulator → carrier frequency) — metallic/glassy attacks. */
+  _fm({ freq = 880, ratio = 3.5, index = 2.4, dur = 1.0, gain = 0.1, when = 0, attack = 0.004, send = 0.35, pan = 0 }) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const gScale = this._sfx.gainScale || 1;
+    const t0 = ctx.currentTime + when;
+    const f = Math.max(20, freq * fScale);
+    const car = ctx.createOscillator();
+    car.type = 'sine';
+    car.frequency.setValueAtTime(f, t0);
+    const mod = ctx.createOscillator();
+    mod.type = 'sine';
+    mod.frequency.setValueAtTime(f * ratio, t0);
+    const modG = ctx.createGain();
+    modG.gain.setValueAtTime(f * index, t0);
+    modG.gain.exponentialRampToValueAtTime(Math.max(0.01, f * index * 0.04), t0 + dur * 0.55);
+    mod.connect(modG);
+    modG.connect(car.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * gScale), t0 + Math.max(0.002, Math.min(attack, dur * 0.4)));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    car.connect(g);
+    this._out(g, send, pan);
+    car.start(t0);
+    mod.start(t0);
+    car.stop(t0 + dur + 0.04);
+    mod.stop(t0 + dur + 0.04);
+  }
+
+  /**
+   * S15h: additive bell — inharmonic partials with a slow-beating fundamental pair, an FM strike
+   * layer and per-partial stereo spread. Total amplitude ≈ 1.65 × gain so gains stay predictable.
+   */
+  _bell(freq, { when = 0, gain = 0.1, dur = 1.4, send = 0.45, pan = 0 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const gScale = this._sfx.gainScale || 1;
+    const t0 = ctx.currentTime + when;
+    const f = Math.max(20, freq * fScale);
+    const partials = [
+      [0.5, 0.18, 1.15, 'sine'],
+      [1, 0.62, 1, 'sine'],
+      [1.003, 0.3, 1.02, 'sine'],
+      [2.01, 0.26, 0.76, 'sine'],
+      [2.76, 0.16, 0.56, 'sine'],
+      [4.07, 0.09, 0.4, 'sine'],
+      [5.43, 0.055, 0.3, 'triangle'],
+      [8.93, 0.03, 0.22, 'sine'],
+    ];
+    partials.forEach(([mult, amp, dscale, type], i) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, f * mult), t0);
+      const g = ctx.createGain();
+      const peak = Math.max(0.0002, gain * amp * gScale);
+      const tail = dur * dscale;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.004 + (i > 4 ? 0.002 : 0));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
+      osc.connect(g);
+      const spread = i === 0 ? 0 : (i % 2 ? 0.16 : -0.16);
+      this._out(g, send, pan + spread);
+      osc.start(t0);
+      osc.stop(t0 + tail + 0.05);
+    });
+    this._fm({ freq: f, ratio: 3.5, index: 1.7, dur: dur * 0.5, gain: gain * 0.32, when, attack: 0.002, send, pan });
+    this._noise({ dur: 0.03, gain: gain * 0.22, freq: Math.min(9000, f * 4.5), q: 1.2, when, attack: 0.002, send: send * 0.5, pan });
+  }
+
+  /** S15h: subtractive pluck — a filtered saw bloom plus an octave triangle for body. */
+  _pluck(freq, { when = 0, gain = 0.08, dur = 0.35, cutoff = 3800, cutoffTo = 500, q = 1.4, send = 0.25, pan = 0 } = {}) {
+    this._tone({ freq, dur, type: 'sawtooth', gain, when, attack: 0.004, filter: { type: 'lowpass', freq: cutoff, q, to: cutoffTo }, send, pan });
+    this._tone({ freq: freq * 2, dur: dur * 0.6, type: 'triangle', gain: gain * 0.34, when, attack: 0.003, send, pan });
+    this._tone({ freq: freq * 0.5, dur: dur * 1.1, type: 'sine', gain: gain * 0.4, when, attack: 0.006, send: send * 0.6, pan });
+  }
+
   // ── S15b sound recipes ──────────────────────────────────────────────────────
 
-  /** Cock-a-doodle-doo: four rising calls then the long falling "doo". */
-  _rooster(vol = 1, delay = 0) {
-    const g = 0.095 * vol;
-    const call = (f, slide, dur, when, gain = g) =>
-      this._tone({ freq: f, dur, type: 'sawtooth', gain, when: delay + when, slideTo: slide, attack: 0.02 });
-    call(640, 700, 0.12, 0);
-    call(650, 690, 0.1, 0.17);
-    call(690, 780, 0.16, 0.33);
-    call(780, 900, 0.24, 0.55);
-    call(900, 980, 0.3, 0.83);
-    call(980, 600, 0.62, 1.18, g * 1.15);
-    this._noise({ dur: 0.5, gain: 0.016 * vol, freq: 1800, q: 1.2, when: delay + 1.2 });
+  // ── S15h studio recipes ─────────────────────────────────────────────────────
+
+  /**
+   * UI click: a soft mechanical keycap, not a beep — low "thock" body, a short glass tick and a
+   * breath of air. Pitch, gain, timing and micro-pan are humanised per click so rapid clicking
+   * sounds tactile instead of robotic.
+   */
+  _click() {
+    const { pitch, pan, gain } = clickHumanize(this.clickSeq++);
+    this._tone({ freq: 172 * pitch, dur: 0.085, type: 'sine', gain: 0.088 * gain, slideTo: 84, attack: 0.002, pan });
+    this._tone({ freq: 540 * pitch, dur: 0.045, type: 'triangle', gain: 0.07 * gain, slideTo: 420, attack: 0.0015, pan: pan * 0.5, send: 0.06 });
+    this._noise({ dur: 0.026, gain: 0.04 * gain, freq: 2900 * pitch, q: 1.2, type: 'bandpass', attack: 0.001, pan: -pan });
+    this._tone({ freq: 2650 * pitch, dur: 0.014, type: 'sine', gain: 0.03 * gain, attack: 0.001, pan: -pan * 0.6 });
   }
 
-  /** Hens waking: a scatter of short clucks and peeps. */
+  /** Relay: coil thump + armature clack + contact bounce + a short spring ring. */
+  _relay() {
+    this._tone({ freq: 152, dur: 0.09, type: 'sine', gain: 0.12, slideTo: 60, attack: 0.002 });
+    this._noise({ dur: 0.035, gain: 0.1, freq: 1900, q: 1.0, type: 'bandpass', attack: 0.001, pan: -0.08 });
+    this._tone({ freq: 310, dur: 0.045, type: 'square', gain: 0.045, slideTo: 205, attack: 0.001, filter: { type: 'lowpass', freq: 1700, q: 0.8 }, pan: 0.08 });
+    this._noise({ dur: 0.028, gain: 0.065, freq: 3500, q: 1.6, when: 0.036, attack: 0.001, pan: 0.12 });
+    this._tone({ freq: 2460, dur: 0.16, type: 'sine', gain: 0.016, when: 0.008, attack: 0.002, send: 0.15, pan: 0.05 });
+  }
+
+  /** Info: two-note glass bell (additive inharmonic + FM strike) floating in the hall. */
+  _info() {
+    this._bell(739.99, { gain: 0.095, dur: 1.3, send: 0.5, pan: -0.14 });
+    this._bell(987.77, { when: 0.09, gain: 0.085, dur: 1.6, send: 0.55, pan: 0.16 });
+    this._tone({ freq: 369.99, dur: 0.4, type: 'sine', gain: 0.045, attack: 0.012, send: 0.2 });
+  }
+
+  /** Warn: two filtered-saw sonar pips with a sub thump — urgent but not harsh. */
+  _warn() {
+    for (let i = 0; i < 2; i++) {
+      const w = i * 0.2;
+      const pan = i ? 0.12 : -0.12;
+      this._tone({ freq: 523.25, dur: 0.16, type: 'sawtooth', gain: 0.075, when: w, hold: 0.1, attack: 0.008, filter: { type: 'lowpass', freq: 2400, q: 2.2, to: 1250 }, send: 0.22, pan });
+      this._tone({ freq: 784, dur: 0.13, type: 'triangle', gain: 0.04, when: w + 0.01, attack: 0.006, send: 0.22, pan: -pan });
+    }
+    this._tone({ freq: 130.81, dur: 0.42, type: 'sine', gain: 0.085, attack: 0.01, slideTo: 96, send: 0.08 });
+  }
+
+  /** Critical: four urgent klaxon notes — filtered square + half-pitch saw + sub drop, panned in alternation. */
+  _critical() {
+    for (let i = 0; i < 4; i++) {
+      const f = i % 2 ? 659.25 : 880;
+      const w = i * 0.145;
+      const pan = i % 2 ? 0.16 : -0.16;
+      this._tone({ freq: f, dur: 0.125, type: 'square', gain: 0.075, when: w, hold: 0.07, attack: 0.004, filter: { type: 'lowpass', freq: 3200, q: 1.6, to: 1500 }, send: 0.22, pan });
+      this._tone({ freq: f / 2, dur: 0.13, type: 'sawtooth', gain: 0.045, when: w, hold: 0.06, attack: 0.004, filter: { type: 'lowpass', freq: 900, q: 1.0 }, send: 0.1, pan: -pan });
+      this._tone({ freq: 110, dur: 0.12, type: 'sine', gain: 0.065, when: w, attack: 0.004, slideTo: 76 });
+    }
+  }
+
+  /** Air-raid siren: three rise/fall wail cycles of detuned saws (supersaw pair) with a resonant
+   *  low-pass sweep, vibrato, sub rumble and a long hall tail. */
+  _siren() {
+    const wail = (f1, f2, when, dur, pan) => {
+      for (const [det, p] of [[-9, -0.22], [9, 0.22]]) {
+        this._tone({
+          freq: f1, dur, type: 'sawtooth', gain: 0.09, when, hold: dur * 0.8, attack: 0.03, slideTo: f2, detune: det,
+          filter: { type: 'lowpass', freq: 1800, q: 3.4, to: 3400 }, vibrato: { rate: 5.6, depth: 4 }, send: 0.38, pan: pan + p,
+        });
+      }
+    };
+    for (let i = 0; i < 3; i++) {
+      const w = i * 0.86;
+      wail(470, 1040, w, 0.42, -0.05);
+      wail(1040, 470, w + 0.42, 0.42, 0.05);
+    }
+    this._tone({ freq: 98, dur: 2.6, type: 'sine', gain: 0.085, attack: 0.08, send: 0.1 });
+    this._noise({ dur: 2.5, gain: 0.028, freq: 900, q: 0.8, type: 'bandpass', attack: 0.25, hold: 1.2, send: 0.3 });
+  }
+
+  /** Cock-a-doodle-doo: rising calls with vibrato and a formant low-pass, then the long falling "doo". */
+  _rooster(vol = 1, delay = 0) {
+    const g = 0.1 * vol;
+    const call = (f, slide, dur, when, gain = g, pan = 0) => {
+      this._tone({ freq: f, dur, type: 'sawtooth', gain, when: delay + when, slideTo: slide, attack: 0.02, vibrato: { rate: 27, depth: 15 }, filter: { type: 'lowpass', freq: 3000, q: 1.8, to: 1700 }, send: 0.4, pan });
+      this._tone({ freq: f * 2, dur: dur * 0.85, type: 'triangle', gain: gain * 0.26, when: delay + when, slideTo: slide * 2, attack: 0.02, send: 0.35, pan: -pan });
+    };
+    call(640, 700, 0.12, 0);
+    call(650, 690, 0.1, 0.17, g, 0.05);
+    call(690, 780, 0.16, 0.33, g, -0.05);
+    call(780, 900, 0.24, 0.55, g, 0.04);
+    call(900, 980, 0.3, 0.83, g, 0);
+    call(980, 600, 0.62, 1.18, g * 1.12, 0);
+    this._noise({ dur: 0.5, gain: 0.015 * vol, freq: 1800, q: 1.2, when: delay + 1.2, send: 0.3 });
+  }
+
+  /** Hens waking: a scatter of short clucks and peeps, each with a tiny beak transient and pan. */
   _chickens() {
     const clucks = [
-      [1150, 820, 0.06, 0.0],
-      [1250, 900, 0.05, 0.13],
-      [1080, 760, 0.07, 0.27],
-      [1320, 980, 0.045, 0.36],
-      [1180, 860, 0.06, 0.52],
-      [1500, 1180, 0.05, 0.63],
+      [1150, 820, 0.06, 0.0, -0.25], [1250, 900, 0.05, 0.13, 0.2], [1080, 760, 0.07, 0.27, -0.12],
+      [1320, 980, 0.045, 0.36, 0.3], [1180, 860, 0.06, 0.52, -0.2], [1500, 1180, 0.05, 0.63, 0.1],
     ];
-    for (const [f, to, dur, when] of clucks) {
-      this._tone({ freq: f, dur, type: 'triangle', gain: 0.05, when, slideTo: to });
+    for (const [f, to, dur, when, pan] of clucks) {
+      this._tone({ freq: f, dur, type: 'triangle', gain: 0.075, when, slideTo: to, vibrato: { rate: 38, depth: 26 }, send: 0.32, pan });
+      this._noise({ dur: 0.018, gain: 0.03, freq: 3400, q: 1.5, when, attack: 0.002, send: 0.15, pan });
     }
-    this._noise({ dur: 0.12, gain: 0.022, freq: 2600, q: 1.4, when: 0.3 });
   }
 
-  /** Intrusion wail: three urgent rising/falling saw sweeps + sub pulse (distinct from alert siren). */
+  /** Intrusion wail: three urgent yelp cycles (rise/fall detuned saws + square sub + air), distinct from the air-raid siren. */
   _intrusionSiren() {
     for (let i = 0; i < 3; i++) {
       const w = i * 0.96;
-      this._tone({ freq: 470, dur: 0.48, type: 'sawtooth', gain: 0.165, when: w, slideTo: 980 });
-      this._tone({ freq: 980, dur: 0.48, type: 'sawtooth', gain: 0.165, when: w + 0.48, slideTo: 470 });
-      this._tone({ freq: 235, dur: 0.9, type: 'square', gain: 0.07, when: w, attack: 0.03 });
+      for (const [f1, f2, dt, pan] of [[470, 980, 0, -0.08], [980, 470, 0.48, 0.08]]) {
+        this._tone({ freq: f1, dur: 0.48, type: 'sawtooth', gain: 0.082, when: w + dt, hold: 0.36, attack: 0.012, slideTo: f2, detune: -7, filter: { type: 'bandpass', freq: 900, q: 2.4, to: 1600 }, vibrato: { rate: 6.4, depth: 5 }, send: 0.34, pan: pan - 0.16 });
+        this._tone({ freq: f1, dur: 0.48, type: 'sawtooth', gain: 0.082, when: w + dt, hold: 0.36, attack: 0.012, slideTo: f2, detune: 7, filter: { type: 'bandpass', freq: 900, q: 2.4, to: 1600 }, vibrato: { rate: 6.4, depth: 5 }, send: 0.34, pan: pan + 0.16 });
+        this._tone({ freq: f1 / 2, dur: 0.44, type: 'square', gain: 0.05, when: w + dt, hold: 0.3, attack: 0.02, filter: { type: 'lowpass', freq: 520, q: 0.9 }, send: 0.1 });
+      }
+      this._tone({ freq: 86, dur: 0.24, type: 'sine', gain: 0.075, when: w, attack: 0.01, slideTo: 58 });
+      this._noise({ dur: 0.9, gain: 0.02, freq: 1400, q: 0.9, when: w, attack: 0.15, send: 0.25 });
     }
   }
 
-  /** S15f: storm gust — a rising resonant howl swell with a darker body underneath. */
+  /** Freezer alarm: two fast bright 760↔1120 Hz cycles with a glassy sparkle on top. */
+  _freezerSiren() {
+    for (let i = 0; i < 2; i++) {
+      const w = i * 0.62;
+      this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.085, when: w, hold: 0.2, attack: 0.008, slideTo: 1120, detune: 5, filter: { type: 'lowpass', freq: 3600, q: 2.0 }, send: 0.3, pan: -0.12 });
+      this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.085, when: w + 0.31, hold: 0.2, attack: 0.008, slideTo: 760, detune: -5, filter: { type: 'lowpass', freq: 3600, q: 2.0 }, send: 0.3, pan: 0.12 });
+      this._tone({ freq: 1520, dur: 0.2, type: 'triangle', gain: 0.03, when: w, attack: 0.004, slideTo: 2240, send: 0.35, pan: 0.18 });
+      this._tone({ freq: 380, dur: 0.26, type: 'sine', gain: 0.05, when: w, attack: 0.006, slideTo: 300 });
+    }
+  }
+
+  /** S15f/S15h storm gust: a wide, swelling howl — two staggered resonant sweeps left/right, a
+   *  dark body underneath and a trailing whistle, all sent into the hall. */
   _windGust(vol = 1) {
-    this._noise({ dur: 2.8, gain: 0.24 * vol, freq: 300, q: 4.2, type: 'bandpass', sweepTo: 820 });
-    this._noise({ dur: 2.2, gain: 0.11 * vol, freq: 150, q: 1.1, type: 'lowpass', when: 0.2, sweepTo: 85 });
-    this._noise({ dur: 1.7, gain: 0.09 * vol, freq: 640, q: 3.4, type: 'bandpass', when: 0.95, sweepTo: 300 });
+    this._noise({ dur: 2.9, gain: 0.42 * vol, freq: 280, q: 2.6, type: 'bandpass', sweepTo: 860, attack: 0.95, hold: 1.2, send: 0.28, pan: -0.3 });
+    this._noise({ dur: 2.7, gain: 0.34 * vol, freq: 420, q: 3.1, type: 'bandpass', when: 0.15, sweepTo: 680, attack: 1.0, hold: 1.1, send: 0.28, pan: 0.35 });
+    this._noise({ dur: 2.3, gain: 0.24 * vol, freq: 150, q: 0.9, type: 'lowpass', when: 0.2, sweepTo: 78, attack: 0.6, hold: 0.9 });
+    this._noise({ dur: 1.8, gain: 0.14 * vol, freq: 640, q: 2.8, type: 'bandpass', when: 0.95, sweepTo: 300, attack: 0.4, send: 0.2, pan: 0.1 });
   }
 
-  /** Rest: a warm descending pad that settles into a low C. */
+  /** Rest: a warm detuned pad descending to a low C, with a breath of air and a hall tail. */
   _rest() {
-    this._tone({ freq: 392, dur: 1.1, type: 'sine', gain: 0.085, attack: 0.22 });
-    this._tone({ freq: 329.63, dur: 1.0, type: 'sine', gain: 0.07, when: 0.22, attack: 0.2 });
-    this._tone({ freq: 261.63, dur: 1.3, type: 'sine', gain: 0.075, when: 0.46, attack: 0.24 });
-    this._tone({ freq: 196, dur: 1.5, type: 'triangle', gain: 0.05, when: 0.5, attack: 0.3 });
-    this._noise({ dur: 1.1, gain: 0.022, freq: 900, q: 0.6, when: 0.05 });
-  }
-
-  /** Meditate: soft singing-bowl strike (432 Hz partials with a slow beat) + a light answer. */
-  _meditate() {
-    const strike = (f, when, gain) => {
-      this._tone({ freq: f, dur: 2.1, type: 'sine', gain, when, attack: 0.02 });
-      this._tone({ freq: f * 1.004, dur: 2.1, type: 'sine', gain: gain * 0.55, when, attack: 0.02 });
-      this._tone({ freq: f * 2.7, dur: 1.2, type: 'sine', gain: gain * 0.22, when, attack: 0.015 });
-      this._tone({ freq: f * 4.02, dur: 0.7, type: 'triangle', gain: gain * 0.1, when, attack: 0.01 });
+    const pad = (f, when, dur, gain, attack, pan) => {
+      this._tone({ freq: f, dur, type: 'sine', gain, when, attack, send: 0.5, pan });
+      this._tone({ freq: f, dur: dur * 0.95, type: 'sine', gain: gain * 0.45, when, attack, detune: 7, send: 0.5, pan: -pan });
+      this._tone({ freq: f * 2, dur: dur * 0.7, type: 'triangle', gain: gain * 0.14, when, attack, send: 0.45, pan: pan * 0.5 });
     };
-    strike(432, 0, 0.08);
-    strike(648, 1.25, 0.042);
-    this._noise({ dur: 0.5, gain: 0.016, freq: 3200, q: 1.4, when: 0.0 });
+    pad(392, 0, 1.2, 0.075, 0.2, -0.15);
+    pad(329.63, 0.22, 1.1, 0.062, 0.2, 0.15);
+    pad(261.63, 0.46, 1.4, 0.068, 0.24, -0.05);
+    pad(196, 0.5, 1.6, 0.05, 0.28, 0.08);
+    this._noise({ dur: 1.3, gain: 0.022, freq: 900, q: 0.6, when: 0.05, attack: 0.4, send: 0.3 });
   }
 
-  /** Study: book cover opening, a paper page flip, then a soft pen tap. */
+  /** Meditate: singing bowl (432 Hz + beat partial, 2.7×, 4.02×, 5.4×) with a long bloom + a light answer. */
+  _meditate() {
+    const strike = (f, when, gain, pan) => {
+      const layers = [[1, 1, 2.6, 'sine'], [1.004, 0.55, 2.6, 'sine'], [2.71, 0.22, 1.5, 'sine'], [4.02, 0.1, 0.8, 'triangle'], [5.42, 0.045, 0.55, 'sine']];
+      layers.forEach(([mult, amp, dur, type], i) => {
+        this._tone({ freq: f * mult, dur, type, gain: gain * amp, when, attack: i === 0 ? 0.02 : 0.012, send: 0.6, pan: pan + (i % 2 ? 0.18 : -0.18) });
+      });
+      this._noise({ dur: 0.4, gain: 0.018, freq: 3200, q: 1.4, when, attack: 0.01, send: 0.4, pan });
+    };
+    strike(432, 0, 0.075, -0.08);
+    strike(648, 1.25, 0.04, 0.12);
+  }
+
+  /**
+   * S15h Study foley, ~1.15 s: leather cover creak + low thump → first page flip (three staggered
+   * paper-flutter sweeps panning left→right) → second lighter flip (right→left) → pen tap and settle.
+   */
   _study() {
-    // S15g: boosted + lengthened — the old recipe peaked around -22 dBFS and was inaudible.
-    this._tone({ freq: 150, dur: 0.1, type: 'triangle', gain: 0.11, slideTo: 88 });
-    this._noise({ dur: 0.42, gain: 0.085, freq: 1500, q: 0.65, type: 'bandpass', when: 0.03, sweepTo: 4400 });
-    this._noise({ dur: 0.32, gain: 0.07, freq: 3000, q: 0.8, type: 'bandpass', when: 0.4, sweepTo: 1100 });
-    this._tone({ freq: 1900, dur: 0.035, type: 'triangle', gain: 0.04, when: 0.78 });
-    this._noise({ dur: 0.2, gain: 0.028, freq: 5200, q: 1.0, when: 0.85 });
+    // Cover opening.
+    this._tone({ freq: 132, dur: 0.14, type: 'sine', gain: 0.118, slideTo: 74, attack: 0.004, send: 0.18 });
+    this._noise({ dur: 0.24, gain: 0.055, freq: 340, q: 3.6, type: 'bandpass', when: 0.01, sweepTo: 760, attack: 0.07, send: 0.2, pan: -0.1 });
+    // First page flip: paper flutter left → right.
+    this._noise({ dur: 0.34, gain: 0.1, freq: 1200, q: 0.5, type: 'bandpass', when: 0.08, sweepTo: 4600, attack: 0.12, send: 0.25, pan: -0.25 });
+    this._noise({ dur: 0.22, gain: 0.072, freq: 2400, q: 0.7, type: 'bandpass', when: 0.2, sweepTo: 5600, attack: 0.06, send: 0.25, pan: 0.05 });
+    this._noise({ dur: 0.18, gain: 0.05, freq: 3800, q: 0.8, type: 'bandpass', when: 0.3, sweepTo: 1900, attack: 0.04, send: 0.2, pan: 0.3 });
+    // Second, lighter flip: right → left.
+    this._noise({ dur: 0.3, gain: 0.07, freq: 3200, q: 0.6, type: 'bandpass', when: 0.5, sweepTo: 1000, attack: 0.1, send: 0.22, pan: 0.22 });
+    this._noise({ dur: 0.2, gain: 0.042, freq: 1800, q: 0.7, type: 'bandpass', when: 0.64, sweepTo: 700, attack: 0.05, send: 0.2, pan: -0.05 });
+    // Pen tap + page settle.
+    this._tone({ freq: 1760, dur: 0.04, type: 'triangle', gain: 0.05, when: 0.86, attack: 0.002, send: 0.25, pan: -0.1 });
+    this._noise({ dur: 0.16, gain: 0.035, freq: 5200, q: 1.0, when: 0.88, attack: 0.02, send: 0.2, pan: 0.1 });
+    this._tone({ freq: 180, dur: 0.07, type: 'sine', gain: 0.055, slideTo: 110, when: 0.87, attack: 0.003 });
   }
 
-  /** Thunder variations: distant (far rumble), near (sharp crack + boom), roll (staggered waves). */
+  /** Thunder variations: distant (far rumble), near (crack + boom), roll (staggered waves).
+   *  S15h: layered sub drops, panned rumble and a hall send so the roll travels across the sky. */
   _thunder(kind) {
+    const pan = (Math.random() - 0.5) * 0.4;
     if (kind === 'near') {
-      this._noise({ dur: 0.28, gain: 0.3, freq: 2600, q: 0.6, type: 'highpass', sweepTo: 800 });
-      this._noise({ dur: 2.6, gain: 0.36, freq: 460, q: 0.5, type: 'lowpass', sweepTo: 48, when: 0.04 });
-      this._noise({ dur: 2.1, gain: 0.19, freq: 210, q: 0.5, type: 'lowpass', sweepTo: 42, when: 0.38 });
-      this._tone({ freq: 54, dur: 2.1, type: 'sine', gain: 0.11, when: 0.06, slideTo: 36, attack: 0.04 });
+      this._noise({ dur: 0.22, gain: 0.24, freq: 3200, q: 0.5, type: 'highpass', attack: 0.002, send: 0.35, pan });
+      this._noise({ dur: 0.12, gain: 0.15, freq: 1400, q: 0.8, type: 'bandpass', when: 0.045, attack: 0.002, send: 0.35, pan: -pan });
+      this._noise({ dur: 3.0, gain: 0.3, freq: 420, q: 0.5, type: 'lowpass', sweepTo: 44, when: 0.03, attack: 0.02, send: 0.4, pan });
+      this._noise({ dur: 2.4, gain: 0.16, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 38, when: 0.42, attack: 0.08, send: 0.4, pan: -pan * 0.5 });
+      this._tone({ freq: 58, dur: 2.4, type: 'sine', gain: 0.1, when: 0.05, slideTo: 33, attack: 0.03, send: 0.15 });
+      this._tone({ freq: 42, dur: 2.8, type: 'triangle', gain: 0.055, when: 0.1, slideTo: 28, attack: 0.1 });
       return;
     }
     if (kind === 'distant') {
-      this._noise({ dur: 2.9, gain: 0.36, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 52 });
-      this._noise({ dur: 2.1, gain: 0.2, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.55 });
-      this._tone({ freq: 46, dur: 1.9, type: 'sine', gain: 0.13, when: 0.12, slideTo: 38, attack: 0.08 });
+      this._noise({ dur: 3.2, gain: 0.3, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 48, attack: 0.12, send: 0.5, pan });
+      this._noise({ dur: 2.3, gain: 0.17, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 44, when: 0.55, attack: 0.15, send: 0.5, pan: -pan });
+      this._tone({ freq: 46, dur: 2.2, type: 'sine', gain: 0.11, when: 0.12, slideTo: 36, attack: 0.1, send: 0.2 });
       return;
     }
-    // roll — three staggered rumbles
-    this._noise({ dur: 1.6, gain: 0.46, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0 });
-    this._noise({ dur: 1.8, gain: 0.34, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4 });
-    this._noise({ dur: 2.0, gain: 0.24, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 40, when: 0.9 });
-    this._tone({ freq: 50, dur: 2.1, type: 'sine', gain: 0.14, when: 0.05, slideTo: 36, attack: 0.06 });
+    // roll — three staggered rumbles crossing left → right with overlapping reverb
+    this._noise({ dur: 1.7, gain: 0.38, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0, attack: 0.02, send: 0.45, pan: -0.3 });
+    this._noise({ dur: 1.9, gain: 0.28, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4, attack: 0.05, send: 0.45, pan: 0.05 });
+    this._noise({ dur: 2.2, gain: 0.2, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 38, when: 0.9, attack: 0.08, send: 0.45, pan: 0.32 });
+    this._tone({ freq: 50, dur: 2.2, type: 'sine', gain: 0.11, when: 0.05, slideTo: 34, attack: 0.06, send: 0.12 });
   }
 
-  /** Rain one-shots: light / heavy / storm — each layered from hiss, patter and a low wash. */
+  /** Short band-passed droplets for rain texture. */
+  _droplets(count, when, span, gain = 0.03) {
+    for (let i = 0; i < count; i++) {
+      const w = when + Math.random() * span;
+      const f = 2200 + Math.random() * 3200;
+      this._noise({ dur: 0.018 + Math.random() * 0.014, gain: gain * (0.6 + Math.random() * 0.8), freq: f, q: 2.2, when: w, attack: 0.002, send: 0.2, pan: (Math.random() - 0.5) * 0.8 });
+    }
+  }
+
+  /** Rain one-shots: light / heavy / storm — hiss, patter droplets, low wash and (storm) a swiping gust. */
   _rain(kind) {
     if (kind === 'light') {
-      this._noise({ dur: 1.8, gain: 0.04, freq: 3600, q: 0.5, type: 'highpass' });
-      this._noise({ dur: 1.6, gain: 0.032, freq: 1500, q: 0.9, when: 0.12 });
+      this._noise({ dur: 1.8, gain: 0.038, freq: 3600, q: 0.5, type: 'highpass', attack: 0.08, send: 0.15, pan: -0.2 });
+      this._noise({ dur: 1.6, gain: 0.03, freq: 1500, q: 0.9, when: 0.12, attack: 0.08, send: 0.15, pan: 0.25 });
+      this._droplets(5, 0.1, 1.2, 0.02);
       return;
     }
     if (kind === 'storm') {
-      this._noise({ dur: 2.8, gain: 0.11, freq: 3800, q: 0.5, type: 'highpass' });
-      this._noise({ dur: 2.6, gain: 0.095, freq: 950, q: 0.8, when: 0.08 });
-      this._noise({ dur: 2.8, gain: 0.12, freq: 480, q: 0.5, type: 'lowpass', sweepTo: 240 });
-      this._noise({ dur: 1.8, gain: 0.05, freq: 650, q: 0.6, when: 0.35, sweepTo: 1700 });
-      this._noise({ dur: 2.6, gain: 0.13, freq: 300, q: 3.6, type: 'bandpass', when: 0.1, sweepTo: 760 });
+      this._noise({ dur: 2.8, gain: 0.1, freq: 3800, q: 0.5, type: 'highpass', attack: 0.04, send: 0.18, pan: -0.25 });
+      this._noise({ dur: 2.8, gain: 0.1, freq: 4200, q: 0.5, type: 'highpass', when: 0.07, attack: 0.05, send: 0.18, pan: 0.25 });
+      this._noise({ dur: 2.6, gain: 0.085, freq: 950, q: 0.8, when: 0.08, attack: 0.04, send: 0.15, pan: 0.1 });
+      this._noise({ dur: 2.8, gain: 0.11, freq: 480, q: 0.5, type: 'lowpass', sweepTo: 240, attack: 0.06, send: 0.1 });
+      this._noise({ dur: 2.2, gain: 0.09, freq: 260, q: 3.8, type: 'bandpass', when: 0.1, sweepTo: 760, attack: 0.5, hold: 0.9, send: 0.25, pan: -0.3 });
+      this._noise({ dur: 2.0, gain: 0.075, freq: 380, q: 4.2, type: 'bandpass', when: 0.35, sweepTo: 620, attack: 0.4, hold: 0.8, send: 0.25, pan: 0.3 });
+      this._droplets(9, 0.05, 2.0, 0.032);
       return;
     }
     // heavy (also the legacy 'rain' alias)
-    this._noise({ dur: 2.2, gain: 0.095, freq: 3200, q: 0.5, type: 'highpass' });
-    this._noise({ dur: 2.0, gain: 0.082, freq: 1050, q: 0.8, when: 0.08 });
-    this._noise({ dur: 2.2, gain: 0.082, freq: 520, q: 0.5, type: 'lowpass', sweepTo: 300 });
+    this._noise({ dur: 2.2, gain: 0.09, freq: 3200, q: 0.5, type: 'highpass', attack: 0.03, send: 0.15, pan: -0.2 });
+    this._noise({ dur: 2.0, gain: 0.078, freq: 1050, q: 0.8, when: 0.08, attack: 0.03, send: 0.15, pan: 0.2 });
+    this._noise({ dur: 2.2, gain: 0.078, freq: 520, q: 0.5, type: 'lowpass', when: 0.02, sweepTo: 300, attack: 0.05, send: 0.1 });
+    this._droplets(7, 0.05, 1.7, 0.028);
+  }
+
+  /** Job done: warm two-note marimba/bell with a soft sub. */
+  _jobDone() {
+    this._bell(659.25, { gain: 0.075, dur: 0.95, send: 0.42, pan: -0.12 });
+    this._bell(987.77, { when: 0.095, gain: 0.08, dur: 1.25, send: 0.45, pan: 0.14 });
+    this._tone({ freq: 329.63, dur: 0.3, type: 'sine', gain: 0.045, attack: 0.008, send: 0.15 });
+  }
+
+  /** Backup arpeggio: four ascending FM/additive bells spread across the stereo field + pad. */
+  _backupArpeggio() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      const pan = -0.3 + i * 0.2;
+      this._bell(f, { when: i * 0.075, gain: 0.06, dur: 1.05, send: 0.5, pan });
+      this._fm({ freq: f * 2, ratio: 2.0, index: 0.9, dur: 0.32, gain: 0.026, when: i * 0.075, attack: 0.003, send: 0.4, pan: -pan });
+    });
+    this._tone({ freq: 261.63, dur: 1.2, type: 'sine', gain: 0.05, attack: 0.12, send: 0.3 });
+    this._tone({ freq: 392, dur: 1.1, type: 'triangle', gain: 0.028, when: 0.05, attack: 0.14, send: 0.3 });
+  }
+
+  /** Level up: five rising bells with a sub swell and a shimmer sparkle. */
+  _levelup() {
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((f, i) => {
+      const last = i === notes.length - 1;
+      this._bell(f, { when: i * 0.07, gain: last ? 0.075 : 0.056, dur: last ? 1.45 : 0.95, send: 0.52, pan: -0.28 + i * 0.14 });
+    });
+    this._tone({ freq: 110, dur: 0.6, type: 'sine', gain: 0.06, attack: 0.04, send: 0.1 });
+    this._noise({ dur: 0.65, gain: 0.026, freq: 6200, q: 1.1, type: 'bandpass', when: 0.22, attack: 0.12, send: 0.5 });
+  }
+
+  /** Fanfare: plucked brass triad, a timpani-like sub hit, bells on top and a sparkle tail. */
+  _fanfare() {
+    const chord = [523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((f, i) => {
+      const pan = -0.22 + i * 0.15;
+      this._pluck(f, { gain: 0.06, dur: 0.36, cutoff: 4200, cutoffTo: 900, q: 1.2, send: 0.42, pan });
+      this._tone({ freq: f, dur: 0.34, type: 'triangle', gain: 0.04, when: i * 0.105, attack: 0.012, hold: 0.16, send: 0.4, pan });
+    });
+    this._bell(1318.51, { when: 0.42, gain: 0.068, dur: 1.6, send: 0.6, pan: 0.18 });
+    this._bell(1567.98, { when: 0.5, gain: 0.038, dur: 1.4, send: 0.6, pan: -0.2 });
+    this._tone({ freq: 130.81, dur: 0.9, type: 'sine', gain: 0.06, when: 0.03, attack: 0.03, slideTo: 98, send: 0.12 });
+    this._tone({ freq: 261.63, dur: 1.0, type: 'sine', gain: 0.05, when: 0.1, attack: 0.04, send: 0.3 });
+    this._noise({ dur: 0.6, gain: 0.028, freq: 5600, q: 1.1, type: 'bandpass', when: 0.44, attack: 0.1, send: 0.55 });
+  }
+
+  /** Countdown: two soft sonar pips (sine + octave triangle) with a hall tail. */
+  _countdown() {
+    for (let i = 0; i < 2; i++) {
+      const w = i * 0.13;
+      const pan = i ? 0.1 : -0.1;
+      this._tone({ freq: 920, dur: 0.085, type: 'sine', gain: 0.085, when: w, attack: 0.003, send: 0.4, pan });
+      this._tone({ freq: 1840, dur: 0.06, type: 'triangle', gain: 0.035, when: w, attack: 0.003, send: 0.4, pan: -pan });
+      this._tone({ freq: 460, dur: 0.11, type: 'sine', gain: 0.05, when: w, attack: 0.004, send: 0.15 });
+    }
+  }
+
+  /** Boot: rising power-up sweep into two bells (E5 → B5) with a breath of air and a hall tail. */
+  _boot() {
+    this._tone({ freq: 180, dur: 0.46, type: 'sine', gain: 0.07, slideTo: 440, attack: 0.06, send: 0.35, pan: -0.08 });
+    this._tone({ freq: 220, dur: 0.46, type: 'triangle', gain: 0.035, slideTo: 520, attack: 0.08, send: 0.35, pan: 0.1 });
+    this._bell(659.25, { when: 0.28, gain: 0.07, dur: 1.4, send: 0.55, pan: -0.12 });
+    this._bell(987.77, { when: 0.42, gain: 0.065, dur: 1.6, send: 0.58, pan: 0.14 });
+    this._noise({ dur: 0.9, gain: 0.02, freq: 4200, q: 1.0, type: 'bandpass', when: 0.1, attack: 0.3, send: 0.5 });
   }
 
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
@@ -725,39 +1263,28 @@ export class AudioEngine {
     try {
       switch (name) {
         case 'click':
-          // S15g: a crisp two-layer tick (was a 35 ms 0.05 square — -23 dBFS, effectively silent).
-          this._tone({ freq: 660, dur: 0.05, type: 'square', gain: 0.085 });
-          this._tone({ freq: 1320, dur: 0.035, type: 'triangle', gain: 0.05 });
-          this._noise({ dur: 0.022, gain: 0.035, freq: 2400, q: 1.6 });
+          this._click();
           break;
         case 'relay':
-          this._tone({ freq: 190, dur: 0.05, type: 'square', gain: 0.12, slideTo: 90 });
-          this._noise({ dur: 0.045, gain: 0.1, freq: 3200, q: 1.4 });
+          this._relay();
           break;
         case 'info':
-          this._tone({ freq: 740, dur: 0.09, type: 'sine', gain: 0.1 });
-          this._tone({ freq: 988, dur: 0.12, type: 'sine', gain: 0.09, when: 0.08 });
+          this._info();
           break;
         case 'warn':
-          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.1 });
-          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.1, when: 0.19 });
+          this._warn();
           break;
         case 'critical':
-          for (let i = 0; i < 4; i++) {
-            this._tone({ freq: i % 2 ? 660 : 880, dur: 0.13, type: 'square', gain: 0.1, when: i * 0.15 });
-          }
+          this._critical();
           break;
         case 'siren':
-          // S15f: longer air-raid wail — three rising/falling cycles so it reads as a real siren.
-          for (let i = 0; i < 3; i++) {
-            const w = i * 0.84;
-            this._tone({ freq: 520, dur: 0.42, type: 'sawtooth', gain: 0.16, when: w, slideTo: 1040 });
-            this._tone({ freq: 1040, dur: 0.42, type: 'sawtooth', gain: 0.16, when: w + 0.42, slideTo: 520 });
-          }
-          this._tone({ freq: 260, dur: 2.4, type: 'triangle', gain: 0.07, attack: 0.06 });
+          this._siren();
           break;
         case 'intrusionSiren':
           this._intrusionSiren();
+          break;
+        case 'freezerSiren':
+          this._freezerSiren();
           break;
         case 'windGust':
           this._windGust();
@@ -804,48 +1331,22 @@ export class AudioEngine {
           break;
         case 'backup':
         case 'backupArpeggio':
-          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-            this._tone({ freq: f, dur: 0.16, type: 'triangle', gain: 0.1, when: i * 0.075 })
-          );
+          this._backupArpeggio();
           break;
         case 'levelup':
-          [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
-            this._tone({ freq: f, dur: 0.2, type: 'triangle', gain: 0.11, when: i * 0.07 })
-          );
+          this._levelup();
           break;
         case 'jobDone':
-          this._tone({ freq: 659.25, dur: 0.1, type: 'triangle', gain: 0.09 });
-          this._tone({ freq: 880, dur: 0.14, type: 'triangle', gain: 0.09, when: 0.09 });
+          this._jobDone();
           break;
         case 'fanfare':
-          // S15a: short achievement fanfare — rising triad + octave sparkle (synth only).
-          [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) =>
-            this._tone({
-              freq: f,
-              dur: i === 4 ? 0.5 : 0.22,
-              type: 'triangle',
-              gain: i === 4 ? 0.12 : 0.1,
-              when: i * 0.105,
-            })
-          );
-          this._tone({ freq: 261.63, dur: 0.72, type: 'sine', gain: 0.07, when: 0.1, attack: 0.03 });
-          this._noise({ dur: 0.45, gain: 0.03, freq: 5200, q: 1.2, type: 'bandpass', when: 0.42 });
+          this._fanfare();
           break;
         case 'countdown':
-          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.09 });
-          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.09, when: 0.12 });
+          this._countdown();
           break;
         case 'boot':
-          // S13: short synthesized boot chime (plays only once the AudioContext is unlocked).
-          this._tone({ freq: 220, dur: 0.42, type: 'sine', gain: 0.075, slideTo: 440, attack: 0.06 });
-          this._tone({ freq: 659.25, dur: 0.22, type: 'triangle', gain: 0.085, when: 0.3 });
-          this._tone({ freq: 987.77, dur: 0.3, type: 'triangle', gain: 0.07, when: 0.44 });
-          break;
-        case 'freezerSiren':
-          for (let i = 0; i < 2; i++) {
-            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.13, when: i * 0.62, slideTo: 1120 });
-            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.13, when: i * 0.62 + 0.31, slideTo: 760 });
-          }
+          this._boot();
           break;
         case 'ambienceDay':
           this.setAmbience('day');
@@ -857,7 +1358,7 @@ export class AudioEngine {
           this.setAmbience('storm');
           break;
         default:
-          this._tone({ freq: 600, dur: 0.05, type: 'sine', gain: 0.05 });
+          this._tone({ freq: 600, dur: 0.05, type: 'sine', gain: 0.05, send: 0.1 });
       }
     } catch {
       /* audio must never break gameplay */

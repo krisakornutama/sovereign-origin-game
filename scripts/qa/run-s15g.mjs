@@ -51,11 +51,25 @@ try {
     }
     return { peak, rms };
   }
+  let floors = {};
   async function measureCue(name) {
+    const floor = floors[name] || 0.1;
     await b.eval(`window.OUTPOST_DEBUG.audio().play(${JSON.stringify(name)})`);
-    const m = await measure(560);
-    await sleep(140);
-    return m;
+    let peak = 0, rms = 0;
+    const start = Date.now();
+    let lastLoud = start;
+    // S15h cues have real swells and tails (gust rises for ~1 s, bells ring ~1.6 s): always listen
+    // for at least 1.4 s, then stop once the cue has clearly decayed (or at 3 s).
+    while (Date.now() - start < 3000) {
+      const v = await readPeak();
+      if (v.peak > peak) peak = v.peak;
+      if (v.rms > rms) rms = v.rms;
+      if (v.peak > floor * 0.5) lastLoud = Date.now();
+      if (Date.now() - start > 1400 && Date.now() - lastLoud > 420) break;
+      await sleep(16);
+    }
+    await sleep(180);
+    return { peak, rms };
   }
 
   // ── A. engine state ─────────────────────────────────────────────────────────────────────
@@ -73,9 +87,20 @@ try {
       eng.comp.threshold === -6 && eng.comp.knee === 6 && eng.comp.ratio === 12 && eng.comp.attack < 0.005,
     JSON.stringify(eng));
 
+  // ── A2. isolate one-shots from the looping beds ──────────────────────────────────────────
+  // Pause the sim at speed 0 (so main.js keeps this mix), stop the piano loop + wind/rain/hum,
+  // then let any ringing piano note decay — cue peaks are then the cue itself, not a bed overlap.
+  await b.click('[data-action="set-speed"][data-speed="0"]');
+  await sleep(220);
+  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 }); })()`);
+  await sleep(6200); // piano notes ring ≤ ~3.9 s; 6 s lets them and their hall tail fall silent
+  const isolated = await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); return { pianoOn: a.profile.pianoOn, timer: !!a.pianoTimer, windGain: a.profile.windGain }; })()`);
+  check('one-shot measurements are isolated: piano loop stopped and wind/rain/hum muted (profile pianoOn=false, no timer, windGain 0)',
+    isolated.pianoOn === false && isolated.timer === false && isolated.windGain === 0, JSON.stringify(isolated));
+
   // ── B. real measured output levels (post-compressor) ───────────────────────────────────
   // Minimum peak per cue: quiet-but-clear UI confirmations ~ -15 dBFS; alarms/weather/sirens louder.
-  const floors = {
+  floors = {
     click: 0.14, relay: 0.16, info: 0.14, warn: 0.14, critical: 0.16, jobDone: 0.16, levelup: 0.16,
     backupArpeggio: 0.15, fanfare: 0.18, countdown: 0.12, boot: 0.12,
     siren: 0.26, intrusionSiren: 0.26, freezerSiren: 0.26, windGust: 0.22,
@@ -110,7 +135,7 @@ try {
     const m = document.getElementById('mood-overlay');
     return { added, overlayClass: m ? m.className : null };
   })()`);
-  const studyLvl = await measure(900, 16);
+  const studyLvl = await measure(1500, 16);
   check('STUDY button: history records "study" and the real click output is audible (book cover + page flips, peak ≥ 0.16) with the mood overlay shown',
     studyMark.added.includes('study') && studyLvl.peak >= 0.16 && studyLvl.peak <= 0.985 && /is-on|is-study|is-visible/.test(studyMark.overlayClass || ''),
     JSON.stringify({ added: studyMark.added, peak: +studyLvl.peak.toFixed(3), dB: db(studyLvl.peak), overlay: studyMark.overlayClass }));

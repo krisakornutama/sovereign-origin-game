@@ -2,6 +2,17 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15h: Studio audio engine v2 (mastering chain, procedural convolution reverb, stereo beds, humanised click, layered voices)
+
+**คิวงาน:** S15h — ต่อจาก feedback ผู้เล่น "เสียงคลิกดังปิ๊ก ๆ … ธรรมดามาก เอาวิศวกรรมเสียงให้ล้ำกว่านี้" — audio-only ไม่แตะ API/ชื่อ cue/ตัวเลข `mixProfile()`/logic/สมดุล/save schema
+
+**ทำอะไร:**
+- **`src/audio.js`:** master chain `mixBus → master → HPF 28 Hz → low shelf 110 Hz +2.5 dB → presence 2.6 kHz +2.2 dB → air shelf 7.5 kHz +1.8 dB → glue compressor (−12 dB, knee 18, 3:1) → bus limiter (−6 dB, 12:1)`; procedural stereo convolution reverb (`REVERB` 3.2 s, IR จาก noise + early reflections ที่สร้างตอน runtime, `normalize=false`, wet ×1.5, return 1.25 เข้า master); `_out(node, send, pan)` เป็น send/pan bus ต่อ voice; `_tone/_noise` เพิ่ม hold/filter/vibrato/detune/send/pan; `_fm/_bell/_pluck` เป็น voice library ใหม่; `_click` เป็น thock + glass tick + air แบบ humanise (`clickHumanize(seq)`: pitch ±4 %, pan สลับซ้าย/ขวา, gain 1.0–1.16); `_relay/_info/_warn/_critical/_siren/_rooster/_chickens/_intrusionSiren/_freezerSiren/_windGust/_rest/_meditate/_study/_thunder/_rain` เรียบเรียงใหม่หลายชั้น (bell inharmonic, siren supersaw + vibrato, rain/wind แยก L/R decorrelated, thunder multi-layer + pan); piano ใช้ partial คู่ detuned + hammer thump + hall send
+- **`sw.js`:** navigation + script/style เป็น network-first (ได้ build ใหม่ทันทีหลัง deploy) โดยยัง fallback cache ตอน offline; ไฟล์อื่นคง stale-while-revalidate
+- **tests/QA:** `tests/s15h.test.mjs` (clickHumanize + headless safety 2 tests), `scripts/qa/run-s15h.mjs` ใหม่ (`qa:s15h`, port 9368, `profile-s15h`) ตรวจ master chain/EQ/compressor, IR + reverb tail ของ bell, click 8 ครั้ง, stereo beds, stacked stress limiter, errors/scroll; `scripts/qa/run-s15g.mjs` อัปเดตให้ทน cue ที่มีหางยาวขึ้น; `scripts/check.mjs` ส่วน `[26]`; `package.json` `qa:s15h`; `QUEUE.md` แถว S15h
+
+**ผลตรวจ:** `npm test` **245/245** · `npm run check` **532/532** · (browser QA `qa:s15h`/`qa:s15g` และ `npm run sim` จะรันยืนยันหลังรวมงาน S15i — agent ฟังเสียงเองไม่ได้ จึงตรวจด้วยสัญญาณดิจิทัล ไม่ได้ยืนยันความรู้สึกของผู้ฟัง)
+
 ## 2026-12-21 — S15g: Audible output (master 2.4× + soft limiter, boosted click/STUDY/UI cues, guaranteed click on every action, real-waveform QA)
 
 **คิวงาน:** S15g (hotfix P0) จาก feedback ผู้เล่นหลัง S15f: "มันไม่มีเสียงเลย ผมฟังดูแล้ว เสียงเปิดหนังสือก็ไม่มี เสียงคลิกก็ไม่มี" — **ข้อจำกัดของผู้พัฒนา: agent ได้ยินเสียงเองไม่ได้** จึงตรวจด้วยการต่อ `AnalyserNode` ที่ bus หลัง compressor แล้ววัดคลื่นจริง (peak/RMS) แทนการดูแค่ค่า gain node แบบ S15f

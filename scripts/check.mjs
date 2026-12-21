@@ -1066,10 +1066,21 @@ ok(existsSync(join(ROOT, 'tests/s15e.test.mjs')) && existsSync(join(ROOT, 'scrip
 console.log('\n[25] Audible output (S15g wiring)');
 const audioSrc = read('src/audio.js');
 ok(/const BASE_GAIN = 2\.4;/.test(audioSrc) && /comp\.threshold\.value = -6;/.test(audioSrc) && /comp\.ratio\.value = 12;/.test(audioSrc), 'audio.js master headroom is 2.4 with a -6 dB / 12:1 bus limiter');
-ok(/case 'click':[\s\S]{0,500}_noise\(\{ dur: 0\.022, gain: 0\.035/.test(audioSrc) && /_study\(\) \{[\s\S]{0,900}gain: 0\.085/.test(audioSrc), 'click + STUDY page-flip recipes are boosted (two-layer tick, louder/longer paper flips)');
+ok(/case 'click':[\s\S]{0,200}this\._click\(\);/.test(audioSrc) && /_study\(\) \{[\s\S]{0,2200}gain: 0\.1, freq: 1200[\s\S]{0,900}gain: 0\.07, freq: 3200/.test(audioSrc), 'click + STUDY page-flip recipes are boosted (tactile thock, louder/longer layered paper flips)');
 ok(/const cueBefore = audio \? audio\.history\.length : 0;/.test(mainSrc) && /if \(audio && !audio\.muted && audio\.history\.length === cueBefore\) audio\.play\('click'\);/.test(mainSrc), 'main.js click delegate plays a fallback click whenever an action handler plays no cue (tab rail etc.)');
 ok(JSON.parse(read('package.json')).scripts['qa:s15g'] === 'node scripts/qa/run-s15g.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15g.mjs')), 'scripts/qa/run-s15g.mjs exists and package.json exposes qa:s15g');
 ok(/AnalyserNode|createAnalyser/.test(read('scripts/qa/run-s15g.mjs')) && /studyLvl\.peak/.test(read('scripts/qa/run-s15g.mjs')) && /tabCues\.every/.test(read('scripts/qa/run-s15g.mjs')), 'qa:s15g measures real post-compressor waveform levels (cues, wind bed, STUDY) and tab click coverage');
+
+// ── S15h: Studio audio engine v2 (mastering chain, convolution reverb, humanised stereo voices) ──
+console.log('\n[26] Studio audio engine v2 (S15h)');
+ok(/REVERB = \{ seconds: 3\.2, decay: 1\.8, bright: 0\.5, pre: 0\.014, return: 1\.25, wetScale: 1\.5 \};/.test(audioSrc) && /conv\.normalize = false;/.test(audioSrc) && /conv\.buffer = this\._impulseResponse\(\);/.test(audioSrc) && /conv\.connect\(ret\);/.test(audioSrc) && /ret\.connect\(this\.master\);/.test(audioSrc), 'audio.js builds a procedural 3.2 s stereo convolution reverb at runtime (wet ×1.5, return 1.25) and returns it into master (so mute/volume gate the wet tail)');
+ok(/hp\.frequency\.value = 28;/.test(audioSrc) && /low\.gain\.value = 2\.5;/.test(audioSrc) && /peak\.gain\.value = 2\.2;/.test(audioSrc) && /air\.gain\.value = 1\.8;/.test(audioSrc) && /glue\.threshold\.value = -12;/.test(audioSrc) && /glue\.ratio\.value = 3;/.test(audioSrc) && /this\.mixBus\.connect\(this\.master\);/.test(audioSrc), 'audio.js studio chain: mixBus → master → HPF/low shelf/presence/air EQ → glue compressor (-12 dB, 3:1) → bus limiter');
+ok(/export function clickHumanize\(seq = 0\)/.test(audioSrc) && /clickHumanize\(this\.clickSeq\+\+\)/.test(audioSrc) && /windBed = \{ g, src: L\.src, srcR: R\.src/.test(audioSrc) && /rainBed = \{ g, src: L\.src, srcR: R\.src \}/.test(audioSrc), 'audio.js humanises clicks (deterministic pitch/pan/gain per clickSeq) and gives both wind and rain beds decorrelated left/right voices');
+ok(/_bell\(freq, \{/.test(audioSrc) && /_fm\(\{ freq/.test(audioSrc) && /_pluck\(freq, \{/.test(audioSrc) && /_impulseResponse\(seconds = REVERB\.seconds/.test(audioSrc) && /_out\(node, send = 0, pan = 0\)/.test(audioSrc), 'audio.js has the new voice library: additive/FM bell, FM voice, subtractive pluck, panner + reverb send bus, IR generator');
+ok(/req\.mode === 'navigate' \|\| req\.destination === 'script' \|\| req\.destination === 'style'/.test(sw) && /Network-first \(S15h\)/.test(sw) && /if \(res && res\.ok\) cache\.put\(req, res\.clone\(\)\);/.test(sw), 'sw.js serves navigations + scripts/styles network-first (fresh build after deploy) with cache fallback offline');
+ok(JSON.parse(read('package.json')).scripts['qa:s15h'] === 'node scripts/qa/run-s15h.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15h.mjs')) && existsSync(join(ROOT, 'tests/s15h.test.mjs')), 'scripts/qa/run-s15h.mjs + tests/s15h.test.mjs exist and package.json exposes qa:s15h');
+const qaH = read('scripts/qa/run-s15h.mjs');
+ok(/createChannelSplitter/.test(qaH) && /reverbConv/.test(qaH) && /clickSeq/.test(qaH) && /stacked stress/.test(qaH), 'qa:s15h measures the studio chain, stereo beds (channel splitter), reverb IR, click humanisation and stacked-peak limiter headroom');
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {

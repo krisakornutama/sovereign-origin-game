@@ -35,6 +35,7 @@
     "qa:s15d": "node scripts/qa/run-s15d.mjs",
     "qa:shots": "node scripts/qa/shots.mjs",
     "store:assets": "node scripts/store/build-assets.mjs",
+    "qa:s15e": "node scripts/qa/run-s15e.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },
   "engines": {

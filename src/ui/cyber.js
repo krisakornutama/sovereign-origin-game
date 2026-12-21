@@ -3,12 +3,13 @@
 // Every number shown comes from state.cyber / real pipeline verdicts; nothing is faked.
 
 import { t, getLang, cyberEffectText } from '../i18n.js';
-import { fmtHM } from '../util.js';
+import { fmtHM, dayOf } from '../util.js';
 import { icon, esc } from './dom.js';
 import { drawSentinelGrid } from './sentinel.js';
 import { drawCyberDepth } from './cyberDepth.js';
 import { animateNumber } from './motion.js';
 import {
+  CYBER_AI_REVIEW_MIN,
   CYBER_DEFENSES,
   CYBER_PRESET_IDS,
   computeIdsMetrics,
@@ -17,6 +18,7 @@ import {
   rateSnapshot,
 } from '../cyber.js';
 import { cyberRisk, explainBreach, simulateAttack } from '../cyberImpact.js';
+import { cyberAiStatus } from '../cyberAi.js';
 import { INCIDENT_ZERO_WAVES } from '../incidentZero.js';
 
 const GRADE_KEY = { A: 'cyber.grade.A', B: 'cyber.grade.B', C: 'cyber.grade.C', D: 'cyber.grade.D', F: 'cyber.grade.F' };
@@ -405,6 +407,22 @@ export function createCyber(container, ctx) {
             <div class="crypto-out" data-b="cmdOut"></div>
             <div class="crypto-secret" data-b="cmdSecret">${esc(t('cyber.cmd.secretNote'))}</div>
           </div>
+
+          <div class="crypto-sec cyber-ai" data-b="aiStrip" aria-label="${esc(t('cyber.ai.aria'))}">
+            <div class="ai-head">
+              <span class="crypto-sec-title ai-title"><span class="ai-ico">${icon('cpu')}</span>${esc(t('cyber.ai.title'))}</span>
+              <span class="ai-modechip is-manual" data-b="aiModeChip">–</span>
+              <div class="ai-seg" role="group" aria-label="${esc(t('cyber.ai.modeAria'))}">
+                <button type="button" class="ai-seg-btn" data-action="cyber-ai-mode" data-mode="manual" data-b="aiManual" aria-pressed="true">${esc(t('cyber.ai.manual'))}</button>
+                <button type="button" class="ai-seg-btn" data-action="cyber-ai-mode" data-mode="auto" data-b="aiAuto" aria-pressed="false">${esc(t('cyber.ai.auto'))}</button>
+              </div>
+            </div>
+            <div class="ai-status" data-b="aiStatus" role="status" aria-live="polite">–</div>
+            <div class="ai-actions">
+              <button type="button" class="btn btn-xs ai-override" data-action="cyber-ai-override" data-b="aiOverride" title="${esc(t('cyber.ai.overrideHint'))}" disabled>${esc(t('cyber.ai.override'))}</button>
+            </div>
+            <div class="ai-log" data-b="aiLog" role="log" aria-label="${esc(t('cyber.ai.logTitle'))}"></div>
+          </div>
         </div>
       </section>
     </div>`;
@@ -416,6 +434,13 @@ export function createCyber(container, ctx) {
     bxText: $('[data-b="bxText"]'),
     bxFix: $('[data-b="bxFix"]'),
     bxDismiss: $('[data-b="bxDismiss"]'),
+    aiStrip: $('[data-b="aiStrip"]'),
+    aiModeChip: $('[data-b="aiModeChip"]'),
+    aiManual: $('[data-b="aiManual"]'),
+    aiAuto: $('[data-b="aiAuto"]'),
+    aiStatus: $('[data-b="aiStatus"]'),
+    aiOverride: $('[data-b="aiOverride"]'),
+    aiLog: $('[data-b="aiLog"]'),
     threatChip: $('[data-b="threatChip"]'),
     threatText: $('[data-b="threatText"]'),
     sentinel: $('[data-b="sentinel"]'),
@@ -509,6 +534,66 @@ export function createCyber(container, ctx) {
     dismissedBreachKey = breachKey(explainNow);
     renderExplain();
   });
+
+  // S15e: Cyber AI monitor strip (MANUAL / AUTO + plain-language decision log). Read-only.
+  function kindName(id) {
+    return KIND_KEY[id] ? t(KIND_KEY[id]) : String(id || '—');
+  }
+  function aiLogRow(d) {
+    const tag = t(`cyber.ai.tag.${d.kind}`);
+    const layers = layerNames(d.layers) || '—';
+    let key = `cyber.ai.row.${d.kind}`;
+    if (d.kind === 'override' && !d.layers.length) key = 'cyber.ai.row.overrideNone';
+    const text = t(key, { layers, min: CYBER_AI_REVIEW_MIN });
+    return { tag, text, attack: d.attackId ? kindName(d.attackId) : '' };
+  }
+  function renderAi(state) {
+    const st = cyberAiStatus(state);
+    const isAuto = st.mode === 'auto';
+    const pending = st.pending;
+    let statusKey = 'cyber.ai.statusManual';
+    let statusParams = {};
+    if (isAuto && pending) {
+      statusKey = 'cyber.ai.statusPending';
+      statusParams = { attack: kindName(pending.attackId), layers: layerNames(pending.layers) || '—', min: pending.remainingMin };
+    } else if (isAuto && st.lastFix) {
+      statusKey = 'cyber.ai.statusFixed';
+      statusParams = { layers: layerNames(st.lastFix.layers) || '—' };
+    } else if (isAuto) {
+      statusKey = 'cyber.ai.statusAuto';
+      statusParams = { min: CYBER_AI_REVIEW_MIN };
+    }
+    const status = t(statusKey, statusParams);
+    refs.aiStrip.classList.toggle('is-auto', isAuto);
+    refs.aiStrip.classList.toggle('is-pending', !!(isAuto && pending));
+    const [chipText, chipCls] = !isAuto
+      ? [t('cyber.ai.chipManual'), 'is-manual']
+      : pending
+        ? [t('cyber.ai.chipPending', { min: pending.remainingMin }), 'is-pending']
+        : [t('cyber.ai.chipAuto'), 'is-auto'];
+    refs.aiModeChip.textContent = chipText;
+    refs.aiModeChip.className = `ai-modechip ${chipCls}`;
+    refs.aiManual.setAttribute('aria-pressed', isAuto ? 'false' : 'true');
+    refs.aiAuto.setAttribute('aria-pressed', isAuto ? 'true' : 'false');
+    refs.aiManual.classList.toggle('is-active', !isAuto);
+    refs.aiAuto.classList.toggle('is-active', isAuto);
+    refs.aiStatus.textContent = status;
+    refs.aiStatus.title = status;
+    const canOverride = isAuto && (!!pending || !!st.lastFix);
+    refs.aiOverride.disabled = !canOverride;
+    refs.aiOverride.classList.toggle('is-armed', canOverride);
+    refs.aiLog.innerHTML = st.decisions.length
+      ? st.decisions
+          .map((d) => {
+            const row = aiLogRow(d);
+            const full = `${fmtHM(d.atClock)} · ${row.tag}${row.attack ? ` · ${row.attack}` : ''} · ${row.text}`;
+            return `<div class="ai-log-item is-${d.kind}" title="${esc(full)}"><i class="mono">${esc(fmtHM(d.atClock))}</i><b>${esc(row.tag)}</b>${
+              row.attack ? `<em>${esc(row.attack)}</em>` : ''
+            }<span>${esc(row.text)}</span></div>`;
+          })
+          .join('')
+      : `<span class="ai-log-empty">${esc(t('cyber.ai.logEmpty'))}</span>`;
+  }
 
   function renderIds(cyber) {
     const m = computeIdsMetrics(cyber.defenses);
@@ -644,6 +729,15 @@ export function createCyber(container, ctx) {
     once('explain', `${lang}|${explainNow ? `${explainNow.attackId}:${explainNow.atClock}:${explainNow.seq ?? 0}:${explainNow.missing.join(',')}` : 'none'}`, () => {
       renderExplain();
     });
+
+    // ── S15e: Cyber AI monitor strip (mode, pending review, decision log) ──
+    const ai = cyberAiStatus(state);
+    const aiSig = `${lang}|${ai.mode}|${
+      ai.pending ? `${ai.pending.attackId}:${ai.pending.remainingMin}:${ai.pending.layers.join(',')}` : 'x'
+    }|${ai.lastFix ? `${ai.lastFix.atClock}:${ai.lastFix.layers.join(',')}` : 'x'}|${ai.decisions
+      .map((d) => `${d.atClock}:${d.kind}:${d.attackId || ''}:${d.layers.join('+')}`)
+      .join(';')}`;
+    once('ai', aiSig, () => renderAi(state));
 
     // ── sentinel HUD counters + rate window ──
     once('hudScore', `${posture.score}|${lang}`, () => {

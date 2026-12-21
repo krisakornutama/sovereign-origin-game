@@ -23,6 +23,65 @@ export const CYBER_ATTACK_IDS = Object.freeze(['sqli', 'xss', 'cmdi', 'traversal
 export const CYBER_EFFECT_TYPES = Object.freeze(['tamper', 'exfil', 'spoof', 'relay', 'service', 'command', 'flood']);
 export const CYBER_THREAT_LOG_MAX = 12;
 /**
+ * S15e: Cyber AI monitor (MANUAL / AUTO). MANUAL is the default and never touches a
+ * defense switch, so the baseline simulation is unchanged. AUTO watches real breaches
+ * in `cyber.threat`, waits CYBER_AI_REVIEW_MIN game minutes, then re-enables exactly the
+ * layers that were OFF and let that attack through; every step is kept in `decisions`.
+ */
+export const CYBER_AI_MODES = Object.freeze(['manual', 'auto']);
+export const CYBER_AI_REVIEW_MIN = 20;
+export const CYBER_AI_LOG_MAX = 8;
+export const CYBER_AI_DECISION_KINDS = Object.freeze(['propose', 'fix', 'clear', 'override', 'cancel']);
+
+/** Default (inert) AI monitor block stored on every cyber state. */
+export function defaultCyberAiState() {
+  return { mode: 'manual', pending: null, seenBreaches: 0, lastFix: null, decisions: [] };
+}
+
+function cleanAiLayers(v) {
+  const out = [];
+  if (Array.isArray(v)) {
+    for (const id of v) if (CYBER_DEFENSES.includes(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+const cleanAiAttack = (v) => (CYBER_ATTACK_IDS.includes(v) ? v : null);
+
+/** Rebuild a clean AI monitor block from arbitrary saved JSON (old saves → MANUAL). */
+export function hydrateCyberAi(raw, breaches = 0) {
+  const out = defaultCyberAiState();
+  if (!raw || typeof raw !== 'object') return out;
+  out.mode = raw.mode === 'auto' ? 'auto' : 'manual';
+  out.seenBreaches = Math.min(clampInt(raw.seenBreaches, 0, 1e9, 0), clampInt(breaches, 0, 1e9, 0));
+  const p = raw.pending;
+  if (out.mode === 'auto' && p && typeof p === 'object' && CYBER_ATTACK_IDS.includes(p.attackId) && Number.isFinite(p.atClock) && Number.isFinite(p.dueClock) && p.atClock >= 0 && p.dueClock >= p.atClock) {
+    out.pending = {
+      attackId: p.attackId,
+      atClock: Math.trunc(p.atClock),
+      dueClock: Math.trunc(p.dueClock),
+      layers: cleanAiLayers(p.layers),
+      source: p.source === 'bench' ? 'bench' : 'auto',
+    };
+  }
+  const f = raw.lastFix;
+  if (out.mode === 'auto' && f && typeof f === 'object' && CYBER_ATTACK_IDS.includes(f.attackId) && Number.isFinite(f.atClock) && f.atClock >= 0) {
+    out.lastFix = { atClock: Math.trunc(f.atClock), attackId: f.attackId, layers: cleanAiLayers(f.layers) };
+  }
+  if (Array.isArray(raw.decisions)) {
+    for (const d of raw.decisions.slice(0, CYBER_AI_LOG_MAX)) {
+      if (!d || typeof d !== 'object' || !CYBER_AI_DECISION_KINDS.includes(d.kind)) continue;
+      out.decisions.push({
+        atClock: Number.isFinite(d.atClock) && d.atClock >= 0 ? Math.trunc(d.atClock) : 0,
+        kind: d.kind,
+        attackId: cleanAiAttack(d.attackId),
+        layers: cleanAiLayers(d.layers),
+      });
+    }
+  }
+  return out;
+}
+/**
  * S15a: which defense layers can stop each catalogue attack. An attack only breaches
  * when ALL of its stoppers are OFF (e.g. SQLi is stopped by WAF or by parameter binding).
  * Kept next to the defense ids so the UI, alert copy and tests share one source of truth.
@@ -228,6 +287,7 @@ export function defaultCyberState() {
       loss: { kcal: 0, waterL: 0, socPct: 0 },
       log: [],
     },
+    ai: defaultCyberAiState(),
   };
 }
 
@@ -1093,6 +1153,7 @@ export function hydrateCyber(raw) {
       });
     }
   }
+  out.ai = hydrateCyberAi(raw.ai, out.threat.breaches);
   const maxSeq = out.incidents.reduce((m, i) => Math.max(m, i.seq), 0);
   out.seq = Math.max(clampInt(raw.seq, 0, 1e9, 0), maxSeq);
   return out;

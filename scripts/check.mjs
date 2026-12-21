@@ -105,6 +105,7 @@ const REQUIRED = [
   'src/gamepad.js',
   'src/cyber.js',
   'src/cyberImpact.js',
+  'src/cyberAi.js',
   'src/incidentZero.js',
   'src/ui/about.js',
   'src/ui/cyber.js',
@@ -1043,6 +1044,24 @@ ok(
 );
 
 // ── Summary ───────────────────────────────────────────────────────────────────
+// ── S15e: Cyber AI monitor (MANUAL default / opt-in AUTO) ─────────────────────
+console.log('\n[24] Cyber AI monitor (S15e wiring)');
+const aiSrc = read('src/cyberAi.js');
+const aiNoComments = aiSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const aiCore = await import('../src/cyber.js');
+const aiMod = await import('../src/cyberAi.js');
+ok(/export function stepCyberAi/.test(aiSrc) && /export function setCyberAiMode/.test(aiSrc) && /export function overrideCyberAi/.test(aiSrc) && /export function cyberAiStatus/.test(aiSrc), 'cyberAi.js exposes stepCyberAi / setCyberAiMode / overrideCyberAi / cyberAiStatus');
+ok(!/\bdocument\b|\bwindow\b|\blocalStorage\b/.test(aiNoComments), 'cyberAi.js is Node-safe (no DOM / window / localStorage)');
+ok(aiCore.defaultCyberState().ai.mode === 'manual' && aiCore.CYBER_AI_REVIEW_MIN === 20 && aiCore.CYBER_AI_LOG_MAX === 8 && /out\.ai = hydrateCyberAi\(raw\.ai/.test(cyberCore), 'cyber.js ships MANUAL AI monitor state + hydrates old saves (20 min review, 8-entry log)');
+ok(/import \{ stepCyberAi \} from '\.\/cyberAi\.js'/.test(read('src/simulation.js')) && /stepCyberAi\(state, seed, events\)/.test(read('src/simulation.js')), 'simulation.js runs stepCyberAi every minute (inert in MANUAL)');
+ok(/case 'cyber-ai-mode':/.test(mainSrc) && /case 'cyber-ai-override':/.test(mainSrc) && /setCyberAiMode\(/.test(mainSrc) && /overrideCyberAi\(/.test(mainSrc), 'main.js dispatches the cyber AI mode + override actions');
+ok(/data-b="aiStrip"/.test(cyberUiSrc) && /data-action="cyber-ai-mode"/.test(cyberUiSrc) && /data-action="cyber-ai-override"/.test(cyberUiSrc) && /cyberAiStatus\(state\)/.test(cyberUiSrc) && /function renderAi/.test(cyberUiSrc), 'cyber UI renders the AI monitor panel (mode control, override, decision log)');
+ok(/\.crypto-sec\.cyber-ai/.test(cyberCss) && /\.cyber-ai \.ai-log-item\.is-fix/.test(cyberCss) && /\.cyber-ai \.ai-seg-btn\[aria-pressed='true'\]/.test(cyberCss), 'styles/cyber.css styles the AI monitor panel inside the tall crypto card (no extra bento card)');
+ok(/'alert\.cyber_ai_propose':/.test(read('src/i18n.js')) && /'alert\.cyber_ai_fix':/.test(read('src/i18n.js')) && /'cyber\.ai\.statusManual':/.test(read('src/i18n.js')) && /'toast\.cyber_ai_override':/.test(read('src/i18n.js')) && /key === 'alert\.cyber_ai_propose' \|\| key === 'alert\.cyber_ai_fix'/.test(read('src/i18n.js')), 'i18n has TH/EN AI monitor copy + plain-language alert resolver');
+const precAi = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+ok(precAi.includes('./src/cyberAi.js') && JSON.parse(read('package.json')).scripts['qa:s15e'] === 'node scripts/qa/run-s15e.mjs' && typeof aiMod.stepCyberAi === 'function', 'sw.js PRECACHE includes cyberAi.js and package.json exposes qa:s15e');
+ok(existsSync(join(ROOT, 'tests/s15e.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s15e.mjs')), 'tests/s15e.test.mjs + scripts/qa/run-s15e.mjs exist');
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

@@ -158,6 +158,125 @@
 .breach-explainer .bx-actions { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
 .breach-explainer .btn-xs { height: 22px; font-size: 9px; white-space: nowrap; }
 
+/* ── S15e: Cyber AI monitor (MANUAL / AUTO + decision log) ───────── */
+.crypto-sec.cyber-ai {
+  flex: 1 1 auto;
+  gap: 4px;
+  min-height: 0;
+  padding-bottom: 1px;
+}
+.cyber-ai .ai-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.cyber-ai .ai-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--cy-cyan-2);
+}
+.cyber-ai .ai-ico { display: inline-flex; flex-shrink: 0; color: var(--cy-cyan-2); }
+.cyber-ai .ai-ico svg { width: 13px; height: 13px; }
+.cyber-ai.is-auto .ai-ico, .cyber-ai.is-auto .ai-title { color: var(--cy-emerald); }
+.cyber-ai.is-pending .ai-ico, .cyber-ai.is-pending .ai-title { color: var(--cy-amber); }
+.cyber-ai .ai-modechip {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border: 1px solid var(--cy-line);
+  background: rgba(5, 12, 24, 0.78);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--cy-dim);
+}
+.cyber-ai .ai-modechip.is-manual { color: var(--cy-dim); border-color: var(--cy-line); }
+.cyber-ai .ai-modechip.is-auto { color: var(--cy-emerald); border-color: rgba(52, 211, 153, 0.55); background: rgba(52, 211, 153, 0.1); }
+.cyber-ai .ai-modechip.is-pending { color: var(--cy-amber); border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.1); }
+.cyber-ai .ai-seg { display: inline-flex; flex-shrink: 0; border: 1px solid var(--cy-line); background: rgba(5, 12, 24, 0.72); }
+.cyber-ai .ai-seg-btn {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--cy-dim);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cyber-ai .ai-seg-btn + .ai-seg-btn { border-left: 1px solid var(--cy-line); }
+.cyber-ai .ai-seg-btn[aria-pressed='true'] { color: var(--cy-text); background: rgba(56, 189, 248, 0.22); }
+.cyber-ai .ai-seg-btn[data-mode='auto'][aria-pressed='true'] { color: var(--cy-emerald); background: rgba(52, 211, 153, 0.18); }
+.cyber-ai .ai-seg-btn:hover { background: rgba(56, 189, 248, 0.16); }
+.cyber-ai .ai-status {
+  flex: 0 0 auto;
+  min-width: 0;
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--cy-text);
+  overflow-wrap: anywhere;
+}
+.cyber-ai.is-pending .ai-status { color: var(--cy-amber); }
+.cyber-ai .ai-actions { display: flex; justify-content: flex-end; flex-shrink: 0; }
+.cyber-ai .ai-override {
+  height: 22px;
+  padding: 0 11px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--cy-dim);
+  border-color: var(--cy-line);
+}
+.cyber-ai .ai-override:disabled { opacity: 0.42; cursor: default; }
+.cyber-ai .ai-override.is-armed { color: var(--cy-amber); border-color: rgba(251, 191, 36, 0.6); background: rgba(251, 191, 36, 0.12); }
+.cyber-ai .ai-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
+}
+.cyber-ai .ai-log::-webkit-scrollbar { width: 4px; }
+.cyber-ai .ai-log::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); }
+.cyber-ai .ai-log-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--cy-line-soft);
+  border-left: 2px solid var(--cy-cyan);
+  background: rgba(5, 12, 24, 0.72);
+  font-size: 8.5px;
+  white-space: nowrap;
+  color: var(--cy-dim);
+  min-width: 0;
+}
+.cyber-ai .ai-log-item i { flex-shrink: 0; font-style: normal; font-size: 8px; color: var(--cy-faint); }
+.cyber-ai .ai-log-item b { flex-shrink: 0; font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.05em; color: var(--cy-cyan-2); }
+.cyber-ai .ai-log-item em { flex-shrink: 0; font-style: normal; font-weight: 700; color: var(--cy-text); }
+.cyber-ai .ai-log-item span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cyber-ai .ai-log-item.is-propose { border-left-color: var(--cy-amber); }
+.cyber-ai .ai-log-item.is-propose b { color: var(--cy-amber); }
+.cyber-ai .ai-log-item.is-fix { border-left-color: var(--cy-emerald); }
+.cyber-ai .ai-log-item.is-fix b { color: var(--cy-emerald); }
+.cyber-ai .ai-log-item.is-override { border-left-color: var(--cy-crimson); }
+.cyber-ai .ai-log-item.is-override b { color: var(--cy-crimson); }
+.cyber-ai .ai-log-item.is-cancel { border-left-color: var(--cy-faint); }
+.cyber-ai .ai-log-item.is-cancel b { color: var(--cy-dim); }
+.cyber-ai .ai-log-empty { font-size: 9px; color: var(--cy-faint); padding: 2px 1px; }
+
 /* ── HUD card chrome ─────────────────────────────────────────────── */
 .war-view-cyber .card {
   position: relative;

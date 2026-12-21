@@ -1055,6 +1055,35 @@ const DICT = {
   'toast.cyber_breach_cause': ['โดนเจาะ: {attack} — {layers} ปิดอยู่ · เปิดคืนใน WAR-ROOM ▸ CYBER DEFENSE', 'Breached: {attack} — {layers} OFF · re-enable in WAR-ROOM ▸ CYBER DEFENSE'],
   'toast.cyber_breach_cause_generic': ['โดนเจาะ: {attack} — เปิด WAR-ROOM ▸ CYBER DEFENSE เพื่อดูสาเหตุและแก้ไข', 'Breached: {attack} — open WAR-ROOM ▸ CYBER DEFENSE for the cause and fix'],
 
+  // S15e: Cyber AI monitor strip (MANUAL / AUTO) + decision log
+  'cyber.ai.aria': ['AI มอนิเตอร์ไซเบอร์', 'Cyber AI monitor'],
+  'cyber.ai.title': ['AI มอนิเตอร์ไซเบอร์', 'CYBER AI MONITOR'],
+  'cyber.ai.manual': ['แมนนวล', 'MANUAL'],
+  'cyber.ai.auto': ['ออโต้', 'AUTO'],
+  'cyber.ai.modeAria': ['โหมด AI มอนิเตอร์', 'AI monitor mode'],
+  'cyber.ai.chipManual': ['แมนนวล', 'MANUAL'],
+  'cyber.ai.chipAuto': ['ออโต้ · เฝ้าดู', 'AUTO · WATCHING'],
+  'cyber.ai.chipPending': ['รีวิว {min} นาที', 'REVIEW {min}m'],
+  'cyber.ai.override': ['โอเวอร์ไรด์', 'OVERRIDE'],
+  'cyber.ai.overrideHint': ['หยุด AI คืนชั้นป้องกันที่มันแก้ แล้วสลับเป็นแมนนวล', 'Stop the AI, restore the layers it changed and switch to MANUAL'],
+  'cyber.ai.logTitle': ['บันทึกการตัดสินใจของ AI', 'AI decision log'],
+  'cyber.ai.logEmpty': ['ยังไม่มีการตัดสินใจ — โหมดแมนนวลไม่แตะสวิตช์ป้องกัน', 'No AI decisions yet — MANUAL never flips a defense switch'],
+  'cyber.ai.statusManual': ['แมนนวล — AI เฝ้าดูอย่างเดียว ไม่แตะสวิตช์ป้องกัน · เปิดออโต้เพื่อให้ช่วยเปิดชั้นที่ปิดคืนหลังโดนเจาะ', 'MANUAL — the AI only watches and never flips a layer · switch to AUTO to let it re-enable missing layers after a breach'],
+  'cyber.ai.statusAuto': ['ออโต้ — AI เฝ้าดูการโจมตี และจะเปิดชั้นป้องกันที่ปิดอยู่คืนให้ใน {min} นาทีหลังมีการทะลุ', 'AUTO — watching attacks; {min} min after a breach it re-enables the layers that let it through'],
+  'cyber.ai.statusPending': ['{attack} ทะลุเพราะ {layers} ปิดอยู่ — AI จะเปิดคืนในอีก {min} นาที · กดโอเวอร์ไรด์เพื่อหยุด', '{attack} got through because {layers} were OFF — the AI will re-enable them in {min} min · press OVERRIDE to stop'],
+  'cyber.ai.statusFixed': ['ออโต้ — AI เปิดคืน {layers} แล้วหลังการทะลุครั้งล่าสุด · ยังเฝ้าดูต่อ', 'AUTO — the AI re-enabled {layers} after the last breach · still watching'],
+  'cyber.ai.row.propose': ['จะเปิดคืน {layers} ใน {min} นาที', 'will re-enable {layers} in {min} min'],
+  'cyber.ai.row.fix': ['เปิดคืนแล้ว: {layers}', 're-enabled {layers}'],
+  'cyber.ai.row.clear': ['ตรวจแล้ว — ชั้นป้องกันเปิดอยู่ครบ ไม่ต้องแก้', 'checked — stopper layers are already ON, no change'],
+  'cyber.ai.row.override': ['ผู้เล่นโอเวอร์ไรด์: คืน {layers} เป็นปิด', 'player override: switched {layers} back OFF'],
+  'cyber.ai.row.overrideNone': ['ผู้เล่นโอเวอร์ไรด์: สลับเป็นแมนนวล', 'player override: switched to MANUAL'],
+  'cyber.ai.row.cancel': ['ยกเลิกการเปิดคืน {layers} ที่รออยู่ (สลับเป็นแมนนวล)', 'pending fix for {layers} canceled (switched to MANUAL)'],
+  'cyber.ai.tag.propose': ['เสนอ', 'PROPOSE'],
+  'cyber.ai.tag.fix': ['แก้แล้ว', 'FIXED'],
+  'cyber.ai.tag.clear': ['ตรวจแล้ว', 'CHECKED'],
+  'cyber.ai.tag.override': ['โอเวอร์ไรด์', 'OVERRIDE'],
+  'cyber.ai.tag.cancel': ['ยกเลิก', 'CANCELED'],
+
   'cyber.effect.tamper': ['อาหารแห้งถูกขโมย {value} kcal', 'dry food stolen: {value} kcal'],
   'cyber.effect.exfil': ['น้ำในแทงก์รั่วออก {value} L', 'water tank drained: {value} L'],
   'cyber.effect.spoof': ['ความเครียดผู้ดูแล +{value}', 'operator stress +{value}'],
@@ -1066,6 +1095,12 @@ const DICT = {
   'alert.cyber_breach': ['การโจมตีไซเบอร์สำเร็จ ({attack}) — {effect}', 'Cyber attack succeeded ({attack}) — {effect}'],
   'alert.cyber_breach.cause': ['สาเหตุ: {layers} ปิดอยู่ — เปิดคืนได้ที่ WAR-ROOM ▸ CYBER DEFENSE', 'Cause: {layers} OFF — re-enable in WAR-ROOM ▸ CYBER DEFENSE'],
   'alert.cyber_breach.fixed': ['ชั้นป้องกันที่เกี่ยวข้องเปิดอยู่แล้ว', 'the layers that stop it are ON now'],
+  'alert.cyber_ai_propose': ['AI มอนิเตอร์พบการทะลุ ({attack}) เพราะ {layers} ปิดอยู่ — จะเปิดคืนให้ใน {minutes} นาที (กด OVERRIDE เพื่อหยุด)', 'AI monitor saw {attack} get through because {layers} were OFF — it will re-enable them in {minutes} min (press OVERRIDE to stop)'],
+  'alert.cyber_ai_fix': ['AI มอนิเตอร์เปิดคืน {layers} แล้ว — {attack} ถูกบล็อกอีกครั้ง', 'AI monitor re-enabled {layers} — {attack} is blocked again'],
+  'toast.cyber_ai_on': ['เปิด AI มอนิเตอร์โหมดออโต้ — หลังมีการทะลุ AI จะเปิดชั้นป้องกันที่ปิดอยู่คืนให้ใน 20 นาที (กดโอเวอร์ไรด์ได้ตลอด)', 'AI monitor is now AUTO — after a breach it re-enables the missing defense layers in 20 min (override anytime)'],
+  'toast.cyber_ai_off': ['ปิด AI มอนิเตอร์ — กลับเป็นแมนนวล แนวป้องกันคงอยู่ตามที่คุณตั้งไว้', 'AI monitor OFF — back to MANUAL; defenses stay exactly as you set them'],
+  'toast.cyber_ai_override': ['โอเวอร์ไรด์แล้ว — หยุด AI และคืน {layers} เป็นปิด (แมนนวล)', 'Overridden — AI stopped and {layers} switched back OFF (MANUAL)'],
+  'toast.cyber_ai_override_none': ['โอเวอร์ไรด์แล้ว — หยุด AI และกลับเป็นแมนนวล', 'Overridden — AI stopped, back to MANUAL'],
   'incident.zero': ['INCIDENT ZERO', 'INCIDENT ZERO'],
   'incident.active': ['เปิดแนวป้องกัน {on}/{total} ชั้น แล้วกด INTERCEPT ก่อนการโจมตีมาถึง', '{on}/{total} layers on — enable defenses, then press INTERCEPT before the attack lands'],
   'incident.won': ['บล็อกได้ครบ {blocked}/{total} — ระบบปลอดภัย (+40 XP)', 'Blocked all {blocked}/{total} — systems safe (+40 XP)'],
@@ -1187,6 +1222,14 @@ export function alertText(alert, state) {
     if (!missing.length) return `${base} · ${t('alert.cyber_breach.fixed')}`;
     const layers = missing.map((id) => (hasKey(`cyber.layer.${id}`) ? t(`cyber.layer.${id}`) : id)).join(' + ');
     return `${base} · ${t('alert.cyber_breach.cause', { layers })}`;
+  }
+  // S15e: AI monitor alerts speak plain language (attack + layers names).
+  if (key === 'alert.cyber_ai_propose' || key === 'alert.cyber_ai_fix') {
+    const attack = hasKey(`cyber.kind.${p.kind}`) ? t(`cyber.kind.${p.kind}`) : String(p.kind || '');
+    const layers = (Array.isArray(p.layers) ? p.layers : [])
+      .map((id) => (hasKey(`cyber.layer.${id}`) ? t(`cyber.layer.${id}`) : id))
+      .join(' + ');
+    return t(key, { ...p, attack, layers: layers || '—' });
   }
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);

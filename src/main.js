@@ -4,7 +4,7 @@
 import { loadSeed } from './seed.js';
 import { loadRaw, saveState, clearSave } from './store.js';
 import { createInitialState, hydrateState, summarizeRun } from './state.js';
-import { setLang, t, hasKey, cyberEffectText, effectListText, directiveName } from './i18n.js';
+import { setLang, t, hasKey, alertText, cyberEffectText, effectListText, directiveName } from './i18n.js';
 import {
   stepMinute,
   toggleRelay,
@@ -44,6 +44,7 @@ import {
   tamperSignedCommand,
 } from './cyber.js';
 import { applyBenchBreach } from './cyberImpact.js';
+import { setCyberAiMode, overrideCyberAi } from './cyberAi.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { randomSeedInt, formatSeedInt } from './util.js';
 import { AudioEngine, mixProfile, dawnCue, pickThunder } from './audio.js';
@@ -488,6 +489,10 @@ function processEvents(events) {
             'critical',
             6500
           );
+        }
+        // S15e: the AI monitor announces its fix in the same plain language as its alert.
+        if (ev.alert && ev.alert.titleKey === 'alert.cyber_ai_fix' && shell) {
+          shell.toast(alertText(ev.alert, state), 'info', 6500);
         }
         break;
       }
@@ -1292,6 +1297,28 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  // S15e: Cyber AI monitor — MANUAL / AUTO mode + player override.
+  cyberAiMode(mode) {
+    if (!state || !state.cyber) return;
+    const res = setCyberAiMode(state, mode);
+    if (!res.ok || !res.changed) return;
+    audio.play(mode === 'auto' ? 'info' : 'click');
+    if (shell) shell.toast(t(mode === 'auto' ? 'toast.cyber_ai_on' : 'toast.cyber_ai_off'), mode === 'auto' ? 'info' : 'warn', 5600);
+    dirty = true;
+    saveNow();
+  },
+  cyberAiOverride() {
+    if (!state || !state.cyber) return;
+    const res = overrideCyberAi(state);
+    if (!res.ok) return;
+    audio.play('click');
+    if (shell) {
+      const layers = cyberLayerNames(res.reverted);
+      shell.toast(t(layers ? 'toast.cyber_ai_override' : 'toast.cyber_ai_override_none', { layers }), 'warn', 5600);
+    }
+    dirty = true;
+    saveNow();
+  },
   /** S15a: the breach explainer's one-click fix — re-enable every layer that stops this attack. */
   cyberEnableFixes(attackId) {
     if (!state || !state.cyber) return;
@@ -1660,6 +1687,12 @@ function dispatchClick(action, el) {
       break;
     case 'cyber-toggle':
       actions.cyberToggleDefense(el.dataset.id);
+      break;
+    case 'cyber-ai-mode':
+      actions.cyberAiMode(el.dataset.mode);
+      break;
+    case 'cyber-ai-override':
+      actions.cyberAiOverride();
       break;
     case 'cyber-reset-rate':
       actions.cyberResetRate();

@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-21 — S15g: Audible output (master 2.4× + soft limiter, boosted click/STUDY/UI cues, guaranteed click on every action, real-waveform QA)
+
+**คิวงาน:** S15g (hotfix P0) จาก feedback ผู้เล่นหลัง S15f: "มันไม่มีเสียงเลย ผมฟังดูแล้ว เสียงเปิดหนังสือก็ไม่มี เสียงคลิกก็ไม่มี" — **ข้อจำกัดของผู้พัฒนา: agent ได้ยินเสียงเองไม่ได้** จึงตรวจด้วยการต่อ `AnalyserNode` ที่ bus หลัง compressor แล้ววัดคลื่นจริง (peak/RMS) แทนการดูแค่ค่า gain node แบบ S15f
+
+**สาเหตุที่พบ (วัดจริงก่อนแก้):**
+- cue ส่วนใหญ่พีคหลังบัสเพียง −20…−24 dBFS (click −23.3 dB / RMS −30 dB, STUDY −22.5 dB, info −21.8, rooster −24.1, warn −22.5, siren −18.4) — `thunderNear` เดียวที่ดัง (−6.7 dB) → บนลำโพงโน้ตบุ๊กที่ระดับปกติแทบไม่ได้ยิน `qa:s15f` ผ่านเพราะเช็กแค่ `master.gain` = 0.63 และประวัติ cue
+- ปุ่มแท็บใน rail ทั้ง 6 (`actions.setTab`) ไม่เรียก `audio.play` เลย → คลิกเงียบสนิท; audit ปุ่มจริงดังแค่ 6/12 (specific speed/lang/mute เท่านั้น)
+- ไม่มีเสียง "เปิดหนังสือ" ที่ใดนอกจากปุ่ม **STUDY** ใน LIFE & OPS (`_study()`: เปิดปก + พลิกหน้ากระดาษ 2 จังหวะ + ปากกา)
+
+**ทำอะไร:**
+- **`src/audio.js`:** `BASE_GAIN 0.9 → 2.4` (master 1.68 ที่ volume 0.7), bus `DynamicsCompressor` เปลี่ยนเป็น soft limiter (threshold −6 dB, knee 6, ratio 12:1, attack 3 ms, release 0.2 s); `click` เป็น tick สองชั้น (660 Hz square 50 ms + 1320 Hz triangle 35 ms + noise 2.4 kHz 22 ms); `_study()` เปิดปก 150→88 Hz gain 0.11 + พลิกหน้า 0.42 วิ gain 0.085 + 0.32 วิ gain 0.07 + ปากกา 0.04/0.028 (~0.85 วิ); boost `info 0.10/0.09`, `warn 0.10`, `critical 0.10`, `jobDone 0.09`, `levelup 0.11`, `backup 0.10`, `fanfare 0.12/0.10`, `countdown 0.09`, `boot 0.075/0.085/0.07`, `rest 0.085/0.07/0.075/0.05`, `meditate 0.08/0.042`, `rooster 0.095`, `chickens 0.05`, `freezerSiren 0.13`, `siren/intrusionSiren 0.16`, `thunder` distant/roll ×1.5, `rainHeavy` ×1.3, `thunderNear` ลด crack/body ลงกันพีคเกิน (พีคจริง −1.8 dBFS ไม่ clip)
+- **`src/main.js`:** delegated click: จำ `cueBefore = audio.history.length` ก่อน `dispatchClick` → ถ้า handler ไม่มี cue ใหม่ และ `!audio.muted` → `audio.play('click')` (ปุ่มแท็บ 6 ปุ่ม, goto-tab, handler ที่ไม่เล่นเสียงเองทั้งหมด; ตอน mute ไม่เล่นเพื่อคงพฤติกรรม test-sound เดิม)
+- **`scripts/qa/run-s15g.mjs` ใหม่ (`qa:s15g`, port 9367, `profile-s15g`):** ต่อ analyser ที่ bus (post-compressor) วัดพีค/RMS จริงของ 25 cue เทียบ floor รายตัว + เพดาน clip, กดปุ่ม STUDY จริงใน LIFE & OPS (history + พีค 0.278 + `#mood-overlay`), คลิกแท็บทั้ง 6 + กลับ COMMAND (ทุกครั้งมี `click` + วัดพีค), goto-tab, wind bed storm (RMS ≥ 0.03), mute (gain 0 → peak ≈ 0 → unmute 1.68 + click), `errors: []`
+- **`scripts/qa/run-s15f.mjs`:** ค่าคาด master 0.63 → 1.68 และข้อความ; **`scripts/check.mjs`** เพิ่มส่วน `[25]` Audible output; **`package.json`** `qa:s15g`; ไม่มีไฟล์ src ใหม่ → `sw.js` ไม่เปลี่ยน
+
+**ผลตรวจ:** `npm test` **243/243** · `npm run check` **525/525** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/90 runway 57.0d · farmer 75.6/110,989 · careless 2.5) · `qa:s15g` **9/9** (`errors: []`; พีคหลังบัส: click −12.7 dB, info −11.6, fanfare −8.7, siren −7.7, intrusion −7.0, freezer −6.8, windGust −8.0, study −11.1, thunderNear −1.8, thunderDistant −8.7, wind bed storm RMS −23 dB, ไม่มี cue ไหนเกิน 0.985) · `qa:s15f` 20/20 · `qa:s15b` 27/27 · `qa:s15e` 18/18 · `qa:s15a` 41/41 · `qa:s15d` 27/27 · `qa:motion` 10/10 · `qa:title` 23/23 · `qa:holo` 25/25 · `qa:cyber` 130/130 · `qa:layout` clean; ไม่มีภาพใหม่ (ไม่แตะ CSS/layout) — **ผู้เล่นต้องยืนยันด้วยการฟังจริง;** ถ้ายังเงียบให้เช็ก mute ของแท็บเบราว์เซอร์ / Windows volume mixer และลอง TEST SOUND ใน LIFE & OPS ▸ SYSTEM SETTINGS
+
 ## 2026-12-21 — S15e: Cyber AI monitor (MANUAL default / AUTO opt-in, 20-minute review, decision log, override, plain-language alerts)
 
 **คิวงาน:** S15e (P2) จาก T5 — "AI ควรมีโหมด auto/manual และช่วย monitor ไซเบอร์; แจ้งเตือน Telegram ว่าโดนโจมตีสำเร็จทั้งที่ไม่ได้ทำอะไร ต้องอธิบายให้เข้าใจ" (ส่วน breach explainer ส่งไปแล้วใน S15a) — MANUAL ต้องเป็นค่าเริ่มต้นและไม่เปลี่ยน sim; AUTO ต้องเป็น opt-in ที่ผู้เล่นเปิดเอง, ไม่แอบสลับสวิตช์ก่อนแจ้ง และ override กลับมาเองได้

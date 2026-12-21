@@ -20,7 +20,9 @@
 // one-shot cues still play.
 
 /** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the bus compressor. */
-const BASE_GAIN = 0.9;
+// S15g: 0.9 -> 2.4. Measured post-master peaks for most cues were only -20..-24 dBFS (RMS -30 dB), i.e.
+// inaudible on laptop speakers; the bus compressor is now a soft limiter (-6 dB, 12:1) so boosted cues stay clean.
+const BASE_GAIN = 2.4;
 const HISTORY_MAX = 64;
 
 // ── S15b pure helpers (Node-safe — unit tests import these) ───────────────────
@@ -263,11 +265,13 @@ export class AudioEngine {
       // thunder/siren peaks comfortable (no clipping, no audio-file dependency).
       try {
         const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -12;
-        comp.knee.value = 14;
-        comp.ratio.value = 4;
-        comp.attack.value = 0.004;
-        comp.release.value = 0.26;
+        // S15g: soft limiter — lets the boosted quiet cues through untouched below -6 dBFS and
+        // squashes stacked thunder/siren peaks so the output never clips.
+        comp.threshold.value = -6;
+        comp.knee.value = 6;
+        comp.ratio.value = 12;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.2;
         this.master.connect(comp);
         comp.connect(this.ctx.destination);
         this.bus = comp;
@@ -589,7 +593,7 @@ export class AudioEngine {
 
   /** Cock-a-doodle-doo: four rising calls then the long falling "doo". */
   _rooster(vol = 1, delay = 0) {
-    const g = 0.06 * vol;
+    const g = 0.095 * vol;
     const call = (f, slide, dur, when, gain = g) =>
       this._tone({ freq: f, dur, type: 'sawtooth', gain, when: delay + when, slideTo: slide, attack: 0.02 });
     call(640, 700, 0.12, 0);
@@ -612,18 +616,18 @@ export class AudioEngine {
       [1500, 1180, 0.05, 0.63],
     ];
     for (const [f, to, dur, when] of clucks) {
-      this._tone({ freq: f, dur, type: 'triangle', gain: 0.032, when, slideTo: to });
+      this._tone({ freq: f, dur, type: 'triangle', gain: 0.05, when, slideTo: to });
     }
-    this._noise({ dur: 0.12, gain: 0.012, freq: 2600, q: 1.4, when: 0.3 });
+    this._noise({ dur: 0.12, gain: 0.022, freq: 2600, q: 1.4, when: 0.3 });
   }
 
   /** Intrusion wail: three urgent rising/falling saw sweeps + sub pulse (distinct from alert siren). */
   _intrusionSiren() {
     for (let i = 0; i < 3; i++) {
       const w = i * 0.96;
-      this._tone({ freq: 470, dur: 0.48, type: 'sawtooth', gain: 0.12, when: w, slideTo: 980 });
-      this._tone({ freq: 980, dur: 0.48, type: 'sawtooth', gain: 0.12, when: w + 0.48, slideTo: 470 });
-      this._tone({ freq: 235, dur: 0.9, type: 'square', gain: 0.05, when: w, attack: 0.03 });
+      this._tone({ freq: 470, dur: 0.48, type: 'sawtooth', gain: 0.165, when: w, slideTo: 980 });
+      this._tone({ freq: 980, dur: 0.48, type: 'sawtooth', gain: 0.165, when: w + 0.48, slideTo: 470 });
+      this._tone({ freq: 235, dur: 0.9, type: 'square', gain: 0.07, when: w, attack: 0.03 });
     }
   }
 
@@ -636,11 +640,11 @@ export class AudioEngine {
 
   /** Rest: a warm descending pad that settles into a low C. */
   _rest() {
-    this._tone({ freq: 392, dur: 1.1, type: 'sine', gain: 0.06, attack: 0.22 });
-    this._tone({ freq: 329.63, dur: 1.0, type: 'sine', gain: 0.05, when: 0.22, attack: 0.2 });
-    this._tone({ freq: 261.63, dur: 1.3, type: 'sine', gain: 0.055, when: 0.46, attack: 0.24 });
-    this._tone({ freq: 196, dur: 1.5, type: 'triangle', gain: 0.035, when: 0.5, attack: 0.3 });
-    this._noise({ dur: 1.1, gain: 0.014, freq: 900, q: 0.6, when: 0.05 });
+    this._tone({ freq: 392, dur: 1.1, type: 'sine', gain: 0.085, attack: 0.22 });
+    this._tone({ freq: 329.63, dur: 1.0, type: 'sine', gain: 0.07, when: 0.22, attack: 0.2 });
+    this._tone({ freq: 261.63, dur: 1.3, type: 'sine', gain: 0.075, when: 0.46, attack: 0.24 });
+    this._tone({ freq: 196, dur: 1.5, type: 'triangle', gain: 0.05, when: 0.5, attack: 0.3 });
+    this._noise({ dur: 1.1, gain: 0.022, freq: 900, q: 0.6, when: 0.05 });
   }
 
   /** Meditate: soft singing-bowl strike (432 Hz partials with a slow beat) + a light answer. */
@@ -651,40 +655,41 @@ export class AudioEngine {
       this._tone({ freq: f * 2.7, dur: 1.2, type: 'sine', gain: gain * 0.22, when, attack: 0.015 });
       this._tone({ freq: f * 4.02, dur: 0.7, type: 'triangle', gain: gain * 0.1, when, attack: 0.01 });
     };
-    strike(432, 0, 0.06);
-    strike(648, 1.25, 0.03);
-    this._noise({ dur: 0.5, gain: 0.01, freq: 3200, q: 1.4, when: 0.0 });
+    strike(432, 0, 0.08);
+    strike(648, 1.25, 0.042);
+    this._noise({ dur: 0.5, gain: 0.016, freq: 3200, q: 1.4, when: 0.0 });
   }
 
   /** Study: book cover opening, a paper page flip, then a soft pen tap. */
   _study() {
-    this._tone({ freq: 150, dur: 0.08, type: 'triangle', gain: 0.06, slideTo: 90 });
-    this._noise({ dur: 0.34, gain: 0.04, freq: 1700, q: 0.7, type: 'bandpass', when: 0.03, sweepTo: 4300 });
-    this._noise({ dur: 0.24, gain: 0.032, freq: 2800, q: 0.8, type: 'bandpass', when: 0.36, sweepTo: 1200 });
-    this._tone({ freq: 1900, dur: 0.03, type: 'triangle', gain: 0.02, when: 0.68 });
-    this._noise({ dur: 0.18, gain: 0.012, freq: 5200, q: 1.0, when: 0.74 });
+    // S15g: boosted + lengthened — the old recipe peaked around -22 dBFS and was inaudible.
+    this._tone({ freq: 150, dur: 0.1, type: 'triangle', gain: 0.11, slideTo: 88 });
+    this._noise({ dur: 0.42, gain: 0.085, freq: 1500, q: 0.65, type: 'bandpass', when: 0.03, sweepTo: 4400 });
+    this._noise({ dur: 0.32, gain: 0.07, freq: 3000, q: 0.8, type: 'bandpass', when: 0.4, sweepTo: 1100 });
+    this._tone({ freq: 1900, dur: 0.035, type: 'triangle', gain: 0.04, when: 0.78 });
+    this._noise({ dur: 0.2, gain: 0.028, freq: 5200, q: 1.0, when: 0.85 });
   }
 
   /** Thunder variations: distant (far rumble), near (sharp crack + boom), roll (staggered waves). */
   _thunder(kind) {
     if (kind === 'near') {
-      this._noise({ dur: 0.28, gain: 0.42, freq: 2600, q: 0.6, type: 'highpass', sweepTo: 800 });
-      this._noise({ dur: 2.6, gain: 0.46, freq: 460, q: 0.5, type: 'lowpass', sweepTo: 48, when: 0.04 });
-      this._noise({ dur: 2.1, gain: 0.24, freq: 210, q: 0.5, type: 'lowpass', sweepTo: 42, when: 0.38 });
-      this._tone({ freq: 54, dur: 2.1, type: 'sine', gain: 0.13, when: 0.06, slideTo: 36, attack: 0.04 });
+      this._noise({ dur: 0.28, gain: 0.3, freq: 2600, q: 0.6, type: 'highpass', sweepTo: 800 });
+      this._noise({ dur: 2.6, gain: 0.36, freq: 460, q: 0.5, type: 'lowpass', sweepTo: 48, when: 0.04 });
+      this._noise({ dur: 2.1, gain: 0.19, freq: 210, q: 0.5, type: 'lowpass', sweepTo: 42, when: 0.38 });
+      this._tone({ freq: 54, dur: 2.1, type: 'sine', gain: 0.11, when: 0.06, slideTo: 36, attack: 0.04 });
       return;
     }
     if (kind === 'distant') {
-      this._noise({ dur: 2.9, gain: 0.24, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 52 });
-      this._noise({ dur: 2.1, gain: 0.13, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.55 });
-      this._tone({ freq: 46, dur: 1.9, type: 'sine', gain: 0.08, when: 0.12, slideTo: 38, attack: 0.08 });
+      this._noise({ dur: 2.9, gain: 0.36, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 52 });
+      this._noise({ dur: 2.1, gain: 0.2, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.55 });
+      this._tone({ freq: 46, dur: 1.9, type: 'sine', gain: 0.13, when: 0.12, slideTo: 38, attack: 0.08 });
       return;
     }
     // roll — three staggered rumbles
-    this._noise({ dur: 1.6, gain: 0.32, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0 });
-    this._noise({ dur: 1.8, gain: 0.24, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4 });
-    this._noise({ dur: 2.0, gain: 0.16, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 40, when: 0.9 });
-    this._tone({ freq: 50, dur: 2.1, type: 'sine', gain: 0.09, when: 0.05, slideTo: 36, attack: 0.06 });
+    this._noise({ dur: 1.6, gain: 0.46, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0 });
+    this._noise({ dur: 1.8, gain: 0.34, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4 });
+    this._noise({ dur: 2.0, gain: 0.24, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 40, when: 0.9 });
+    this._tone({ freq: 50, dur: 2.1, type: 'sine', gain: 0.14, when: 0.05, slideTo: 36, attack: 0.06 });
   }
 
   /** Rain one-shots: light / heavy / storm — each layered from hiss, patter and a low wash. */
@@ -703,9 +708,9 @@ export class AudioEngine {
       return;
     }
     // heavy (also the legacy 'rain' alias)
-    this._noise({ dur: 2.2, gain: 0.07, freq: 3200, q: 0.5, type: 'highpass' });
-    this._noise({ dur: 2.0, gain: 0.06, freq: 1050, q: 0.8, when: 0.08 });
-    this._noise({ dur: 2.2, gain: 0.06, freq: 520, q: 0.5, type: 'lowpass', sweepTo: 300 });
+    this._noise({ dur: 2.2, gain: 0.095, freq: 3200, q: 0.5, type: 'highpass' });
+    this._noise({ dur: 2.0, gain: 0.082, freq: 1050, q: 0.8, when: 0.08 });
+    this._noise({ dur: 2.2, gain: 0.082, freq: 520, q: 0.5, type: 'lowpass', sweepTo: 300 });
   }
 
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
@@ -720,33 +725,36 @@ export class AudioEngine {
     try {
       switch (name) {
         case 'click':
-          this._tone({ freq: 880, dur: 0.035, type: 'square', gain: 0.05 });
+          // S15g: a crisp two-layer tick (was a 35 ms 0.05 square — -23 dBFS, effectively silent).
+          this._tone({ freq: 660, dur: 0.05, type: 'square', gain: 0.085 });
+          this._tone({ freq: 1320, dur: 0.035, type: 'triangle', gain: 0.05 });
+          this._noise({ dur: 0.022, gain: 0.035, freq: 2400, q: 1.6 });
           break;
         case 'relay':
           this._tone({ freq: 190, dur: 0.05, type: 'square', gain: 0.12, slideTo: 90 });
           this._noise({ dur: 0.045, gain: 0.1, freq: 3200, q: 1.4 });
           break;
         case 'info':
-          this._tone({ freq: 740, dur: 0.09, type: 'sine', gain: 0.07 });
-          this._tone({ freq: 988, dur: 0.12, type: 'sine', gain: 0.06, when: 0.08 });
+          this._tone({ freq: 740, dur: 0.09, type: 'sine', gain: 0.1 });
+          this._tone({ freq: 988, dur: 0.12, type: 'sine', gain: 0.09, when: 0.08 });
           break;
         case 'warn':
-          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.075 });
-          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.075, when: 0.19 });
+          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.1 });
+          this._tone({ freq: 520, dur: 0.14, type: 'sawtooth', gain: 0.1, when: 0.19 });
           break;
         case 'critical':
           for (let i = 0; i < 4; i++) {
-            this._tone({ freq: i % 2 ? 660 : 880, dur: 0.13, type: 'square', gain: 0.08, when: i * 0.15 });
+            this._tone({ freq: i % 2 ? 660 : 880, dur: 0.13, type: 'square', gain: 0.1, when: i * 0.15 });
           }
           break;
         case 'siren':
           // S15f: longer air-raid wail — three rising/falling cycles so it reads as a real siren.
           for (let i = 0; i < 3; i++) {
             const w = i * 0.84;
-            this._tone({ freq: 520, dur: 0.42, type: 'sawtooth', gain: 0.115, when: w, slideTo: 1040 });
-            this._tone({ freq: 1040, dur: 0.42, type: 'sawtooth', gain: 0.115, when: w + 0.42, slideTo: 520 });
+            this._tone({ freq: 520, dur: 0.42, type: 'sawtooth', gain: 0.16, when: w, slideTo: 1040 });
+            this._tone({ freq: 1040, dur: 0.42, type: 'sawtooth', gain: 0.16, when: w + 0.42, slideTo: 520 });
           }
-          this._tone({ freq: 260, dur: 2.4, type: 'triangle', gain: 0.05, attack: 0.06 });
+          this._tone({ freq: 260, dur: 2.4, type: 'triangle', gain: 0.07, attack: 0.06 });
           break;
         case 'intrusionSiren':
           this._intrusionSiren();
@@ -797,17 +805,17 @@ export class AudioEngine {
         case 'backup':
         case 'backupArpeggio':
           [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-            this._tone({ freq: f, dur: 0.16, type: 'triangle', gain: 0.08, when: i * 0.075 })
+            this._tone({ freq: f, dur: 0.16, type: 'triangle', gain: 0.1, when: i * 0.075 })
           );
           break;
         case 'levelup':
           [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
-            this._tone({ freq: f, dur: 0.2, type: 'triangle', gain: 0.09, when: i * 0.07 })
+            this._tone({ freq: f, dur: 0.2, type: 'triangle', gain: 0.11, when: i * 0.07 })
           );
           break;
         case 'jobDone':
-          this._tone({ freq: 659.25, dur: 0.1, type: 'triangle', gain: 0.07 });
-          this._tone({ freq: 880, dur: 0.14, type: 'triangle', gain: 0.07, when: 0.09 });
+          this._tone({ freq: 659.25, dur: 0.1, type: 'triangle', gain: 0.09 });
+          this._tone({ freq: 880, dur: 0.14, type: 'triangle', gain: 0.09, when: 0.09 });
           break;
         case 'fanfare':
           // S15a: short achievement fanfare — rising triad + octave sparkle (synth only).
@@ -816,27 +824,27 @@ export class AudioEngine {
               freq: f,
               dur: i === 4 ? 0.5 : 0.22,
               type: 'triangle',
-              gain: i === 4 ? 0.085 : 0.075,
+              gain: i === 4 ? 0.12 : 0.1,
               when: i * 0.105,
             })
           );
-          this._tone({ freq: 261.63, dur: 0.72, type: 'sine', gain: 0.05, when: 0.1, attack: 0.03 });
-          this._noise({ dur: 0.45, gain: 0.018, freq: 5200, q: 1.2, type: 'bandpass', when: 0.42 });
+          this._tone({ freq: 261.63, dur: 0.72, type: 'sine', gain: 0.07, when: 0.1, attack: 0.03 });
+          this._noise({ dur: 0.45, gain: 0.03, freq: 5200, q: 1.2, type: 'bandpass', when: 0.42 });
           break;
         case 'countdown':
-          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06 });
-          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.06, when: 0.12 });
+          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.09 });
+          this._tone({ freq: 920, dur: 0.06, type: 'square', gain: 0.09, when: 0.12 });
           break;
         case 'boot':
           // S13: short synthesized boot chime (plays only once the AudioContext is unlocked).
-          this._tone({ freq: 220, dur: 0.42, type: 'sine', gain: 0.05, slideTo: 440, attack: 0.06 });
-          this._tone({ freq: 659.25, dur: 0.22, type: 'triangle', gain: 0.06, when: 0.3 });
-          this._tone({ freq: 987.77, dur: 0.3, type: 'triangle', gain: 0.05, when: 0.44 });
+          this._tone({ freq: 220, dur: 0.42, type: 'sine', gain: 0.075, slideTo: 440, attack: 0.06 });
+          this._tone({ freq: 659.25, dur: 0.22, type: 'triangle', gain: 0.085, when: 0.3 });
+          this._tone({ freq: 987.77, dur: 0.3, type: 'triangle', gain: 0.07, when: 0.44 });
           break;
         case 'freezerSiren':
           for (let i = 0; i < 2; i++) {
-            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.095, when: i * 0.62, slideTo: 1120 });
-            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.095, when: i * 0.62 + 0.31, slideTo: 760 });
+            this._tone({ freq: 760, dur: 0.28, type: 'sawtooth', gain: 0.13, when: i * 0.62, slideTo: 1120 });
+            this._tone({ freq: 1120, dur: 0.28, type: 'sawtooth', gain: 0.13, when: i * 0.62 + 0.31, slideTo: 760 });
           }
           break;
         case 'ambienceDay':

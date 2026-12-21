@@ -1751,7 +1751,11 @@ document.addEventListener('click', (e) => {
     if (e.target === el) actions.closeModal();
     return;
   }
+  const cueBefore = audio ? audio.history.length : 0;
   dispatchClick(action, el);
+  // S15g: guarantee an audible click for every UI action. Several handlers (tab rail, goto-tab,
+  // card toggles...) update state without calling audio.play, so those clicks used to be silent.
+  if (audio && !audio.muted && audio.history.length === cueBefore) audio.play('click');
 });
 
 document.addEventListener('input', (e) => {

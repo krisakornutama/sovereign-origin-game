@@ -1062,6 +1062,15 @@ const precAi = [...read('sw.js').match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\];/)
 ok(precAi.includes('./src/cyberAi.js') && JSON.parse(read('package.json')).scripts['qa:s15e'] === 'node scripts/qa/run-s15e.mjs' && typeof aiMod.stepCyberAi === 'function', 'sw.js PRECACHE includes cyberAi.js and package.json exposes qa:s15e');
 ok(existsSync(join(ROOT, 'tests/s15e.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s15e.mjs')), 'tests/s15e.test.mjs + scripts/qa/run-s15e.mjs exist');
 
+// ── S15g: Audible output (master boost + limiter, guaranteed UI click cue) ─────────────────
+console.log('\n[25] Audible output (S15g wiring)');
+const audioSrc = read('src/audio.js');
+ok(/const BASE_GAIN = 2\.4;/.test(audioSrc) && /comp\.threshold\.value = -6;/.test(audioSrc) && /comp\.ratio\.value = 12;/.test(audioSrc), 'audio.js master headroom is 2.4 with a -6 dB / 12:1 bus limiter');
+ok(/case 'click':[\s\S]{0,500}_noise\(\{ dur: 0\.022, gain: 0\.035/.test(audioSrc) && /_study\(\) \{[\s\S]{0,900}gain: 0\.085/.test(audioSrc), 'click + STUDY page-flip recipes are boosted (two-layer tick, louder/longer paper flips)');
+ok(/const cueBefore = audio \? audio\.history\.length : 0;/.test(mainSrc) && /if \(audio && !audio\.muted && audio\.history\.length === cueBefore\) audio\.play\('click'\);/.test(mainSrc), 'main.js click delegate plays a fallback click whenever an action handler plays no cue (tab rail etc.)');
+ok(JSON.parse(read('package.json')).scripts['qa:s15g'] === 'node scripts/qa/run-s15g.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15g.mjs')), 'scripts/qa/run-s15g.mjs exists and package.json exposes qa:s15g');
+ok(/AnalyserNode|createAnalyser/.test(read('scripts/qa/run-s15g.mjs')) && /studyLvl\.peak/.test(read('scripts/qa/run-s15g.mjs')) && /tabCues\.every/.test(read('scripts/qa/run-s15g.mjs')), 'qa:s15g measures real post-compressor waveform levels (cues, wind bed, STUDY) and tab click coverage');
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

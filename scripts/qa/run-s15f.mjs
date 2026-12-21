@@ -130,8 +130,8 @@ try {
     preUnlock && preUnlock.unlocked === false && preUnlock.ctx === false && preToasts.every((x) => x !== hintText),
     JSON.stringify({ unlocked: preUnlock && preUnlock.unlocked, ctx: preUnlock && preUnlock.ctx, preToasts }));
   const skyOk0 = postUnlock.sky === 'clear' ? postUnlock.windGain === 0 : ['cloudy', 'heavy', 'storm'].includes(postUnlock.sky) && postUnlock.windGain > 0;
-  check('first gesture unlocks audio: AudioContext created, louder master (0.63 = 0.9 × 0.7) through the bus compressor, wind + rain beds created and following the sky',
-    postUnlock.unlocked === true && postUnlock.ctx === true && postUnlock.bus === true && Math.abs(postUnlock.masterGain - 0.63) < 0.02 && postUnlock.windBed === true && postUnlock.rainBed === true && postUnlock.profileWindGain === postUnlock.windGain && postUnlock.profileRainGain === postUnlock.rainGain && skyOk0,
+  check('first gesture unlocks audio: AudioContext created, loud master (1.68 = 2.4 × 0.7) through the bus limiter, wind + rain beds created and following the sky',
+    postUnlock.unlocked === true && postUnlock.ctx === true && postUnlock.bus === true && Math.abs(postUnlock.masterGain - 1.68) < 0.05 && postUnlock.windBed === true && postUnlock.rainBed === true && postUnlock.profileWindGain === postUnlock.windGain && postUnlock.profileRainGain === postUnlock.rainGain && skyOk0,
     JSON.stringify({ ctx: postUnlock.ctx, bus: postUnlock.bus, master: postUnlock.masterGain, windBed: postUnlock.windBed, windGain: postUnlock.windGain, sky: postUnlock.sky }));
   check('one-time hint toast appears once sound is on (TH) pointing at the sound tests, and says nothing on a second gesture',
     hintToasts.includes(hintText), JSON.stringify(hintToasts));

@@ -2,6 +2,35 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S18b: CAM-01 AI VISION (toast → ANALYZE bar → click target → box + dock)
+
+**คำขอเจ้าของ:** "คลิกที่กล้องแล้วมีกรอบสี่เหลี่ยมล้อมตัวละครหรือสิ่งของ พร้อมบอกว่าเป็นอะไรและมีอะไรให้ทำได้บ้าง โดยใช้ Canvas 2D ล้วนและไม่ทำให้สมดุลเกมเสีย"
+
+**มติเจ้าของ 5 ข้อ (ล็อก 2026-12-22):** (1) ไม่ใช่ AI จริงแต่ต้องดูเหมือน AI → UI ชื่อ `AI VISION`/`AI VISION · CAM-01` และเอกสาร/store ต้องบอกว่าเป็น Canvas 2D (2) ทางเข้าเป็น toast/notification มุมขวาบนพร้อมปุ่ม `ANALYZE` (3) วิเคราะห์ได้เมื่อ `cameraLive && aiNodeRunning` (4) dock ล่างซ้ายใน Canvas (5) กดแถบ `ANALYZE` ก่อนแล้วจึงคลิกเป้า
+
+**ทำอะไร:**
+- `src/cameraVision.js` ใหม่ (pure, Node-safe): `visionReady(state)`, `visionTargets(state, { w, h, t, clip })`, `hitTestVision(targets, point, pad)`, `visionActionAllowed(action, state)`, `VISION_ACTION_IDS`, `VISION_INTERNALS`; เป้า static 7 (greenhouse/tank/shed/beds L+R/gate/livestock), worker เฉพาะ 06–22, คนจาก `camEvent` หรือ clip ด้วย confidence จาก `camDetect`, night egg เล็ก `.045w × .08h` ที่ tag `UNCERTAIN` โดยไม่ใส่ `eggKind` หรือคำใบ้ชนิดลง target; visitor target ไม่มี `intent`/`visitorId`/`trait`; ไม่มี `Math.random`/`Date.now`/`performance.now`, ไม่เขียน state
+- `src/camera.js`: เพิ่ม `camViewParams(w,h,motion,t)` + `camProject(point,view)`/`camUnproject(point,view)` ให้ตรง transform ของ `drawCctv` (รวม `shx`/`shy`) — ตัวเลขเดิมทุกตัว
+- `src/ui/charts.js`: `drawCctv` ใช้ `camViewParams` เป็นแหล่งเดียว; `drawVisionOverlay` วาดแถบ ANALYZE (idle/armed), hover preview, กรอบมุม+dashed, เส้นสแกนครั้งเดียว 1.2 วิ, ป้ายชื่อ + tag (`OBJECT · OK`/`PERSON · n%`/`UNCERTAIN · n%`), dock ล่างซ้าย (ชื่อ + คำอธิบาย + ปุ่ม + `ปิด (Esc)`), transient miss, เขียน `vis.layout` และ `canvas.dataset.vision{State,Bar,Target,Buttons}`; save/restore ครอบทั้งก้อน
+- `src/ui/warRoom.js`: toast DOM มุมขวาบน (`AI VISION · CAM-01`, body เปลี่ยนตาม AI พร้อม/ปิด, ปุ่ม ANALYZE/ปิด, จัดตำแหน่งใต้ `#toast-root`), state โลคัล `armed/selectedId/hover/miss/selectedAt/layout/toastOpen`, handler `flashMessage/armVision/resetVision/announce/focusDecisionCard/activateVisionAction/onCanvasClick/onCanvasMove/onCanvasLeave/onCanvasKey`, canvas `role=img tabindex=0 aria-label`, `sr-only vision-live`, `onEnter/onLeave`, reset เมื่อกล้อง/AI ดับหรือสลับมุมมอง; ไม่ใช้ document listener (กัน leak ตอน rebuild)
+- `src/main.js`: `setTab` เรียก `onLeave` ของโมดูลเดิมก่อนสลับ และ `onEnter` ของโมดูลใหม่หลัง update; actions `visionGo(tab)` (กันไม่ให้เรียกตอนไม่ใช่แท็บ WAR-ROOM/ไม่เล่น/ติด tutorial), `visionFocusCard()`, `visionClose()`; debug `OUTPOST_DEBUG.visionLayout()`
+- `src/i18n.js`: `vision.*` TH/EN ครบ (toast, bar, tag, kind, desc, act, msg, canvasLabel, dock.title, lost)
+- `styles/components.css`: `.vision-toast*`, `.vision-flash`, `.sr-only`, focus-visible ring, `touch-action: manipulation`, `.card.is-vision-focus`, reduce-motion ปิด animation; toast `z-index: 230` และ animation เป็น `translateY(-4px)` (เดิม `translateX(14px)` ทำหลุดขอบขวาช่วง 0.22 วิที่ 1920)
+- `sw.js`: PRECACHE + `./src/cameraVision.js`
+- ไม่แตะ `src/simulation.js`, `rules.js`, `homeEvents.js`, `visitors.js`, `state.js`, `cyber*.js`, `scripts/balance-*.mjs`, `styles/tokens.css`, `src/audio.js`
+
+**หลักฐาน:**
+- `npm test` **331/331** (เพิ่ม `tests/cameraVision.test.mjs` 11: determinism, readiness gates, static/live/clip targets, egg privacy, hit-test, project↔unproject, tutorial locks, immutability, i18n, source guards)
+- `npm run check` **716/716** (`[40]` 10 checks; อัปเดต `[29]` 2 guard ให้ตรง `camViewParams`/`view.zoom`/`opt.clip = ...` ไม่ลดความเข้ม)
+- `npm run sim` PASS เลขเดิม (idle 5.1/90 38.1d · steward 89.8/90 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+- `npm run qa:s18b` **21/21** (`errors: []`, port 9386): toast เปิดเองมุมขวาบน 288px ใต้ topbar/shell toast + ANALYZE armed; คลิกโรงเรือน → selected + ปุ่ม goFarm + ไป FARM จริง; คลิกตอน idle → flash `armFirst` ไม่เลือก; กดแถบ → armed; ถังน้ำ; คลิกฟ้า → miss; Esc ล้าง; สลับโหมดกล้องแล้วยังตรง; ▶ CLIP ใช้ targets ของคลิป (ไม่มี egg) + เลือก person ภายในคลิปได้; CAMERAS off → ไม่มี toast/แถบ + flash `noSignal`; AI_NODE off → toast `toast.off` + ปุ่ม disabled + flash `aiOff`; EN + reduce-motion → toast/aria อังกฤษ + canvas hash นิ่ง; 1280×800/1440×900/1920×1080 ไม่มี page scroll, toast ในการ์ด/ในวิวพอร์ต; `errors: []`
+- regression: `qa:cam` 13/13 · `qa:s16b` 16/16 · `qa:s16c` 24/24 (รอบแรก 23/24 ที่ข้อ timeout เพราะ crisis `service_crash` แทรก — รันซ้ำผ่าน 24/24) · `qa:s16d` 14/14 · `qa:s18a` 19/19 · `qa:layout` clean (`docOK` ทุกแท็บ/ขนาด)
+- ภาพ `.qa/s18b-1440-greenhouse.png`, `s18b-1440-en-reduce.png`, `s18b-1280.png`, `s18b-1440.png`, `s18b-1920.png` ตรวจด้วยตา: กรอบ/ป้าย/tag/dock ไม่ทับปุ่ม ANALYZE, dock ล่างซ้ายอ่านได้ทั้ง TH/EN, toast ไม่ทับ shell toast, 1280/1920 ไม่ล้น
+
+**ปัญหาที่พบ:** (1) toast เด้งจากขวาแล้ว clipped ที่ 1920 → เปลี่ยนทิศ animation + QA รอ 300 ms ก่อนวัด; (2) คลิก person ระหว่าง CLIP พลาดบางรอบเพราะภาพเคลื่อน → QA วัด layout ใหม่แล้วคลิกซ้ำสูงสุด 3 ครั้งก่อน fallback greenhouse; (3) `[29]` guard เดิมอ้างชื่อตัวแปรเก่า (`motion.zoom`, `opt = {clip}`) → อัปเดตให้ตรงโค้ดใหม่; (4) `qa:s16c` มี flake จาก crisis แทรก (ไม่เกี่ยวกับ S18b) — ผ่านเมื่อรันซ้ำ
+
+**สถานะ:** S18a–S18b ครบ; buff AI ยังล็อก, งานที่เหลือเป็นภายนอก (Steamworks/ร้าน/trailer/store copy/price/AI disclosure) — รอเจ้าของ; agent ฟังเสียง/เล่นด้วยมือเองไม่ได้
+
 ## 2026-12-22 — S18b (ข้อเสนอ): CAM-01 VISION ASSIST — เอกสารออกแบบ ยังไม่เริ่มโค้ด
 
 **คำขอเจ้าของ:** "ลองออกแบบระบบวิเคราะห์ภาพจากกล้อง … คลิกที่กล้องแล้วมีกรอบสี่เหลี่ยมล้อมตัวละครหรือสิ่งของ พร้อมบอกว่าเป็นอะไรและมีอะไรให้ทำได้บ้าง โดยใช้ Canvas 2D ล้วนและไม่ทำให้สมดุลเกมเสีย"

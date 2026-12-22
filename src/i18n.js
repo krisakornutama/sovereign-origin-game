@@ -500,6 +500,51 @@ const DICT = {
   'toast.home_knock': ['มีคนเคาะประตูหน้าบ้านกลางดึก — ไปดูการ์ดใน WAR-ROOM', 'Someone is knocking at the front door — check the WAR-ROOM card'],
   'toast.home_leak': ['น้ำรั่วที่ท่อโรงเรือน — เสียงหยดน้ำดังไม่หยุด', 'Water is leaking at the greenhouse pipe — constant dripping'],
   'toast.home_effects': ['ผลลัพธ์: {effects}', 'Result: {effects}'],
+  // ── S16c: visitors with intent (traits, clue clips, trust / heat, rare courier) ──
+  'visitor.persona.mae.name': ['ป้านวล', 'Auntie Nuan'],
+  'visitor.persona.somsak.name': ['ลุงสมศักดิ์', 'Uncle Somsak'],
+  'visitor.persona.tao.name': ['เต่า', 'Tao'],
+  'visitor.persona.fah.name': ['ฟ้า', 'Fah'],
+  'visitor.persona.kosin.name': ['โกสินทร์', 'Kosin'],
+  'visitor.persona.hood.name': ['คนสวมฮู้ด', 'Hooded Figure'],
+  'visitor.persona.courier.name': ['คนส่งของ', 'Courier'],
+  'visitor.trait.kind': ['ใจดี', 'Kind'],
+  'visitor.trait.needy': ['ขอความช่วยเหลือ', 'Needy'],
+  'visitor.trait.unknown': ['ไม่ทราบนิสัย', 'Unknown'],
+  'visitor.card.desc': ['มีคนยืนรออยู่หน้าประตูฟาร์ม — ดูคลิปสั้น ๆ แล้วตัดสินใจว่าจะต้อนรับหรือให้กลับไป (เหลือเวลา {m} นาที)', 'Someone is waiting at the farm gate — review the short clip, then greet them or turn them away ({m} min left)'],
+  'visitor.card.unseen': ['ยังไม่ได้ดูคลิปตอนมาถึง — กด “ดูคลิป” เพื่อสังเกตท่าทีก่อนตัดสินใจ', 'Arrival clip not reviewed — hit VIEW CLIP to watch their behaviour first'],
+  'visitor.card.camOff': ['รีเลย์ CAMERAS ปิดหรือไฟดับ — ดูคลิปไม่ได้ ต้องตัดสินใจจากนิสัยที่เห็นเท่านั้น', 'CAMERAS relay is off or the inverter is in blackout — no clip available, decide from the visible trait alone'],
+  'visitor.card.return': ['เคยมาที่นี่แล้ว', 'Has visited before'],
+  'visitor.card.rare': ['มาผิดเวลา', 'Unusual hour'],
+  'visitor.banner.title': ['ผู้มาเยือนที่ประตู: {name}', 'Visitor at the gate: {name}'],
+  'visitor.banner.detail': ['ยืนรออยู่หน้าฟาร์ม — ดูคลิปแล้วตัดสินใจใน WAR-ROOM (เหลือ {m} นาที)', 'Waiting outside the farm — review the clip and decide in WAR-ROOM ({m} min left)'],
+  'visitor.banner.detailSeen': ['คลิปบอกว่า: {clues} — จะต้อนรับหรือให้กลับดี? (เหลือ {m} นาที)', 'The clip shows: {clues} — greet or turn away? ({m} min left)'],
+  'visitor.clip.btn': ['▶ ดูคลิปตอนมา', '▶ VIEW CLIP'],
+  'visitor.clip.stop': ['■ หยุดดูคลิป', '■ STOP CLIP'],
+  'visitor.clip.again': ['↻ ดูคลิปอีกครั้ง', '↻ VIEW CLIP AGAIN'],
+  'visitor.clip.title': ['เล่นคลิปตอนมาถึงซ้ำบนหน้าจอ CAM-01 (วาดสดบน Canvas — ไม่มีไฟล์วิดีโอ)', 'Replay the arrival clip on the CAM-01 canvas (drawn live — no video files)'],
+  'visitor.clip.sub': ['สังเกตท่าทีก่อนตัดสินใจ — ดูซ้ำได้ไม่จำกัด', 'Watch their behaviour before deciding — unlimited replays'],
+  'visitor.clip.camOff': ['CAMERAS ปิดหรือไฟดับ — เล่นคลิปไม่ได้', 'CAMERAS relay is off or blackout — clip unavailable'],
+  'war.cctv.subVisitorClip': ['ARRIVAL CLIP · VISITOR AT THE GATE · H.265', 'ARRIVAL CLIP · VISITOR AT THE GATE · H.265'],
+  'war.cctv.modeVisitorClip': ['▶ คลิปตอนมา · {when}', '▶ ARRIVAL CLIP · {when}'],
+  'war.cctv.clipDesc': ['สิ่งที่เห็นในคลิป CAM-01', 'WHAT THE CAM-01 CLIP SHOWS'],
+  'visitor.clue.feed': ['โปรยอาหารลงพื้นเป็นเชิงแบ่งปัน — ดูเหมือนอยากแลกของกิน', 'Scatters feed on the ground as if to share — looks like they want to trade food'],
+  'visitor.clue.help': ['ยื่นมือออกมาขอความช่วยเหลือ — อาจขัดสนจริงหรือแกล้งทำก็ได้', 'Holds out a hand asking for help — could be genuinely needy, or putting on an act'],
+  'visitor.clue.scout': ['กวาดตามองประตูรั้วและกล้องหลายครั้ง — กำลังจับตำแหน่ง', 'Keeps eyeing the gate latch and the camera — casing the place'],
+  'visitor.clue.feed.short': ['โปรยอาหาร', 'scatters feed'],
+  'visitor.clue.help.short': ['ขอความช่วยเหลือ', 'asks for help'],
+  'visitor.clue.scout.short': ['สอดส่องประตู', 'scouts the gate'],
+  'visitor.choice.greet': ['ต้อนรับ (เปิดประตู)', 'GREET · open the gate'],
+  'visitor.choice.greetSub': ['เสี่ยงกับคนหวังร้าย แต่คนใจดีจะตอบแทน', 'Risky with a bad actor — kind visitors repay you'],
+  'visitor.choice.turn_away': ['ให้กลับไป', 'TURN AWAY'],
+  'visitor.choice.turn_awaySub': ['ปลอดภัยเสมอ — แต่มิตรภาพจะจางลง', 'Always safe — but friendship cools'],
+  'visitor.choice.ignore': ['ไม่มีใครตอบ', 'no answer'],
+  'visitor.busy': ['ไม่มีผู้มาเยือนให้ตอบตอนนี้', 'No visitor to answer right now'],
+  'alert.visitor_start': ['ผู้มาเยือนที่ประตู: {name} ({trait}) — ไปตัดสินใจที่ WAR-ROOM', 'Visitor at the gate: {name} ({trait}) — decide in WAR-ROOM'],
+  'alert.visitor_done': ['{name} ({trait}) → {choice} · {effects}', '{name} ({trait}) → {choice} · {effects}'],
+  'alert.visitor_turned': ['{name} ({trait}) → ให้กลับไป · ไม่มีผลข้างเคียง', '{name} ({trait}) → turned away · no effects'],
+  'alert.visitor_timeout': ['{name} ({trait}) รอจนเบื่อแล้วเดินกลับไป · ไม่มีผลข้างเคียง', '{name} ({trait}) got tired of waiting and left · no effects'],
+  'toast.visitor_arrive': ['ผู้มาเยือนที่ประตู: {name} — ดูคลิปและตัดสินใจใน WAR-ROOM', 'Visitor at the gate: {name} — review the clip and decide in WAR-ROOM'],
   'fx.xp': ['{v} XP', '{v} XP'],
   'fx.hp': ['HP {v}', 'HP {v}'],
   'fx.stress': ['ความเครียด {v}', 'stress {v}'],
@@ -1292,6 +1337,14 @@ export function alertText(alert, state) {
     const evName = hasKey(`home.${p.event}.name`) ? t(`home.${p.event}.name`) : String(p.event || '');
     const chName = p.choice && hasKey(`home.choice.${p.choice}`) ? t(`home.choice.${p.choice}`) : (p.choice || '');
     return t(key, { ...p, event: evName, choice: chName, effects: effectListText(p.effects) || '—' });
+  }
+  // S16c: visitor alerts — persona + visible trait + choice label + numeric effects.
+  if (typeof key === 'string' && key.startsWith('alert.visitor_')) {
+    const name = hasKey(`visitor.persona.${p.visitor}.name`) ? t(`visitor.persona.${p.visitor}.name`) : String(p.visitor || '');
+    const trait = hasKey(`visitor.trait.${p.trait}`) ? t(`visitor.trait.${p.trait}`) : String(p.trait || '');
+    const chKey = `visitor.choice.${p.choice}`;
+    const chName = p.choice && hasKey(chKey) ? t(chKey) : p.choice || '';
+    return t(key, { ...p, name, trait, choice: chName, effects: effectListText(p.effects) || '—' });
   }
   if (p.event) {
     const evName = hasKey(`crisis.${p.event}.name`) ? t(`crisis.${p.event}.name`) : String(p.event);

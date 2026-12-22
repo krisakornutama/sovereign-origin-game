@@ -10,6 +10,7 @@ import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
 import { camEventAt, camTicker, cameraLive, camLastClip } from '../camera.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
+import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
@@ -101,6 +102,7 @@ export function createWarRoom(container, ctx) {
                 <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
                 <div class="cctv-hud bl" data-b="cctvMode">${t('war.cctv.ir')}</div>
                 <div class="cctv-hud br" data-b="cctvVision">–</div>
+                <div class="cctv-clipdesc hidden" data-b="clipDesc"></div>
                 <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
               </div>
             </div>
@@ -198,6 +200,7 @@ export function createWarRoom(container, ctx) {
     cctvMode: $('[data-b="cctvMode"]'),
     cctvRec: $('[data-b="cctvRec"]'),
     cctvVision: $('[data-b="cctvVision"]'),
+    clipDesc: $('[data-b="clipDesc"]'),
     cctvMsg: $('[data-b="cctvMsg"]'),
     mPower: $('[data-b="mPower"]'),
     mPowerSub: $('[data-b="mPowerSub"]'),
@@ -223,6 +226,11 @@ export function createWarRoom(container, ctx) {
   let lastClip = null;
   let camPlaying = false;
   let camPlayT0 = 0;
+  // S16c: arrival clip playback for the active visitor stay (view-only, never saved).
+  let visitorPlaying = false;
+  let visitorPlayT0 = 0;
+  let lastVisitorPlayId = '';
+  let lastClipDescSig = '';
 
   function renderCrisisLog(state) {
     const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
@@ -309,6 +317,55 @@ export function createWarRoom(container, ctx) {
       ${body}`;
   }
 
+  // S16c: localized description of the active visitor (trait is visible; intent stays hidden).
+  function visitorDesc(state, stay) {
+    const rem = Math.max(0, Math.ceil(stay.deadlineClock - state.clockMin));
+    if (stay.viewed) {
+      const clues = stay.clues.map((c) => t(`visitor.clue.${c.id}.short`)).join(' · ');
+      return t('visitor.banner.detailSeen', { clues, m: rem });
+    }
+    return t('visitor.banner.detail', { m: rem });
+  }
+
+  // S16c: the DECISION MATRIX card shows a visitor waiting at the gate when no crisis / home event runs.
+  function renderVisitorCard(state, stay) {
+    const rem = Math.max(0, Math.ceil(stay.deadlineClock - state.clockMin));
+    const camOn = cameraLive(state);
+    const name = t(`visitor.persona.${stay.visitorId}.name`);
+    const trait = t(`visitor.trait.${stay.trait}`);
+    const flags = [];
+    if (stay.rare) flags.push(t('visitor.card.rare'));
+    if (stay.return) flags.push(t('visitor.card.return'));
+    refs.dmChip.textContent = t('war.crisis.timeLeft', { m: rem });
+    refs.dmChip.className = 'chip is-amber is-pulse';
+    const cluesHtml = stay.viewed
+      ? `<div class="dm-clues" data-b="dmClues">${stay.clues
+          .map((c) => `<span class="dm-clue" data-clue="${esc(c.id)}">${icon(c.id === 'feed' ? 'layers' : c.id === 'help' ? 'user' : 'warroom')}${esc(t(`visitor.clue.${c.id}`))}</span>`)
+          .join('')}</div>`
+      : `<div class="dm-clue-hint" data-b="dmClueHint">${esc(t(camOn ? 'visitor.card.unseen' : 'visitor.card.camOff'))}</div>`;
+    const clipLabel = visitorPlaying ? t('visitor.clip.stop') : stay.viewed ? t('visitor.clip.again') : t('visitor.clip.btn');
+    const clipBtn = `<button type="button" class="dm-btn dm-clip-btn${visitorPlaying ? ' is-playing' : ''}${camOn ? '' : ' is-disabled'}" data-action="visitor-clip" data-b="dmClipBtn" ${camOn ? '' : 'disabled'} title="${esc(t(camOn ? 'visitor.clip.title' : 'visitor.clip.camOff'))}">
+        <span class="dm-ico">${icon(visitorPlaying ? 'play' : 'warroom')}</span>
+        <span class="dm-text"><span class="dm-t">${esc(clipLabel)}</span><span class="dm-s">${esc(t(camOn ? 'visitor.clip.sub' : 'visitor.clip.camOff'))}</span></span>
+      </button>`;
+    const choices = VISITOR_CHOICES.map((id) => {
+      const icoName = id === 'greet' ? 'user' : 'x';
+      const tone = id === 'greet' ? ' is-accept' : '';
+      return `<button type="button" class="dm-btn dm-visitor-btn${tone}" data-action="visitor-choice" data-id="${esc(id)}" title="${esc(t('war.crisis.resolve'))}">
+          <span class="dm-ico">${icon(icoName)}</span>
+          <span class="dm-text"><span class="dm-t">${esc(t(`visitor.choice.${id}`))}</span><span class="dm-s">${esc(t(`visitor.choice.${id}Sub`))}</span></span>
+        </button>`;
+    }).join('');
+    refs.dmBody.innerHTML = `
+      <div class="dm-event dm-visitor" data-visitor="${esc(stay.visitorId)}" data-trait="${esc(stay.trait)}" data-viewed="${stay.viewed ? '1' : '0'}" data-return="${stay.return ? '1' : '0'}" data-rare="${stay.rare ? '1' : '0'}">
+        <div class="dm-event-name">${esc(name)} <span class="dm-event-step">· ${esc(trait)}${flags.map((f) => ` · ${esc(f)}`).join('')}</span></div>
+        <div class="dm-event-desc">${esc(t('visitor.card.desc', { m: rem }))}</div>
+        ${cluesHtml}
+      </div>
+      <div class="dm-actions">${clipBtn}</div>
+      <div class="dm-grid">${choices}</div>`;
+  }
+
   function computeBanner(state) {
     const active = state.crisis && state.crisis.active;
     if (active) {
@@ -332,6 +389,17 @@ export function createWarRoom(container, ctx) {
         level: 'watch',
         title: t(`home.${home.kind}.name`),
         detail: homeDesc(state, home),
+        clock: t('war.crisis.timeLeft', { m: rem }),
+      };
+    }
+    // S16c: a visitor waiting at the gate sits under home events on the banner as WATCH.
+    const stay = activeVisitor(state);
+    if (stay) {
+      const rem = Math.max(0, Math.ceil(stay.deadlineClock - state.clockMin));
+      return {
+        level: 'watch',
+        title: t('visitor.banner.title', { name: t(`visitor.persona.${stay.visitorId}.name`) }),
+        detail: visitorDesc(state, stay),
         clock: t('war.crisis.timeLeft', { m: rem }),
       };
     }
@@ -367,9 +435,13 @@ export function createWarRoom(container, ctx) {
     const homeSig = home
       ? `|home:${home.id}|${home.step}|${home.task || ''}|${Math.max(0, Math.ceil(home.deadlineClock - clock))}|${state.home.parts}`
       : '';
+    const stay = !active && !home ? activeVisitor(state) : null;
+    const staySig = stay
+      ? `|vis:${stay.id}|${stay.viewed ? 1 : 0}|${stay.return ? 1 : 0}|${Math.max(0, Math.ceil(stay.deadlineClock - clock))}|${cameraLive(state) ? 1 : 0}|${visitorPlaying ? 1 : 0}`
+      : '';
     const sig = active
       ? `${getLang()}|${active.id}|${rem}|${(active.meta && active.meta.container) || ''}|${state.ops.restoreDrill.verified ? 1 : 0}|${queueLen}`
-      : `${getLang()}|idle|${queueLen}${homeSig}`;
+      : `${getLang()}|idle|${queueLen}${homeSig}${staySig}`;
     if (sig === lastMatrixSig) return;
     lastMatrixSig = sig;
 
@@ -377,6 +449,10 @@ export function createWarRoom(container, ctx) {
     if (!active || !ev) {
       if (home) {
         renderHomeCard(state, home);
+        return;
+      }
+      if (stay) {
+        renderVisitorCard(state, stay);
         return;
       }
       refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : t('war.clock.standby');
@@ -533,6 +609,15 @@ export function createWarRoom(container, ctx) {
     const effMode = effectiveCamMode(camMode, daylight);
     lastClip = camOn ? camLastClip((state.meta && state.meta.worldSeed) || 0, state.clockMin) : null;
     if (!lastClip) camPlaying = false;
+    // S16c: active visitor stay + its arrival clip playback (view-only state, never saved).
+    const stayNow = activeVisitor(state);
+    if (stayNow && stayNow.id !== lastVisitorPlayId) {
+      lastVisitorPlayId = stayNow.id;
+      visitorPlaying = false;
+    }
+    if (!stayNow || !camOn) visitorPlaying = false;
+    const visitorClipOn = visitorPlaying && !!stayNow && camOn;
+    const anyPlayback = (camPlaying && !!lastClip) || visitorClipOn;
     const subKey =
       effMode === 'THERMAL'
         ? 'war.cctv.subThermal'
@@ -543,16 +628,20 @@ export function createWarRoom(container, ctx) {
             : daylight
               ? 'war.cctv.subDay'
               : 'war.cctv.subNight';
-    refs.cctvSub.textContent = t(camPlaying ? 'war.cctv.subPlayback' : subKey);
+    refs.cctvSub.textContent = t(visitorClipOn ? 'war.cctv.subVisitorClip' : camPlaying && lastClip ? 'war.cctv.subPlayback' : subKey);
     refs.camModeBtn.textContent = t(`war.cctv.camMode.${camMode.toLowerCase()}`);
     refs.camModeBtn.dataset.camMode = camMode;
     refs.cctvWrap.dataset.camMode = effMode;
     if (document.documentElement.dataset.camMode !== effMode) document.documentElement.dataset.camMode = effMode;
-    refs.cctvWrap.classList.toggle('is-playback', camPlaying && !!lastClip);
+    refs.cctvWrap.classList.toggle('is-playback', anyPlayback);
+    refs.cctvWrap.classList.toggle('is-visitor-clip', visitorClipOn);
     const crisisId = state.crisis && state.crisis.active ? state.crisis.active.id : null;
     const clipWhen = lastClip ? `D${lastClip.day} ${fmtHM((lastClip.day - 1) * 1440 + lastClip.startMin)}` : '';
     const clipKind = lastClip ? t(`war.cam.event.${lastClip.kind}`) : '';
-    refs.cctvMode.textContent = camPlaying && lastClip
+    const stayWhen = stayNow ? `D${stayNow.day} ${fmtHM(stayNow.startClock)}` : '';
+    refs.cctvMode.textContent = visitorClipOn && stayNow
+      ? t('war.cctv.modeVisitorClip', { when: stayWhen })
+      : camPlaying && lastClip
       ? t('war.cctv.modePlayback', { when: clipWhen, kind: clipKind })
       : crisisId
         ? t(`war.cctv.modeCrisis.${crisisId}`)
@@ -563,7 +652,7 @@ export function createWarRoom(container, ctx) {
             : effMode === 'PATROL'
               ? t('war.cctv.modePatrol')
               : t('war.cctv.modeDay');
-    refs.cctvMode.classList.toggle('is-alert', !!crisisId && !camPlaying);
+    refs.cctvMode.classList.toggle('is-alert', !!crisisId && !anyPlayback);
     refs.camPlayBtn.textContent = t(camPlaying ? 'war.cam.playback.stop' : 'war.cam.playback.btn');
     refs.camPlayBtn.className = `chip cam-play-btn${camPlaying ? ' is-active is-amber' : ''}${lastClip ? '' : ' is-off'}`;
     refs.camPlayBtn.dataset.clip = lastClip ? lastClip.kind : '';
@@ -573,6 +662,24 @@ export function createWarRoom(container, ctx) {
     refs.cctvVision.textContent = t('war.cctv.vision', {
       s: t(ops.containers.VISION.status === 'ACTIVE' ? 'status.ACTIVE' : 'status.IDLE'),
     });
+    // S16c: clip description overlay (DOM) — only once the arrival clip was actually reviewed.
+    const showDesc = !!(stayNow && stayNow.viewed && camOn);
+    refs.clipDesc.classList.toggle('hidden', !showDesc);
+    const descSig = showDesc ? `${getLang()}|${stayNow.id}|${visitorCluesSeen(stayNow).join(',')}` : '';
+    if (descSig !== lastClipDescSig) {
+      lastClipDescSig = descSig;
+      if (showDesc) {
+        refs.clipDesc.innerHTML =
+          `<b>${esc(t('war.cctv.clipDesc'))}</b>` +
+          stayNow.clues.map((c) => `<span data-clue="${esc(c.id)}">${esc(t(`visitor.clue.${c.id}`))}</span>`).join('');
+        refs.clipDesc.dataset.visitor = stayNow.visitorId;
+        refs.clipDesc.dataset.clues = visitorCluesSeen(stayNow).join(',');
+      } else {
+        refs.clipDesc.innerHTML = '';
+        delete refs.clipDesc.dataset.visitor;
+        delete refs.clipDesc.dataset.clues;
+      }
+    }
     refs.cctvMsg.classList.toggle('hidden', camOn);
 
     // ── metrics ──
@@ -619,8 +726,30 @@ export function createWarRoom(container, ctx) {
     const rect = refs.cctv.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
     // S16a: ▶ CLIP — replay the latest finished event in the same canvas (loop, ~3–9 s real time).
+    // S16c: a visitor's arrival clip takes priority while it is being played (loops ~3.6 s).
     let opt = null;
-    if (camPlaying && lastClip) {
+    const stay = activeVisitor(state);
+    if (visitorPlaying && stay && cameraLive(state)) {
+      const elapsed = reducedMotion() ? VISITOR_CLIP_MS * 0.55 : Math.max(0, nowMs - visitorPlayT0);
+      const progress = (elapsed % VISITOR_CLIP_MS) / VISITOR_CLIP_MS;
+      const ev = {
+        id: stay.id,
+        kind: 'visitor',
+        day: stay.day,
+        startMin: stay.startMin,
+        endMin: stay.endMin,
+        durMin: stay.durMin,
+        rare: stay.rare,
+        visitorId: stay.visitorId,
+        trait: stay.trait,
+        intent: stay.intent,
+        clues: stay.clues,
+        return: stay.return,
+        startAbs: (stay.day - 1) * 1440 + stay.startMin,
+        endAbs: (stay.day - 1) * 1440 + stay.endMin,
+      };
+      opt = { clip: { ev, progress } };
+    } else if (camPlaying && lastClip) {
       const span = Math.max(1, lastClip.endMin - lastClip.startMin);
       const playMs = Math.max(3200, Math.min(9000, span * 260));
       const elapsed = reducedMotion() ? playMs * 0.55 : Math.max(0, nowMs - camPlayT0);
@@ -637,9 +766,23 @@ export function createWarRoom(container, ctx) {
     },
     cycleCamPlayback() {
       if (!lastClip) return false;
+      visitorPlaying = false;
       camPlaying = !camPlaying;
       camPlayT0 = performance.now();
       return true;
+    },
+    /** S16c: start / stop the active visitor's arrival clip. Returns 'play' | 'stop' | 'none'. */
+    cycleVisitorClip(state) {
+      const stay = activeVisitor(state);
+      if (!stay || !cameraLive(state)) return 'none';
+      if (visitorPlaying) {
+        visitorPlaying = false;
+        return 'stop';
+      }
+      camPlaying = false;
+      visitorPlaying = true;
+      visitorPlayT0 = performance.now();
+      return 'play';
     },
   };
 }

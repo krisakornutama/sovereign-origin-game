@@ -1829,6 +1829,51 @@ export class AudioEngine {
     this._noise({ dur: 0.5, gain: 0.018, freq: 4200, q: 1.2, type: 'bandpass', when: 0.05, attack: 0.12, send: 0.4 });
   }
 
+  /** S16c: somebody walks up to the farm gate — two soft pings, a gravel footstep and a radio blip. */
+  _visitorArrive() {
+    this._bell(392, { gain: 0.055, dur: 0.85, send: 0.42, pan: -0.14 });
+    this._bell(587.33, { when: 0.14, gain: 0.05, dur: 1.0, send: 0.46, pan: 0.12 });
+    this._tone({ freq: 150, dur: 0.12, type: 'sine', gain: 0.06, slideTo: 92, attack: 0.004, send: 0.1, pan: -0.05 });
+    this._tone({ freq: 138, dur: 0.1, type: 'sine', gain: 0.045, slideTo: 86, when: 0.2, attack: 0.004, send: 0.1, pan: 0.06 });
+    this._noise({ dur: 0.09, gain: 0.022, freq: 520, q: 1.1, type: 'bandpass', when: 0.02, attack: 0.004, send: 0.12 });
+    this._tone({ freq: 1480, dur: 0.06, type: 'triangle', gain: 0.022, when: 0.3, attack: 0.003, send: 0.22, pan: 0.1 });
+  }
+
+  /** S16c: tape-start of the arrival clip — mechanical click, short static sweep and a low archive hum. */
+  _visitorClip() {
+    this._noise({ dur: 0.03, gain: 0.05, freq: 2800, q: 2.2, type: 'bandpass', attack: 0.001, send: 0.1 });
+    this._tone({ freq: 220, dur: 0.24, type: 'sine', gain: 0.035, slideTo: 260, when: 0.03, attack: 0.02, send: 0.15 });
+    this._noise({ dur: 0.24, gain: 0.03, freq: 1200, q: 0.9, type: 'bandpass', sweepTo: 3200, when: 0.04, attack: 0.02, send: 0.18 });
+    this._tone({ freq: 110, dur: 0.3, type: 'triangle', gain: 0.02, when: 0.05, attack: 0.03, send: 0.1 });
+  }
+
+  /** S16c: a kind visitor's gift — warm rising three-note bell (C5 → E5 → G5) with a soft breath. */
+  _visitorGift() {
+    this._bell(523.25, { gain: 0.055, dur: 0.9, send: 0.42, pan: -0.12 });
+    this._bell(659.25, { when: 0.11, gain: 0.055, dur: 1.0, send: 0.45, pan: 0.02 });
+    this._bell(783.99, { when: 0.22, gain: 0.06, dur: 1.25, send: 0.5, pan: 0.14 });
+    this._tone({ freq: 261.63, dur: 0.55, type: 'sine', gain: 0.035, attack: 0.04, send: 0.2 });
+    this._noise({ dur: 0.5, gain: 0.014, freq: 4600, q: 1.1, type: 'bandpass', when: 0.08, attack: 0.14, send: 0.42 });
+  }
+
+  /** S16c: robbed by a hostile visitor — low thud, rattle burst and a falling dark slide. */
+  _visitorRob() {
+    this._tone({ freq: 118, dur: 0.34, type: 'sine', gain: 0.11, slideTo: 48, attack: 0.004, send: 0.2 });
+    this._noise({ dur: 0.16, gain: 0.07, freq: 900, q: 1.0, type: 'bandpass', when: 0.02, attack: 0.003, send: 0.16 });
+    this._noise({ dur: 0.22, gain: 0.04, freq: 2600, q: 3.0, type: 'bandpass', sweepTo: 900, when: 0.1, attack: 0.004, send: 0.14, pan: 0.15 });
+    this._tone({ freq: 440, dur: 0.42, type: 'triangle', gain: 0.05, slideTo: 196, when: 0.14, attack: 0.01, send: 0.24, detune: 14 });
+    this._tone({ freq: 327, dur: 0.5, type: 'triangle', gain: 0.035, slideTo: 146, when: 0.16, attack: 0.02, send: 0.24, detune: -12 });
+  }
+
+  /** S16c: the gate latch — a metal click-clack and a short wooden creak as the gate settles. */
+  _gateLatch() {
+    this._noise({ dur: 0.035, gain: 0.055, freq: 3100, q: 3.2, type: 'bandpass', attack: 0.001, send: 0.12 });
+    this._tone({ freq: 920, dur: 0.05, type: 'triangle', gain: 0.03, slideTo: 640, attack: 0.002, send: 0.12 });
+    this._noise({ dur: 0.04, gain: 0.045, freq: 2100, q: 3.0, type: 'bandpass', when: 0.085, attack: 0.001, send: 0.12 });
+    this._tone({ freq: 230, dur: 0.26, type: 'triangle', gain: 0.03, slideTo: 186, when: 0.13, attack: 0.03, send: 0.14, detune: 9 });
+    this._tone({ freq: 168, dur: 0.1, type: 'sine', gain: 0.055, slideTo: 104, when: 0.26, attack: 0.004, send: 0.1 });
+  }
+
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
   play(name) {
     // S15b: remember every requested cue (even when muted / not yet unlocked) for QA + debugging.
@@ -1940,6 +1985,21 @@ export class AudioEngine {
           break;
         case 'repairDone':
           this._repairDone();
+          break;
+        case 'visitorArrive':
+          this._visitorArrive();
+          break;
+        case 'visitorClip':
+          this._visitorClip();
+          break;
+        case 'visitorGift':
+          this._visitorGift();
+          break;
+        case 'visitorRob':
+          this._visitorRob();
+          break;
+        case 'gateLatch':
+          this._gateLatch();
           break;
         case 'ambienceDay':
           this.setAmbience('day');

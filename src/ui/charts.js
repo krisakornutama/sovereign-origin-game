@@ -6,6 +6,7 @@ import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
 import { t } from '../i18n.js';
 import { easeOutCubic, reducedMotion } from './motion.js';
 import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint } from '../camera.js';
+import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import {
   glowStroke,
   chartMarkers,
@@ -1359,11 +1360,193 @@ function paintPlaybackOverlay(ctx, w, h, clip, progress, T) {
   ctx.restore();
 }
 
+/** S16c: visitor silhouette details (hat / carried item) so each recurring persona reads differently. */
+function paintVisitorLook(ctx, x, y, hh, look, body, P, T, effMode, rim) {
+  const hat = (look && look.hat) || 'none';
+  const item = (look && look.item) || 'none';
+  const hipY = y - hh * 0.44;
+  const torsoH = hh * 0.36;
+  const headY = hipY - torsoH - hh * 0.1;
+  const r = hh * 0.15;
+  const solid = effMode === 'THERMAL' ? body : withA(rim || body, 0.95);
+  const edge = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : rim || P.glow, 0.75);
+  ctx.save();
+  ctx.fillStyle = solid;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1.1;
+  ctx.lineCap = 'round';
+  if (hat === 'scarf') {
+    ctx.fillRect(x - r * 1.12, headY - r * 0.42, r * 2.24, r * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x - r * 1.05, headY - r * 0.2);
+    ctx.lineTo(x - r * 2.1, headY + r * 0.5);
+    ctx.lineTo(x - r * 1.65, headY + r * 0.72);
+    ctx.lineTo(x - r * 0.95, headY + r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  } else if (hat === 'cap') {
+    ctx.beginPath();
+    ctx.arc(x, headY - r * 0.12, r * 1.05, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(x, headY - r * 0.3, r * 1.9, r * 0.24);
+  } else if (hat === 'brim') {
+    ctx.beginPath();
+    ctx.ellipse(x, headY - r * 0.28, r * 1.75, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x - r * 0.82, headY - r * 1.16, r * 1.64, r * 0.95, r * 0.3) : ctx.rect(x - r * 0.82, headY - r * 1.16, r * 1.64, r * 0.95);
+    ctx.fill();
+  } else if (hat === 'hood') {
+    ctx.beginPath();
+    ctx.arc(x, headY - r * 0.05, r * 1.32, Math.PI * 0.92, Math.PI * 0.08, false);
+    ctx.lineTo(x + r * 1.25, headY + r * 0.9);
+    ctx.lineTo(x - r * 1.25, headY + r * 0.9);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (item === 'basket') {
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x - hh * 0.42, hipY - hh * 0.24, hh * 0.22, hh * 0.15, 2) : ctx.rect(x - hh * 0.42, hipY - hh * 0.24, hh * 0.22, hh * 0.15);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x - hh * 0.31, hipY - hh * 0.24, hh * 0.085, Math.PI, 0);
+    ctx.stroke();
+  } else if (item === 'pack') {
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x - hh * 0.31, hipY - torsoH * 0.95, hh * 0.17, torsoH * 0.72, 2) : ctx.rect(x - hh * 0.31, hipY - torsoH * 0.95, hh * 0.17, torsoH * 0.72);
+    ctx.fill();
+  } else if (item === 'toolroll') {
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x - hh * 0.2, hipY - torsoH * 0.42, hh * 0.4, hh * 0.11, 2) : ctx.rect(x - hh * 0.2, hipY - torsoH * 0.42, hh * 0.4, hh * 0.11);
+    ctx.fill();
+    ctx.fillStyle = edge;
+    ctx.fillRect(x - hh * 0.08, hipY - torsoH * 0.42, 1.2, hh * 0.11);
+    ctx.fillRect(x + hh * 0.06, hipY - torsoH * 0.42, 1.2, hh * 0.11);
+  } else if (item === 'sack') {
+    ctx.beginPath();
+    ctx.ellipse(x + hh * 0.3, hipY - hh * 0.14, hh * 0.12, hh * 0.15, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + hh * 0.26, hipY - hh * 0.28);
+    ctx.lineTo(x + hh * 0.22, hipY - hh * 0.38);
+    ctx.lineTo(x + hh * 0.36, hipY - hh * 0.36);
+    ctx.closePath();
+    ctx.fill();
+  } else if (item === 'forage') {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      ctx.moveTo(x + hh * 0.22, hipY - hh * 0.2);
+      ctx.lineTo(x + hh * (0.16 + i * 0.07), hipY - hh * (0.42 + (i % 2) * 0.07));
+    }
+    ctx.stroke();
+  } else if (item === 'crate') {
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x - hh * 0.3, hipY - hh * 0.34, hh * 0.6, hh * 0.3, 2) : ctx.rect(x - hh * 0.3, hipY - hh * 0.34, hh * 0.6, hh * 0.3);
+    ctx.fill();
+    ctx.strokeStyle = withA(P.dark, 0.55);
+    ctx.beginPath();
+    ctx.moveTo(x - hh * 0.3, hipY - hh * 0.19);
+    ctx.lineTo(x + hh * 0.3, hipY - hh * 0.19);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** S16c: draw the behavioural clue the visitor shows at `clue.at` inside the arrival clip (feed / help / scout). */
+function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, mo) {
+  const a = clamp01((p - clue.at) / 0.06);
+  if (a <= 0) return;
+  const glow = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : rim || P.glow, 0.85 * a);
+  const warm = withA(T.amber || T.flash, 0.9 * a);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.lineCap = 'round';
+  const headY = y - hh * 0.9;
+  // pop ring so a newly revealed clue catches the eye
+  const since = clamp01((p - clue.at) / 0.12);
+  if (since < 1) {
+    ctx.strokeStyle = withA(T.amber || T.flash, (1 - since) * 0.9);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y - hh * 1.25, hh * (0.14 + since * 0.35), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (clue.id === 'feed') {
+    // feed scattered from an outstretched hand in little warm arcs + a feed bowl on the ground
+    ctx.fillStyle = warm;
+    const hx = x - hh * 0.26;
+    const hy = y - hh * 0.56;
+    for (let k = 0; k < 7; k++) {
+      const q = (rm ? 0.5 : (mo * 0.9 + k * 0.143) % 1 + k * 0.08) % 1;
+      const gx = hx - hh * (0.25 + q * 0.85) + (k - 3) * hh * 0.04;
+      const gy = hy + (y - hy) * q * q + q * hh * 0.1;
+      ctx.beginPath();
+      ctx.arc(gx, gy, Math.max(1.3, hh * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = Math.max(1.2, hh * 0.03);
+    ctx.beginPath();
+    ctx.arc(x - hh * 0.62, y - hh * 0.02, hh * 0.15, Math.PI, 0);
+    ctx.stroke();
+  } else if (clue.id === 'help') {
+    // arm stretched forward, open palm, pulsing ring
+    const sx = x + hh * 0.11;
+    const sy = y - hh * 0.62;
+    const px = x + hh * 0.5;
+    const py = y - hh * 0.72;
+    ctx.strokeStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : rim || body, 0.95 * a);
+    ctx.lineWidth = Math.max(1.8, hh * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+    ctx.fillStyle = warm;
+    ctx.beginPath();
+    ctx.arc(px, py, hh * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    const ring = rm ? 0.4 : (mo * 1.6) % 1;
+    ctx.strokeStyle = withA(T.amber || T.flash, (1 - ring) * 0.8 * a);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(px, py, hh * (0.12 + ring * 0.22), 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (clue.id === 'scout') {
+    // shifty gaze: dashed sightline sweeping toward the gate / camera + an eye glyph beside the head
+    const ex = x + hh * 0.1;
+    const ey = headY;
+    const look = rm ? 0.5 : 0.5 + 0.5 * Math.sin(mo * 2.4);
+    const tx = x + hh * (0.5 + look * 0.5);
+    const ty = y - hh * (0.5 - look * 0.2);
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const gx = x - hh * 0.55;
+    const gy = headY - hh * 0.1;
+    ctx.strokeStyle = warm;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, hh * 0.19, hh * 0.105, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = warm;
+    ctx.beginPath();
+    ctx.arc(gx + (look - 0.5) * hh * 0.14, gy, hh * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /**
  * Draw the live camera event figure. Returns true when the THERMAL-only second heat signature
  * was painted (the hidden accomplice behind the intruder), false otherwise.
+ * S16c: `vinfo` carries the visitor persona look + clue schedule for visitor events (live or clip).
  */
-function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm) {
+function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, vinfo = null) {
   const night = !sky.daylight;
   const body =
     effMode === 'THERMAL' ? withA(P.hot, 0.96) : effMode === 'NV' ? withA(P.hot, 0.92) : night ? withA(P.star, 0.5) : withA(P.dark, 0.92);
@@ -1441,7 +1624,14 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     const y = horizon + pt.y * span;
     const hgt = h * 0.085;
     const wave = rm ? 0.3 : 0.5 + 0.5 * Math.sin(mo * 4.2);
-    paintFigure(ctx, x, y, hgt, { color: body, shadow, stride: 0, armRaise: p > 0.25 && p < 0.8 ? wave : 0, mode: effMode, P, T, rim });
+    let clueNow = null;
+    if (vinfo && Array.isArray(vinfo.clues)) {
+      for (const c of vinfo.clues) if (p >= c.at) clueNow = c;
+    }
+    const arm = clueNow && clueNow.id === 'help' ? 0.85 : p > 0.25 && p < 0.8 ? wave : 0;
+    paintFigure(ctx, x, y, hgt, { color: body, shadow, stride: 0, armRaise: arm, mode: effMode, P, T, rim });
+    if (vinfo) paintVisitorLook(ctx, x, y, hgt, vinfo.look, body, P, T, effMode, rim);
+    if (clueNow) paintVisitorClue(ctx, clueNow, p, x, y, hgt, P, T, effMode, rim, body, rm, mo);
     if (effMode === 'NV') {
       // a bottle / metal buckle catches the IR illuminator
       ctx.fillStyle = withA(T.flash, 0.9);
@@ -1575,6 +1765,13 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     ? { ...clip.ev, progress: Math.max(0, Math.min(1, Number(clip.progress) || 0)), key: `clip:${clip.ev.id}` }
     : liveEvent;
   const camEgg = camOn && !clip ? nightEggAt(worldSeed, clockMin) : null;
+  // S16c: visitor persona + clue schedule for the visitor event currently painted (live feed or clip).
+  // The active stay (trust stage / return / viewed flags) always wins over the schedule row.
+  const visStay = state && state.visitors ? activeVisitor(state) : null;
+  const visitorInfo = camOn && camEvent && camEvent.kind === 'visitor'
+    ? (clip && clip.visitor ? clip.visitor : (visStay && camEvent.key && camEvent.key.startsWith(`${visStay.id}:`) ? visStay : visitorForEvent(worldSeed, camEvent)))
+    : null;
+  const visitorClueNow = visitorInfo ? visitorClueAt(visitorInfo, camEvent.progress) : '';
   const lightsOn = floodlit(state);
   // S16a: camera head motion — hand-held drift + autofocus, PATROL sweep, motion-lock zoom + detection punch, storm shake
   const motion = camMotion({ t, mode: effMode, daylight: sky.daylight, storm, event: camEvent, reduced: rm, seed: worldSeed });
@@ -1604,6 +1801,11 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   canvas.dataset.camPlayback = clip ? '1' : '0';
   canvas.dataset.camPlaybackKind = clip ? clip.ev.kind : '';
   canvas.dataset.camPlaybackP = clip ? camEvent.progress.toFixed(3) : '';
+  canvas.dataset.camVisitor = visitorInfo ? visitorInfo.visitorId : '';
+  canvas.dataset.camVisitorRare = visitorInfo && visitorInfo.rare ? '1' : '0';
+  canvas.dataset.camVisitorReturn = visitorInfo && visitorInfo.return ? '1' : '0';
+  canvas.dataset.camVisitorClue = visitorClueNow;
+  canvas.dataset.camVisitorClues = visitorInfo ? visitorInfo.clues.map((c) => c.id).join(',') : '';
   canvas.dataset.camSecond = '0';
 
   if (!camOn) {
@@ -1785,7 +1987,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   // S15c: live camera event (passerby / visitor / observer / intruder) + rare night egg.
   // S16a: paintCamEvent returns true when the THERMAL-only second heat signature is on screen.
   if (camEvent) {
-    const second = paintCamEvent(ctx, camEvent, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm);
+    const second = paintCamEvent(ctx, camEvent, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, visitorInfo);
     canvas.dataset.camSecond = second ? '1' : '0';
   }
   if (camEgg) paintNightEgg(ctx, camEgg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm);

@@ -197,3 +197,57 @@ body[data-mode='storm'] #topbar { box-shadow: inset 0 -2px 0 var(--cyan); }
 .crisis-log .log-row b { color: var(--text); font-weight: 700; }
 .crisis-log .empty { min-height: 44px; padding: 6px; }
 .crisis-log .empty svg { width: 14px; height: 14px; }
+
+/* ── S16c: visitors with intent — decision card + arrival clip description ── */
+.dm-actions { display: flex; }
+.dm-actions .dm-btn { width: 100%; }
+.dm-clip-btn.is-playing { border-color: rgba(255, 176, 32, 0.55); background: rgba(255, 176, 32, 0.1); }
+.dm-visitor-btn.is-accept:hover { border-color: var(--emerald); background: rgba(25, 227, 160, 0.1); }
+.dm-clues { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.dm-clue {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 176, 32, 0.3);
+  border-radius: 4px;
+  background: rgba(255, 176, 32, 0.06);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--amber-2);
+  overflow-wrap: anywhere;
+}
+.dm-clue svg { width: 12px; height: 12px; flex: 0 0 auto; margin-top: 1px; }
+.dm-clue-hint {
+  margin-top: 4px;
+  padding: 4px 7px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+.cctv-clipdesc {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 36px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 176, 32, 0.35);
+  border-radius: 6px;
+  background: rgba(5, 7, 15, 0.8);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-2);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.cctv-clipdesc b { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; color: var(--amber-2); }
+.cctv-clipdesc span::before { content: '▸ '; color: var(--amber-2); }
+.cctv-clipdesc.hidden { display: none; }
+.dm-visitor .dm-event-name { color: var(--amber-2); }

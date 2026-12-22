@@ -78,6 +78,7 @@ const REQUIRED = [
   'src/camera.js',
   'src/directives.js',
   'src/homeEvents.js',
+  'src/visitors.js',
   'src/i18n.js',
   'src/store.js',
   'src/seed.js',
@@ -1144,6 +1145,46 @@ ok(/case 'knock':[\s\S]{0,80}this\._knock\(\)/.test(homeAudio) && /case 'drip':[
 ok(['home.knock.name','home.leak.name','alert.home_start','alert.home_done','alert.home_timeout','toast.home_knock','toast.home_leak','toast.home_effects','home.choice.open','home.choice.ignore_leak','home.choice.plug_wet','home.choice.tape','home.choice.skip'].every((k) => homeI18n.includes(k)), 'i18n has the S16b home-event keys (TH/EN)');
 ok(/'\.\/src\/homeEvents\.js'/.test(read('sw.js')) && JSON.parse(read('package.json')).scripts['qa:s16b'] === 'node scripts/qa/run-s16b.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16b.mjs')) && existsSync(join(ROOT, 'tests/s16b.test.mjs')), 'sw.js precaches homeEvents.js and package.json exposes qa:s16b with its script + tests');
 ok(!/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(homeSrc) && !/\.(mp4|webm|png|jpe?g|gif|webp|mp3|wav|ogg)/i.test((homeAudio.match(/S16b:[\s\S]*?case 'ambienceDay'/) || [''])[0]), 'S16b stays pure JS + synthesised audio (no raster/video/audio assets)');
+
+// ── S16c: Visitors with intent (traits, hidden intent, arrival clue clips, trust / heat chains) ──
+console.log('\n[31] Visitors with intent — traits, hidden intent, arrival clue clips, trust / heat chains (S16c)');
+const visPure = await import('../src/visitors.js');
+const visSrc = read('src/visitors.js');
+const visCharts = read('src/ui/charts.js');
+const visI18n = read('src/i18n.js');
+const visMain = read('src/main.js');
+const visAudio = read('src/audio.js');
+const visWar = read('src/ui/warRoom.js');
+ok(['VISITOR_CAST','RARE_VISITOR_CAST','VISITOR_TRAITS','VISITOR_INTENTS','VISITOR_CLUES','VISITOR_CHOICES','VISITOR_DEADLINE_MIN','VISITOR_CLIP_MS','visitorPersona','visitorSchedule','visitorAt','visitorForEvent','visitorClueAt','defaultVisitorState','hydrateVisitors','activeVisitor','visitorChoices','visitorChoiceAvailability','markVisitorClipViewed','visitorChoose','stepVisitors'].every((k) => visPure[k] !== undefined), 'visitors.js exports the cast, schedule, state, choices, clip + step helpers (pure, Node-safe)');
+ok(visPure.VISITOR_CAST.length === 6 && visPure.RARE_VISITOR_CAST.length === 1 && visPure.VISITOR_CAST.every((p) => ['benign','neutral','hostile'].includes(p.intent) && p.outcomes.length >= 1) && visPure.VISITOR_TRAITS.every((trait) => { const g = visPure.VISITOR_CAST.filter((p) => p.trait === trait); return g.length === 2 && g.some((p) => p.intent !== 'hostile') && g.some((p) => p.intent !== 'benign'); }), 'cast: 6 recurring personas + rare courier; every trait mixes good/neutral and hostile intents (trait is only a hint)');
+{
+  const ws = 0x516c01;
+  const rows = Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1));
+  const d1 = JSON.stringify(rows) === JSON.stringify(Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1)));
+  const camOk = rows.every((dayRows, i) => {
+    const camV = camPure.camSchedule(ws, i + 1).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+    return dayRows.length === camV.length && dayRows.every((r, j) => r.startMin === camV[j].startMin && r.durMin === camV[j].durMin && r.rare === !!camV[j].rare && (r.rare ? r.visitorId === 'courier' : !!visPure.visitorPersona(r.visitorId)));
+  });
+  const noRepeat = Array.from({ length: 12 }, (_, k) => ws + k).every((w) => {
+    let prev = null;
+    for (let d = 1; d <= 30; d++) {
+      const reg = visPure.visitorSchedule(w, d).find((r) => !r.rare);
+      if (!reg || reg.visitorId === prev) return false;
+      prev = reg.visitorId;
+    }
+    return true;
+  });
+  ok(d1 && camOk && noRepeat && visPure.visitorSchedule(ws, 3).every((r) => r.clues.length >= 1 && r.clues.length <= 2 && r.clues[0].at === 0.22 && r.clues.every((c) => visPure.VISITOR_CLUES.includes(c.id))), 'schedule is deterministic and mirrors the CAM-01 visitor windows (regular midday + rare 08:00 courier); consecutive days never repeat a regular persona');
+}
+ok(/stepVisitors\(state, seed, events\)/.test(read('src/simulation.js')) && /visitors: defaultVisitorState\(\)/.test(read('src/state.js')) && /raw\.visitors = hydrateVisitors\(raw\.visitors\)/.test(read('src/state.js')) && /deadlineClock: Math\.round\(ev\.startClock\) \+ VISITOR_DEADLINE_MIN/.test(visSrc), 'stepMinute calls stepVisitors; state.visitors defaults + legacy saves hydrate defensively without a SAVE_VERSION bump');
+ok(/dryPct/.test(visSrc) && /if \(hostile && !cameraLive\(state\)\)/.test(visSrc) && /VISITOR_MAX_TRUST = 2/.test(visSrc) && /timeout\)[\s\S]{0,260}no reward, no penalty, no trust change/.test(visSrc) && /state\.crisis && state\.crisis\.active[\s\S]{0,80}ev\.deadlineClock \+= 1/.test(visSrc), 'outcomes: trust 0..2 gifts grow, hostile robbery escalates on return and adds +4 stress in a camera blind spot, timeout is a zero-effect no-op, crisis freezes the deadline');
+ok(/function paintVisitorLook\(/.test(visCharts) && /function paintVisitorClue\(/.test(visCharts) && /paintVisitorClue\(ctx, clueNow, p, x, y, hgt/.test(visCharts) && /visitorForEvent, visitorClueAt/.test(visCharts) && /canvas\.dataset\.camVisitor = /.test(visCharts) && /canvas\.dataset\.camVisitorClue = /.test(visCharts) && /paintPlaybackOverlay\(ctx, w, h, clip, camEvent\.progress, T\)/.test(visCharts), 'CCTV canvas draws the visitor persona look + live clue actions (feed / help / scout) inside the arrival clip, keeps playback overlay, exposes camVisitor / camVisitorClue for QA');
+ok(/data-b="clipDesc"/.test(visWar) && /data-action="visitor-clip"/.test(visWar) && /data-action="visitor-choice"/.test(visWar) && /function renderVisitorCard\(state, stay\)/.test(visWar) && /cycleVisitorClip\(state\)/.test(visWar) && /VISITOR_CLIP_MS/.test(visWar) && /computeBanner[\s\S]{0,1400}activeVisitor\(state\)/.test(visWar), 'WAR-ROOM: visitor card with trait/name/clues + VIEW CLIP + GREET / TURN AWAY, clip description overlay in the CCTV wrap, WATCH banner under home events');
+ok(/case 'visitor-choice':[\s\S]{0,120}actions\.visitorChoice\(el\.dataset\.id\)/.test(visMain) && /case 'visitor-clip':[\s\S]{0,120}actions\.visitorClip\(\)/.test(visMain) && /case 'visitor': \{[\s\S]{0,900}visitorArrive[\s\S]{0,900}visitorGift[\s\S]{0,400}visitorRob/.test(visMain) && /VISITOR_DONE:/.test(visMain) && /markVisitorClipViewed\(state\)/.test(visMain), 'main.js wires visitor-choice / visitor-clip dispatch, arrival toast + gift / robbery / latch cues on the visitor events, and persists clip review');
+ok(/case 'visitorArrive':[\s\S]{0,80}this\._visitorArrive\(\)/.test(visAudio) && /case 'visitorClip':[\s\S]{0,80}this\._visitorClip\(\)/.test(visAudio) && /case 'visitorGift':[\s\S]{0,80}this\._visitorGift\(\)/.test(visAudio) && /case 'visitorRob':[\s\S]{0,80}this\._visitorRob\(\)/.test(visAudio) && /case 'gateLatch':[\s\S]{0,80}this\._gateLatch\(\)/.test(visAudio), 'audio.js synthesises the five new S16c voices (visitorArrive, visitorClip, visitorGift, visitorRob, gateLatch) - no audio files');
+ok(['visitor.persona.mae.name','visitor.persona.somsak.name','visitor.persona.tao.name','visitor.persona.fah.name','visitor.persona.kosin.name','visitor.persona.hood.name','visitor.persona.courier.name','visitor.trait.kind','visitor.trait.needy','visitor.trait.unknown','visitor.clue.feed','visitor.clue.help','visitor.clue.scout','visitor.card.desc','visitor.card.unseen','visitor.card.camOff','visitor.clip.btn','visitor.clip.stop','visitor.clip.again','visitor.choice.greet','visitor.choice.turn_away','war.cctv.subVisitorClip','war.cctv.modeVisitorClip','war.cctv.clipDesc','alert.visitor_start','alert.visitor_done','alert.visitor_turned','alert.visitor_timeout','toast.visitor_arrive'].every((k) => visI18n.includes(k)) && /startsWith\('alert\.visitor_'\)/.test(visI18n), 'i18n has TH/EN persona / trait / clue / choice / alert / toast keys and alertText resolves visitor alerts');
+ok(/'\.\/src\/visitors\.js'/.test(read('sw.js')) && JSON.parse(read('package.json')).scripts['qa:s16c'] === 'node scripts/qa/run-s16c.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16c.mjs')) && existsSync(join(ROOT, 'tests/s16c.test.mjs')), 'sw.js precaches visitors.js and package.json exposes qa:s16c with its script + tests');
+ok(!/\.(mp4|webm|png|jpe?g|gif|webp)\b/i.test(visSrc) && !/\.(mp4|webm|png|jpe?g|gif|webp|mp3|wav|ogg)/i.test((visAudio.match(/S16c:[\s\S]*?case 'ambienceDay'/) || [''])[0]) && /\.dm-clue|\.dm-clues/.test(read('styles/crisis.css')) && /\.cctv-clipdesc/.test(read('styles/crisis.css')), 'S16c stays pure JS + synthesised audio (no raster/video/audio assets) with visitor card + clip description styles');
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {

@@ -27,6 +27,7 @@ import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
 import { homeChoose } from './homeEvents.js';
+import { visitorChoose, markVisitorClipViewed, activeVisitor } from './visitors.js';
 import { runRestoreDrill } from './ops.js';
 import {
   CYBER_DEFENSES,
@@ -472,6 +473,10 @@ function processEvents(events) {
         } else if (key.startsWith('HOME_DONE:')) {
           audio.play(sev === 'warn' ? 'warn' : 'info');
           if (shell) shell.toast(alertText(ev.alert, state), sev === 'warn' ? 'warn' : 'info', 5600);
+        } else if (key.startsWith('VISITOR_START:')) {
+          // S16c: sound + toast are handled by the matching `visitor` start event below.
+        } else if (key.startsWith('VISITOR_DONE:')) {
+          if (shell) shell.toast(alertText(ev.alert, state), sev === 'warn' ? 'warn' : 'info', 5600);
         } else if (key.startsWith('STORM_START')) {
           // S15b: storm front = heavy rain sheet + first close thunder crack.
           audio.play('rainStorm');
@@ -523,6 +528,20 @@ function processEvents(events) {
         } else if (ev.kind === 'failed') {
           audio.play('warn');
           if (shell) shell.toast(t('toast.directive_failed', { directive: directiveName(ev.defId), losses: effectListText(ev.losses) || '—' }), 'warn', 5200);
+        }
+        break;
+      }
+      // S16c: opt-in visitors with intent — arrival sound/toast, gift / robbery / gate latch on resolution.
+      case 'visitor': {
+        const vkey = `visitor.persona.${ev.visitorId}.name`;
+        const vName = hasKey(vkey) ? t(vkey) : String(ev.visitorId || '');
+        if (ev.kind === 'start') {
+          audio.play('visitorArrive');
+          if (shell) shell.toast(t('toast.visitor_arrive', { name: vName }), 'info', 5600);
+        } else if (ev.kind === 'resolved') {
+          if (ev.tone === 'good') audio.play('visitorGift');
+          else if (ev.tone === 'bad') audio.play('visitorRob');
+          else audio.play('gateLatch');
         }
         break;
       }
@@ -1298,6 +1317,40 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  // ── S16c: visitors with intent (greet / turn away + arrival clip review) ──
+  visitorChoice(id) {
+    if (!state || state.status !== 'playing') return;
+    const res = visitorChoose(state, seed, id);
+    if (!res.ok) {
+      if (shell) shell.toast(t('visitor.busy'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    audio.play('click');
+    processEvents(res.events); // toast (alert) + visitorGift / visitorRob / gateLatch (visitor resolved)
+    dirty = true;
+    saveNow();
+  },
+  visitorClip() {
+    if (!state || state.status !== 'playing') return;
+    const stay = activeVisitor(state);
+    if (!stay) return;
+    const mod = modules.warroom;
+    const r = mod && mod.cycleVisitorClip ? mod.cycleVisitorClip(state) : 'none';
+    if (r === 'none') {
+      audio.play('warn');
+      if (shell) shell.toast(t('visitor.clip.camOff'), 'warn', 3600);
+      return;
+    }
+    if (r === 'play') {
+      if (markVisitorClipViewed(state)) dirty = true;
+      audio.play('visitorClip');
+      saveNow();
+    } else {
+      audio.play('click');
+    }
+    updateAll();
+  },
   goto(tab) {
     setTab(tab);
     audio.play('click');
@@ -1660,6 +1713,12 @@ function dispatchClick(action, el) {
       break;
     case 'home-choice':
       actions.homeChoice(el.dataset.id);
+      break;
+    case 'visitor-choice':
+      actions.visitorChoice(el.dataset.id);
+      break;
+    case 'visitor-clip':
+      actions.visitorClip();
       break;
     case 'directive-accept':
       actions.directiveAccept();

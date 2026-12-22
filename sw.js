@@ -50,6 +50,7 @@ const PRECACHE = [
   './src/store.js',
   './src/util.js',
   './src/version.js',
+  './src/visitors.js',
   './src/weather.js',
   './src/difficulty.js',
   './src/tutorial.js',

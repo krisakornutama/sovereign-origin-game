@@ -14,6 +14,7 @@ import { DEFAULT_DIFFICULTY, dailyBurnFor, difficultyMods, normalizeDifficulty, 
 import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
 import { defaultDirectivesState, hydrateDirectives } from './directives.js';
 import { defaultHomeState, hydrateHome } from './homeEvents.js';
+import { defaultVisitorState, hydrateVisitors } from './visitors.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -300,6 +301,8 @@ export function createInitialState(seed, opts = {}) {
     directives: defaultDirectivesState(),
     // S16b: home events (knock at the door / water leak) — idle, 2 spare parts, no log.
     home: defaultHomeState(),
+    // S16c: visitors with intent (traits, hidden intent, clue clips, trust / heat) — idle at boot.
+    visitors: defaultVisitorState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -404,6 +407,8 @@ export function hydrateState(raw, seed) {
   raw.directives = hydrateDirectives(raw.directives);
   // S16b: home events (legacy saves get idle home state with 2 spare parts).
   raw.home = hydrateHome(raw.home);
+  // S16c: visitors (legacy saves get an idle visitor state with empty trust maps).
+  raw.visitors = hydrateVisitors(raw.visitors);
   return raw;
 }
 

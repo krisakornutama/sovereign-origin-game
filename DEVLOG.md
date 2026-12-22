@@ -2,6 +2,33 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S18a: KNOCK DECISION popup (front-door image + explanation + choices, pauses time)
+
+**คำขอเจ้าของ:** "เพิ่มปุ่มให้โผล่ขึ้นมาสำหรับตัดสินใจตอนคนมาเคาะหน้าบ้าน … ให้การตัดสินใจเด้งขึ้นมาพร้อมภาพ และคำอธิบาย" — ทำป๊อปอัปเหตุการณ์คนเคาะประตูเท่านั้น; ข้อเสนอระบบวิเคราะห์ภาพด้วย AI (คลิกที่กล้องแล้วกรอบสี่เหลี่ยมวิเคราะห์สิ่งของ/ตัวละคร) และคำถามเรื่องหน้า CYBER เป็นการพูดคุย/ระดมความคิด ยังไม่แก้โค้ดส่วนนั้น
+
+**ทำอะไร:**
+- `src/ui/knockDecision.js` ใหม่: ป๊อปอัปชั้นเดียวใน `#modal-root` (`.modal.knock-modal`) หยุดเวลาเมื่อเปิด + คืนเวลาเมื่อปิด; หัวการ์ด kicker/ชื่อเหตุการณ์/ตัวจับเวลา 30 นาที, Canvas 2D 640×228 วาดฉากหน้าบ้านจาก state จริง (ท้องฟ้ากลางคืน ดาว/พระจันทร์ บ้าน หน้าต่าง เสาไฟหน้าบ้าน + แสงเรืองเมื่อ LIGHTS on และไม่มี blackout, เงาคนไม่ทราบตัวตนกำลังเคาะ, กรอบตรวจจับการเคลื่อนไหว, HUD กล้อง/นาฬิกา/สถานะไฟ/จำนวนเคาะ), คำอธิบายจาก `home.knock.decide.desc`, แถวเซนเซอร์บอกว่าไฟหน้าบ้านเปิด/ปิด + ภาพไม่บอกตัวตน, ปุ่มจริง 3 ปุ่ม `data-action="home-choice"` (open / talk / ignore) พร้อมคำอธิบายผลแบบไม่สปอยล์ variant, ปุ่ม `data-action="knock-later"` (ไว้ตัดสินใจทีหลัง), focus trap, reduce-motion วาดภาพนิ่ง, ไม่เคยอ่าน/แสดง `.variant`
+- `src/homeEvents.js`: เพิ่ม `homePorchLightsOn(state)` (pure; ใช้ร่วมกันระหว่างผลของ `open` กับภาพ/เซนเซอร์ของป๊อปอัป) — สูตรผลเดิมไม่เปลี่ยน
+- `src/main.js`: import/สร้าง `knockDecision`; `canAutoOpenKnock()` (knock + step decide + playing + visible + ไม่มี crisis/modal/title/tutorial) และ `openKnockNow()` (`modalKind='knock'`, `acc=0`); `HOME_START:knock` → เปิดป๊อปอัปอัตโนมัติจากแท็บใดก็ได้; `homeChoice` ปิดป๊อปอัปหลังเลือกจริง; `closeModal` branch `knock` (decide later; event ยังอยู่, WAR-ROOM card ใช้ต่อได้); dispatch `knock-later`
+- `src/i18n.js`: keys ใหม่ `home.knock.{kicker,timeLeft,canvasLabel,canvasCam,canvasMotion,canvasLightOn,canvasLightOff,canvasKnocks,canvasClock,sensorOn,sensorOff,sensorNote,openSub,talkSub,ignoreSub,later}` TH/EN; `toast.home_knock` ชี้ให้ดูภาพแล้วตัดสินใจ
+- `styles/components.css`: `.modal.knock-modal`, `.knock-head`, `.knock-canvas`, `.knock-sensor`, `.knock-choices`, `.knock-choice` (3 คอลัมน์; มือถือ 1 คอลัมน์), `.knock-actions`, `body.has-knock-modal`
+- `sw.js`: PRECACHE + `./src/ui/knockDecision.js`; `AGENTS.md`: ข้อยกเว้น KNOCK DECISION popup (ชั้นเดียว ไม่ซ้อน หยุดเวลา)
+- `tests/s18a.test.mjs` 6 · `scripts/qa/run-s18a.mjs` (port 9385) · `scripts/check.mjs` `[39]` + REQUIRED · `package.json` `qa:s18a`; `scripts/qa/run-s16b.mjs`: ปิดป๊อปอัปด้วย `knock-later` ก่อนทดสอบการ์ด WAR-ROOM (path เดิมยังผ่าน)
+- ไม่แตะ `SAVE_VERSION` (ยัง 1), ไม่มี state ใหม่, ไม่แตะ `scripts/balance-sim.mjs`/`scripts/balance-s16.mjs`, ไม่แตะ logic บังคับ `DAWN_SLOTS`/`dawnCue`/`periodOf`/`PIANO_VOICINGS`/`MOODED_SFX`/`moodSfx`/`mixProfile`/`pickThunder`
+
+**หลักฐาน:**
+- `npm test` **320/320** (เพิ่ม s18a 6) · `npm run check` **706/706** (`[39]` 8 checks)
+- `npm run sim` PASS เลขเดิม (idle 5.1/90 38.1d · steward 89.8/90 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+- `npm run qa:s18a` **19/19** (`errors: []`): knock ตามตารางจริงเด้งป๊อปอัปเอง 1 ใบจากแท็บ COMMAND, dialog โฟกัส, ปุ่ม 3 ตัวตรง i18n, Canvas มี pixel/ hash จริง, ไฟปิด → sensor is-off, เวลาหยุดที่ 4× (topbar 01:11 → 01:11 ใน 1.15 วิ), กดเปิดประตูในป๊อปอัป → ปิดเอง + ผลจริงขโมยในความมืด (HP −18, stress +24, อาหารแห้ง −8 %, parts −2, log/alert ตรง) + เวลาเดินต่อที่ 4×, ไฟเปิด → sensor is-on + ภาพ hash ต่างจากตอนมืด, `knock-later` → event ยังอยู่ + การ์ด WAR-ROOM ยังเลือก talk ได้ (neighbor parts +1, stress +2), EN + reduce-motion ภาพนิ่ง hash เท่าเดิม + backdrop ปิดได้โดย event ยังอยู่, 1280×800/1920×1080 พอดีจอ (680×505) ไม่มีหน้าเลื่อน
+- `npm run qa:s16b` **16/16** (path WAR-ROOM card เดิมยังผ่านหลังอัปเดต QA ให้ปิดป๊อปอัปก่อน)
+- ภาพ `.qa/s18a-1440-knock-popup-thief.png`, `.qa/s18a-1440-knock-popup-lamp.png`, `.qa/s18a-1440-knock-popup-en-reduce.png`, `.qa/s18a-1280-knock-popup.png`, `.qa/s18a-1920-knock-popup.png` ตรวจด้วยตา: หัวการ์ด/ภาพ/คำอธิบาย/เซนเซอร์/ปุ่ม 3 ตัวไม่ทับกัน, ภาพไฟเปิดอบอุ่นชัดเจนต่างจากไฟปิด, EN ตัดบรรทัดได้พอดี
+
+**ปัญหาที่พบ:** (1) `tests/s16d.test.mjs` เข้มงวดว่า key TH ต้องมีอักษรไทย → `home.knock.canvasClock` เปลี่ยน TH เป็น `วันที่ {day} · {hm}` (EN คง `DAY {day} · {hm}`); (2) QA รอบแรกคาด Canvas เป็น 2× DPR แต่ CDP viewport DPR=1 → แก้เกณฑ์เป็น ≥640×228 (backing) + CSS ≥600×190; (3) เทสต์ห้ามใช้คำว่า `thief`/`ขโมย` ในข้อความป๊อปอัปแบบเหมารวม เพราะคำแนะนำมี "ถ้าเป็นขโมย" — ปรับเทสต์ให้ตรวจว่าห้ามระบุ `neighbor`/`stranger` และตรวจ source ว่าไม่แตะ `.variant` แทน; (4) ป๊อปอัปใหม่อัตโนมัติทำให้ `qa:s16b` ค้างรอการ์ด WAR-ROOM → อัปเดต QA ให้กด `knock-later` ก่อน
+
+**ข้อจำกัด:** agent ฟังเสียงกับเล่นด้วยมือไม่ได้ — ตรวจผ่าน DOM/Canvas pixels/บันทึก state และภาพ 5 ภาพ; ป๊อปอัปเป็นปุ่มเลือกของ knock เท่านั้น (leak ยังใช้การ์ด WAR-ROOM เดิม); ถ้าปิดป๊อปอัปด้วย `knock-later`/Esc/backdrop จะไม่มีปุ่มเปิดภาพซ้ำ (ยังเลือกได้ครบในการ์ด WAR-ROOM)
+
+**ต่อไป:** รอเจ้าของสั่งงานถัดไป — แนวคิด AI วิเคราะห์ภาพจากกล้อง (คลิกเพื่อกรอบสี่เหลี่ยม+วิเคราะห์) และการปรับหน้า CYBER ให้เข้าใจง่ายขึ้นยังเป็นข้อเสนอ ยังไม่เริ่มโค้ด
+
 ## 2026-12-22 — S17f: AI job variety (+4 advisory jobs, buffs locked off, VRAM ≤ 0.4 GB)
 
 **คิวงาน:** S17f ตามแผน `docs/S17_POLISH_PLAN.md` §8 — งานใหม่ 4 ตัวเป็นที่ปรึกษา/สรุปจาก state จริง; buff ออกแบบไว้แต่ **ล็อกปิด** (`AI_BUFFS_ENABLED = false`, มติเจ้าของ 2026-12-22); VRAM ต่อเนื่อง ≤ 0.4 GB; sim ต้องไม่ขยับ

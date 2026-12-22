@@ -65,6 +65,7 @@ const PRECACHE = [
   './src/ui/farm.js',
   './src/ui/why.js',
   './src/ui/aiReport.js',
+  './src/ui/knockDecision.js',
   './src/ui/lifeOps.js',
   './src/ui/motion.js',
   './src/ui/sentinel.js',

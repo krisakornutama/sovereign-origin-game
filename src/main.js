@@ -25,6 +25,7 @@ import { addRule, addPresetRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule, aiReportKey, isAiReportSeen, markAiReportSeen, AI_REPORT_CUES, AI_REPORT_JOBS } from './ai.js';
 import { createAiReport } from './ui/aiReport.js';
+import { createKnockDecision } from './ui/knockDecision.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
 import { homeChoose } from './homeEvents.js';
@@ -137,9 +138,11 @@ const SOUND_TESTS = {
 };
 let moodFxTimer = 0;
 let lastCamKey = '';
-let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | null — end/confirm cannot be dismissed without a choice
+let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | null — end/confirm cannot be dismissed without a choice
 // S17e: single-layer AI REPORT modal controller + deferred auto-open key (crisis / hidden tab only; never persisted)
 const aiReport = createAiReport(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+// S18a: single-layer KNOCK DECISION popup (pauses time while the player looks at the scene)
+const knockDecision = createKnockDecision(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 let pendingAiReport = null;
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
@@ -209,6 +212,35 @@ function openAiReportNow() {
   modalKind = 'aiReport';
   dirty = true;
   saveNow();
+  return true;
+}
+
+// ── S18a: KNOCK DECISION popup ────────────────────────────────────────────────
+/** Auto-open only when a knock is waiting, the run is playing/visible, and no other layer is up. */
+function canAutoOpenKnock() {
+  const ev = state && state.home && state.home.event;
+  return !!(
+    ev &&
+    ev.kind === 'knock' &&
+    ev.step === 'decide' &&
+    state.status === 'playing' &&
+    !crisisNeedsDecision() &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    !(shell && shell.isModalOpen()) &&
+    !modalKind &&
+    !titleVisible() &&
+    !tutorialActive(state)
+  );
+}
+
+/** Open the popup and pause time at the knock minute; closing resumes at the same speed. */
+function openKnockNow() {
+  if (!canAutoOpenKnock() || !knockDecision) return false;
+  if (!knockDecision.open(state)) return false;
+  modalKind = 'knock';
+  acc = 0;
+  dirty = true;
   return true;
 }
 
@@ -568,6 +600,8 @@ function processEvents(events) {
           // S16b: somebody is at the door in the dark — wooden knocks + a toast pointing at WAR-ROOM.
           audio.play('knock');
           if (shell) shell.toast(t('toast.home_knock'), 'warn', 5600);
+          // S18a: pop the decision card with the front-door view; WAR-ROOM card stays as fallback.
+          if (canAutoOpenKnock()) openKnockNow();
         } else if (key.startsWith('HOME_START:leak')) {
           audio.play('drip');
           if (shell) shell.toast(t('toast.home_leak'), 'warn', 5600);
@@ -1462,6 +1496,12 @@ const actions = {
     if (res.done && fxTxt && shell) shell.toast(t('toast.home_effects', { effects: fxTxt }), res.tone === 'bad' ? 'warn' : 'info', 5600);
     dirty = true;
     saveNow();
+    // S18a: a choice made inside the knock popup closes the popup (time resumes at the same speed).
+    if (modalKind === 'knock' && knockDecision && knockDecision.isOpen()) {
+      knockDecision.close();
+      modalKind = null;
+      dirty = true;
+    }
   },
   // ── S16c: visitors with intent (greet / turn away + arrival clip review) ──
   visitorChoice(id) {
@@ -1743,6 +1783,13 @@ const actions = {
       audio.play('click');
       dirty = true;
       saveNow();
+    } else if (modalKind === 'knock') {
+      // S18a: decide later — the knock stays active and the WAR-ROOM card is still available.
+      knockDecision.close();
+      modalKind = null;
+      audio.play('click');
+      dirty = true;
+      saveNow();
     } else {
       shell.closeModal();
       modalKind = null;
@@ -1832,6 +1879,9 @@ function dispatchClick(action, el) {
       actions.toggleAiReportAuto();
       break;
     case 'ai-report-close':
+      actions.closeModal();
+      break;
+    case 'knock-later':
       actions.closeModal();
       break;
     case 'ai-report-goto':

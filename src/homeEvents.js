@@ -146,6 +146,13 @@ export function hydrateHome(raw) {
   return out;
 }
 
+/** True when the porch floodlight really shines (LIGHTS relay on and no blackout). */
+export function homePorchLightsOn(state) {
+  const lights = state && state.energy && state.energy.relays && state.energy.relays.LIGHTS;
+  const blackout = !!(state && state.energy && state.energy.inverter && state.energy.inverter.blackout);
+  return !!(lights && lights.on) && !blackout;
+}
+
 /** Current leak rate in L/min for the active event (0 when not leaking). */
 export function homeLeakRate(state) {
   const ev = state && state.home && state.home.event;
@@ -377,8 +384,7 @@ function applyHomeChoice(state, choiceId, timeout, events) {
     done = true;
     sfx = 'warn';
     const v = ev.variant;
-    const lights = state.energy && state.energy.relays && state.energy.relays.LIGHTS;
-    const lightsOn = !!(lights && lights.on) && !(state.energy.inverter && state.energy.inverter.blackout);
+    const lightsOn = homePorchLightsOn(state);
     withFx(state, ev, () => {
       if (choice === 'open') {
         if (v === 'neighbor') {

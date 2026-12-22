@@ -206,6 +206,9 @@ const REQUIRED = [
   'scripts/qa/run-s17e.mjs',
   'tests/s17f.test.mjs',
   'scripts/qa/run-s17f.mjs',
+  'src/ui/knockDecision.js',
+  'tests/s18a.test.mjs',
+  'scripts/qa/run-s18a.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1382,6 +1385,28 @@ console.log('\n[38] AI job variety — powerPlan / ration / pestScan / gateDiges
   ok(keysOk, `i18n: new queue/payoff/buff/report/canvas/activity keys have TH + EN${missing18.length ? ` (missing: ${missing18.join(', ')})` : ''}`);
   ok(JSON.parse(read('package.json')).scripts['qa:s17f'] === 'node scripts/qa/run-s17f.mjs' && existsSync(join(ROOT, 'tests/s17f.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s17f.mjs')) && /getImageData/.test(q18) && /aiReportNarrative/.test(q18) && /tierLock/.test(q18) && /ai-run-job/.test(q18) && /1280, 800/.test(q18), 'qa:s17f drives the 4 jobs through the UI, checks tier lock, canvas pixels, EN, old save and 1280/1440/1920');
   ok(!/powerPlan|pestScan|gateDigest|AI_BUFFS_ENABLED|applyAiJobBuff|jobId === 'ration'/.test(read('scripts/balance-sim.mjs')) && !/AI_BUFFS_ENABLED/.test(read('scripts/balance-s16.mjs')), 'S17f leaves the canonical sim and S16 probe script untouched (advisory jobs only, buffs locked)');
+}
+
+// ── S18a: KNOCK DECISION popup (image + explanation + choices, pauses time) ──
+console.log('\n[39] KNOCK DECISION popup — front-door Canvas view, explanation, real choices, pause/resume (S18a)');
+{
+  const he19 = read('src/homeEvents.js');
+  const ui19 = read('src/ui/knockDecision.js');
+  const m19 = read('src/main.js');
+  const i19 = read('src/i18n.js');
+  const c19 = read('styles/components.css');
+  const sw19 = read('sw.js');
+  const q19 = read('scripts/qa/run-s18a.mjs');
+  ok(/export function homePorchLightsOn\(state\)/.test(he19) && /const lightsOn = homePorchLightsOn\(state\);/.test(he19), 'homeEvents.js: pure homePorchLightsOn(state) helper shared by the knock outcome and the popup view');
+  ok(/export function createKnockDecision\(modalRoot\)/.test(ui19) && /getContext\('2d'\)/.test(ui19) && /function drawScene\(/.test(ui19) && /homePorchLightsOn\(state\)/.test(ui19) && /data-action="home-choice"/.test(ui19) && /data-action="knock-later"/.test(ui19) && /role="dialog" aria-modal="true"/.test(ui19) && /addEventListener\('keydown', keyHandler, true\)/.test(ui19) && /e\.key !== 'Tab'/.test(ui19) && /isReduced\(state\)/.test(ui19) && /\.variant\b/.test(ui19) === false && /neighbor|stranger|thief/i.test(ui19) === false, 'src/ui/knockDecision.js: single card in #modal-root, Canvas 2D front-door view from real state, real choices + later, focus trap, reduce-motion frame, hidden variant never leaked');
+  ok(/import \{ createKnockDecision \} from '\.\/ui\/knockDecision\.js';/.test(m19) && /function canAutoOpenKnock\(\)/.test(m19) && /function openKnockNow\(\)/.test(m19) && /ev\.kind === 'knock'/.test(m19) && /ev\.step === 'decide'/.test(m19) && /!crisisNeedsDecision\(\)/.test(m19) && /!tutorialActive\(state\)/.test(m19) && /if \(canAutoOpenKnock\(\)\) openKnockNow\(\);/.test(m19) && /modalKind = 'knock';/.test(m19) && /else if \(modalKind === 'knock'\)/.test(m19) && /knockDecision\.close\(\);/.test(m19) && /case 'knock-later':/.test(m19), 'main.js: auto-open only when playing/visible/no crisis/no modal/no tutorial; modalKind knock pauses time and resumes at same speed; homeChoice / knock-later close it');
+  const need19 = ['home.knock.kicker', 'home.knock.timeLeft', 'home.knock.canvasLabel', 'home.knock.canvasCam', 'home.knock.canvasMotion', 'home.knock.canvasLightOn', 'home.knock.canvasLightOff', 'home.knock.canvasKnocks', 'home.knock.canvasClock', 'home.knock.sensorOn', 'home.knock.sensorOff', 'home.knock.sensorNote', 'home.knock.openSub', 'home.knock.talkSub', 'home.knock.ignoreSub', 'home.knock.later'];
+  const missing19 = need19.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i19));
+  ok(missing19.length === 0, `i18n: popup kicker/timer/canvas/sensor/choice-advice/later keys have TH + EN${missing19.length ? ` (missing: ${missing19.join(', ')})` : ''}`);
+  ok(/\.modal\.knock-modal \{/.test(c19) && /\.knock-canvas \{/.test(c19) && /\.knock-choices \{/.test(c19) && /\.knock-choice \{/.test(c19) && /\.knock-choice-s \{/.test(c19) && /\.knock-sensor \{/.test(c19) && /body\.has-knock-modal \{/.test(c19), 'components.css: knock popup card, Canvas wrap, choice grid/buttons, sensor row, body lock');
+  ok(/'\.\/src\/ui\/knockDecision\.js'/.test(sw19) && /KNOCK DECISION popup/.test(read('AGENTS.md')), 'sw.js PRECACHE lists ui/knockDecision.js; AGENTS.md documents the KNOCK DECISION popup exception');
+  ok(JSON.parse(read('package.json')).scripts['qa:s18a'] === 'node scripts/qa/run-s18a.mjs' && existsSync(join(ROOT, 'tests/s18a.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s18a.mjs')) && /getImageData/.test(q19) && /knock-later/.test(q19) && /home-choice/.test(q19) && /reduceMotion/.test(q19) && /1280, 800/.test(q19) && /1920, 1080/.test(q19), 'qa:s18a drives a real scheduled knock through the popup, checks frozen time, canvas pixels, outcomes, decide-later fallback, EN, reduce motion and 1280/1440/1920');
+  ok(!/knockDecision|homePorchLightsOn|knock-modal/.test(read('scripts/balance-sim.mjs')), 'S18a leaves the canonical sim untouched (popup is UI/flow only)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

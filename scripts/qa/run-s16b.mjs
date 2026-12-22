@@ -156,9 +156,15 @@ try {
   await openTab('warroom');
   await histReset();
   await b.click('[data-action="set-speed"][data-speed="4"]');
-  await b.waitFor(`!!document.querySelector('[data-action="home-choice"][data-id="open"]')`, 8000, 'knock card');
+  // S18a: the scheduled knock now opens the KNOCK DECISION popup first; dismiss it (decide later) to test the WAR-ROOM card fallback.
+  await b.waitFor(`!!document.querySelector('#modal-root .knock-modal')`, 8000, 'knock popup');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(220);
+  await sleep(140);
+  await b.click('#modal-root [data-action="knock-later"]');
+  await b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 4000, 'knock popup closed');
+  await sleep(140);
+  await b.waitFor(`!!document.querySelector('[data-action="home-choice"][data-id="open"]')`, 4000, 'knock card');
+  await sleep(200);
   const k1 = await info();
   const kSave = await getSave();
   check('a scheduled knock fires: WAR-ROOM card shows the knock with open / talk / ignore, banner WATCH + name, chip is a pulsing timer',
@@ -201,8 +207,14 @@ try {
   await openTab('warroom');
   await histReset();
   await b.click('[data-action="set-speed"][data-speed="4"]');
-  await b.waitFor(`!!document.querySelector('[data-action="home-choice"][data-id="open"]')`, 8000, 'neighbor knock card');
+  // S18a: dismiss the knock popup first, then use the WAR-ROOM card.
+  await b.waitFor(`!!document.querySelector('#modal-root .knock-modal')`, 8000, 'neighbor knock popup');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
+  await sleep(140);
+  await b.click('#modal-root [data-action="knock-later"]');
+  await b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 4000, 'neighbor popup closed');
+  await sleep(140);
+  await b.waitFor(`!!document.querySelector('[data-action="home-choice"][data-id="open"]')`, 4000, 'neighbor knock card');
   await sleep(160);
   await b.click('[data-action="home-choice"][data-id="open"]');
   await b.waitFor(saveWhere(`s.home.event === null && s.home.log.length >= 1`), 5000, 'neighbor resolved');

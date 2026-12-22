@@ -2,6 +2,36 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17f: AI job variety (+4 advisory jobs, buffs locked off, VRAM ≤ 0.4 GB)
+
+**คิวงาน:** S17f ตามแผน `docs/S17_POLISH_PLAN.md` §8 — งานใหม่ 4 ตัวเป็นที่ปรึกษา/สรุปจาก state จริง; buff ออกแบบไว้แต่ **ล็อกปิด** (`AI_BUFFS_ENABLED = false`, มติเจ้าของ 2026-12-22); VRAM ต่อเนื่อง ≤ 0.4 GB; sim ต้องไม่ขยับ
+
+**ทำอะไร:**
+- `src/ai.js`:
+  - `AI_JOBS` +4: `powerPlan` (แผนจ่ายไฟ · 90m · 12XP · w 0.6 · ram 0.6), `ration` (อาหารและวันเหลือ · 75m · 10XP · w 0.5 · ram 0.4), `pestScan` (สแกนแปลง · 120m · 12XP · w 0.75 · ram 0.8 · `minTier: '8B'`), `gateDigest` (สรุปประตูหน้า 7 วัน · 60m · 8XP · w 0.4 · ram 0.4 · `minTier: '8B'`); ทุกงาน (เดิม+ใหม่) `vramGB: 0.4` → 14B ฐาน 7.6 + 0.4 = 8.0 = ขีดจำกัดพอดี; ทุกงานมี `buffKey: 'ai.buff.<id>'`
+  - `AI_BUFFS_ENABLED = false`, `AI_TIER_ORDER = ['3B','8B','14B']`, `tierAllowed(state, jobOrId)`; `queueAiJob` → `{ ok:false, reason:'tier' }` เมื่อ tier ไม่ถึง
+  - builders pure: `buildPowerPlan(state, seed)` (weather จาก forecast[0] × `weatherSolarFactor` × `solarPeakW` × `mpptEfficiency`, ช่วงชาร์จ start–chargeEnd, ปั๊ม/AI chargeEnd–end, พื้นแบต 20 %, blackout 10 %, target 50 %), `buildRation` (dryDays/freshDays หลังหัก spoilage, burn/วัน, risk สูงเมื่อ freezer > spoilC, spoiled kcal), `buildPestScan` (ชื้นเกิน >80 %, ธาตุอาหาร <20, สุขภาพ <55, rainRisk เมื่อ HEAVY_RAIN/STORM), `buildGateDigest` (หน้าต่าง 7 วันจาก `visitors.log` + `home.log`: visits/greet/turn/ign/gift/robbed/sus/suspectVisitor + home/handled/homeIgn)
+  - `applyAiJobBuff(state, jobOrId)` pure (deep clone → คืน `{ ok, buffKey, changes, state }`, ไม่แก้ input; effect ต่อ job: sleepDebt −0.3 / soil +10 % / solar +10 % / stress −4 / soc +2 / spoilageRate −0.02 / health +2 ทุกแปลง / focus +4); `completeJob` เรียกเฉพาะ `if (AI_BUFFS_ENABLED === true)` → ค่า flag false: ไม่มีผลต่อ state/sim
+  - `completeJob` เขียน `ai.results.{powerPlan,ration,pestScan,gateDigest}` + `titleKey activity.ai_*`; `aiLastJobSummary` count (powerPlan 1 · ration 1 · pestScan จำนวนแปลง · gateDigest visits+home); `aiReportNarrative` +3 บรรทัดต่อ job TH/EN (fallback คำนวณจาก state ถ้า result ว่าง); `AI_REPORT_JOBS` 8 รายการ, `AI_REPORT_CUES` +4; `defaultAiState.results` 8 ช่อง
+- `src/ui/ai.js`: `ICONS`/`JOB_ACTION` +4 (`⚡ ◈ ⌖ ◎`; powerPlan→command, ration→life, pestScan→farm, gateDigest→warroom); คิว: `locked = !tierAllowed(state, j)` → แถว `.is-locked` + chip `data-b="tierLock-<id>"` ข้อความ `ต้องใช้ 8B+` (ไม่มี RUN); payoff sub สำหรับ pestScan/gateDigest; results rows ใหม่ 4 แบบ; diag row ใช้ `plotName()` แทน uuid
+- `src/ui/aiReport.js`: Canvas 4 แบบใหม่ — `drawPowerPlan` (เส้นโซลาร์รายชั่วโมง + แถบช่วงชาร์จ/ปั๊ม-AI + พีค), `drawRation` (แถบแห้ง+สดเทียบแกนวันถึง 90 วัน + ข้อความตู้แช่/การเผา), `drawPestScan` (ตารางความชื้น/สุขภาพ/NPK รายแปลง + เส้นเตือน), `drawGateDigest` (แถบ visits/greeted/robbed/home + หมายเหตุ suspect/gift); `GOTO` +4 (`ai.report.goto.life` ใหม่); แถว `.ai-report-buff`: `🔒 ปลดล็อกภายหลัง — ยังไม่เปิดใช้` + คำอธิบาย buff (`job.buffKey`)
+- `src/audio.js`: `_aiPowerPlan` / `_aiRation` / `_aiPestScan` / `_aiGateDigest` + case ใน `play()` (ไม่แตะ `MOODED_SFX`)
+- `src/state.js`: hydrate `ai.results.{powerPlan,ration,pestScan,gateDigest}` = null สำหรับเซฟเก่า (ไม่ bump `SAVE_VERSION`)
+- `styles/components.css`: `.ai-report-buff`, `.ai-report-buff-lock`, `.ai-report-buff-desc`, `.queue-row.is-locked`; `src/i18n.js`: keys TH/EN ครบ (queue/payoff/buff/report/canvas/results/activity/goto)
+- `tests/s17f.test.mjs` 8 · `tests/s17e.test.mjs` อัปเดตเป็น 8 งาน · `tests/ai.test.mjs` อัปเดต shape `ai.results` · `scripts/qa/run-s17f.mjs` (port 9384) · `scripts/check.mjs` `[38]` (15 checks) + REQUIRED · `package.json` `qa:s17f`
+
+**หลักฐาน:**
+- `node --test tests/s17f.test.mjs` **8/8** · `npm test` **314/314** · `npm run check` **695/695**
+- `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+- `npm run qa:s17f` **15/15** (`errors: []`): AI tab 8 งาน + ชื่อ/การ์ด payoff ครบ; powerPlan/ration/pestScan/gateDigest เด้งรายงานเอง 1 ใบ พร้อม cue ตรงตัว, Canvas มี pixel จริง, บรรทัดตรง `aiReportNarrative(save)` และแถว buff ล็อก; ration แสดง 15+9=24 วัน risk สูง; pestScan 3 แปลง (ชื้น/สุขภาพ/ธาตุ); gateDigest 3 visits · 1 gift · 1 robbed · 1 suspect · 2 home (ตัดรายการเกิน 7 วันออก); tier 3B ล็อก pestScan+gateDigest (chip `ต้องใช้ 8B+`, ไม่มี RUN) แต่ powerPlan รันได้ → สลับ 8B ปลดล็อก; old save hydrate 4 ช่องเป็น null (`saveVersion` 1); EN ครบ; 1280×800 + 1920×1080 ไม่ล้น; `errors: []`
+- ภาพ `.qa/s17f-1440-{powerplan,ration,pestscan,gatedigest}.png`, `.qa/s17f-1280-ration.png`, `.qa/s17f-1920-pestScan.png` ตรวจด้วยตา: เจอจุดเดียวแล้วแก้ — ตาราง pestScan ตัวเลข health กับ NPK ทับกัน → ลด `trackW` ลง 22 px (และขยับ `hX`) → ภาพใหม่สะอาด
+
+**ปัญหาที่พบ:** (1) `tests/ai.test.mjs` เดิม assert `ai.results` มี 4 ช่องพอดี → อัปเดตเป็น 8 ช่อง; (2) `scripts/check.mjs` `[37]` assert รายการ `AI_REPORT_JOBS`/`CUES` แบบ 4 รายการและ regex คีย์ i18n ใน check เดิมไม่รองรับ apostrophe ที่ escape (`tomorrow's`) → เปลี่ยนข้อความ EN ไม่ใช้ apostrophe + ผ่อน regex; (3) ชื่อ activity key ห้ามมีพารามิเตอร์ที่ `pushActivity` ไม่ส่ง (จะเห็น `{peak}` ค้าง) → ใช้ข้อความไม่มีพารามิเตอร์; (4) QA รอบแรก ration/pestScan fail เพราะ simulation ระหว่าง 2 นาทีทำให้ `spoilageRate`/ค่าดินขยับและ weather กลับเป็นค่าตาราง → ตั้งค่าเผื่อ margin และเทียบตัวเลขจากผลลัพธ์ที่บันทึกจริง (`sR.ai.results.ration`, `sS.ai.results.pestScan`); (5) ภาพ pestScan ตัวเลขทับกัน → แก้ `trackW`
+
+**ข้อจำกัด:** งานใหม่ทั้งหมดเป็น read-only (ไม่ออกคำสั่งกับรีเลย์/แปลง); buff ยังล็อกปิดตามมติเจ้าของ (test ยืนยันว่าค่า state ไม่ขยับเมื่อ flag false); agent ฟังเสียงกับเล่นด้วยมือไม่ได้ — ตรวจผ่าน DOM/AnalyserNode และภาพ 6 ภาพเท่านั้น
+
+**ต่อไป:** S17 ครบทุก sprint — งานค้างเป็นงานนอกตัวเกม (Steamworks App ID/Depot + live/Cloud, owner sign-off, trailer)
+
 ## 2026-12-22 — S17e: AI report card (single-layer paused-time modal, canvas, narrative, cues)
 
 **คิวงาน:** S17e ตามแผน `docs/S17_POLISH_PLAN.md` §7 — การ์ดกลางจอใบเดียวหยุดเวลา แบบ Into the Dead: Our Darkest Days; auto-open + toggle; crisis/modal/แท็บซ่อน/reload → ป้าย `REPORT READY` ไม่ replay; Canvas จาก state จริง + คำอธิบาย + เสียงเฉพาะงาน

@@ -44,7 +44,7 @@ function finishJob(st, jobId) {
 }
 
 test('s17e: every report job produces a report key, seen-state helpers work, and fresh/old saves default to unseen', () => {
-  assert.deepEqual(AI_REPORT_JOBS, ['forecast', 'diagnose', 'ruleSuggest', 'audit']);
+  assert.deepEqual(AI_REPORT_JOBS, ['forecast', 'diagnose', 'ruleSuggest', 'audit', 'powerPlan', 'ration', 'pestScan', 'gateDigest']);
   for (const id of AI_REPORT_JOBS) assert.equal(AI_REPORT_CUES[id], `ai${id[0].toUpperCase()}${id.slice(1)}`);
   const st = mkState();
   assert.equal(st.ai.reportSeen, null, 'fresh save has reportSeen null');
@@ -195,7 +195,7 @@ test('s17e: ruleSuggest narrative lists suggestions and live rule slots; audit n
 
 test('s17e: 4 per-job cues exist on AudioEngine, play() accepts them, and MOODED_SFX is unchanged', () => {
   const proto = AudioEngine.prototype;
-  for (const fn of ['_aiForecast', '_aiDiagnose', '_aiRuleSuggest', '_aiAudit']) {
+  for (const fn of ['_aiForecast', '_aiDiagnose', '_aiRuleSuggest', '_aiAudit', '_aiPowerPlan', '_aiRation', '_aiPestScan', '_aiGateDigest']) {
     assert.equal(typeof proto[fn], 'function', `${fn} synthesised in audio.js`);
   }
   assert.deepEqual(MOODED_SFX, ['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare']);

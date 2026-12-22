@@ -1,7 +1,7 @@
 // src/ui/ai.js — AI tab: local model tiers (3B / 8B / 14B) bound to the real AI_NODE relay,
 // real VRAM/RAM/watt gauges, Phase-3 job queue with RUN/CANCEL, and latest job results.
 
-import { t, getLang } from '../i18n.js';
+import { t, getLang, plotName } from '../i18n.js';
 import { getAiTier } from '../simulation.js';
 import {
   aiUsage,
@@ -14,17 +14,22 @@ import {
   MAX_AI_QUEUE,
   aiReportKey,
   isAiReportSeen,
+  tierAllowed,
 } from '../ai.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { esc } from './dom.js';
 import { renderWhy } from './why.js';
 
-const ICONS = { forecast: '☀', diagnose: '❖', ruleSuggest: '⚙', audit: '⌕' };
+const ICONS = { forecast: '☀', diagnose: '❖', ruleSuggest: '⚙', audit: '⌕', powerPlan: '⚡', ration: '◈', pestScan: '⌖', gateDigest: '◎' };
 const JOB_ACTION = {
   forecast: { tab: 'command', key: 'ai.last.openForecast' },
   diagnose: { tab: 'farm', key: 'ai.last.openFarm' },
   ruleSuggest: { tab: 'energy', key: 'ai.last.openRules' },
   audit: { tab: 'command', key: 'ai.last.openAlerts' },
+  powerPlan: { tab: 'command', key: 'ai.last.openCommand' },
+  ration: { tab: 'life', key: 'ai.last.openLife' },
+  pestScan: { tab: 'farm', key: 'ai.last.openFarm' },
+  gateDigest: { tab: 'warroom', key: 'ai.last.openWarroom' },
 };
 
 export function createAi(container, ctx) {
@@ -185,9 +190,12 @@ export function createAi(container, ctx) {
       const acc = Math.round(clamp(tier.gameAccuracy + j.accDelta, 0, 1) * 100);
       const isActive = activeJobId === j.id;
       const queued = ai.queue.filter((q) => q.jobId === j.id).length;
+      const locked = !tierAllowed(state, j);
       const meta = t('ai.queue.meta', { w, m: j.durationMin, acc });
       let right;
-      if (isActive) {
+      if (locked) {
+        right = `<div class="queue-actions"><span class="chip is-steel" data-b="tierLock-${esc(j.id)}">${esc(t('ai.queue.minTier', { tier: j.minTier }))}</span></div>`;
+      } else if (isActive) {
         const pct = Math.round(aiJobProgress(state) * 100);
         const rem = Math.max(0, Math.ceil(ai.active.remainingMin));
         right = `
@@ -207,7 +215,7 @@ export function createAi(container, ctx) {
       const reward = aiJobReward(seed, tier.id, j.id);
       const rewardLine = reward ? t('ai.queue.reward', { xp: reward.xp, payoff: t(reward.payoffKey) }) : '';
       return `
-      <div class="queue-row ${isActive ? 'is-active' : ''} ${usage.running ? '' : 'is-off'}">
+      <div class="queue-row ${isActive ? 'is-active' : ''} ${locked ? 'is-locked' : ''} ${usage.running ? '' : 'is-off'}">
         <span class="queue-ico">${ICONS[j.id] || '◆'}</span>
         <div class="queue-main">
           <div class="queue-name">${esc(t(j.nameKey))}${isActive ? ` <span class="chip is-steel is-pulse">${esc(t('ai.queue.running'))}</span>` : ''}</div>
@@ -251,8 +259,9 @@ export function createAi(container, ctx) {
       return;
     }
     let sub = t(sum.payoffKey);
-    if (sum.jobId === 'diagnose') sub = t('ai.last.diagSub', { n: sum.count });
+    if (sum.jobId === 'diagnose' || sum.jobId === 'pestScan') sub = t('ai.last.diagSub', { n: sum.count });
     else if (sum.jobId === 'ruleSuggest') sub = t('ai.last.rulesSub', { n: sum.count });
+    else if (sum.jobId === 'gateDigest') sub = t('ai.last.gateSub', { n: sum.count });
     const act = JOB_ACTION[sum.jobId];
     const actionBtn = act
       ? `<button type="button" class="btn btn-cyan btn-xs" data-action="goto-tab" data-tab="${esc(act.tab)}">${esc(t(act.key))}</button>`
@@ -297,7 +306,7 @@ export function createAi(container, ctx) {
       for (const p of res.diagnosis) {
         const issues = (p.issues || []).map((i) => t(`ai.issue.${i}`)).join(', ');
         lines.push(
-          `<div class="ai-res-row is-amber"><span>${esc(t('ai.results.diag', { plot: `#${p.plotId}`, issues }))}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="farm">${esc(t('ai.results.openFarm'))}</button></div>`
+          `<div class="ai-res-row is-amber"><span>${esc(t('ai.results.diag', { plot: plotName(p.plotId, state), issues }))}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="farm">${esc(t('ai.results.openFarm'))}</button></div>`
         );
       }
     } else if (lj && lj.jobId === 'diagnose' && lj.status === 'done') {
@@ -324,6 +333,39 @@ export function createAi(container, ctx) {
         `<div class="ai-res-row is-cyan"><span>${esc(
           t('ai.results.audit', { total: a.total, suppressed: a.suppressed, warns: a.warns, crits: a.crits })
         )}</span></div>`
+      );
+    }
+    // S17f: advisory job results
+    if (res.powerPlan) {
+      const p = res.powerPlan;
+      lines.push(
+        `<div class="ai-res-row is-cyan"><span>${esc(
+          t('ai.results.powerPlan', { peak: p.peakW, weather: p.weather ? t(`weather.${p.weather}`) : '–', soc: Math.round(p.soc), reserve: p.reserve })
+        )}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="command">${esc(t('ai.results.open'))}</button></div>`
+      );
+    }
+    if (res.ration) {
+      const r = res.ration;
+      lines.push(
+        `<div class="ai-res-row is-emerald"><span>${esc(
+          t('ai.results.ration', { dry: r.dryDays, fresh: r.freshDays, total: r.totalDays, t: r.freezerC })
+        )}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="life">${esc(t('ai.results.open'))}</button></div>`
+      );
+    }
+    if (res.pestScan) {
+      const s2 = res.pestScan;
+      lines.push(
+        `<div class="ai-res-row is-amber"><span>${esc(
+          t('ai.results.pestScan', { total: s2.total, n: (s2.plots || []).length })
+        )}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="farm">${esc(t('ai.results.openFarm'))}</button></div>`
+      );
+    }
+    if (res.gateDigest) {
+      const g = res.gateDigest;
+      lines.push(
+        `<div class="ai-res-row is-steel"><span>${esc(
+          t('ai.results.gateDigest', { v: g.visits, h: g.home, sus: g.sus })
+        )}</span><button type="button" class="btn btn-ghost btn-xs" data-action="goto-tab" data-tab="warroom">${esc(t('ai.results.open'))}</button></div>`
       );
     }
     refs.aiResults.innerHTML = `

@@ -26,7 +26,8 @@ test('ai: default state carries real queue/results fields and matching tier usag
   assert.equal(state.ai.tier, '8B');
   assert.deepEqual(state.ai.queue, []);
   assert.equal(state.ai.active, null);
-  assert.deepEqual(state.ai.results, { forecast: null, diagnosis: [], suggestions: [], audit: null });
+  // S17f: four advisory result slots joined the original four.
+  assert.deepEqual(state.ai.results, { forecast: null, diagnosis: [], suggestions: [], audit: null, powerPlan: null, ration: null, pestScan: null, gateDigest: null });
   const u = aiUsage(state, seed);
   assert.equal(u.running, false);
   assert.equal(u.drawW, 0);

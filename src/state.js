@@ -353,12 +353,17 @@ export function hydrateState(raw, seed) {
   if (raw.ai.active && !getAiJob(raw.ai.active.jobId)) raw.ai.active = null;
   if (raw.ai.active && (!Number.isFinite(raw.ai.active.remainingMin) || !Number.isFinite(raw.ai.active.totalMin) || raw.ai.active.totalMin <= 0)) raw.ai.active = null;
   if (!raw.ai.results || typeof raw.ai.results !== 'object') {
-    raw.ai.results = { forecast: null, diagnosis: [], suggestions: [], audit: null };
+    raw.ai.results = { forecast: null, diagnosis: [], suggestions: [], audit: null, powerPlan: null, ration: null, pestScan: null, gateDigest: null };
   }
   if (!Array.isArray(raw.ai.results.diagnosis)) raw.ai.results.diagnosis = [];
   if (!Array.isArray(raw.ai.results.suggestions)) raw.ai.results.suggestions = [];
   if (!raw.ai.results.forecast) raw.ai.results.forecast = null;
   if (!raw.ai.results.audit) raw.ai.results.audit = null;
+  // S17f: advisory job results (old saves have none → null)
+  if (raw.ai.results.powerPlan === undefined) raw.ai.results.powerPlan = null;
+  if (raw.ai.results.ration === undefined) raw.ai.results.ration = null;
+  if (raw.ai.results.pestScan === undefined) raw.ai.results.pestScan = null;
+  if (raw.ai.results.gateDigest === undefined) raw.ai.results.gateDigest = null;
   if (!raw.stats) raw.stats = {};
   if (!Array.isArray(raw.activityLog)) raw.activityLog = [];
   if (!Number.isFinite(raw.operator.studyCooldownUntil)) raw.operator.studyCooldownUntil = 0;

@@ -426,11 +426,254 @@ function drawAudit(ctx, state, ms) {
   txt(ctx, t('ai.report.audit.total'), 22, 22, { size: 9, color: c.dim });
 }
 
+// S17f: power plan — expected solar curve for tomorrow with the charge window and the heavy-load window.
+function drawPowerPlan(ctx, state, ms) {
+  const c = colors();
+  ctx.fillStyle = c.panel;
+  ctx.fillRect(0, 0, W, H);
+  const p = state.ai.results && state.ai.results.powerPlan;
+  if (!p) {
+    txt(ctx, '–', W / 2, H / 2, { size: 12, color: c.dim, align: 'center' });
+    return;
+  }
+  const x0 = 54;
+  const x1 = W - 26;
+  const y0 = 46;
+  const y1 = H - 34;
+  const s = p.startHour;
+  const e = p.endHour;
+  const ce = p.chargeEnd;
+  const hx = (h) => x0 + ((h - s) / Math.max(1, e - s)) * (x1 - x0);
+  // window bands: charge (cyan) then pump/AI heavy load (amber)
+  ctx.fillStyle = 'rgba(56,212,255,0.10)';
+  ctx.fillRect(hx(s), y0, hx(ce) - hx(s), y1 - y0);
+  ctx.fillStyle = 'rgba(255,179,40,0.10)';
+  ctx.fillRect(hx(ce), y0, hx(e) - hx(ce), y1 - y0);
+  ctx.strokeStyle = c.grid;
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = y0 + ((y1 - y0) * i) / 3;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+  }
+  const peak = Math.max(1, p.peakW);
+  const pts = [];
+  for (let h = s; h <= e + 0.001; h += 0.25) {
+    const v = peak * Math.max(0, Math.sin((Math.PI * (h - s)) / Math.max(1, e - s)));
+    pts.push([hx(h), y1 - (v / peak) * (y1 - y0)]);
+  }
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.lineTo(hx(e), y1);
+  ctx.lineTo(hx(s), y1);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, 'rgba(255,179,40,0.34)');
+  g.addColorStop(1, 'rgba(255,179,40,0.02)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = c.amber;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+  // peak marker
+  const px = hx((s + e) / 2);
+  ctx.fillStyle = c.amber;
+  ctx.beginPath();
+  ctx.arc(px, y0, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+  txt(ctx, `${Math.round(peak)} W`, px, y0 - 7, { size: 12, color: c.amber, align: 'center' });
+  // window labels + hour axis
+  txt(ctx, t('ai.report.power.charge'), hx((s + ce) / 2), y0 + 15, { size: 9, color: c.cyan, align: 'center' });
+  txt(ctx, t('ai.report.power.heavy'), hx((ce + e) / 2), y0 + 15, { size: 9, color: c.amber, align: 'center' });
+  for (let h = s; h <= e; h += 3) txt(ctx, `${String(h).padStart(2, '0')}:00`, hx(h), H - 12, { size: 9, color: c.dim, align: 'center' });
+  txt(ctx, t('ai.report.power.socNow', { soc: Math.round(p.soc), reserve: p.reserve }), x0, 18, { size: 9, color: c.dim });
+  if (ms > 0) {
+    const sx = x0 + ((ms / 20) % (x1 - x0));
+    ctx.fillStyle = 'rgba(56,212,255,0.28)';
+    ctx.fillRect(sx, y0, 1.4, y1 - y0);
+  }
+}
+
+// S17f: food & runway — stacked dry + fresh days against a 0..max day axis.
+function drawRation(ctx, state) {
+  const c = colors();
+  ctx.fillStyle = c.panel;
+  ctx.fillRect(0, 0, W, H);
+  const r = state.ai.results && state.ai.results.ration;
+  if (!r) {
+    txt(ctx, '–', W / 2, H / 2, { size: 12, color: c.dim, align: 'center' });
+    return;
+  }
+  const x0 = 62;
+  const x1 = W - 36;
+  const total = Math.max(1, r.totalDays);
+  const maxD = Math.max(30, Math.ceil(total / 30) * 30);
+  const xOf = (d) => x0 + (Math.min(d, maxD) / maxD) * (x1 - x0);
+  const y = 84;
+  const h = 30;
+  ctx.fillStyle = c.grid;
+  rr(ctx, x0, y, x1 - x0, h, 4);
+  ctx.fill();
+  const wDry = xOf(r.dryDays) - x0;
+  const wFresh = xOf(r.dryDays + r.freshDays) - xOf(r.dryDays);
+  if (wDry > 0) {
+    ctx.fillStyle = c.amber;
+    rr(ctx, x0, y, wDry, h, 4);
+    ctx.fill();
+  }
+  if (wFresh > 0) {
+    ctx.fillStyle = c.cyan;
+    rr(ctx, xOf(r.dryDays), y, wFresh, h, 4);
+    ctx.fill();
+  }
+  // day ticks
+  for (let d = 0; d <= maxD; d += 15) {
+    const x = xOf(d);
+    ctx.strokeStyle = c.line;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h + 4);
+    ctx.lineTo(x, y + h + 10);
+    ctx.stroke();
+    txt(ctx, `${d}d`, x, y + h + 24, { size: 9, color: c.dim, align: 'center' });
+  }
+  // 90-day goal marker
+  if (maxD >= 90) {
+    const xg = xOf(90);
+    ctx.strokeStyle = c.emerald;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(xg, y - 8);
+    ctx.lineTo(xg, y + h + 4);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    txt(ctx, '90d', xg, y - 12, { size: 9, color: c.emerald, align: 'center' });
+  }
+  txt(ctx, `${r.totalDays} d`, xOf(total), y - 12, { size: 16, color: r.totalDays < 30 ? c.crimson : c.emerald, align: 'center' });
+  // legend
+  ctx.fillStyle = c.amber;
+  ctx.fillRect(x0, 34, 10, 10);
+  txt(ctx, `${t('ai.report.ration.legendDry')} ${r.dryDays} d`, x0 + 16, 43, { size: 11, color: c.text });
+  ctx.fillStyle = c.cyan;
+  ctx.fillRect(x0 + 200, 34, 10, 10);
+  txt(ctx, `${t('ai.report.ration.legendFresh')} ${r.freshDays} d`, x0 + 216, 43, { size: 11, color: c.text });
+  txt(ctx, t('ai.report.ration.burnLine', { burn: r.burn, kcal: Math.round(r.kcalDry + r.kcalFresh) }), x0, 160, { size: 10, color: c.dim });
+  txt(ctx, t('ai.report.ration.freezerLine', { t: r.freezerC, spoilC: r.spoilC, risk: t(`ai.report.ration.risk.${r.risk}`) }), x0, 180, { size: 11, color: r.risk === 'high' ? c.crimson : c.emerald });
+}
+
+// S17f: crop sweep — per-bed moisture and health tracks with threshold ticks + nutrient value.
+function drawPestScan(ctx, state) {
+  const c = colors();
+  ctx.fillStyle = c.panel;
+  ctx.fillRect(0, 0, W, H);
+  const s = state.ai.results && state.ai.results.pestScan;
+  if (!s) {
+    txt(ctx, '–', W / 2, H / 2, { size: 12, color: c.dim, align: 'center' });
+    return;
+  }
+  const plots = ((state.farm && state.farm.plots) || []).filter((p) => !p.dead && p.status !== 'fallow').slice(0, 6);
+  const x0 = 26;
+  const x1 = W - 22;
+  const nameW = 132;
+  const trackX = x0 + nameW;
+  const trackW = Math.floor((x1 - trackX) / 2) - 52;
+  const mX = trackX;
+  const hX = trackX + trackW + 56;
+  const y0 = 36;
+  const rowH = plots.length ? Math.min(30, (H - y0 - 10) / plots.length) : 30;
+  txt(ctx, t('ai.report.pest.colM'), mX, 20, { size: 9, color: c.dim });
+  txt(ctx, t('ai.report.pest.colH'), hX, 20, { size: 9, color: c.dim });
+  txt(ctx, t('ai.report.pest.colN'), x1, 20, { size: 9, color: c.dim, align: 'right' });
+  const risky = new Set((s.plots || []).map((p) => p.plotId));
+  plots.forEach((p, i) => {
+    const y = y0 + i * rowH;
+    txt(ctx, plotName(p.id, state), x0, y + 15, { size: 10, color: risky.has(p.id) ? c.text : c.dim });
+    const m = clamp(Number(p.moisture) || 0, 0, 100);
+    const h = clamp(Number(p.health) || 0, 0, 100);
+    const npk = Math.min(Number(p.n) || 0, Number(p.p) || 0, Number(p.k) || 0);
+    const bar = (bx, val, tick, okMin, okMax) => {
+      const by = y + 5;
+      const bh = 10;
+      ctx.fillStyle = c.grid;
+      rr(ctx, bx, by, trackW, bh, 3);
+      ctx.fill();
+      const bad = val > okMax || val < okMin;
+      ctx.fillStyle = bad ? c.crimson : c.cyan;
+      rr(ctx, bx, by, Math.max(2, (trackW * val) / 100), bh, 3);
+      ctx.fill();
+      const tx = bx + (trackW * tick) / 100;
+      ctx.strokeStyle = c.amber;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, by - 2);
+      ctx.lineTo(tx, by + bh + 2);
+      ctx.stroke();
+      txt(ctx, `${Math.round(val)}`, bx + trackW + 6, y + 15, { size: 9, color: bad ? c.crimson : c.dim });
+    };
+    bar(mX, m, 80, 0, 80);
+    bar(hX, h, 55, 55, 100);
+    txt(ctx, String(Math.round(npk)), x1, y + 15, { size: 10, color: npk < 20 ? c.crimson : c.dim, align: 'right' });
+  });
+}
+
+// S17f: gate watch — counts from the last 7 days of visitor and home-event logs.
+function drawGateDigest(ctx, state, ms) {
+  const c = colors();
+  ctx.fillStyle = c.panel;
+  ctx.fillRect(0, 0, W, H);
+  const g = state.ai.results && state.ai.results.gateDigest;
+  if (!g) {
+    txt(ctx, '–', W / 2, H / 2, { size: 12, color: c.dim, align: 'center' });
+    return;
+  }
+  const rows = [
+    [t('ai.report.gate.rowVisits'), g.visits, c.cyan],
+    [t('ai.report.gate.rowGreet'), g.greet, c.emerald],
+    [t('ai.report.gate.rowRob'), g.robbed, c.crimson],
+    [t('ai.report.gate.rowHome'), g.home, c.amber],
+  ];
+  const maxV = Math.max(1, ...rows.map((r) => r[1]));
+  const x0 = 148;
+  const x1 = W - 56;
+  rows.forEach(([label, v, col], i) => {
+    const y = 30 + i * 40;
+    txt(ctx, label, x0 - 10, y + 15, { size: 10, color: c.dim, align: 'right' });
+    ctx.fillStyle = c.grid;
+    rr(ctx, x0, y, x1 - x0, 20, 4);
+    ctx.fill();
+    const w = Math.max(v > 0 ? 4 : 0, ((x1 - x0) * v) / maxV);
+    if (w > 0) {
+      ctx.fillStyle = col;
+      rr(ctx, x0, y, w, 20, 4);
+      ctx.fill();
+    }
+    txt(ctx, String(v), x1 + 8, y + 15, { size: 14, color: col });
+    if (ms > 0 && v > 0) {
+      const pulse = 0.45 + 0.35 * Math.sin(ms / 240 + i);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(x0 + w, y + 10, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  });
+  txt(ctx, t('ai.report.gate.suspect', { n: g.sus }), 22, 22, { size: 9, color: g.sus > 0 ? c.crimson : c.dim });
+  txt(ctx, t('ai.report.gate.gift', { n: g.gift }), 22, H - 10, { size: 9, color: c.dim });
+}
+
 function drawReport(ctx, state, jobId, ms) {
   if (jobId === 'forecast') drawForecast(ctx, state, ms);
   else if (jobId === 'diagnose') drawDiagnose(ctx, state, ms);
   else if (jobId === 'ruleSuggest') drawRuleSuggest(ctx, state);
   else if (jobId === 'audit') drawAudit(ctx, state, ms);
+  else if (jobId === 'powerPlan') drawPowerPlan(ctx, state, ms);
+  else if (jobId === 'ration') drawRation(ctx, state);
+  else if (jobId === 'pestScan') drawPestScan(ctx, state);
+  else if (jobId === 'gateDigest') drawGateDigest(ctx, state, ms);
 }
 
 // ── controller ─────────────────────────────────────────────────────────────────
@@ -440,6 +683,10 @@ const GOTO = {
   diagnose: { tab: 'farm', key: 'ai.report.goto.farm' },
   ruleSuggest: { tab: 'energy', key: 'ai.report.goto.energy' },
   audit: { tab: 'warroom', key: 'ai.report.goto.warroom' },
+  powerPlan: { tab: 'command', key: 'ai.report.goto.command' },
+  ration: { tab: 'life', key: 'ai.report.goto.life' },
+  pestScan: { tab: 'farm', key: 'ai.report.goto.farm' },
+  gateDigest: { tab: 'warroom', key: 'ai.report.goto.warroom' },
 };
 
 export function createAiReport(modalRoot) {
@@ -525,6 +772,7 @@ export function createAiReport(modalRoot) {
             <div class="ai-report-k">${esc(t('ai.report.analysis'))}</div>
             <ul>${nar.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
           </div>
+          <div class="ai-report-buff" data-b="reportBuff"><span class="ai-report-buff-lock">${esc(t('ai.report.buff.lock'))}</span><span class="ai-report-buff-desc">${esc(t(job.buffKey))}</span></div>
           ${sugHtml(state, jobId)}
           <div class="modal-actions ai-report-actions">
             ${go ? `<button type="button" class="btn btn-ghost" data-action="ai-report-goto" data-tab="${esc(go.tab)}">${esc(t(go.key))}</button>` : ''}

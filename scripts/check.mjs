@@ -204,6 +204,8 @@ const REQUIRED = [
   'src/ui/aiReport.js',
   'tests/s17e.test.mjs',
   'scripts/qa/run-s17e.mjs',
+  'tests/s17f.test.mjs',
+  'scripts/qa/run-s17f.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1317,7 +1319,7 @@ console.log('\n[37] AI REPORT card — single-layer modal, paused time, canvas v
   const c17 = read('styles/components.css');
   const sw17 = read('sw.js');
   const q17 = read('scripts/qa/run-s17e.mjs');
-  ok(/export const AI_REPORT_JOBS = \['forecast', 'diagnose', 'ruleSuggest', 'audit'\];/.test(ai17) && /export const AI_REPORT_CUES = \{ forecast: 'aiForecast', diagnose: 'aiDiagnose', ruleSuggest: 'aiRuleSuggest', audit: 'aiAudit' \};/.test(ai17) && /export function aiReportKey\(state\)/.test(ai17) && /export function isAiReportSeen\(state, key\)/.test(ai17) && /export function markAiReportSeen\(state, key\)/.test(ai17) && /export function aiReportNarrative\(state, seed, jobId\)/.test(ai17) && /reportSeen: null,/.test(ai17), 'src/ai.js: report identity (jobId:clock), seen helpers, pure narrative fn, reportSeen in defaultAiState');
+  ok(/export const AI_REPORT_JOBS = \['forecast', 'diagnose', 'ruleSuggest', 'audit', 'powerPlan', 'ration', 'pestScan', 'gateDigest'\];/.test(ai17) && /export const AI_REPORT_CUES = \{/.test(ai17) && /forecast: 'aiForecast',/.test(ai17) && /audit: 'aiAudit',/.test(ai17) && /gateDigest: 'aiGateDigest',/.test(ai17) && /export function aiReportKey\(state\)/.test(ai17) && /export function isAiReportSeen\(state, key\)/.test(ai17) && /export function markAiReportSeen\(state, key\)/.test(ai17) && /export function aiReportNarrative\(state, seed, jobId\)/.test(ai17) && /reportSeen: null,/.test(ai17), 'src/ai.js: report identity (jobId:clock), seen helpers, pure narrative fn, reportSeen in defaultAiState');
   ok(/export function createAiReport\(modalRoot\)/.test(ui17) && /getContext\('2d'\)/.test(ui17) && /data-action="ai-report-close"/.test(ui17) && /data-action="ai-report-goto"/.test(ui17) && /data-action="ai-add-suggestion"/.test(ui17) && /addEventListener\('keydown', keyHandler, true\)/.test(ui17) && /e\.key !== 'Tab'/.test(ui17) && /reduceMotion/.test(ui17) && /function drawForecast/.test(ui17) && /function drawDiagnose/.test(ui17) && /function drawRuleSuggest/.test(ui17) && /function drawAudit/.test(ui17), 'src/ui/aiReport.js: single card in #modal-root, Canvas 2D visual per job, focus trap (Esc left to main), reduce-motion static frame, suggestion ADD');
   ok(/let modalKind = null;/.test(m17) && /modalKind = 'aiReport';/.test(m17) && /function canAutoOpenAiReport\(\)/.test(m17) && /function openAiReportNow\(\)/.test(m17) && /let pendingAiReport = null;/.test(m17) && /AI_REPORT_CUES\[jid\]/.test(m17) && /markAiReportSeen\(state, key\);/.test(m17) && /else if \(modalKind === 'aiReport'\)/.test(m17) && /case 'ai-open-report':/.test(m17) && /case 'ai-report-close':/.test(m17) && /case 'ai-report-goto':/.test(m17) && /case 'toggle-ai-report-auto':/.test(m17), 'main.js: modalKind aiReport pauses the loop, auto-open only when playing/visible/no crisis/no other modal, deferred pending flush in loop, Esc/backdrop/button close, goto tab');
   ok(/function crisisNeedsDecision\(\)/.test(m17) && /state\.settings\.aiReportAuto/.test(m17) && /document\.visibilityState === 'visible'/.test(m17) && /!crisisNeedsDecision\(\)/.test(m17) && /if \(!state\.settings\.aiReportAuto \|\| !pKey \|\| pKey !== pendingAiReport\) pendingAiReport = null;/.test(m17) && /aiReport\.close\(\);\n      modalKind = null;/.test(m17), 'auto-open rules: toggle + playing + visible + no crisis + no other modal; speed untouched so closing resumes the same speed; pending never persisted');
@@ -1332,6 +1334,54 @@ console.log('\n[37] AI REPORT card — single-layer modal, paused time, canvas v
   ok(/'\.\/src\/ui\/aiReport\.js'/.test(sw17) && /AI REPORT modal/.test(read('AGENTS.md')), 'sw.js PRECACHE lists ui/aiReport.js; AGENTS.md documents the AI REPORT modal exception');
   ok(JSON.parse(read('package.json')).scripts['qa:s17e'] === 'node scripts/qa/run-s17e.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17e.mjs')) && /getImageData/.test(q17) && /crisis-choice/.test(q17) && /aiReportNarrative/.test(q17) && /reduceMotion/.test(q17) && /1280, 800/.test(q17) && /1920, 1080/.test(q17), 'qa:s17e drives real jobs, checks paused time, canvas pixels, crisis defer/flush, toggle, reload no-replay, reduce motion, 1280/1440/1920');
   ok(!/aiReport|reportSeen/.test(read('scripts/balance-sim.mjs')), 'S17e leaves the canonical sim untouched (report card + pause are UI/flow only)');
+}
+
+// ── S17f: AI job variety (+4 advisory jobs, buffs locked off, VRAM ≤ 0.4 GB) ──
+console.log('\n[38] AI job variety — powerPlan / ration / pestScan / gateDigest, buffs locked off, VRAM ≤ 0.4 GB (S17f)');
+{
+  const ai18 = read('src/ai.js');
+  const ui18 = read('src/ui/ai.js');
+  const rep18 = read('src/ui/aiReport.js');
+  const st18 = read('src/state.js');
+  const au18 = read('src/audio.js');
+  const i18 = read('src/i18n.js');
+  const c18 = read('styles/components.css');
+  const q18 = read('scripts/qa/run-s17f.mjs');
+  ok(/export const AI_BUFFS_ENABLED = false;/.test(ai18), 'AI_BUFFS_ENABLED is locked off (false) until an owner-approved balance sprint');
+  const jobBlock = (id) => {
+    const m = ai18.match(new RegExp(`id: '${id}',[\\s\\S]{0,320}?buffKey: 'ai\\.buff\\.${id}'`));
+    return m ? m[0] : '';
+  };
+  const want18 = { powerPlan: [90, 12], ration: [75, 10], pestScan: [120, 12], gateDigest: [60, 8] };
+  let catOk = true;
+  for (const [id, [dur, xp]] of Object.entries(want18)) {
+    const blk = jobBlock(id);
+    const dm = blk.match(/durationMin: (\d+),/);
+    const vm = blk.match(/vramGB: ([\d.]+),/);
+    const xm = blk.match(/xp: (\d+),/);
+    if (!dm || !vm || !xm || +dm[1] !== dur || +vm[1] > 0.4 || +xm[1] !== xp) catOk = false;
+  }
+  // every job (old + new) keeps vramGB ≤ 0.4 (14B base 7.6 + 0.4 = 8.0 = device limit, no clamp)
+  const vrams = [...ai18.matchAll(/vramGB: ([\d.]+),/g)].map((m) => +m[1]);
+  ok(catOk && vrams.length === 8 && vrams.every((v) => v <= 0.4), 'AI_JOBS has 8 jobs; powerPlan 90m/12XP, ration 75m/10XP, pestScan 120m/12XP, gateDigest 60m/8XP; all vramGB ≤ 0.4');
+  ok(/export function tierAllowed\(state, jobOrId\)/.test(ai18) && /export const AI_TIER_ORDER = \['3B', '8B', '14B'\];/.test(ai18) && (ai18.match(/minTier: '8B',/g) || []).length === 2 && /if \(!tierAllowed\(state, job\)\) return \{ ok: false, reason: 'tier' \};/.test(ai18), 'queueAiJob gates pestScan + gateDigest behind an 8B+ model tier (reason "tier")');
+  ok(/export function applyAiJobBuff\(state, jobOrId\)/.test(ai18) && /if \(AI_BUFFS_ENABLED === true\) \{/.test(ai18) && /const buffed = applyAiJobBuff\(state, job\);/.test(ai18), 'applyAiJobBuff is a pure fn; completeJob calls it only when AI_BUFFS_ENABLED === true');
+  ok(/export function buildPowerPlan\(state, seed\)/.test(ai18) && /export function buildRation\(state, seed\)/.test(ai18) && /export function buildPestScan\(state\)/.test(ai18) && /export function buildGateDigest\(state\)/.test(ai18) && /state\.forecast/.test(ai18) && /state\.food/.test(ai18) && /state\.farm\.plots/.test(ai18) && /state\.visitors && state\.visitors\.log/.test(ai18) && /state\.home && state\.home\.log/.test(ai18), 'the 4 jobs read real state: forecast/energy, food/freezer, farm plots, visitor + home logs');
+  ok(/powerPlan: null, ration: null, pestScan: null, gateDigest: null/.test(ai18) && /raw\.ai\.results\.powerPlan === undefined/.test(st18) && /raw\.ai\.results\.ration === undefined/.test(st18) && /raw\.ai\.results\.pestScan === undefined/.test(st18) && /raw\.ai\.results\.gateDigest === undefined/.test(st18), 'ai.results carries 4 new slots; old saves hydrate them to null without bumping SAVE_VERSION');
+  ok(/tierAllowed,/.test(ui18) && /data-b="tierLock-\$\{esc\(j\.id\)\}"/.test(ui18) && /is-locked/.test(ui18) && /ai\.queue\.minTier/.test(ui18) && /powerPlan: '⚡'/.test(ui18) && /gateDigest: '◎'/.test(ui18) && /ai\.results\.powerPlan/.test(ui18) && /ai\.results\.gateDigest/.test(ui18), 'ui/ai.js: 4 new icons/actions, lock chip + is-locked row on tier gate, results rows for the new results');
+  ok(/function drawPowerPlan\(/.test(rep18) && /function drawRation\(/.test(rep18) && /function drawPestScan\(/.test(rep18) && /function drawGateDigest\(/.test(rep18) && /jobId === 'gateDigest'/.test(rep18) && /ai-report-buff/.test(rep18) && /ai\.report\.buff\.lock/.test(rep18) && /ration: \{ tab: 'life'/.test(rep18) && /job\.buffKey/.test(rep18), 'ui/aiReport.js: canvas + goto for the 4 new jobs and the locked buff row on every report');
+  ok(/\.ai-report-buff \{/.test(c18) && /\.queue-row\.is-locked \{/.test(c18), 'components.css: locked buff row and locked queue row styles');
+  ok(/results\.powerPlan = buildPowerPlan/.test(ai18) && /results\.ration = buildRation/.test(ai18) && /results\.pestScan = buildPestScan/.test(ai18) && /results\.gateDigest = buildGateDigest/.test(ai18) && /powerPlan: 'aiPowerPlan'/.test(ai18) && /gateDigest: 'aiGateDigest'/.test(ai18), 'completeJob stores the 4 results; AI_REPORT_CUES maps the 4 new cues');
+  ok(/_aiPowerPlan\(\) \{/.test(au18) && /_aiRation\(\) \{/.test(au18) && /_aiPestScan\(\) \{/.test(au18) && /_aiGateDigest\(\) \{/.test(au18) && /case 'aiPowerPlan':/.test(au18) && /case 'aiGateDigest':/.test(au18), 'audio.js: 4 new synthesised report cues wired into play()');
+  const need18 = ['ai.queue.powerPlan', 'ai.queue.ration', 'ai.queue.pestScan', 'ai.queue.gateDigest', 'ai.queue.minTier', 'ai.payoff.powerPlan', 'ai.payoff.ration', 'ai.payoff.pestScan', 'ai.payoff.gateDigest', 'ai.report.buff.lock', 'ai.report.canvas.powerPlan', 'ai.report.canvas.ration', 'ai.report.canvas.pestScan', 'ai.report.canvas.gateDigest', 'ai.report.power.l1', 'ai.report.ration.l1', 'ai.report.pest.l1', 'ai.report.gate.l1', 'ai.report.goto.life', 'ai.buff.powerPlan', 'ai.buff.gateDigest', 'activity.ai_powerPlan', 'activity.ai_gateDigest', 'ai.results.powerPlan', 'ai.results.gateDigest'];
+  let keysOk = true;
+  const missing18 = [];
+  for (const k of need18) {
+    if (!new RegExp("'" + k.replace(/\./g, '\\.') + "': \\['[^']+', '[^']+'\\]").test(i18)) { keysOk = false; missing18.push(k); }
+  }
+  ok(keysOk, `i18n: new queue/payoff/buff/report/canvas/activity keys have TH + EN${missing18.length ? ` (missing: ${missing18.join(', ')})` : ''}`);
+  ok(JSON.parse(read('package.json')).scripts['qa:s17f'] === 'node scripts/qa/run-s17f.mjs' && existsSync(join(ROOT, 'tests/s17f.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s17f.mjs')) && /getImageData/.test(q18) && /aiReportNarrative/.test(q18) && /tierLock/.test(q18) && /ai-run-job/.test(q18) && /1280, 800/.test(q18), 'qa:s17f drives the 4 jobs through the UI, checks tier lock, canvas pixels, EN, old save and 1280/1440/1920');
+  ok(!/powerPlan|pestScan|gateDigest|AI_BUFFS_ENABLED|applyAiJobBuff|jobId === 'ration'/.test(read('scripts/balance-sim.mjs')) && !/AI_BUFFS_ENABLED/.test(read('scripts/balance-s16.mjs')), 'S17f leaves the canonical sim and S16 probe script untouched (advisory jobs only, buffs locked)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

@@ -1705,6 +1705,40 @@ export class AudioEngine {
     this._noise({ dur: 0.35, gain: 0.014, freq: 1600, q: 0.9, type: 'lowpass', when: 0.02, attack: 0.03, send: 0.25 });
   }
 
+  /** S17f: AI power plan — two warm chimes and a rising hum, like a breaker settling. */
+  _aiPowerPlan() {
+    this._tone({ freq: 146.83, dur: 0.5, type: 'sine', gain: 0.055, attack: 0.03, slideTo: 220, send: 0.2 });
+    this._bell(587.33, { when: 0.06, gain: 0.055, dur: 1.0, send: 0.45, pan: -0.18 });
+    this._bell(739.99, { when: 0.2, gain: 0.06, dur: 1.05, send: 0.45, pan: 0.18 });
+    this._pluck(293.66, { gain: 0.045, dur: 0.3, cutoff: 2600, cutoffTo: 800, q: 1.0, send: 0.35, when: 0.04 });
+  }
+
+  /** S17f: AI food & runway — soft box thump, two low plucks and a clean closing bell. */
+  _aiRation() {
+    this._tone({ freq: 110, dur: 0.28, type: 'sine', gain: 0.06, attack: 0.006, slideTo: 82, send: 0.12 });
+    this._pluck(392, { gain: 0.05, dur: 0.28, cutoff: 3000, cutoffTo: 900, q: 1.0, send: 0.35, when: 0.08, pan: -0.12 });
+    this._pluck(493.88, { gain: 0.05, dur: 0.28, cutoff: 3200, cutoffTo: 900, q: 1.0, send: 0.35, when: 0.18, pan: 0.12 });
+    this._bell(659.25, { when: 0.32, gain: 0.055, dur: 1.1, send: 0.45 });
+  }
+
+  /** S17f: AI crop sweep — quick scanning ticks, then a light confirming bell. */
+  _aiPestScan() {
+    [0, 0.09, 0.18, 0.27].forEach((w, i) => {
+      this._tone({ freq: 740 + i * 60, dur: 0.07, type: 'triangle', gain: 0.04, when: w, attack: 0.003, send: 0.28, pan: -0.2 + i * 0.13 });
+    });
+    this._noise({ dur: 0.55, gain: 0.014, freq: 4200, q: 1.8, type: 'bandpass', when: 0.02, attack: 0.1, send: 0.3 });
+    this._bell(987.77, { when: 0.38, gain: 0.058, dur: 1.05, send: 0.48, pan: 0.08 });
+  }
+
+  /** S17f: AI gate digest — gate latch, two calm notes and a low closing tone. */
+  _aiGateDigest() {
+    this._relay();
+    this._tone({ freq: 329.63, dur: 0.24, type: 'triangle', gain: 0.05, when: 0.08, attack: 0.006, send: 0.3, pan: -0.14 });
+    this._tone({ freq: 440, dur: 0.26, type: 'triangle', gain: 0.05, when: 0.2, attack: 0.006, send: 0.3, pan: 0.14 });
+    this._bell(523.25, { when: 0.34, gain: 0.06, dur: 1.15, send: 0.48 });
+    this._tone({ freq: 130.81, dur: 0.45, type: 'sine', gain: 0.045, when: 0.06, attack: 0.03, send: 0.15 });
+  }
+
   /** Backup arpeggio: four ascending FM/additive bells spread across the stereo field + pad. */
   _backupArpeggio() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -2021,6 +2055,18 @@ export class AudioEngine {
           break;
         case 'aiAudit':
           this._aiAudit();
+          break;
+        case 'aiPowerPlan':
+          this._aiPowerPlan();
+          break;
+        case 'aiRation':
+          this._aiRation();
+          break;
+        case 'aiPestScan':
+          this._aiPestScan();
+          break;
+        case 'aiGateDigest':
+          this._aiGateDigest();
           break;
         case 'fanfare':
           this._fanfare();

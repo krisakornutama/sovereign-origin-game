@@ -1309,6 +1309,11 @@ html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
 .ai-report-sug-name { font-size: 11.5px; font-weight: 600; color: var(--text); }
 .ai-report-sug-expr { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); overflow-wrap: anywhere; }
 .ai-report-actions { flex: 0 0 auto; margin-top: 0; }
+.ai-report-buff { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px dashed var(--line-strong); background: var(--panel-2); font-size: 10.5px; line-height: 1.4; }
+.ai-report-buff-lock { flex: 0 0 auto; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-dim); }
+.ai-report-buff-desc { min-width: 0; color: var(--text-faint); overflow-wrap: anywhere; }
+.queue-row.is-locked { opacity: 0.72; }
+.queue-row.is-locked .queue-ico { color: var(--text-faint); }
 .ai-report-auto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
 .ai-report-auto-label { font-size: 10.5px; line-height: 1.4; color: var(--text-dim); }
 .ai-report-auto .toggle { flex-shrink: 0; }

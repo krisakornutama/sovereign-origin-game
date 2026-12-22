@@ -2,6 +2,19 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S18b (ข้อเสนอ): CAM-01 VISION ASSIST — เอกสารออกแบบ ยังไม่เริ่มโค้ด
+
+**คำขอเจ้าของ:** "ลองออกแบบระบบวิเคราะห์ภาพจากกล้อง … คลิกที่กล้องแล้วมีกรอบสี่เหลี่ยมล้อมตัวละครหรือสิ่งของ พร้อมบอกว่าเป็นอะไรและมีอะไรให้ทำได้บ้าง โดยใช้ Canvas 2D ล้วนและไม่ทำให้สมดุลเกมเสีย"
+
+**ทำอะไร:**
+- `docs/CAMERA_VISION_DESIGN.md` ใหม่ (เอกสารออกแบบอย่างเดียว): flow คลิก Canvas → เลือกเป้า/กรอบ/ป้าย/คำอธิบาย/ปุ่ม; catalog เป้า 5 คน (worker/passerby/visitor/observer/intruder) + 7 วัตถุ/สถานที่/เงาลึกลับ; กติกา hit-test และคณิตศาสตร์ `camProject/camUnproject` ให้ตรง transform ของ `drawCctv` (horizon 0.52h, span 0.48h); overlay/ปุ่มวาดใน Canvas 2D ล้วน; confidence จาก `camDetect` จริง; action v1 = ดูข้อมูล/ไปแท็บ FARM-ENERGY/ดูการ์ดตัดสินใจ/ปิด เท่านั้น (ไม่แก้ state, ไม่มี save field ใหม่, ไม่แตะ sim/balance); ข้อห้ามสปอยล์ intent/variant/night-egg; แผน unit `tests/cameraVision.test.mjs`, QA `qa:s18b`, check `[40]`, ไฟล์ที่ต้องแก้ และคำถาม 5 ข้อให้เจ้าของตัดสิน
+- **ไม่แตะ** `src/`, `tests/`, `scripts/`, `styles/`, `sw.js`, `package.json`, `SAVE_VERSION=1`, `scripts/balance-*.mjs` — งานรอบนี้เป็นการออกแบบ ยังไม่เริ่มโค้ด
+- หมายเหตุ project instructions ที่ส่งมา: repo นี้ไม่มี `GOALS.md`, `WORK-QUEUE.md`, `docs/DESIGN-BIBLE.md`, `src/core`, `npm run build` → ใช้ `QUEUE.md`, `STATUS.md`, `DEVLOG.md`, `AGENTS.md` เดิมของ repo และตรวจขอบเขตกับ `docs/S17_POLISH_PLAN.md`/`AGENTS.md`
+
+**หลักฐาน:** `git status` แสดงเฉพาะเอกสาร + DEVLOG/QUEUE/STATUS ที่อัปเดต; ไม่มีการเปลี่ยนโค้ด/เทสต์ จึงไม่มีผล npm test/check/sim ใหม่ (หลักฐานล่าสุดยังเป็นของ S18a: test 320/320, check 706/706, qa:s18a 19/19, sim/sim:s16 เลขเดิม)
+
+**สถานะ:** รอเจ้าของอนุมัติข้อ 1–5 ในเอกสารก่อนเริ่ม S18b-1; ยังไม่ได้เขียน `src/cameraVision.js` หรือ overlay ใด ๆ
+
 ## 2026-12-22 — S18a: KNOCK DECISION popup (front-door image + explanation + choices, pauses time)
 
 **คำขอเจ้าของ:** "เพิ่มปุ่มให้โผล่ขึ้นมาสำหรับตัดสินใจตอนคนมาเคาะหน้าบ้าน … ให้การตัดสินใจเด้งขึ้นมาพร้อมภาพ และคำอธิบาย" — ทำป๊อปอัปเหตุการณ์คนเคาะประตูเท่านั้น; ข้อเสนอระบบวิเคราะห์ภาพด้วย AI (คลิกที่กล้องแล้วกรอบสี่เหลี่ยมวิเคราะห์สิ่งของ/ตัวละคร) และคำถามเรื่องหน้า CYBER เป็นการพูดคุย/ระดมความคิด ยังไม่แก้โค้ดส่วนนั้น

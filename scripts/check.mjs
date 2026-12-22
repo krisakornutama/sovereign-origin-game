@@ -201,6 +201,9 @@ const REQUIRED = [
   'scripts/qa/run-s17c.mjs',
   'tests/s17d.test.mjs',
   'scripts/qa/run-s17d.mjs',
+  'src/ui/aiReport.js',
+  'tests/s17e.test.mjs',
+  'scripts/qa/run-s17e.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1298,6 +1301,37 @@ console.log('\n[36] Automation preset library — rule presets via normalizeCust
   ok(/\.rule-presets \{/.test(c17) && /\.rule-presets\[hidden\] \{ display: none; \}/.test(c17) && /\.rule-actions \{/.test(c17) && /\.preset-row \{/.test(c17), 'components.css: preset panel + two-button rule actions row (panel scrolls internally, hidden respected)');
   ok(JSON.parse(read('package.json')).scripts['qa:s17d'] === 'node scripts/qa/run-s17d.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17d.mjs')) && /preset-row/.test(q17) && /1280, 800/.test(q17) && /presetId/.test(q17) && /SLOTS|rule\.presets\.full/.test(q17), 'qa:s17d adds presets through the panel, checks persistence/toggle/delete/slots-full and 1280/1440 layouts');
   ok(!/preset/i.test(read('scripts/balance-sim.mjs')) && /export const RULE_PRESETS/.test(r17), 'S17d leaves the canonical sim untouched (presets are opt-in; nothing auto-added to the default rules)');
+}
+
+// ── S17e: AI REPORT modal (single layer, pauses time, canvas + narrative + cues) ──
+console.log('\n[37] AI REPORT card — single-layer modal, paused time, canvas visual, narrative, per-job cues (S17e)');
+{
+  const ai17 = read('src/ai.js');
+  const ui17 = read('src/ui/aiReport.js');
+  const aiUi17 = read('src/ui/ai.js');
+  const m17 = read('src/main.js');
+  const sh17 = read('src/ui/shell.js');
+  const au17 = read('src/audio.js');
+  const st17 = read('src/state.js');
+  const i17 = read('src/i18n.js');
+  const c17 = read('styles/components.css');
+  const sw17 = read('sw.js');
+  const q17 = read('scripts/qa/run-s17e.mjs');
+  ok(/export const AI_REPORT_JOBS = \['forecast', 'diagnose', 'ruleSuggest', 'audit'\];/.test(ai17) && /export const AI_REPORT_CUES = \{ forecast: 'aiForecast', diagnose: 'aiDiagnose', ruleSuggest: 'aiRuleSuggest', audit: 'aiAudit' \};/.test(ai17) && /export function aiReportKey\(state\)/.test(ai17) && /export function isAiReportSeen\(state, key\)/.test(ai17) && /export function markAiReportSeen\(state, key\)/.test(ai17) && /export function aiReportNarrative\(state, seed, jobId\)/.test(ai17) && /reportSeen: null,/.test(ai17), 'src/ai.js: report identity (jobId:clock), seen helpers, pure narrative fn, reportSeen in defaultAiState');
+  ok(/export function createAiReport\(modalRoot\)/.test(ui17) && /getContext\('2d'\)/.test(ui17) && /data-action="ai-report-close"/.test(ui17) && /data-action="ai-report-goto"/.test(ui17) && /data-action="ai-add-suggestion"/.test(ui17) && /addEventListener\('keydown', keyHandler, true\)/.test(ui17) && /e\.key !== 'Tab'/.test(ui17) && /reduceMotion/.test(ui17) && /function drawForecast/.test(ui17) && /function drawDiagnose/.test(ui17) && /function drawRuleSuggest/.test(ui17) && /function drawAudit/.test(ui17), 'src/ui/aiReport.js: single card in #modal-root, Canvas 2D visual per job, focus trap (Esc left to main), reduce-motion static frame, suggestion ADD');
+  ok(/let modalKind = null;/.test(m17) && /modalKind = 'aiReport';/.test(m17) && /function canAutoOpenAiReport\(\)/.test(m17) && /function openAiReportNow\(\)/.test(m17) && /let pendingAiReport = null;/.test(m17) && /AI_REPORT_CUES\[jid\]/.test(m17) && /markAiReportSeen\(state, key\);/.test(m17) && /else if \(modalKind === 'aiReport'\)/.test(m17) && /case 'ai-open-report':/.test(m17) && /case 'ai-report-close':/.test(m17) && /case 'ai-report-goto':/.test(m17) && /case 'toggle-ai-report-auto':/.test(m17), 'main.js: modalKind aiReport pauses the loop, auto-open only when playing/visible/no crisis/no other modal, deferred pending flush in loop, Esc/backdrop/button close, goto tab');
+  ok(/function crisisNeedsDecision\(\)/.test(m17) && /state\.settings\.aiReportAuto/.test(m17) && /document\.visibilityState === 'visible'/.test(m17) && /!crisisNeedsDecision\(\)/.test(m17) && /if \(!state\.settings\.aiReportAuto \|\| !pKey \|\| pKey !== pendingAiReport\) pendingAiReport = null;/.test(m17) && /aiReport\.close\(\);\n      modalKind = null;/.test(m17), 'auto-open rules: toggle + playing + visible + no crisis + no other modal; speed untouched so closing resumes the same speed; pending never persisted');
+  ok(/data-action="ai-open-report"/.test(aiUi17) && /data-action="toggle-ai-report-auto"/.test(aiUi17) && /data-b="reportAuto"/.test(aiUi17) && /isAiReportSeen\(state, rk\)/.test(aiUi17) && /ai-open-report/.test(q17), 'ui/ai.js: REPORT READY row (fresh vs seen) + AUTO-OPEN toggle in AI NODE CONTROL');
+  ok(/import \{ aiReportKey, isAiReportSeen \} from '\.\.\/ai\.js';/.test(sh17) && /const reportKey = aiReportKey\(state\);/.test(sh17) && /if \(reportKey && !isAiReportSeen\(state, reportKey\)\) b\.ai = 'warn';/.test(sh17), 'shell.js: an unseen AI report lights the AI rail dot like an alert badge');
+  ok(/_aiForecast\(\) \{/.test(au17) && /_aiDiagnose\(\) \{/.test(au17) && /_aiRuleSuggest\(\) \{/.test(au17) && /_aiAudit\(\) \{/.test(au17) && /case 'aiForecast':/.test(au17) && /case 'aiAudit':/.test(au17) && /export const MOODED_SFX = \['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare'\];/.test(au17), 'audio.js: four synthesised per-job cues; MOODED_SFX / pure helpers untouched');
+  ok(/aiReportAuto: true,/.test(st17) && /if \(typeof raw\.settings\.aiReportAuto !== 'boolean'\) raw\.settings\.aiReportAuto = true;/.test(st17) && /if \(typeof raw\.ai\.reportSeen !== 'string'\) raw\.ai\.reportSeen = null;/.test(st17) && /export const SAVE_VERSION = 1;/.test(st17), 'state.js: settings.aiReportAuto defaults ON, ai.reportSeen hydrates to null on old saves, SAVE_VERSION stays 1');
+  for (const k of ['ai.report.kicker', 'ai.report.analysis', 'ai.report.ready', 'ai.report.auto', 'ai.report.meta', 'ai.report.close', 'ai.report.forecast.l1', 'ai.report.diag.l1', 'ai.report.diag.l3', 'ai.report.suggest.l1', 'ai.report.audit.l1', 'ai.report.canvas.forecast']) {
+    ok(new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i17), `i18n: ${k} has TH + EN`);
+  }
+  ok(/\.modal\.ai-report \{/.test(c17) && /\.ai-report-canvas \{/.test(c17) && /\.ai-report-analysis li \{/.test(c17) && /\.ai-res-row\.is-report\.is-fresh/.test(c17) && /\.ai-report-auto \{/.test(c17), 'components.css: AI REPORT modal, canvas wrap, analysis list, fresh report row, auto toggle row');
+  ok(/'\.\/src\/ui\/aiReport\.js'/.test(sw17) && /AI REPORT modal/.test(read('AGENTS.md')), 'sw.js PRECACHE lists ui/aiReport.js; AGENTS.md documents the AI REPORT modal exception');
+  ok(JSON.parse(read('package.json')).scripts['qa:s17e'] === 'node scripts/qa/run-s17e.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17e.mjs')) && /getImageData/.test(q17) && /crisis-choice/.test(q17) && /aiReportNarrative/.test(q17) && /reduceMotion/.test(q17) && /1280, 800/.test(q17) && /1920, 1080/.test(q17), 'qa:s17e drives real jobs, checks paused time, canvas pixels, crisis defer/flush, toggle, reload no-replay, reduce motion, 1280/1440/1920');
+  ok(!/aiReport|reportSeen/.test(read('scripts/balance-sim.mjs')), 'S17e leaves the canonical sim untouched (report card + pause are UI/flow only)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

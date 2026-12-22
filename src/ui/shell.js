@@ -7,6 +7,7 @@ import { computeRunway } from '../simulation.js';
 import { isAlertActive } from '../alerts.js';
 import { icon, weatherIcon, esc, statusClass } from './dom.js';
 import { animateNumber } from './motion.js';
+import { aiReportKey, isAiReportSeen } from '../ai.js';
 
 export const TABS = [
   { id: 'command', icon: 'command', key: 'tab.command' },
@@ -58,6 +59,9 @@ export function computeBadges(state) {
 
   if (isAlertActive(state, 'BURNOUT_RISK') || activePrefix(state, 'BACKUP_FAIL:') || activePrefix(state, 'DRILL_FAIL:')) b.life = 'warn';
   if (activePrefix(state, 'RULE:rule-01')) b.ai = 'warn';
+  // S17e: an unseen AI report also lights the AI rail dot (same badge as an alert dot).
+  const reportKey = aiReportKey(state);
+  if (reportKey && !isAiReportSeen(state, reportKey)) b.ai = 'warn';
 
   const crit = Object.values(b).includes('crit');
   const warn = Object.values(b).includes('warn');

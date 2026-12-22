@@ -1669,6 +1669,42 @@ export class AudioEngine {
     this._tone({ freq: 329.63, dur: 0.3, type: 'sine', gain: 0.045, attack: 0.008, send: 0.15 });
   }
 
+  /** S17e: AI forecast report — airy four-note rise with a soft wind sweep. */
+  _aiForecast() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this._bell(f, { when: i * 0.085, gain: i === 3 ? 0.07 : 0.055, dur: i === 3 ? 1.3 : 0.9, send: 0.5, pan: -0.24 + i * 0.16 });
+    });
+    this._noise({ dur: 0.9, gain: 0.022, freq: 2400, q: 0.7, type: 'bandpass', when: 0.02, attack: 0.18, send: 0.4 });
+    this._tone({ freq: 261.63, dur: 0.8, type: 'sine', gain: 0.045, attack: 0.05, send: 0.25 });
+  }
+
+  /** S17e: AI diagnose report — scanning pulse and soft tick pair. */
+  _aiDiagnose() {
+    this._tone({ freq: 440, dur: 0.16, type: 'sine', gain: 0.055, attack: 0.006, send: 0.3, pan: -0.1 });
+    this._tone({ freq: 554.37, dur: 0.18, type: 'triangle', gain: 0.05, when: 0.13, attack: 0.006, send: 0.3, pan: 0.12 });
+    this._bell(880, { when: 0.27, gain: 0.06, dur: 1.0, send: 0.45, pan: 0.05 });
+    this._noise({ dur: 0.5, gain: 0.016, freq: 3200, q: 1.4, type: 'bandpass', when: 0.05, attack: 0.08, send: 0.3 });
+  }
+
+  /** S17e: AI rule suggestion — relay click then an ascending plucked triad. */
+  _aiRuleSuggest() {
+    this._relay();
+    [587.33, 739.99, 880].forEach((f, i) => {
+      this._pluck(f, { gain: 0.05, dur: 0.3, cutoff: 3800, cutoffTo: 900, q: 1.1, send: 0.4, when: 0.05 + i * 0.1, pan: -0.18 + i * 0.18 });
+    });
+    this._bell(1174.66, { when: 0.36, gain: 0.055, dur: 1.1, send: 0.5, pan: 0.1 });
+    this._tone({ freq: 146.83, dur: 0.45, type: 'sine', gain: 0.045, when: 0.05, attack: 0.02, send: 0.15 });
+  }
+
+  /** S17e: AI audit report — low thud, settling ticks and a soft closing bell. */
+  _aiAudit() {
+    this._tone({ freq: 98, dur: 0.32, type: 'sine', gain: 0.06, attack: 0.006, slideTo: 74, send: 0.15 });
+    this._tone({ freq: 659.25, dur: 0.12, type: 'triangle', gain: 0.045, when: 0.08, attack: 0.004, send: 0.3, pan: -0.14 });
+    this._tone({ freq: 554.37, dur: 0.12, type: 'triangle', gain: 0.045, when: 0.2, attack: 0.004, send: 0.3 });
+    this._bell(440, { when: 0.32, gain: 0.06, dur: 1.1, send: 0.45, pan: 0.12 });
+    this._noise({ dur: 0.35, gain: 0.014, freq: 1600, q: 0.9, type: 'lowpass', when: 0.02, attack: 0.03, send: 0.25 });
+  }
+
   /** Backup arpeggio: four ascending FM/additive bells spread across the stereo field + pad. */
   _backupArpeggio() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -1973,6 +2009,18 @@ export class AudioEngine {
           break;
         case 'jobDone':
           this._jobDone();
+          break;
+        case 'aiForecast':
+          this._aiForecast();
+          break;
+        case 'aiDiagnose':
+          this._aiDiagnose();
+          break;
+        case 'aiRuleSuggest':
+          this._aiRuleSuggest();
+          break;
+        case 'aiAudit':
+          this._aiAudit();
           break;
         case 'fanfare':
           this._fanfare();

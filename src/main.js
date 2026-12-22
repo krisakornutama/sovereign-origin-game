@@ -23,7 +23,8 @@ import {
 } from './simulation.js';
 import { addRule, addPresetRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
-import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
+import { queueAiJob, cancelAiJob, suggestionToRule, aiReportKey, isAiReportSeen, markAiReportSeen, AI_REPORT_CUES, AI_REPORT_JOBS } from './ai.js';
+import { createAiReport } from './ui/aiReport.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
 import { homeChoose } from './homeEvents.js';
@@ -136,7 +137,10 @@ const SOUND_TESTS = {
 };
 let moodFxTimer = 0;
 let lastCamKey = '';
-let modalKind = null; // 'end' | 'confirm' | null — the end-of-run modal cannot be dismissed without a choice
+let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | null — end/confirm cannot be dismissed without a choice
+// S17e: single-layer AI REPORT modal controller + deferred auto-open key (crisis / hidden tab only; never persisted)
+const aiReport = createAiReport(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+let pendingAiReport = null;
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
 const gamepadNav = createGamepadNav(); // standard gamepad → UI actions, polled once per frame
@@ -168,6 +172,44 @@ function openConfirm({ titleKey, descKey, confirmLabelKey, confirmAction, confir
       { label: t(confirmLabelKey), action: 'confirm-pending', kind: 'btn-primary' },
     ],
   });
+}
+
+// ── S17e: AI REPORT modal flow ────────────────────────────────────────────────
+function crisisNeedsDecision() {
+  return !!(state && state.crisis && state.crisis.active);
+}
+
+/** Auto-open rules (owner decision 2026-12-22): playing, visible, no other modal, no active crisis, toggle on. */
+function canAutoOpenAiReport() {
+  return !!(
+    state &&
+    state.settings &&
+    state.settings.aiReportAuto &&
+    state.status === 'playing' &&
+    !crisisNeedsDecision() &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    !(shell && shell.isModalOpen()) &&
+    !modalKind &&
+    !titleVisible()
+  );
+}
+
+/** Open the report for the last finished job: marks it seen, pauses time via modalKind, saves. */
+function openAiReportNow() {
+  if (!state || !aiReport || !shell) return false;
+  const key = aiReportKey(state);
+  const jobId = state.ai && state.ai.lastJob ? state.ai.lastJob.jobId : null;
+  if (!key || !jobId || !AI_REPORT_JOBS.includes(jobId)) return false;
+  if (aiReport.isOpen()) return false; // single layer: never stack a second report
+  const ok = aiReport.open(state, seed, jobId);
+  if (!ok) return false;
+  markAiReportSeen(state, key);
+  pendingAiReport = null;
+  modalKind = 'aiReport';
+  dirty = true;
+  saveNow();
+  return true;
 }
 
 // ── persistence ────────────────────────────────────────────────────────────────
@@ -545,7 +587,16 @@ function processEvents(events) {
         else if (key.startsWith('CRISIS:perimeter_breach')) audio.play('intrusionSiren'); // S15b: someone at the fence
         else if (key.startsWith('CRISIS:')) audio.play(sev === 'critical' ? 'siren' : 'warn');
         else if (key.startsWith('FREEZER_CRIT')) audio.play('freezerSiren');
-        else if (key.startsWith('AI_JOB')) audio.play('jobDone');
+        else if (key.startsWith('AI_JOB')) {
+          // S17e: per-job report cue (jobDone stays the fallback), then auto-open the report card or defer it.
+          const jid = ev.alert && ev.alert.titleParams ? ev.alert.titleParams.job : null;
+          audio.play((jid && AI_REPORT_CUES[jid]) || 'jobDone');
+          const rKey = aiReportKey(state);
+          if (rKey && !isAiReportSeen(state, rKey)) {
+            if (canAutoOpenAiReport()) openAiReportNow();
+            else pendingAiReport = rKey;
+          }
+        }
         else if (sev === 'critical') {
           const now = performance.now();
           if (now - lastCritSound > 1500) {
@@ -1285,6 +1336,19 @@ const actions = {
     sug.remove();
     if (shell) shell.toast(t('toast.ai_suggestion_added'), 'info');
     audio.play('relay');
+    if (modalKind === 'aiReport' && aiReport.isOpen()) aiReport.redraw(state, seed); // S17e: report card stays in sync
+    saveNow();
+  },
+  openAiReport() {
+    if (modalKind) return;
+    audio.play('click');
+    openAiReportNow();
+  },
+  toggleAiReportAuto() {
+    state.settings.aiReportAuto = !state.settings.aiReportAuto;
+    if (!state.settings.aiReportAuto) pendingAiReport = null;
+    audio.play('click');
+    dirty = true;
     saveNow();
   },
   harvest(id) {
@@ -1672,6 +1736,13 @@ const actions = {
     } else if (modalKind === 'end') {
       // Backdrop / Esc must not leave a finished run without any way to start over.
       return;
+    } else if (modalKind === 'aiReport') {
+      // S17e: close the report; game time resumes at the same speed (speed was never changed).
+      aiReport.close();
+      modalKind = null;
+      audio.play('click');
+      dirty = true;
+      saveNow();
     } else {
       shell.closeModal();
       modalKind = null;
@@ -1753,6 +1824,19 @@ function dispatchClick(action, el) {
       break;
     case 'delete-rule':
       actions.deleteRule(el.dataset.id);
+      break;
+    case 'ai-open-report':
+      actions.openAiReport();
+      break;
+    case 'toggle-ai-report-auto':
+      actions.toggleAiReportAuto();
+      break;
+    case 'ai-report-close':
+      actions.closeModal();
+      break;
+    case 'ai-report-goto':
+      actions.closeModal();
+      if (el.dataset.tab) actions.setTab(el.dataset.tab);
       break;
     case 'ai-run-job':
       actions.aiRunJob(el.dataset.id);
@@ -2086,6 +2170,13 @@ function loop(now) {
     if (steps > 0) dirty = true;
   } else {
     acc = 0;
+  }
+
+  // S17e: flush a deferred AI report auto-open (waits for crisis / hidden tab / another modal to clear).
+  if (pendingAiReport) {
+    const pKey = aiReportKey(state);
+    if (!state.settings.aiReportAuto || !pKey || pKey !== pendingAiReport) pendingAiReport = null;
+    else if (canAutoOpenAiReport()) openAiReportNow();
   }
 
   if (dirty) {

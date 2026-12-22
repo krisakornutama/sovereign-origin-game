@@ -4,6 +4,8 @@
 
 import { pushActivity, pushAlert } from './alerts.js';
 import { clamp, mix32, round } from './util.js';
+import { t, getLang, plotName } from './i18n.js';
+import { ruleCapacity } from './rules.js';
 
 export const AI_JOBS = [
   {
@@ -80,6 +82,7 @@ export function defaultAiState(tier) {
     active: null,
     results: { forecast: null, diagnosis: [], suggestions: [], audit: null },
     lastJob: null,
+    reportSeen: null, // S17e: `${jobId}:${clock}` of the last report the player has already seen (no replay after reload)
   };
 }
 
@@ -370,6 +373,89 @@ export function aiJobProgress(state) {
 /** Deterministic tiny jitter helper for UI that needs stable ids (kept for tests). */
 export function aiJobHash(state, jobId) {
   return mix32(state.meta?.worldSeed >>> 0 || 0, (state.clockMin | 0) ^ (jobId ? jobId.length : 0));
+}
+
+// ── S17e: AI report card helpers (pure, Node-testable) ────────────────────────
+export const AI_REPORT_JOBS = ['forecast', 'diagnose', 'ruleSuggest', 'audit'];
+export const AI_REPORT_CUES = { forecast: 'aiForecast', diagnose: 'aiDiagnose', ruleSuggest: 'aiRuleSuggest', audit: 'aiAudit' };
+
+/** Identity of the report for the last finished job: `<jobId>:<clock>`; null when there is none. */
+export function aiReportKey(state) {
+  const lj = state && state.ai && state.ai.lastJob;
+  if (!lj || !lj.jobId || lj.status !== 'done' || !Number.isFinite(lj.clock)) return null;
+  if (!AI_REPORT_JOBS.includes(lj.jobId)) return null;
+  return `${lj.jobId}:${lj.clock}`;
+}
+
+export function isAiReportSeen(state, key) {
+  return !!(state && state.ai && key && state.ai.reportSeen === key);
+}
+
+export function markAiReportSeen(state, key) {
+  if (state && state.ai) state.ai.reportSeen = key || null;
+}
+
+function repNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : '–';
+}
+
+/**
+ * S17e: plain-language narrative for the report card. Every number comes from the live state/result
+ * of the job; the text never claims an effect the simulation does not apply (jobs read, they don't act).
+ * Returns null for an unknown job id.
+ */
+export function aiReportNarrative(state, seed, jobId) {
+  const job = getAiJob(jobId);
+  if (!job || !AI_REPORT_JOBS.includes(jobId)) return null;
+  const ai = (state && state.ai) || {};
+  const res = ai.results || {};
+  const tier = tierFor(seed, ai.tier);
+  const acc = Math.round(clamp((tier ? tier.gameAccuracy : 0.86) + job.accDelta, 0, 1) * 100);
+  const lines = [];
+  const wLabel = (w) => (w ? t(`weather.${w}`) : '–');
+
+  if (jobId === 'forecast') {
+    const f = res.forecast || {};
+    lines.push(t('ai.report.forecast.l1', { day: f.day ?? '–', weather: wLabel(f.weather), hi: repNum(f.hiC), lo: repNum(f.loC), acc }));
+    const fc = state.forecast || [];
+    const next = [];
+    for (const d of fc) {
+      if (next.length >= 2) break;
+      if (f.day != null && d.day === f.day) continue;
+      next.push(`${t('ai.report.dayShort', { day: d.day })} ${wLabel(d.weather)} ${repNum(d.hiC)}°/${repNum(d.loC)}°`);
+    }
+    lines.push(next.length ? t('ai.report.forecast.l2', { days: next.join(' · ') }) : t('ai.report.forecast.l2none'));
+    const cur = state.weather || {};
+    lines.push(t('ai.report.forecast.l3', { t: repNum(cur.tempC), w: wLabel(cur.current) }));
+  } else if (jobId === 'diagnose') {
+    const plots = ((state.farm && state.farm.plots) || []).filter((p) => !p.dead && p.status !== 'fallow');
+    const dry = plots.filter((p) => p.moisture < 35).length;
+    const nut = plots.filter((p) => Math.min(p.n, p.p, p.k) < 20).length;
+    const hp = plots.filter((p) => p.health < 55).length;
+    const diag = Array.isArray(res.diagnosis) ? res.diagnosis : [];
+    lines.push(diag.length ? t('ai.report.diag.l1', { n: diag.length, total: plots.length }) : t('ai.report.diag.l1none', { total: plots.length }));
+    if (diag.length) {
+      const top = diag.slice(0, 3).map((p) => `${plotName(p.plotId, state)} ${(p.issues || []).map((i) => t(`ai.issue.${i}`)).join(', ')}`).join(' · ');
+      lines.push(t('ai.report.diag.l2', { list: top }));
+    }
+    lines.push(t('ai.report.diag.l3', { dry, nut, hp }));
+  } else if (jobId === 'ruleSuggest') {
+    const sug = Array.isArray(res.suggestions) ? res.suggestions : [];
+    const rules = state.rules || [];
+    lines.push(sug.length ? t('ai.report.suggest.l1', { n: sug.length, acc }) : t('ai.report.suggest.l1none'));
+    for (const s of sug.slice(0, 2)) {
+      const nm = s.name && typeof s.name === 'object' ? (getLang() === 'th' ? s.name.th : s.name.en) : String(s.name || '');
+      lines.push(t('ai.report.suggest.item', { name: nm }));
+    }
+    lines.push(t('ai.report.suggest.l3', { used: rules.length, cap: ruleCapacity(state) }));
+  } else if (jobId === 'audit') {
+    const a = res.audit || {};
+    lines.push(t('ai.report.audit.l1', { total: a.total ?? 0, acc }));
+    lines.push(t('ai.report.audit.l2', { crits: a.crits ?? 0, warns: a.warns ?? 0 }));
+    lines.push(t('ai.report.audit.l3', { suppressed: a.suppressed ?? 0 }));
+  }
+  return { jobId, nameKey: job.nameKey, icon: job.icon, tier: tier ? tier.label : '–', acc, xp: job.xp, lines };
 }
 
 export { round };

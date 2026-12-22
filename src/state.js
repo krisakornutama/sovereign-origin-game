@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   speed: 1,
   ruleEditorOpen: false,
   presetsOpen: false,
+  aiReportAuto: true,
   volume: 0.7,
   reduceMotion: false,
   warView: 'ops',
@@ -346,6 +347,7 @@ export function hydrateState(raw, seed) {
   if (!raw.alertState) raw.alertState = {};
   // Phase 3 AI node fields: queue cap, active job, results
   if (!raw.ai) raw.ai = {};
+  if (typeof raw.ai.reportSeen !== 'string') raw.ai.reportSeen = null; // S17e: old saves have no reportSeen
   if (!Array.isArray(raw.ai.queue)) raw.ai.queue = [];
   raw.ai.queue = raw.ai.queue.filter((q) => q && getAiJob(q.jobId)).slice(0, MAX_AI_QUEUE);
   if (raw.ai.active && !getAiJob(raw.ai.active.jobId)) raw.ai.active = null;
@@ -397,6 +399,7 @@ export function hydrateState(raw, seed) {
   if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
   if (typeof raw.settings.ruleEditorOpen !== 'boolean') raw.settings.ruleEditorOpen = false;
   if (typeof raw.settings.presetsOpen !== 'boolean') raw.settings.presetsOpen = false;
+  if (typeof raw.settings.aiReportAuto !== 'boolean') raw.settings.aiReportAuto = true;
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;

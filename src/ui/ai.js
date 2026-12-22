@@ -12,6 +12,8 @@ import {
   AI_RAM_DEVICE_GB,
   AI_VRAM_DEVICE_GB,
   MAX_AI_QUEUE,
+  aiReportKey,
+  isAiReportSeen,
 } from '../ai.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { esc } from './dom.js';
@@ -124,6 +126,10 @@ export function createAi(container, ctx) {
           </div>
           <button class="btn btn-cyan btn-sm btn-block" data-action="toggle-relay" data-key="AI_NODE">${t('ai.node.toggle')}</button>
           <div class="life-hint">${t('ai.node.hint')}</div>
+          <div class="ai-report-auto">
+            <span class="ai-report-auto-label">${esc(t('ai.report.auto'))}</span>
+            <button type="button" class="toggle" data-action="toggle-ai-report-auto" data-b="reportAuto" role="switch" aria-label="${esc(t('ai.report.auto'))}"></button>
+          </div>
           <div class="why-slot" data-b="whyAinode"></div>
         </div>
       </section>
@@ -152,6 +158,7 @@ export function createAi(container, ctx) {
     nodeState: $('[data-b="nodeState"]'),
     nodeRated: $('[data-b="nodeRated"]'),
     whyAinode: $('[data-b="whyAinode"]'),
+    reportAuto: $('[data-b="reportAuto"]'),
   };
   const tierBtns = {};
   for (const tier of tiers) tierBtns[tier.id] = $(`[data-b="tier-${tier.id}"]`);
@@ -264,10 +271,19 @@ export function createAi(container, ctx) {
     const res = (state.ai && state.ai.results) || {};
     const lj = state.ai && state.ai.lastJob;
     const ljSig = lj ? `${lj.jobId}:${lj.status}:${lj.clock}` : '';
-    const sig = `${getLang()}|${ljSig}|${JSON.stringify(res)}`;
+    const rk = aiReportKey(state);
+    const rkState = rk ? `${rk}:${isAiReportSeen(state, rk) ? 1 : 0}` : '';
+    const sig = `${getLang()}|${ljSig}|${rkState}|${JSON.stringify(res)}`;
     if (sig === lastResultsSig) return;
     lastResultsSig = sig;
     const lines = [];
+    // S17e: report row for the last finished job (opens the single-layer AI REPORT card, re-readable anytime)
+    if (rk && lj && lj.jobId) {
+      const jobName = t(`ai.queue.${lj.jobId}`);
+      lines.push(
+        `<div class="ai-res-row is-report${isAiReportSeen(state, rk) ? '' : ' is-fresh'}"><span>${esc(t('ai.report.ready', { job: jobName }))}</span><button type="button" class="btn btn-cyan btn-xs" data-action="ai-open-report">${esc(t('ai.report.open'))}</button></div>`
+      );
+    }
     if (res.forecast) {
       const f = res.forecast;
       const wLabel = f.weather ? t(`weather.${f.weather}`) : '–';
@@ -361,6 +377,11 @@ export function createAi(container, ctx) {
     refs.nodeState.className = `mini-value ${usage.running ? 'c-emerald' : 'c-amber'}`;
     refs.nodeState.style.fontSize = '14px';
     refs.nodeRated.textContent = `${tier.gamePowerW}W`;
+    if (refs.reportAuto) {
+      const auto = state.settings.aiReportAuto !== false;
+      refs.reportAuto.classList.toggle('is-on', auto);
+      refs.reportAuto.setAttribute('aria-checked', auto ? 'true' : 'false');
+    }
     renderWhy(refs.whyAinode, 'ainode', state, seed);
   }
 

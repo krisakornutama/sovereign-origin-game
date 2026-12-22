@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17e: AI report card (single-layer paused-time modal, canvas, narrative, cues)
+
+**คิวงาน:** S17e ตามแผน `docs/S17_POLISH_PLAN.md` §7 — การ์ดกลางจอใบเดียวหยุดเวลา แบบ Into the Dead: Our Darkest Days; auto-open + toggle; crisis/modal/แท็บซ่อน/reload → ป้าย `REPORT READY` ไม่ replay; Canvas จาก state จริง + คำอธิบาย + เสียงเฉพาะงาน
+
+**ทำอะไร:**
+- `src/ui/aiReport.js` (ใหม่): `createAiReport(modalRoot)` → `open(state, seed, jobId)` / `redraw(state, seed)` / `close()` / `isOpen()` / `getJobId()`; DOM `.modal-backdrop.ai-report-backdrop` → `.modal.ai-report[data-report]` (header kicker/ชื่อ/ไอคอน/ปุ่ม X, `.ai-report-meta` tier · แม่น % · วันเวลา · +XP, `<canvas>` 640×210 logical × dpr ≥ 2, `AI ANALYSIS` ul, แถว ADD ของ ruleSuggest, ปุ่ม goto + ปิด); views: forecast (กราฟ hi/lo 3 วัน + NOW), diagnose (แท่งความชื้น + เส้น 35 % + ชื่อแปลง + D/N/H), ruleSuggest (IF → THEN), audit (แถบตามระดับ); focus trap เฉพาะ Tab, reduce-motion = เฟรมนิ่ง
+- `src/ai.js`: `AI_REPORT_JOBS`, `AI_REPORT_CUES`, `aiReportKey` (`'<jobId>:<clock>'`), `isAiReportSeen`, `markAiReportSeen`, `aiReportNarrative(state, seed, jobId)` (TH/EN ผ่าน `t()`; diagnose ใช้ `plotName()`), `defaultAiState.reportSeen: null`; `completeJob` เก็บ `ai.lastJob` + alert `AI_JOB`
+- `src/state.js`: `DEFAULT_SETTINGS.aiReportAuto: true`; hydrate `raw.ai.reportSeen` (string|null) + `aiReportAuto` default true (ไม่ bump `SAVE_VERSION`)
+- `src/audio.js`: `_aiForecast`/`_aiDiagnose`/`_aiRuleSuggest`/`_aiAudit` + case ใน switch (ไม่แตะ `MOODED_SFX`)
+- `src/ui/ai.js`: แถวผลลัพธ์ `.ai-res-row.is-report` (ปุ่ม `ai-open-report`, `.is-fresh` = ยังไม่เห็น) + toggle `AUTO-OPEN AI REPORT` (`data-b="reportAuto"`)
+- `src/ui/shell.js`: `computeBadges` → จุด AI บน rail เมื่อมี report ยังไม่เห็น
+- `src/main.js`: `crisisNeedsDecision()`, `canAutoOpenAiReport()`, `openAiReportNow()` (mark seen, `modalKind='aiReport'`, `saveNow`); processEvents `AI_JOB` → cue `AI_REPORT_CUES[jid] || 'jobDone'` + auto-open หรือเก็บ `pendingAiReport` แล้ว flush เมื่อว่าง; actions `openAiReport` / `toggleAiReportAuto`; `closeModal()` branch `aiReport`; `aiAddSuggestion` → redraw; delegate `ai-open-report` / `toggle-ai-report-auto` / `ai-report-close` / `ai-report-goto`
+- `src/i18n.js`: `tIn(lang, key, params)` + `ai.report.*` ครบ TH/EN; `styles/components.css`: S17e block (`.modal.ai-report` `max-height: min(560px, calc(100vh - 80px))`, `.ai-report-*`, `body.has-ai-report`); `sw.js` PRECACHE + `./src/ui/aiReport.js`; `AGENTS.md` บรรทัดข้อยกเว้น **AI REPORT modal**; `tests/s17e.test.mjs` 5; `scripts/qa/run-s17e.mjs` (port 9383); `scripts/check.mjs` `[37]` + REQUIRED; `package.json` `qa:s17e`
+
+**หลักฐาน:**
+- `node --test tests/s17e.test.mjs` **5/5** · `npm test` **306/306** · `npm run check` **679/679** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+- `npm run qa:s17e` **29/29** (`errors: []`): forecast เด้งเอง 1 ใบ lines ตรง narrative, canvas opaque 2536 px hash ≠ 0, cue `aiForecast`, seen `forecast:6242`; เวลาหยุดจริง (topbar `DAY 05 08:02` เท่าเดิม 1.1 วิ @4×) และปิดแล้วเดินต่อที่ 4×; Esc / backdrop / X ปิด; เปิดซ้ำจากแถว REPORT ได้ใบเดียว; diagnose / ruleSuggest (ADD ในโมดัลเพิ่มกฎจริง 2→1) / audit ครบ; crisis active → ไม่เด้ง + `REPORT READY` + rail dot, แก้ crisis แล้วเด้งครั้งเดียว; toggle ปิด → ไม่เด้ง; reload ไม่ replay; save เก่า hydrate `reportSeen: null` + auto on; reduce-motion hash คงที่; 1280×800 / 1440×900 / 1920×1080 ไม่ล้น; `errors: []`
+- ภาพ `.qa/s17e-1440-*.png` (forecast, diagnose, rulesuggest, audit, forecast-reduce, report-ready), `.qa/s17e-1280-forecast.png`, `.qa/s17e-1920-forecast.png` ตรวจด้วยตา: เจอ 2 จุดแล้วแก้ — (1) diagnose ป้ายแกนล่างเป็น uuid ของแปลงทับกัน → ใช้ `plotName(p.id, state)` (Thai/EN display name) ทั้งกราฟและ `ai.report.diag.l2` → ภาพใหม่สะอาด; (2) ruleSuggest บรรทัดวิเคราะห์ที่ 4 ถูกตัดในกล่องเลื่อน → เพิ่ม `max-height` ของ `.modal.ai-report` เป็น `min(560px, calc(100vh - 80px))` → เห็นครบ 4 บรรทัด
+
+**ปัญหาที่พบ:** (1) QA รอบแรกใช้ save ผิดวัดเวลาหลังปิด (`getSave()` ยังไม่ถูก autosave) → เปลี่ยนไปวัด topbar clock; (2) `jobSave(job, extra)` รับ `extra` เป็นฟังก์ชันแต่ใช้ `Object.assign` → crisis ใน test ไม่ถูกใส่; แก้ให้เรียกฟังก์ชัน; (3) `modalInfo()` early-return ตอนไม่มี modal ทำให้ field แท็บ/rail หาย → ย้าย field พวกนั้นขึ้นก่อน; (4) รอ `lastJob` ใน localStorage ตอน crisis active ไม่มีทางมาถึง (autosave ไม่ได้เขียนทุกวินาที) → รอจาก DOM `.ai-res-row.is-report.is-fresh` แทน; (5) ภาพ diagnose ชี้ว่า plot id เป็น uuid ไม่ใช่ `plot-01` ตามที่สันนิษฐาน
+
+**ต่อไป:** S17f — AI job variety +4 (`powerPlan`, `ration`, `pestScan`, `gateDigest`; `AI_BUFFS_ENABLED = false` + `applyAiJobBuff`; VRAM ≤ 0.4 GB; sim ต้องไม่ขยับ)
+
 ## 2026-12-22 — S17d: Automation preset library (9 presets, shared slots, in-card panel)
 
 **คิวงาน:** S17d ตามแผน `docs/S17_POLISH_PLAN.md` §6 — คลังกฎพร้อมใช้ที่ผ่าน `normalizeCustomSpec` เดิม ใช้ช่อง capacity ร่วม (มติเจ้าของ 2026-12-22) ไม่มี semantics ใหม่ในเอนจิน

@@ -1282,3 +1282,37 @@ html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
 .preset-name { font-size: 11.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
 .preset-desc { font-size: 9.5px; color: var(--text-dim); line-height: 1.4; margin: 1px 0 2px; }
 .preset-status, .preset-add { flex-shrink: 0; }
+
+/* ── S17e: AI REPORT modal (single layer, pauses time) ──
+   One card in #modal-root: header, canvas visual, analysis list, optional suggestion rows, actions.
+   Fits 720×520 max; at 1280×800 the modal shrinks and scrolls internally; the page never scrolls. */
+.modal.ai-report { width: min(720px, 94vw); max-height: min(560px, calc(100vh - 80px)); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; border-top: 2px solid var(--cyan); }
+.ai-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
+.ai-report-head-main { min-width: 0; }
+.ai-report-kicker { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--cyan-2); }
+.ai-report-title { margin-top: 3px; display: flex; align-items: center; gap: 7px; font-size: 19px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.ai-report-ico svg { width: 18px; height: 18px; color: var(--cyan-2); }
+.ai-report-meta { margin-top: 3px; font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
+.ai-report-x { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--panel-2); color: var(--text-dim); cursor: pointer; }
+.ai-report-x:hover { color: var(--text); border-color: var(--cyan); }
+.ai-report-x svg { width: 14px; height: 14px; }
+.ai-report-canvas-wrap { flex: 0 0 auto; border: 1px solid var(--line-soft); background: #06101f; overflow: hidden; }
+.ai-report-canvas { display: block; width: 100%; height: 196px; }
+.ai-report-analysis { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ai-report-k { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-faint); margin-bottom: 3px; }
+.ai-report-analysis ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.ai-report-analysis li { font-size: 12px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.ai-report-analysis li::marker { color: var(--cyan-2); }
+.ai-report-sug { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; max-height: 92px; overflow-y: auto; }
+.ai-report-sug-row { display: flex; align-items: center; gap: 8px; padding: 5px 7px; border: 1px solid var(--line-soft); background: var(--panel-2); }
+.ai-report-sug-main { flex: 1 1 auto; min-width: 0; }
+.ai-report-sug-name { font-size: 11.5px; font-weight: 600; color: var(--text); }
+.ai-report-sug-expr { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.ai-report-actions { flex: 0 0 auto; margin-top: 0; }
+.ai-report-auto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.ai-report-auto-label { font-size: 10.5px; line-height: 1.4; color: var(--text-dim); }
+.ai-report-auto .toggle { flex-shrink: 0; }
+.ai-res-row.is-report { border-left-color: var(--cyan); }
+.ai-res-row.is-report.is-fresh { background: rgba(56, 212, 255, 0.09); }
+.ai-res-row.is-report.is-fresh .btn { box-shadow: 0 0 0 1px var(--cyan-2), 0 0 10px rgba(56, 212, 255, 0.35); }
+body.has-ai-report { overflow: hidden; }

@@ -11,6 +11,7 @@ import {
   AI_JOBS,
   AI_RAM_DEVICE_GB,
   AI_VRAM_DEVICE_GB,
+  MAX_AI_QUEUE,
 } from '../ai.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { esc } from './dom.js';
@@ -67,7 +68,7 @@ export function createAi(container, ctx) {
             <div class="card-title">${t('ai.queue.title')}</div>
             <div class="card-sub">${t('ai.queue.sub')}</div>
           </div>
-          <div class="card-tools"><span class="chip is-steel" data-b="queueChip">0/4</span></div>
+          <div class="card-tools"><span class="chip is-steel" data-b="queueChip">0/${MAX_AI_QUEUE + 1}</span></div>
         </div>
         <div class="card-body">
           <div class="ai-gauges">
@@ -93,7 +94,7 @@ export function createAi(container, ctx) {
         </div>
       </section>
 
-      <section class="card">
+      <section class="card ai-node-card">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('ai.node.title')}</div>
@@ -167,7 +168,7 @@ export function createAi(container, ctx) {
     lastQueueSig = sig;
 
     const total = (ai.active ? 1 : 0) + ai.queue.length;
-    refs.queueChip.textContent = `${total}/4`;
+    refs.queueChip.textContent = `${total}/${MAX_AI_QUEUE + 1}`;
 
     refs.queueList.innerHTML = AI_JOBS.map((j) => {
       const w = Math.round(tier.gamePowerW * j.wFactor);

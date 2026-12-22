@@ -736,11 +736,13 @@
 .queue-active-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); white-space: nowrap; }
 .queue-active-meta .btn { padding: 0 5px; min-height: 16px; height: 18px; font-size: 8px; }
 .ai-queue-card .card-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-/* S15a: the queue rows yield space first (they scroll), so the payoff banner and
-   LATEST RESULTS never collapse to a sliver on 1280×800. */
-.ai-queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* S15a/S17a: the queue rows yield space first (they scroll inside their own list), so the
+   payoff banner and LATEST RESULTS never collide with rows or collapse to a sliver. */
+.ai-queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ai-queue-list .queue-row { flex: 0 0 auto; }
 .ai-payoff { flex: 0 0 auto; }
-.ai-results { flex: 0 0 auto; max-height: 132px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; }
+.ai-results { flex: 0 0 auto; max-height: clamp(132px, 24vh, 210px); margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ai-results > * { flex: 0 0 auto; }
 .ai-res-title { font-family: var(--font-mono); font-size: 9.5px; line-height: 1.4; font-weight: 700; letter-spacing: 0.08em; color: var(--text-faint); }
 .ai-res-empty { font-size: 10.5px; line-height: 1.45; color: var(--text-faint); }
 .ai-res-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; line-height: 1.5; padding: 4px 6px; border-radius: 0; background: var(--panel-2); border-left: 2px solid var(--line-strong); }
@@ -778,6 +780,8 @@
 .ai-payoff-s { font-size: 10px; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
 .ai-payoff .btn { flex-shrink: 0; white-space: nowrap; }
 .ai-payoff.is-fresh { animation: payoff-in 0.45s ease-out; }
+/* S17a: reduce motion turns the payoff entrance off (the banner still appears, just without motion). */
+html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 @keyframes payoff-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }

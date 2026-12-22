@@ -317,17 +317,22 @@
   min-height: 0;
 }
 
-/* AI tab grid */
+/* AI tab grid — S17a: left column = LOCAL AI MODEL TIERS + AI NODE CONTROL,
+   right column = AI JOB QUEUE only (full height). `.ai-right` is layout-transparent
+   (display: contents) so the queue card and node card place directly in this grid. */
 .tab[data-tab='ai'] {
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'tiers queue'
+    'node queue';
   gap: 12px;
 }
-.ai-right {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 12px;
-  min-height: 0;
-}
+.tab[data-tab='ai'] > section:first-child { grid-area: tiers; }
+.ai-right { display: contents; }
+.ai-node-card { grid-area: node; }
+.ai-queue-card { grid-area: queue; }
+.ai-node-card .card-body { justify-content: space-between; gap: 10px; }
 
 /* LIFE & OPS tab grid: 6 cards = Wellbeing, Ops, Skills / AI Node, Settings, Achievements */
 .tab[data-tab='life'] {

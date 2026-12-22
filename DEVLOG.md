@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17a: AI tab layout repair (P0)
+
+**คิวงาน:** S17a ตามแผน `docs/S17_POLISH_PLAN.md` §3 (เจ้าของอนุมัติแนวทาง 2026-12-22) — ย้าย AI NODE CONTROL ไปคอลัมน์ซ้ายใต้ LOCAL AI MODEL TIERS, คอลัมน์ขวาเหลือ AI JOB QUEUE ใบเดียวเต็มความสูง, ล็อก overflow, chip คิวคิดจาก `MAX_AI_QUEUE + 1`, QA pairwise overlap 3 ขนาดจอ
+
+**ทำอะไร:**
+- `styles/layout.css`: `#tab-ai` เป็น `grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr)`, `grid-template-rows: auto minmax(0, 1fr)`, `grid-template-areas: 'tiers queue' / 'node queue'`; tiers = `> section:first-child`, `.ai-right { display: contents }`, `.ai-node-card { grid-area: node }`, `.ai-queue-card { grid-area: queue }`, `.ai-node-card .card-body { justify-content: space-between; gap: 10px }`
+- `styles/components.css`: `.ai-queue-card .card-body` overflow hidden; `.ai-queue-list` scroll ในตัวเอง (`overscroll-behavior: contain`), `.queue-row` `flex: 0 0 auto`; `.ai-results` `max-height: clamp(132px, 24vh, 210px)` + scroll ในตัวเอง; payoff อยู่ใน flow; เพิ่ม `html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }`
+- `src/ui/ai.js`: import `MAX_AI_QUEUE` และ chip คิว = `${MAX_AI_QUEUE + 1}` ทั้ง markup เริ่มต้นและตอนอัปเดต (เตรียม S17f)
+- `scripts/qa/run-s17a.mjs` (`qa:s17a`, port 9379): วัด pairwise overlap ของ blocks (tiers/node/queue head/gauges/queue list/payoff/results) + page/tab scroll + ตำแหน่งคอลัมน์ + การสกรอลล์ภายใน ที่ 1280×800 / 1440×900 / 1920×1080 ทั้ง state ปกติและเคสหนัก (active 1 + queued 2 + payoff + 9 แถวผลลัพธ์ = forecast + diagnosis 5 + suggestions 2 + audit) + EN titles + reduce-motion + errors
+- `scripts/check.mjs` section `[33]` (7 checks) + REQUIRED (`src/homeEvents.js`, `tests/s16b.test.mjs`, `scripts/qa/run-s16b.mjs`, `scripts/qa/run-s17a.mjs`); `package.json` `qa:s17a`
+- Docs: `QUEUE.md` (สถานะ S17a ✅, S17b–f ⬜, บันทึกความคืบหน้า, แถวส่งมอบ), `STATUS.md`, `DEVLOG.md` นี้
+
+**หลักฐาน:**
+- `npm test` → **283/283** (ℹ tests 283 · pass 283 · fail 0)
+- `npm run check` → **593/593** (`ALL CHECKS PASSED`, +11 จาก S16d: REQUIRED 4 + `[33]` 7)
+- `npm run sim` → **PASS** เลขเดิมทุกตัว: idle 5.1/90 (38.1d) · steward 89.8/90 (56.1d) · farmer 75.6/90 (108,099 kcal) · careless 2.5/90
+- `npm run qa:s17a` → **10/10** (`errors: []`): 1280×800 / 1440×900 / 1920×1080 ปกติ + เคสหนัก (overlaps `[]`, doc = viewport เป๊ะ, results scroll 303 > 191/209, chip 0/4 → 3/4, EN titles ตรง, reduce-motion `animation-name: none`)
+- regression: `npm run qa:s15a` → **41/41** · `npm run qa:layout` → clean (`errors: []`)
+- ภาพ `.qa/s17a-*.png` 7 ภาพ ตรวจด้วยตาแล้ว: 1280 normal/heavy, 1440 heavy, 1920 heavy (downscale ชั่วคราว) — คอลัมน์ซ้าย tiers + node, ขวา queue เต็มสูง, payoff + LATEST RESULTS อยู่ในการ์ดไม่ทับแถวงาน
+
+**ปัญหาที่พบ:** `data-reduce-motion` มาจาก `state.settings.reduceMotion` (ไม่ใช่ media query อย่างเดียว) → QA ต้องตั้ง `settings.reduceMotion = true` ในเซฟ Reduce-motion test แรกจึงได้ `reduce: off`; แก้ใน QA แล้วผ่าน
+
+**ข้อจำกัด:** agent ตรวจภาพ/ตัวเลขจาก QA ได้ แต่ไม่ได้เล่นต่อเนื่องด้วยมือ; S17b–f ยังไม่เริ่ม
+
+**ต่อไป:** S17b — Watering feel (SFX `pour` + overlay น้ำ/ความชื้น) ตาม §4 ของแผน
+
 ## 2026-12-22 — S17: ข้อเสนอแผน Deep Polish (เอกสารเท่านั้น ยังไม่เริ่มโค้ด)
 
 **ปรับอะไร:** บันทึกแผน S17 ตอบ feedback เจ้าของ 6 ข้อ (rationale กลไก, รดน้ำมีเสียง/ภาพ, AI tab ซ้อนกัน, automation presets, AI report card กลางจอ, งาน AI เพิ่ม) — เป็นเอกสาร/แผนเท่านั้น ยังไม่แตะโค้ดเกม/state/sim/สมดุล
@@ -18,6 +44,8 @@
 **Problems ที่เจอ:** ไม่มี (planning only)
 
 **ข้อจำกัด:** ยังไม่เริ่มโค้ด — รอเจ้าของตอบคำถาม §10 (โดยเฉพาะข้อยกเว้น `AGENTS.md` สำหรับ AI REPORT modal ชั้นเดียว ไม่ซ้อน ไม่หยุดเวลา)
+
+**อัปเดตมติเจ้าของ (2026-12-22):** อนุมัติแนวทางแล้ว — แก้แผน §5/§6/§7/§8/§10: (1) AI REPORT เป็น modal **หยุดเวลา** (`modalKind = 'aiReport'`) แบบ Into the Dead: Our Darkest Days ปิดแล้วเดินต่อ `speed` เดิม อนุมัติข้อยกเว้น `AGENTS.md` ชั้นเดียวไม่ซ้อน (2) auto-open ทุกงาน + toggle; กรณี crisis กำลังตัดสินใจ / modal อื่นเปิด / แท็บซ่อน / reload / toggle ปิด → ป้าย `REPORT READY` (3) preset ใช้ช่อง capacity ร่วม (4 → 8 → 12) (4) buff งาน AI ออกแบบไว้แต่ **ล็อกปิด** `AI_BUFFS_ENABLED = false` + แสดง "🔒 ปลดล็อกภายหลัง" รอ balance probe แยก (5) ลำดับ S17a → S17f ตามแผน (6) ไม่เพิ่ม STALE backup UI
 
 ## 2026-12-22 — S16d: Living Outpost closing pass (balance probe, visitor tuning, bilingual QA, docs)
 

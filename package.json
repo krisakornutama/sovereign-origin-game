@@ -45,6 +45,7 @@
     "qa:s16b": "node scripts/qa/run-s16b.mjs",
     "qa:s16c": "node scripts/qa/run-s16c.mjs",
     "qa:s16d": "node scripts/qa/run-s16d.mjs",
+    "qa:s17a": "node scripts/qa/run-s17a.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },
   "engines": {

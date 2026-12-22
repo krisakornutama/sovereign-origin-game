@@ -190,6 +190,10 @@ const REQUIRED = [
   'desktop/test/steampipe.test.cjs',
   'src/platformStats.js',
   'tests/platformStats.test.mjs',
+  'src/homeEvents.js',
+  'tests/s16b.test.mjs',
+  'scripts/qa/run-s16b.mjs',
+  'scripts/qa/run-s17a.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1197,6 +1201,22 @@ console.log('\n[32] Living Outpost closing pass - balance probe, clue + robbery 
   ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')), 'canonical npm run sim strategies are unchanged (4 profiles, S16 baseline preserved)');
   ok(/if \(v >= 0\) state\.food\.kcalDry \+= v;[\s\S]{0,420}state\.food\.kcalFresh = Math\.max\(0, state\.food\.kcalFresh - short\)/.test(visSrc) && /help: 0\.65, feed: 0\.05, scout: 0\.3/.test(visSrc) && /scout: 0\.72, feed: 0\.04, help: 0\.24/.test(visSrc), 'S16d balance: hostile robberies carry flat kcal that spills into fresh stores when dry runs out, and hostiles can fake feed with a small decoy weight');
   ok(/set-lang/.test(qa16) && /visitor-choice/.test(qa16) && /home-choice/.test(qa16) && /prefers-reduced-motion/.test(qa16) && /1920, 1080/.test(qa16) && /1280, 800/.test(qa16), 'S16d browser QA covers EN/TH cards, live language switching, reload persistence, reduce-motion and 1280/1440/1920 layouts');
+}
+
+// ── S17a: AI tab layout repair (P0) — node under tiers on the left, queue full height on the right ──
+console.log('\n[33] AI tab layout repair — AI NODE CONTROL under TIERS, queue full height, locked overflow (S17a)');
+{
+  const layAi = read('styles/layout.css');
+  const compAi = read('styles/components.css');
+  const aiUi = read('src/ui/ai.js');
+  const qa17a = read('scripts/qa/run-s17a.mjs');
+  ok(/\.tab\[data-tab='ai'\][\s\S]{0,420}'tiers queue'[\s\S]{0,80}'node queue'/.test(layAi) && /\.tab\[data-tab='ai'\] > section:first-child \{ grid-area: tiers; \}/.test(layAi) && /\.ai-node-card \{ grid-area: node; \}/.test(layAi) && /\.ai-queue-card \{ grid-area: queue; \}/.test(layAi) && /\.ai-right \{ display: contents; \}/.test(layAi), 'layout.css: AI tab grid places tiers + node in the left column and the queue card alone in the right column (grid-template-areas tiers/queue + node/queue)');
+  ok(/\.ai-queue-card \.card-body \{[^}]*min-height: 0;[^}]*overflow: hidden;/.test(compAi) && /\.ai-queue-list \{[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/.test(compAi) && /\.ai-queue-list \.queue-row \{ flex: 0 0 auto; \}/.test(compAi) && /\.ai-results \{[^}]*flex: 0 0 auto;[^}]*max-height: clamp\(132px, 24vh, 210px\);[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/.test(compAi) && /\.ai-results > \* \{ flex: 0 0 auto; \}/.test(compAi), 'components.css: queue card body clips, the job list and results scroll inside themselves, rows and result rows never shrink or collide with the payoff banner');
+  ok(/\.ai-payoff \{ flex: 0 0 auto; \}/.test(compAi) && /html\[data-reduce-motion='on'\] \.ai-payoff\.is-fresh \{ animation: none; \}/.test(compAi), 'payoff banner stays in normal flow (no absolute positioning) and its entrance animation is disabled under reduce motion');
+  ok(/import \{[^}]*MAX_AI_QUEUE[^}]*\} from '\.\.\/ai\.js'/.test(aiUi) && /MAX_AI_QUEUE \+ 1/.test(aiUi) && !/queueChip[\s\S]{0,120}\/4</.test(aiUi), 'src/ui/ai.js: the queue chip is derived from MAX_AI_QUEUE + 1 (no hardcoded /4); AI layout stays view-only');
+  ok(JSON.parse(read('package.json')).scripts['qa:s17a'] === 'node scripts/qa/run-s17a.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17a.mjs')), 'scripts/qa/run-s17a.mjs exists and package.json exposes qa:s17a');
+  ok(/1280, 800/.test(qa17a) && /1440, 900/.test(qa17a) && /1920, 1080/.test(qa17a) && /overlaps/.test(qa17a) && /ai-queue-list/.test(qa17a) && /ai-results/.test(qa17a) && /prefers-reduced-motion/.test(qa17a) && /ai-node-card/.test(qa17a), 'qa:s17a probes pairwise block overlap + scroll containers at 1280×800 / 1440×900 / 1920×1080 with the heavy queue state, EN titles and reduce motion');
+  ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && /export const MAX_AI_QUEUE = 3;/.test(read('src/ai.js')), 'S17a touches UI/CSS only: the canonical sim strategies and MAX_AI_QUEUE = 3 are unchanged');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

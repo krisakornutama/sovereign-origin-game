@@ -10,11 +10,13 @@ import { SKILL_MAX_LEVEL, STUDY_MIN_FOCUS, STUDY_MIN_STAMINA, studyAvailability,
 import { ACHIEVEMENTS, achievementStars, isUnlocked, unlockedCount } from '../achievements.js';
 import { icon, esc, statusClass, levelClass } from './dom.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
+import { renderWhy } from './why.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
 const SKILL_ICON = { solar: 'energy', soil: 'farm', cold: 'snow', crisis: 'critical' };
 
 export function createLifeOps(container, ctx) {
+  const { seed } = ctx;
   container.innerHTML = `
     <section class="card life-card">
       <div class="card-head">
@@ -92,6 +94,7 @@ export function createLifeOps(container, ctx) {
         <div class="life-kv"><span>${t('life.ops.drill')}</span><b data-b="opsDrill">–</b></div>
         <button class="btn btn-cyan btn-sm btn-block" data-action="run-drill" data-b="drillBtn">${icon('rotate')}${t('life.ops.runDrill')}</button>
         <div class="life-hint" data-b="drillHint">${t('life.ops.drillHint')}</div>
+        <div class="why-slot" data-b="whyBackup"></div>
       </div>
     </section>
 
@@ -237,6 +240,7 @@ export function createLifeOps(container, ctx) {
     opsDrill: $('[data-b="opsDrill"]'),
     drillBtn: $('[data-b="drillBtn"]'),
     drillHint: $('[data-b="drillHint"]'),
+    whyBackup: $('[data-b="whyBackup"]'),
     skillsSub: $('[data-b="skillsSub"]'),
     opXp: $('[data-b="opXp"]'),
     opLevel: $('[data-b="opLevel"]'),
@@ -465,6 +469,7 @@ export function createLifeOps(container, ctx) {
     const drilledToday = drill.lastDrillDay === today;
     refs.drillBtn.classList.toggle('is-disabled', drilledToday);
     refs.drillHint.textContent = drilledToday ? t('life.ops.drillDone', { day: today }) : t('life.ops.drillHint');
+    renderWhy(refs.whyBackup, 'backup', state, seed);
 
     // ── skills ──
     refs.skillsSub.textContent = t('life.skills.sub', { xp: o.xp, lv: o.level });

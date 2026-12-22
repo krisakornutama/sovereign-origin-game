@@ -2,6 +2,27 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17c: "Why?" rationale pass (details.why on 4 cards)
+
+**คิวงาน:** S17c ตามแผน `docs/S17_POLISH_PLAN.md` §5 — `<details class="why">` ปิดไว้ก่อน ต่อการ์ด ตัวเลข interpolate จาก seed/state
+
+**ทำอะไร:**
+- `src/rationale.js` (pure, Node-safe): `WHY_IDS = ['backup','water','ainode','rules']`, `whyFacts(state, seed)`, `whyTitle(id)`, `whyLines(id, state, seed)` — backup (hour จาก `seed.constants.backupHour`, watchdog `watchdogEveryGameMin`/checks/เวลาล่าสุด, สถานะ backup + drill), water (6 L / +12 % / cap 84 % + ค่า rule-02 จาก condition/action จริง + สถานะ on/off + แปลงแห้งสุด + ถังน้ำ), ainode (`aiUsage`: tier, ไฟฐาน, ไฟรวม, running/paused, RAM/VRAM), rules (SOLAR Lv, ใช้ n/cap จาก `ruleCapacity`)
+- `src/ui/why.js`: `whyHtml`, `renderWhy(slot, id, state, seed)` — `<details class="why" data-why="…"><summary>ทำไม?</summary>`; signature `lang|html` → re-render เฉพาะเมื่อภาษา/ค่าตัวเลขเปลี่ยน; `wantOpen` Map จำ open state ข้าม rebuild (สลับภาษาที่ rebuild tab แล้ว details ยังเปิด)
+- slot ในการ์ด: `lifeOps.js` (ใต้ drillHint), `farm.js` (COMPOST & WATER ท้ายการ์ด — เลือกการ์ดนี้เพราะมีที่ว่าง ไม่เบียดตารางแปลง), `ai.js` (AI NODE CONTROL ใต้ hint), `energy.js` (ท้าย AUTOMATION RULES; `.rules-card .why-slot { flex-shrink: 0 }`)
+- `src/i18n.js`: 22 keys `why.*` TH/EN; `styles/components.css`: `.why-slot`, `.why > summary` (marker ▸/▾, cursor pointer), `.why-body`, `.why-title`, `.why ul`; `sw.js` PRECACHE +2; `tests/s17c.test.mjs` 5; `scripts/qa/run-s17c.mjs` (port 9381); `scripts/check.mjs` `[35]` (22) + REQUIRED; `package.json` `qa:s17c`
+
+**หลักฐาน:**
+- `tests/s17c.test.mjs` 5/5 · `npm run check` **630/630** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5)
+- `npm run qa:s17c` **28/28** (`errors: []`): ทุกการ์ดมี details ปิดไว้ก่อน summary "ทำไม?" cursor pointer; เปิดจาก summary จริงแล้วข้อความตรงกับ `whyLines(save, seed)` ทีละบรรทัด; ค่าจริง: แปลงแห้งสุด 17 % → รดน้ำแล้ว 29 % + ถัง 512 → 506 L โดย details ยังเปิด; AI_NODE ปิด → "รวม 0 W · พักอยู่ — relay ปิดหรือไฟดับ"; SOLAR Lv 6 → "ใช้ 4/12 ช่อง"; สลับ TH→EN ยังเปิดและเป็นอังกฤษ; ทุกแท็บ 1280×800 และ 1440×900 ไม่มีหน้าเลื่อน (เปิดแล้วการ์ดเลื่อนภายใน); ไม่มี STALE / `{}` ค้าง
+- ภาพ `.qa/s17c-1440-{life,farm,ai,energy}.png`, `.qa/s17c-1280-{life,energy}.png` ตรวจด้วยตา 4 ภาพ: อ่านง่าย ไม่เบียดการ์ดอื่น; ที่ 1280 LIFE การ์ด ops เลื่อนภายในเมื่อเปิด
+
+**ปัญหาที่พบ:** `whyTitle` ใช้ key `why.ainode.title` แต่ i18n ใช้ `why.ai.title` → เพิ่ม `WHY_TITLE_KEY` map; สลับภาษาแล้ว main.js rebuild tab ทำให้ details ปิด → เก็บ `wantOpen` Map ใน `ui/why.js` + ผูก `toggle` listener
+
+**ข้อจำกัด:** ไม่มี automated visual diff — ตรวจภาพด้วยตา 4 ภาพ; ข้อความอธิบายอาจไม่ตรงถ้า mechanics เปลี่ยนในอนาคต → test interpolate จาก state จริงกันข้อความเพี้ยน (เช่น backupHour, rule-02 threshold)
+
+**ต่อไป:** S17d — rule presets (`RULE_PRESETS`)
+
 ## 2026-12-22 — S17b: Watering feel (pour cue + droplet overlay + moisture glide)
 
 **คิวงาน:** S17b ตามแผน `docs/S17_POLISH_PLAN.md` §4 — กด WATER แล้วเห็นน้ำไหลลงแปลง/แถบความชื้นวิ่ง/ได้ยินเสียงราด โดยตัวเลข sim เท่าเดิม

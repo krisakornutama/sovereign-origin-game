@@ -1246,3 +1246,20 @@ html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
 .dir-last.is-good { color: var(--emerald-2); }
 .dir-last.is-bad { color: var(--crimson-2); }
 .log-fx { display: block; font-family: var(--font-mono); font-size: 9px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
+
+/* ── S17c: "why?" explainers — native <details> tucked under a card's content ──
+   Closed by default (one compact line). When opened the card body scrolls internally
+   (.card-body already has overflow:auto); the rules card keeps it as a fixed flex footer. */
+.why-slot { margin-top: 6px; }
+.why { border-top: 1px dashed var(--line-soft); padding-top: 3px; font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
+.why > summary { cursor: pointer; list-style: none; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cyan-2, var(--cyan)); padding: 2px 0; user-select: none; }
+.why > summary::-webkit-details-marker { display: none; }
+.why > summary::before { content: '▸ '; }
+.why[open] > summary::before { content: '▾ '; }
+.why > summary:hover, .why > summary:focus-visible { color: var(--text); }
+.why-body { margin-top: 3px; padding: 5px 8px; background: var(--panel-2); border-left: 2px solid var(--line-strong); border-radius: 0 3px 3px 0; }
+.why-title { font-weight: 700; color: var(--text-2); margin-bottom: 2px; }
+.why ul { margin: 0; padding-left: 14px; display: flex; flex-direction: column; gap: 2px; }
+.why li { overflow-wrap: anywhere; }
+.why li::marker { color: var(--text-faint); }
+.rules-card .why-slot { flex-shrink: 0; }

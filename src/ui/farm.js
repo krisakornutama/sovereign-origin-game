@@ -5,6 +5,7 @@ import { t, getLang, plotName } from '../i18n.js';
 import { clamp } from '../util.js';
 import { computeRunway } from '../simulation.js';
 import { icon, esc, fmtKcal, levelClass } from './dom.js';
+import { renderWhy } from './why.js';
 
 const GAUGE_R = 46;
 const GAUGE_C = 2 * Math.PI * GAUGE_R;
@@ -124,6 +125,7 @@ export function createFarm(container, ctx) {
           <div class="bar thin"><div class="bar-fill is-cyan" data-b="waterBar" style="width:0%"></div></div>
           <div class="life-kv"><span>${t('farm.water.pump')}</span><b data-b="pumpState">–</b></div>
           <button class="btn btn-primary btn-sm btn-block" data-action="start-compost" data-b="compostBtn">${t('farm.compost.start')}</button>
+          <div class="why-slot" data-b="whyWater"></div>
         </div>
       </section>
 
@@ -198,6 +200,7 @@ export function createFarm(container, ctx) {
     waterTank: $('[data-b="waterTank"]'),
     waterBar: $('[data-b="waterBar"]'),
     pumpState: $('[data-b="pumpState"]'),
+    whyWater: $('[data-b="whyWater"]'),
     compostBtn: $('[data-b="compostBtn"]'),
     coldChip: $('[data-b="coldChip"]'),
     coldTemp: $('[data-b="coldTemp"]'),
@@ -379,6 +382,7 @@ export function createFarm(container, ctx) {
     const pumpOn = pump && pump.on && !inv.blackout;
     refs.pumpState.textContent = pumpOn ? t('status.ACTIVE') : t('status.IDLE');
     refs.pumpState.className = pumpOn ? 'c-cyan' : 'dim';
+    renderWhy(refs.whyWater, 'water', state, seed);
 
     // ── cold chain ──
     const temp = F.tempC;

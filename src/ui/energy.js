@@ -3,6 +3,7 @@
 
 import { t, getLang, ruleLabelForId, targetLabel } from '../i18n.js';
 import { clamp, fmtW } from '../util.js';
+import { renderWhy } from './why.js';
 import {
   ruleRemainingMin,
   getMetric,
@@ -211,6 +212,7 @@ export function createEnergy(container, ctx) {
             </div>
             <div class="rule-preview" data-b="rulePreview"></div>
           </div>
+          <div class="why-slot" data-b="whyRules"></div>
         </div>
       </section>
 
@@ -267,6 +269,7 @@ export function createEnergy(container, ctx) {
     ruleEditor: $('[data-b="ruleEditor"]'),
     rulePreview: $('[data-b="rulePreview"]'),
     rulesList: $('[data-b="rulesList"]'),
+    whyRules: $('[data-b="whyRules"]'),
     powerChart: $('[data-b="powerChart"]'),
     eStatNet: $('[data-b="eStatNet"]'),
     eStatPeakSolar: $('[data-b="eStatPeakSolar"]'),
@@ -512,6 +515,7 @@ export function createEnergy(container, ctx) {
     renderRules(state);
     if (refs.ruleEditor) refs.ruleEditor.hidden = !state.settings.ruleEditorOpen;
     renderPreview();
+    renderWhy(refs.whyRules, 'rules', state, seed);
 
     // ── chart ──
     const st = chartStats(E.history || []);

@@ -195,6 +195,10 @@ const REQUIRED = [
   'scripts/qa/run-s16b.mjs',
   'scripts/qa/run-s17a.mjs',
   'scripts/qa/run-s17b.mjs',
+  'src/rationale.js',
+  'src/ui/why.js',
+  'tests/s17c.test.mjs',
+  'scripts/qa/run-s17c.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1236,6 +1240,34 @@ console.log('\n[34] Watering feel — pour cue, droplet overlay, moisture glide 
   ok(/\.farm-fx \{/.test(w17Comp) && /@keyframes water-drop/.test(w17Comp) && /plot-row\.is-watered/.test(w17Comp) && /html\[data-reduce-motion='on'\] \.farm-fx \{ display: none; \}/.test(w17Comp) && /html\[data-reduce-motion='on'\] \.plot-row\.is-watered \{ animation: none;/.test(w17Comp), 'components.css: droplet overlay + wet sheen + keyframes; reduce motion hides droplets and keeps a static highlight');
   ok(JSON.parse(read('package.json')).scripts['qa:s17b'] === 'node scripts/qa/run-s17b.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17b.mjs')) && /getFloatTimeDomainData/.test(w17Qa) && /reduceMotion/.test(w17Qa) && /1280, 800/.test(w17Qa) && /farm-fx/.test(w17Qa), 'qa:s17b measures the pour cue through an AnalyserNode, checks the droplet overlay in the real UI, reduce motion and 1280/1440 layouts');
   ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && !/type === 'water'/.test(read('scripts/balance-sim.mjs')), 'S17b leaves the canonical sim untouched (the water event is UI feedback only)');
+}
+
+// ── S17c: "why?" rationale pass (details.why on 4 cards) ──
+console.log('\n[35] "Why?" rationale pass — explainers on ops / water / AI node / rule capacity (S17c)');
+{
+  const r17 = read('src/rationale.js');
+  const w17Ui = read('src/ui/why.js');
+  const i17 = read('src/i18n.js');
+  const c17 = read('styles/components.css');
+  const lo17 = read('src/ui/lifeOps.js');
+  const f17 = read('src/ui/farm.js');
+  const ai17 = read('src/ui/ai.js');
+  const en17 = read('src/ui/energy.js');
+  const sw17 = read('sw.js');
+  const qa17 = read('scripts/qa/run-s17c.mjs');
+  ok(/export const WHY_IDS = \['backup', 'water', 'ainode', 'rules'\];/.test(r17) && /export function whyLines\(id, state, seed\)/.test(r17) && /ruleCapacity\(state\)/.test(r17) && /aiUsage\(state, seed\)/.test(r17) && /C\.backupHour/.test(r17) && /C\.watchdogEveryGameMin/.test(r17), 'src/rationale.js: pure explainers for backup / water / ainode / rules, interpolating live state+seed (backup hour, watchdog cadence, rule-02, tank, aiUsage, ruleCapacity)');
+  ok(/export function whyHtml\(id, state, seed\)/.test(w17Ui) && /<details class="why" data-why=/.test(w17Ui) && /export function renderWhy\(slot, id, state, seed\)/.test(w17Ui) && /addEventListener\('toggle'/.test(w17Ui) && /wantOpen\.get\(id\) === true/.test(w17Ui) && /WHY_IDS\.includes\(id\)/.test(w17Ui), 'src/ui/why.js: renders a native <details class="why"> and preserves the open state when facts/language change');
+  for (const [mod, key, id, slot] of [['lifeOps.js', 'lifeOps', 'backup', 'whyBackup'], ['farm.js', 'farm', 'water', 'whyWater'], ['ai.js', 'ai', 'ainode', 'whyAinode'], ['energy.js', 'energy', 'rules', 'whyRules']]) {
+    const src = key === 'lifeOps' ? lo17 : key === 'farm' ? f17 : key === 'ai' ? ai17 : en17;
+    ok(src.includes(`import { renderWhy } from './why.js';`) && src.includes(`data-b="${slot}"`) && new RegExp(`renderWhy\\(refs\\.${slot}, '${id}', state, seed\\)`).test(src), `${mod}: ${id} explainer slot in the card + renderWhy(refs.${slot}, '${id}') on update`);
+  }
+  for (const k of ['why.summary', 'why.backup.title', 'why.backup.l1', 'why.backup.l2', 'why.backup.l3', 'why.backup.now', 'why.water.title', 'why.water.l1', 'why.water.l2', 'why.water.l3', 'why.ai.title', 'why.ai.l1', 'why.ai.l2', 'why.rules.title', 'why.rules.l1', 'why.rules.l2']) {
+    ok(new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i17), `i18n: ${k} has TH + EN`);
+  }
+  ok(/\.why-slot \{/.test(c17) && /\.why > summary \{/.test(c17) && /\.why-body \{/.test(c17) && /\.rules-card \.why-slot \{ flex-shrink: 0; \}/.test(c17) && /html\[data-reduce-motion/.test(read('styles/components.css')), 'components.css: compact .why details styles (rules card keeps it as a fixed footer; card bodies scroll internally)');
+  ok(/'\.\/src\/rationale\.js'/.test(sw17) && /'\.\/src\/ui\/why\.js'/.test(sw17), 'sw.js PRECACHE lists rationale.js and ui/why.js');
+  ok(JSON.parse(read('package.json')).scripts['qa:s17c'] === 'node scripts/qa/run-s17c.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17c.mjs')) && /details\.why/.test(qa17) && /set-lang/.test(qa17) && /1280, 800/.test(qa17) && /whyLines/.test(qa17) && /STALE/i.test(qa17), 'qa:s17c opens each explainer in the browser, compares it with rationale.js (TH+EN), checks live refresh and 1280/1440 layouts');
+  ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && !/why/.test(read('scripts/balance-sim.mjs')), 'S17c leaves the canonical sim untouched (explainers are read-only UI)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

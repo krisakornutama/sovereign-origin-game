@@ -15,6 +15,7 @@ import {
 } from '../ai.js';
 import { clamp, dayOf, fmtHM } from '../util.js';
 import { esc } from './dom.js';
+import { renderWhy } from './why.js';
 
 const ICONS = { forecast: '☀', diagnose: '❖', ruleSuggest: '⚙', audit: '⌕' };
 const JOB_ACTION = {
@@ -123,6 +124,7 @@ export function createAi(container, ctx) {
           </div>
           <button class="btn btn-cyan btn-sm btn-block" data-action="toggle-relay" data-key="AI_NODE">${t('ai.node.toggle')}</button>
           <div class="life-hint">${t('ai.node.hint')}</div>
+          <div class="why-slot" data-b="whyAinode"></div>
         </div>
       </section>
     </div>
@@ -149,6 +151,7 @@ export function createAi(container, ctx) {
     nodeDraw: $('[data-b="nodeDraw"]'),
     nodeState: $('[data-b="nodeState"]'),
     nodeRated: $('[data-b="nodeRated"]'),
+    whyAinode: $('[data-b="whyAinode"]'),
   };
   const tierBtns = {};
   for (const tier of tiers) tierBtns[tier.id] = $(`[data-b="tier-${tier.id}"]`);
@@ -358,6 +361,7 @@ export function createAi(container, ctx) {
     refs.nodeState.className = `mini-value ${usage.running ? 'c-emerald' : 'c-amber'}`;
     refs.nodeState.style.fontSize = '14px';
     refs.nodeRated.textContent = `${tier.gamePowerW}W`;
+    renderWhy(refs.whyAinode, 'ainode', state, seed);
   }
 
   return { update };

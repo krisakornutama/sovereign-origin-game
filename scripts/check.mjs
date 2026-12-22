@@ -194,6 +194,7 @@ const REQUIRED = [
   'tests/s16b.test.mjs',
   'scripts/qa/run-s16b.mjs',
   'scripts/qa/run-s17a.mjs',
+  'scripts/qa/run-s17b.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1217,6 +1218,24 @@ console.log('\n[33] AI tab layout repair — AI NODE CONTROL under TIERS, queue 
   ok(JSON.parse(read('package.json')).scripts['qa:s17a'] === 'node scripts/qa/run-s17a.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17a.mjs')), 'scripts/qa/run-s17a.mjs exists and package.json exposes qa:s17a');
   ok(/1280, 800/.test(qa17a) && /1440, 900/.test(qa17a) && /1920, 1080/.test(qa17a) && /overlaps/.test(qa17a) && /ai-queue-list/.test(qa17a) && /ai-results/.test(qa17a) && /prefers-reduced-motion/.test(qa17a) && /ai-node-card/.test(qa17a), 'qa:s17a probes pairwise block overlap + scroll containers at 1280×800 / 1440×900 / 1920×1080 with the heavy queue state, EN titles and reduce motion');
   ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && /export const MAX_AI_QUEUE = 3;/.test(read('src/ai.js')), 'S17a touches UI/CSS only: the canonical sim strategies and MAX_AI_QUEUE = 3 are unchanged');
+}
+
+// ── S17b: Watering feel (pour cue + droplet overlay + moisture glide) ──
+console.log('\n[34] Watering feel — pour cue, droplet overlay, moisture glide (S17b)');
+{
+  const w17Sim = read('src/simulation.js');
+  const w17Farm = read('src/ui/farm.js');
+  const w17Main = read('src/main.js');
+  const w17Comp = read('styles/components.css');
+  const w17Audio = read('src/audio.js');
+  const w17Qa = read('scripts/qa/run-s17b.mjs');
+  ok(/const moistureBefore = plot\.moisture;/.test(w17Sim) && /return \[\{ type: 'water', plotId: plot\.id, moistureBefore, moistureAfter: plot\.moisture, liters: 6 \}\]/.test(w17Sim) && /plot\.moisture = clamp\(plot\.moisture \+ 12, 0, 84\)/.test(w17Sim) && /water\.tankL = Math\.max\(0, water\.tankL - 6\)/.test(w17Sim), 'waterPlot keeps +12 % (cap 84) and 6 L, and returns one water event only on success (full / dry / non-growing beds return no water event)');
+  const w17PourBody = w17Audio.slice(w17Audio.indexOf('_pour() {'), w17Audio.indexOf('_pour() {') + 1000);
+  ok(/_pour\(\) \{/.test(w17Audio) && /case 'pour':/.test(w17Audio) && /this\._droplets\(/.test(w17PourBody) && /type: 'bandpass'/.test(w17PourBody) && /export const MOODED_SFX = \['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare'\];/.test(w17Audio), 'audio.js synthesises pour (band-passed noise stream + droplet grains + bubbling tail); MOODED_SFX is unchanged');
+  ok(/case 'water':/.test(w17Main) && /audio\.play\('pour'\);/.test(w17Main) && /function farmFx\(ev\)/.test(w17Main) && /class="plot-row \$\{rowCls\}" data-plot=/.test(w17Farm) && /farm\.waterAria/.test(w17Farm), 'main.js bridges the water event to the pour cue + farmFx overlay; farm rows carry data-plot ids and an aria-label');
+  ok(/\.farm-fx \{/.test(w17Comp) && /@keyframes water-drop/.test(w17Comp) && /plot-row\.is-watered/.test(w17Comp) && /html\[data-reduce-motion='on'\] \.farm-fx \{ display: none; \}/.test(w17Comp) && /html\[data-reduce-motion='on'\] \.plot-row\.is-watered \{ animation: none;/.test(w17Comp), 'components.css: droplet overlay + wet sheen + keyframes; reduce motion hides droplets and keeps a static highlight');
+  ok(JSON.parse(read('package.json')).scripts['qa:s17b'] === 'node scripts/qa/run-s17b.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17b.mjs')) && /getFloatTimeDomainData/.test(w17Qa) && /reduceMotion/.test(w17Qa) && /1280, 800/.test(w17Qa) && /farm-fx/.test(w17Qa), 'qa:s17b measures the pour cue through an AnalyserNode, checks the droplet overlay in the real UI, reduce motion and 1280/1440 layouts');
+  ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && !/type === 'water'/.test(read('scripts/balance-sim.mjs')), 'S17b leaves the canonical sim untouched (the water event is UI feedback only)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

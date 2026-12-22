@@ -1874,6 +1874,18 @@ export class AudioEngine {
     this._tone({ freq: 168, dur: 0.1, type: 'sine', gain: 0.055, slideTo: 104, when: 0.26, attack: 0.004, send: 0.1 });
   }
 
+  /** S17b: watering a bed — a ~1 s water pour: filtered hiss stream, droplet grains and a bubbling tail. */
+  _pour() {
+    this._noise({ dur: 1.05, gain: 0.115, freq: 900, q: 0.9, type: 'bandpass', sweepTo: 520, attack: 0.06, hold: 0.62, send: 0.14, pan: -0.08 });
+    this._noise({ dur: 0.95, gain: 0.06, freq: 2600, q: 0.7, type: 'bandpass', when: 0.04, attack: 0.08, hold: 0.55, send: 0.12, pan: 0.14 });
+    this._droplets(10, 0.05, 0.78, 0.045);
+    for (let i = 0; i < 4; i++) {
+      const w = 0.55 + i * 0.12;
+      const f = 320 + Math.random() * 160;
+      this._noise({ dur: 0.09, gain: 0.03, freq: f, q: 4.5, type: 'bandpass', when: w, sweepTo: f * 1.9, attack: 0.012, send: 0.16, pan: (Math.random() - 0.5) * 0.5 });
+    }
+  }
+
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
   play(name) {
     // S15b: remember every requested cue (even when muted / not yet unlocked) for QA + debugging.
@@ -1985,6 +1997,9 @@ export class AudioEngine {
           break;
         case 'repairDone':
           this._repairDone();
+          break;
+        case 'pour':
+          this._pour();
           break;
         case 'visitorArrive':
           this._visitorArrive();

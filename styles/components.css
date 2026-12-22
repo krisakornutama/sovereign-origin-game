@@ -575,6 +575,17 @@
 .plot-row:last-child { border-bottom: none; }
 .plot-row.is-dead { background: rgba(185, 87, 87, 0.06); }
 .plot-row.is-ready { border-left: 2px solid var(--emerald); }
+/* S17b: watering feedback — droplets + wet sheen over the watered bed, bar glides moistureBefore → moistureAfter */
+#tab-farm [data-b='plotsBody'] { position: relative; }
+.farm-fx { position: absolute; left: 0; right: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.farm-fx .fx-wet { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(34, 211, 238, 0) 0%, rgba(34, 211, 238, 0.14) 35%, rgba(103, 232, 249, 0.22) 62%, rgba(34, 211, 238, 0) 100%); animation: water-wet 0.95s ease-out forwards; }
+.farm-fx .fx-drop { position: absolute; top: -3px; width: 3px; height: 9px; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: linear-gradient(180deg, rgba(186, 240, 255, 0.95), rgba(34, 211, 238, 0.7)); opacity: 0; animation: water-drop 0.66s cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
+.plot-row.is-watered { animation: plot-water-sheen 0.78s ease-out; }
+@keyframes water-drop { 0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.7); } 12% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--dx, 0px), var(--fall, 46px), 0) scale(1.05); } }
+@keyframes water-wet { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes plot-water-sheen { 0% { background: rgba(103, 232, 249, 0.2); box-shadow: inset 2px 0 0 rgba(103, 232, 249, 0.7); } 100% { background: transparent; box-shadow: inset 2px 0 0 rgba(103, 232, 249, 0); } }
+html[data-reduce-motion='on'] .farm-fx { display: none; }
+html[data-reduce-motion='on'] .plot-row.is-watered { animation: none; background: rgba(103, 232, 249, 0.14); }
 .plot-name { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 .plot-sub { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .plot-barcell { display: flex; align-items: center; gap: 5px; min-width: 0; }

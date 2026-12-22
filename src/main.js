@@ -218,6 +218,65 @@ function currentMix() {
  * S15b: REST / MEDITATE / STUDY feedback — a one-shot SFX plus a transient dim overlay
  * (#mood-overlay) that fades out on its own. Purely cosmetic: no game state is touched.
  */
+// ── S17b: watering feedback — droplets over the watered bed, sheen on the row, moisture bar glides before → after ──
+let farmFxTimer = 0;
+function farmFx(ev) {
+  if (!ev || !ev.plotId) return;
+  const plotsBody = document.querySelector('#tab-farm [data-b="plotsBody"]');
+  const row0 = document.querySelector(`#tab-farm .plot-row[data-plot="${ev.plotId}"]`);
+  if (!plotsBody || !row0) return;
+  const br = plotsBody.getBoundingClientRect();
+  const rr = row0.getBoundingClientRect();
+  if (rr.width < 4 || rr.height < 4 || br.width < 4) return; // farm tab hidden — the pour sound still plays
+  const rm = !!(state && state.settings && state.settings.reduceMotion);
+  const top = Math.round(rr.top - br.top);
+  const h = Math.round(rr.height);
+  if (!rm) {
+    const old = plotsBody.querySelector('.farm-fx');
+    if (old) old.remove();
+    const fx = document.createElement('div');
+    fx.className = 'farm-fx';
+    fx.setAttribute('aria-hidden', 'true');
+    fx.style.top = `${top}px`;
+    fx.style.height = `${h}px`;
+    const wet = document.createElement('span');
+    wet.className = 'fx-wet';
+    fx.appendChild(wet);
+    for (let i = 0; i < 14; i++) {
+      const s = document.createElement('span');
+      s.className = 'fx-drop';
+      s.style.left = `${4 + Math.random() * 92}%`;
+      s.style.setProperty('--dx', `${(Math.random() * 8 - 4).toFixed(1)}px`);
+      s.style.setProperty('--fall', `${Math.max(18, h - 6 + Math.random() * 8).toFixed(0)}px`);
+      s.style.animationDelay = `${(Math.random() * 0.3).toFixed(2)}s`;
+      s.style.animationDuration = `${(0.5 + Math.random() * 0.28).toFixed(2)}s`;
+      s.style.opacity = '0';
+      fx.appendChild(s);
+    }
+    plotsBody.appendChild(fx);
+    clearTimeout(farmFxTimer);
+    farmFxTimer = setTimeout(() => { if (fx.parentNode) fx.remove(); }, 1150);
+  }
+  // The plot list re-renders right after the action: wait for that render, then animate the new row.
+  setTimeout(() => {
+    const row = document.querySelector(`#tab-farm .plot-row[data-plot="${ev.plotId}"]`);
+    if (!row) return;
+    row.classList.add('is-watered');
+    setTimeout(() => row.classList.remove('is-watered'), 900);
+    if (rm) return;
+    const cell = row.querySelector('.plot-barcell .bar-fill');
+    if (!cell) return;
+    const clampPct = (v) => `${Math.max(0, Math.min(100, Number(v) || 0)).toFixed(0)}%`;
+    const wBefore = clampPct(ev.moistureBefore);
+    const wAfter = clampPct(ev.moistureAfter);
+    cell.style.transition = 'none';
+    cell.style.width = wBefore;
+    void cell.offsetWidth;
+    cell.style.transition = 'width 0.55s cubic-bezier(.2,.7,.3,1)';
+    requestAnimationFrame(() => { cell.style.width = wAfter; });
+  }, 36);
+}
+
 function wellbeingFx(action) {
   if (!action) return;
   if (audio) audio.play(action);
@@ -545,6 +604,11 @@ function processEvents(events) {
         }
         break;
       }
+      case 'water':
+        // S17b: real watering feedback (only emitted when waterPlot() really watered the bed)
+        audio.play('pour');
+        farmFx(ev);
+        break;
       case 'sound':
         audio.play(ev.name);
         break;

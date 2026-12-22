@@ -1110,10 +1110,13 @@ export function waterPlot(state, seed, plotId) {
   if (plot.moisture >= 80) return [{ type: 'toast', code: 'water_full' }];
   const water = state.farm.water;
   if (water.tankL < 6) return [{ type: 'toast', code: 'water_no_water' }];
+  const moistureBefore = plot.moisture;
   plot.moisture = clamp(plot.moisture + 12, 0, 84);
   water.tankL = Math.max(0, water.tankL - 6);
   state.operator.stamina = clamp(state.operator.stamina - 1, 0, 100);
-  return [];
+  // S17b: feedback event for the real UI (water pour sound + droplets + moisture glide).
+  // Pure simulation callers (balance-sim) ignore the event list, so the numbers stay identical.
+  return [{ type: 'water', plotId: plot.id, moistureBefore, moistureAfter: plot.moisture, liters: 6 }];
 }
 
 /** STUDY SKILL — 45 game minutes, +16 skill points on the lowest-level skill. */

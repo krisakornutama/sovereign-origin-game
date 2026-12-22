@@ -146,6 +146,7 @@ const DICT = {
   'toast.study_stamina': ['STAMINA ต่ำเกินไป — พักผ่อนก่อนจึงจะ STUDY ได้', 'Stamina too low — rest before studying'],
   'toast.study_focus': ['FOCUS ต่ำเกินไป — พักหรือทำสมาธิก่อน STUDY', 'Focus too low — rest or meditate before studying'],
   'toast.study_maxed': ['ทักษะทั้ง 4 สายถึงเลเวลสูงสุดแล้ว', 'All four skills are already at max level'],
+  'farm.waterAria': ['รดน้ำ {name}', 'Water {name}'],
   'toast.water_full': ['แปลงนี้ชุ่มน้ำพอแล้ว', 'This bed already has enough moisture'],
   'toast.water_no_water': ['น้ำในถังไม่พอ (ต้องใช้ 6 ลิตร)', 'Not enough water in the tank (needs 6 L)'],
   'toast.ai_node_off': ['AI_NODE ปิดหรือไฟดับ — เปิดรีเลย์ก่อนสั่งงาน', 'AI_NODE is off or in blackout — turn the relay on first'],

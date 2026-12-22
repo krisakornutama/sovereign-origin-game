@@ -236,7 +236,7 @@ export function createFarm(container, ctx) {
       : !tankOk
         ? t('farm.waterNoWaterTitle')
         : t('farm.waterHint');
-    const water = `<button class="btn btn-xs btn-cyan" data-action="water" data-id="${id}" ${canWater ? '' : 'disabled'} title="${esc(waterTitle)}">${esc(t('farm.waterBtn'))}</button>`;
+    const water = `<button class="btn btn-xs btn-cyan" data-action="water" data-id="${id}" ${canWater ? '' : 'disabled'} title="${esc(waterTitle)}" aria-label="${esc(t('farm.waterAria', { name: lang() === 'th' ? plot.name : plot.nameEn || plot.name }))}">${esc(t('farm.waterBtn'))}</button>`;
     return `${water}${compost}`;
   }
 
@@ -273,7 +273,7 @@ export function createFarm(container, ctx) {
         const left = Math.max(1, Math.ceil(((100 - g) / 100) * p.growDays));
         const eta = growing ? `<div class="plot-eta">${esc(t('farm.readyIn', { d: left }))}</div>` : '';
         return `
-        <div class="plot-row ${rowCls}">
+        <div class="plot-row ${rowCls}" data-plot="${esc(p.id)}">
           <div>
             <div class="plot-name">${esc(name)}</div>
             <div class="plot-sub">${esc(t('farm.bedSub', { loc: `${t('farm.zone')} ${String(p.location || '').trim().split(' ').pop() || ''}`, area: p.areaSqm, ph: Number(p.ph).toFixed(1) }))}</div>

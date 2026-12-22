@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17b: Watering feel (pour cue + droplet overlay + moisture glide)
+
+**คิวงาน:** S17b ตามแผน `docs/S17_POLISH_PLAN.md` §4 — กด WATER แล้วเห็นน้ำไหลลงแปลง/แถบความชื้นวิ่ง/ได้ยินเสียงราด โดยตัวเลข sim เท่าเดิม
+
+**ทำอะไร:**
+- `src/simulation.js`: `waterPlot` เก็บ `moistureBefore` แล้วคืน `[{ type: 'water', plotId, moistureBefore, moistureAfter, liters: 6 }]` เฉพาะเมื่อรดจริง (เต็ม/น้ำหมด/ไม่ growing = toast เดิม, ไม่มี event); ตัวเลข +12 %, cap 84, 6 L, stamina −1 เท่าเดิม
+- `src/audio.js`: `_pour()` — noise stream band-pass 900→520 Hz (1.05 s) + layer 2.6 kHz + 10 droplet grains (`_droplets`) + 4 bubble tail; case `'pour'`; ไม่แตะ `MOODED_SFX` / pure helpers
+- `src/ui/farm.js`: แถวแปลงมี `data-plot`, ปุ่ม WATER มี `aria-label` (`farm.waterAria`)
+- `src/main.js`: `case 'water'` ใน `processEvents` → `audio.play('pour')` + `farmFx(ev)` (overlay `.farm-fx` 14 `.fx-drop` + `.fx-wet` วางนอก `plotList`; รอ 36 ms ให้ list re-render แล้วใส่ `.is-watered` + ตั้ง bar จาก before → after ด้วย transition 0.55 s); reduce-motion = ไม่สร้าง overlay, เหลือ static highlight
+- `styles/components.css`: `.farm-fx`, `.fx-drop`, `.fx-wet`, `plot-water-sheen`, keyframes `water-drop`/`water-wet`/`plot-water-sheen` + reduce-motion rules; `[data-b="plotsBody"] { position: relative }`
+- `src/i18n.js`: `farm.waterAria` TH/EN; `tests/s17b.test.mjs` (4), `scripts/qa/run-s17b.mjs` (`qa:s17b`, port 9380), `scripts/check.mjs` `[34]` (6) + REQUIRED, `package.json`
+
+**หลักฐาน:**
+- `npm test` **287/287** · `npm run check` **600/600** (`ALL CHECKS PASSED`)
+- `npm run sim` PASS เลขเดิมทุกตัว (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+- `npm run qa:s17b` **9/9** (`errors: []`): cue `pour` วัดผ่าน AnalyserNode ที่ bus จริง = peak 0.163 (−15.8 dBFS), rms 0.046, ดังต่อเนื่อง ~765 ms (ไม่ clip); overlay 14 หยด + `.fx-wet` อยู่ในกรอบ `plotsBody`; bar เริ่มที่ ~0.498 ของความกว้างแล้วไป 62 %; reduce-motion ไม่มี `.farm-fx`, row ได้ static `.is-watered` (animation-name none); 1280×800 ไม่ล้นหน้า
+- ภาพ `.qa/s17b-1440-water-fx.png`, `.qa/s17b-1280-water-fx.png`, `.qa/s17b-1440-water-reduce.png` ตรวจด้วยตา: แถวเป้าหมายไฮไลต์ ไม่กระทบการ์ดอื่น
+
+**ปัญหาที่พบ:** รอบแรก QA วัด `pour` ปนกับ ambience bed (dur 2.5 s) → isolate mix แบบ qa:s15g (`pianoOn:false`, wind/rain/hum = 0) ก่อนวัด; รอบแรกเสียงเบา (peak 0.12, ~557 ms) → เพิ่ม gain/hold เป็น peak 0.163 ~765 ms
+
+**ข้อจำกัด:** agent ฟังเสียงเองไม่ได้ — ตัวเลขวัดจาก AnalyserNode ในเบราว์เซอร์เท่านั้น; เกมไม่มีการรดน้ำแบบอัตโนมัติผ่าน `waterPlot` (กฎ rule-02 ใช้ปั๊ม ไม่มี overlay/เสียงraut) — เป็นไปตามแผน
+
+**ต่อไป:** S17c — "ทำไม?" rationale pass (`<details class="why">` ต่อการ์ด)
+
 ## 2026-12-22 — S17a: AI tab layout repair (P0)
 
 **คิวงาน:** S17a ตามแผน `docs/S17_POLISH_PLAN.md` §3 (เจ้าของอนุมัติแนวทาง 2026-12-22) — ย้าย AI NODE CONTROL ไปคอลัมน์ซ้ายใต้ LOCAL AI MODEL TIERS, คอลัมน์ขวาเหลือ AI JOB QUEUE ใบเดียวเต็มความสูง, ล็อก overflow, chip คิวคิดจาก `MAX_AI_QUEUE + 1`, QA pairwise overlap 3 ขนาดจอ

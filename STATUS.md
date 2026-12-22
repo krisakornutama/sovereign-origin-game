@@ -14,6 +14,13 @@
 - S16d สรุป: สมดุล `src/visitors.js` (ของขวัญมิตร −~25 %, hostile ปล้นมี kcalDry ติดตัว + dryPct แรงขึ้น + ล้นไปอาหารสด, hostile โกหก `feed` 4–5 %, clue weights เอียงเข้า scout) → `scripts/balance-s16.mjs` ใหม่ (`npm run sim:s16`: absent 56.1d · careful 81.2d · trusting 70.3d บน steward policy) โดย `scripts/balance-sim.mjs`/`npm run sim` ไม่แตะ (idle 5.1/90 38.1d · steward 89.8/90 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90); `tests/s16d.test.mjs` 6 · `scripts/qa/run-s16d.mjs` 14 (`qa:s16d`, port 9378, `profile-s16d`: EN/TH card, EN clip overlay, EN gift/alert/toast, live TH↔EN alert re-render, reload persistence, EN leak 1920, TH leak 1280, reduce-motion, `errors: []`) · `scripts/check.mjs` `[32]` (5 checks) · `package.json` `sim:s16` + `qa:s16d`; อัปเดต `tests/s16c.test.mjs` + `scripts/qa/run-s16c.mjs` ตามตัวเลขใหม่; `npm test` 283/283 · `check` 582/582 · regression ผ่านครบ; ภาพ `.qa/s16d-*.png` ตรวจด้วยตา (ไม่มีการเปลี่ยน CSS/UI — ภาพยืนยันว่า EN ครบและ layout 1280/1440/1920 ไม่ล้น); ข้อจำกัด: agent ฟังเสียงจริงไม่ได้
 - ถัดไป: **S16 ครบแล้ว** — งานนอกตัวเกมที่รอเจ้าของ/ภายนอก: Steamworks App ID/Depot + live/Cloud, owner sign-off store copy/price/EA-vs-1.0/AI disclosure, trailer อัดด้วย OBS/ffmpeg
 
+## คิวใหม่ 2026-12-22 — S17 Deep Polish (ข้อเสนอ · ยังไม่อนุมัติ/ยังไม่เริ่มโค้ด)
+
+- แผนละเอียด: `docs/S17_POLISH_PLAN.md` · คิวใน `QUEUE.md` หัวข้อ "คิวงาน S17 — Deep Polish"
+- ข้อเสนอ 6 sprint: **S17a** AI tab layout repair (P0 — ย้าย AI NODE CONTROL ไปซ้ายใต้ tiers, คิวขวาใบเดียวเต็มสูง, ล็อก overflow; หลักฐาน 1280×800 payoff ทับแถวงาน) · **S17b** watering SFX `pour` + overlay หยดน้ำ/แถบความชื้น (sim ตัวเลขเดิม + event `water`) · **S17c** "ทำไม?" rationale pass (`<details class="why">`: backup 03:00 รายวัน, Restore Drill/Verified, watchdog, รดน้ำ, AI node, rule capacity) · **S17d** `RULE_PRESETS` ~10 กฎพร้อมใช้ + กันซ้ำ (คง editor เดิม/capacity เดิม) · **S17e** AI report card กลางจอ (Canvas visual จาก state + AI ANALYSIS + เสียงเฉพาะงาน; ต้องอนุมัติข้อยกเว้น `AGENTS.md` modal ชั้นเดียว ไม่ซ้อน ไม่หยุดเวลา) · **S17f** งาน AI เพิ่ม 4 (`powerPlan`, `ration`, `pestScan`, `gateDigest` — ไม่มี buff, VRAM ≤ 0.4 GB, sim ต้องไม่ขยับ)
+- คำถามถึงเจ้าของ 6 ข้ออยู่ใน §10 ของ `docs/S17_POLISH_PLAN.md` (modal exception · auto-open · preset capacity · buff/no-buff · ลำดับ sprint · ใช้ `backupStaleAfterHours = 26` เป็น STALE ไหม)
+- สถานะ: เอกสารเท่านั้น — ยังไม่แตะโค้ด/state/sim; `npm test` 283/283 · `check` 582/582 · `sim` เลขเดิม (ยังไม่รันใหม่หลังเอกสาร)
+
 ## TL;DR สำหรับ agent คนถัดไป
 
 1. อ่าน `QUEUE.md` (กฎเหล็ก: ทุกเฟสต้อง commit + push + อัปเดตคิว) และแผนเชิงพาณิชย์ `docs/steam/STEAM_PLAN.md` + `docs/STEAM_LAUNCH_CHECKLIST.md`

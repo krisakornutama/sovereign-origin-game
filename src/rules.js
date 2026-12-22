@@ -6,6 +6,7 @@
 
 import { clearAlert, normSeverity, pushAlert } from './alerts.js';
 import { round } from './util.js';
+import { tIn } from './i18n.js';
 
 export const METRIC_KEYS = [
   'BATT_SOC',
@@ -338,6 +339,145 @@ export const RULE_RELAY_TARGETS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS'
 export const RULE_ACTION_TYPES = ['SHED_LOAD', 'SET_RELAY', 'SEND_ALERT', 'ENABLE_DIVERSION_LOAD'];
 export const MAX_CUSTOM_CONDITIONS = 2;
 
+// ─────────────────────────────────────────────────────────────────────────────
+// S17d Preset Library: ready-made IF–THEN rules. Every preset is plain data that goes through
+// normalizeCustomSpec() (no new engine semantics), is opt-in (never auto-added), and uses ONE
+// shared slot from ruleCapacity() (4 → 8 → 12) — owner decision 2026-12-22.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const RULE_PRESETS = [
+  {
+    id: 'preset-night-lights',
+    cat: 'power',
+    nameKey: 'preset.nightLights.name',
+    descKey: 'preset.nightLights.desc',
+    join: 'OR',
+    conditions: [
+      { metric: 'TIME_HOUR', op: '>=', value: 22 },
+      { metric: 'TIME_HOUR', op: '<', value: 6 },
+    ],
+    actions: [{ type: 'SHED_LOAD', target: 'LIGHTS' }],
+    recommended: true,
+  },
+  {
+    id: 'preset-low-sun-ai',
+    cat: 'power',
+    nameKey: 'preset.lowSunAi.name',
+    descKey: 'preset.lowSunAi.desc',
+    join: 'AND',
+    conditions: [
+      { metric: 'SOLAR_W', op: '<', value: 150 },
+      { metric: 'BATT_SOC', op: '<', value: 50 },
+    ],
+    actions: [{ type: 'SHED_LOAD', target: 'AI_NODE' }],
+    recommended: true,
+  },
+  {
+    id: 'preset-crit-batt-cameras',
+    cat: 'power',
+    nameKey: 'preset.critBattCameras.name',
+    descKey: 'preset.critBattCameras.desc',
+    join: 'AND',
+    conditions: [{ metric: 'BATT_SOC', op: '<', value: 15 }],
+    actions: [{ type: 'SHED_LOAD', target: 'CAMERAS' }],
+  },
+  {
+    id: 'preset-surplus-diversion',
+    cat: 'power',
+    nameKey: 'preset.surplusDiversion.name',
+    descKey: 'preset.surplusDiversion.desc',
+    join: 'AND',
+    conditions: [
+      { metric: 'BATT_SOC', op: '>', value: 90 },
+      { metric: 'SOLAR_W', op: '>', value: 300 },
+    ],
+    actions: [{ type: 'ENABLE_DIVERSION_LOAD', target: 'WATER_HEATER', maxW: 800 }],
+  },
+  {
+    id: 'preset-sun-water',
+    cat: 'farm',
+    nameKey: 'preset.sunWater.name',
+    descKey: 'preset.sunWater.desc',
+    join: 'AND',
+    conditions: [
+      { metric: 'SOLAR_W', op: '>', value: 250 },
+      { metric: 'SOIL_MOISTURE', op: '<', value: 45 },
+    ],
+    actions: [{ type: 'SET_RELAY', target: 'WATER_PUMP', value: 'ON', durationMin: 30 }],
+    recommended: true,
+  },
+  {
+    id: 'preset-dawn-water',
+    cat: 'farm',
+    nameKey: 'preset.dawnWater.name',
+    descKey: 'preset.dawnWater.desc',
+    join: 'AND',
+    conditions: [
+      { metric: 'TIME_HOUR', op: '>=', value: 5 },
+      { metric: 'TIME_HOUR', op: '<', value: 6 },
+    ],
+    actions: [{ type: 'SET_RELAY', target: 'WATER_PUMP', value: 'ON', durationMin: 30 }],
+  },
+  {
+    id: 'preset-freezer-warm',
+    cat: 'cold',
+    nameKey: 'preset.freezerWarm.name',
+    descKey: 'preset.freezerWarm.desc',
+    join: 'AND',
+    conditions: [{ metric: 'FREEZER_TEMP', op: '>', value: 6 }],
+    actions: [{ type: 'SEND_ALERT', severity: 'warn', channel: 'TELEGRAM' }],
+    recommended: true,
+  },
+  {
+    id: 'preset-batt-low-alert',
+    cat: 'cold',
+    nameKey: 'preset.battLowAlert.name',
+    descKey: 'preset.battLowAlert.desc',
+    join: 'AND',
+    conditions: [{ metric: 'BATT_SOC', op: '<', value: 30 }],
+    actions: [{ type: 'SEND_ALERT', severity: 'warn', channel: 'LINE' }],
+  },
+  {
+    id: 'preset-stress-alert',
+    cat: 'operator',
+    nameKey: 'preset.stressAlert.name',
+    descKey: 'preset.stressAlert.desc',
+    join: 'AND',
+    conditions: [{ metric: 'STRESS', op: '>', value: 70 }],
+    actions: [{ type: 'SEND_ALERT', severity: 'warn', channel: 'LINE' }],
+  },
+];
+
+export function presetById(presetId) {
+  return RULE_PRESETS.find((p) => p.id === presetId) || null;
+}
+
+/** Build a fresh rule-editor spec (bilingual name from i18n) for a preset; null when unknown. */
+export function presetRuleSpec(presetId) {
+  const p = presetById(presetId);
+  if (!p) return null;
+  return {
+    presetId: p.id,
+    name: { th: tIn('th', p.nameKey), en: tIn('en', p.nameKey) },
+    join: p.join,
+    conditions: p.conditions.map((c) => ({ ...c })),
+    action: { ...p.actions[0] },
+  };
+}
+
+/** True when this preset is already in the live rule list (prevents duplicates). */
+export function hasPresetRule(state, presetId) {
+  return (state.rules || []).some((r) => r && r.presetId === presetId);
+}
+
+/** Add a preset to the live state through the normal custom-rule path. */
+export function addPresetRule(state, presetId) {
+  const spec = presetRuleSpec(presetId);
+  if (!spec) return { ok: false, reason: 'bad_spec', rule: null };
+  if (hasPresetRule(state, presetId)) return { ok: false, reason: 'duplicate', rule: null };
+  return addRule(state, spec);
+}
+
 /** How many automation rules the operator can hold right now. */
 export function ruleCapacity(state) {
   const lv = state.operator && state.operator.skills && state.operator.skills.solar ? state.operator.skills.solar.lv : 1;
@@ -362,6 +502,10 @@ function nextCustomRuleId(state) {
  */
 export function normalizeCustomSpec(state, spec) {
   if (!spec || typeof spec !== 'object') return { ok: false, reason: 'bad_spec' };
+  if (spec.presetId != null) {
+    if (typeof spec.presetId !== 'string' || spec.presetId.length > 48) return { ok: false, reason: 'bad_spec' };
+    if (hasPresetRule(state, spec.presetId)) return { ok: false, reason: 'duplicate' };
+  }
   if ((state.rules || []).length >= ruleCapacity(state)) return { ok: false, reason: 'slots_full' };
   const rawConds = Array.isArray(spec.conditions) ? spec.conditions : [];
   const conditions = [];
@@ -423,6 +567,7 @@ export function normalizeCustomSpec(state, spec) {
       sourceSeverity: act.severity || (act.type === 'SHED_LOAD' ? 'warn' : 'info'),
       is_default: false,
       custom: true,
+      ...(spec.presetId ? { presetId: spec.presetId } : {}),
       runtime: { lastFiredClock: null, untilClock: null, timedRelay: null, diverting: false, alertLatched: false },
     },
   };

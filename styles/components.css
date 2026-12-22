@@ -1263,3 +1263,22 @@ html[data-reduce-motion='on'] .cam-event-chip.is-pulse { animation: none; }
 .why li { overflow-wrap: anywhere; }
 .why li::marker { color: var(--text-faint); }
 .rules-card .why-slot { flex-shrink: 0; }
+
+/* ── S17d: rule preset library panel inside the AUTOMATION RULES card ──
+   Toggled by the PRESETS button next to + ADD RULE; scrolls inside the panel/card, never a modal. */
+.rule-actions { display: flex; gap: 6px; margin-top: 6px; flex-shrink: 0; }
+.rule-actions .btn { flex: 1 1 0; }
+.rules-card .rule-actions .rule-add { margin-top: 0; }
+.rule-presets-btn.is-on { border-color: var(--cyan); color: var(--cyan-2); }
+.rule-presets { margin-top: 6px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); padding: 5px 6px; overflow-y: auto; min-height: 0; flex: 0 1 auto; max-height: 52%; display: flex; flex-direction: column; gap: 5px; }
+.rules-card .rule-presets { flex-shrink: 0; }
+.rule-presets[hidden] { display: none; }
+.preset-head { display: flex; flex-direction: column; gap: 1px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em; color: var(--cyan-2); }
+.preset-hint { font-size: 9.5px; font-weight: 400; letter-spacing: 0; color: var(--text-faint); line-height: 1.4; }
+.preset-group { display: flex; flex-direction: column; gap: 3px; }
+.preset-cat { font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-faint); }
+.preset-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--line-soft); border-radius: 3px; }
+.preset-main { flex: 1 1 auto; min-width: 0; }
+.preset-name { font-size: 11.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.preset-desc { font-size: 9.5px; color: var(--text-dim); line-height: 1.4; margin: 1px 0 2px; }
+.preset-status, .preset-add { flex-shrink: 0; }

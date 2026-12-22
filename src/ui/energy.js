@@ -14,6 +14,8 @@ import {
   RULE_OPS,
   RULE_RELAY_TARGETS,
   RULE_ACTION_TYPES,
+  RULE_PRESETS,
+  hasPresetRule,
 } from '../rules.js';
 import { previewRule } from '../rulePreview.js';
 import { chartStats, drawPowerChart, getCanvasTheme } from './charts.js';
@@ -157,7 +159,11 @@ export function createEnergy(container, ctx) {
         </div>
         <div class="card-body">
           <div class="rules-list" data-b="rulesList"></div>
-          <button class="btn btn-ghost btn-sm btn-block rule-add" data-action="toggle-rule-editor">${t('rule.add')}</button>
+          <div class="rule-presets" data-b="rulePresets" hidden></div>
+          <div class="rule-actions">
+            <button class="btn btn-ghost btn-sm rule-add" data-action="toggle-rule-editor">${t('rule.add')}</button>
+            <button class="btn btn-ghost btn-sm rule-presets-btn" data-action="toggle-presets" data-b="presetsBtn" aria-expanded="false">${t('rule.presets.btn')}</button>
+          </div>
           <div class="rule-editor" data-b="ruleEditor" hidden>
             <div class="rule-editor-title">${t('rule.editor.title')}</div>
             <input class="rule-input rule-input-wide" data-f="name" type="text" maxlength="48" placeholder="${esc(t('rule.editor.name'))}" />
@@ -267,6 +273,8 @@ export function createEnergy(container, ctx) {
     rulesChip: $('[data-b="rulesChip"]'),
     ruleSlots: $('[data-b="ruleSlots"]'),
     ruleEditor: $('[data-b="ruleEditor"]'),
+    rulePresets: $('[data-b="rulePresets"]'),
+    presetsBtn: $('[data-b="presetsBtn"]'),
     rulePreview: $('[data-b="rulePreview"]'),
     rulesList: $('[data-b="rulesList"]'),
     whyRules: $('[data-b="whyRules"]'),
@@ -289,6 +297,7 @@ export function createEnergy(container, ctx) {
   }
 
   let lastRulesSig = '';
+  let lastPresetsSig = '';
   let lastChartKey = '';
   let lastPreview = null;
   let lastPreviewKey = '';
@@ -413,7 +422,7 @@ export function createEnergy(container, ctx) {
         <div class="rule-row ${rule.enabled ? '' : 'is-off'} ${live ? 'is-active' : ''}">
           <span class="rule-index">${String(idx + 1).padStart(2, '0')}</span>
           <div>
-            <div class="rule-name">${rule.custom ? `<span class="rule-custom-tag">${esc(t('rule.editor.custom'))}</span>` : ''}${esc(ruleLabelForId(rule.id, state))}<span class="${stateCls}">${esc(stateText)}</span></div>
+            <div class="rule-name">${rule.custom ? `<span class="rule-custom-tag">${esc(rule.presetId ? t('rule.presets.tag') : t('rule.editor.custom'))}</span>` : ''}${esc(ruleLabelForId(rule.id, state))}<span class="${stateCls}">${esc(stateText)}</span></div>
             <div class="rule-expr">
               <span class="rule-kw">${esc(t('energy.rules.if'))}</span>${conds}
               <span class="rule-kw then">${esc(t('energy.rules.then'))}</span>${acts}
@@ -426,6 +435,46 @@ export function createEnergy(container, ctx) {
         </div>`;
       })
       .join('');
+  }
+
+  // S17d: preset library panel — grouped rows with name, plain-language desc, IF → THEN, and ADD/ADDED/SLOTS FULL.
+  function renderPresets(state) {
+    if (!refs.rulePresets) return;
+    const rules = state.rules || [];
+    const cap = ruleCapacity(state);
+    const sig = `${getLang()}|${rules.map((r) => r.presetId || '').join(',')}|${rules.length}|${cap}`;
+    if (sig !== lastPresetsSig) {
+      lastPresetsSig = sig;
+      const full = rules.length >= cap;
+      const head = `<div class="preset-head"><span>${esc(t('rule.presets.title'))}</span><span class="preset-hint">${esc(t('rule.presets.hint'))}</span></div>`;
+      const groups = ['power', 'farm', 'cold', 'operator']
+        .map((cat) => {
+          const list = RULE_PRESETS.filter((p) => p.cat === cat);
+          if (!list.length) return '';
+          const rows = list
+            .map((p) => {
+              const added = hasPresetRule(state, p.id);
+              const name = t(p.nameKey);
+              const conds = p.conditions.map((c) => `<span class="rule-tok">${esc(condText(c))}</span>`).join(` <span class="rule-kw join">${esc(p.join)}</span> `);
+              const acts = p.actions.map((a) => `<span class="rule-tok act">${esc(actionText(a))}</span>`).join(' ');
+              let ctl;
+              if (added) ctl = `<span class="chip is-emerald preset-status">${esc(t('rule.presets.added'))}</span>`;
+              else if (full) ctl = `<span class="chip is-amber preset-status">${esc(t('rule.presets.full'))}</span>`;
+              else ctl = `<button class="btn btn-cyan btn-xs preset-add" data-action="add-preset" data-id="${esc(p.id)}" aria-label="${esc(t('rule.presets.ariaAdd', { name }))}">${esc(t('rule.presets.add'))}</button>`;
+              return `<div class="preset-row" data-preset="${esc(p.id)}"><div class="preset-main"><div class="preset-name">${esc(name)}</div><div class="preset-desc">${esc(t(p.descKey))}</div><div class="rule-expr"><span class="rule-kw">${esc(t('energy.rules.if'))}</span> ${conds} <span class="rule-kw then">${esc(t('energy.rules.then'))}</span> ${acts}</div></div>${ctl}</div>`;
+            })
+            .join('');
+          return `<div class="preset-group" data-cat="${cat}"><div class="preset-cat">${esc(t(`rule.presets.cat.${cat}`))}</div>${rows}</div>`;
+        })
+        .join('');
+      refs.rulePresets.innerHTML = head + groups;
+    }
+    const open = !!state.settings.presetsOpen;
+    refs.rulePresets.hidden = !open;
+    if (refs.presetsBtn) {
+      refs.presetsBtn.classList.toggle('is-on', open);
+      refs.presetsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
   }
 
   function update(state) {
@@ -513,6 +562,7 @@ export function createEnergy(container, ctx) {
 
     // ── rules ──
     renderRules(state);
+    renderPresets(state);
     if (refs.ruleEditor) refs.ruleEditor.hidden = !state.settings.ruleEditorOpen;
     renderPreview();
     renderWhy(refs.whyRules, 'rules', state, seed);

@@ -199,6 +199,8 @@ const REQUIRED = [
   'src/ui/why.js',
   'tests/s17c.test.mjs',
   'scripts/qa/run-s17c.mjs',
+  'tests/s17d.test.mjs',
+  'scripts/qa/run-s17d.mjs',
 ];
 for (const f of REQUIRED) ok(existsSync(join(ROOT, f)), f);
 
@@ -1268,6 +1270,34 @@ console.log('\n[35] "Why?" rationale pass — explainers on ops / water / AI nod
   ok(/'\.\/src\/rationale\.js'/.test(sw17) && /'\.\/src\/ui\/why\.js'/.test(sw17), 'sw.js PRECACHE lists rationale.js and ui/why.js');
   ok(JSON.parse(read('package.json')).scripts['qa:s17c'] === 'node scripts/qa/run-s17c.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17c.mjs')) && /details\.why/.test(qa17) && /set-lang/.test(qa17) && /1280, 800/.test(qa17) && /whyLines/.test(qa17) && /STALE/i.test(qa17), 'qa:s17c opens each explainer in the browser, compares it with rationale.js (TH+EN), checks live refresh and 1280/1440 layouts');
   ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')) && !/why/.test(read('scripts/balance-sim.mjs')), 'S17c leaves the canonical sim untouched (explainers are read-only UI)');
+}
+
+// ── S17d: Automation preset library (opt-in, shared capacity, no engine changes) ──
+console.log('\n[36] Automation preset library — rule presets via normalizeCustomSpec (S17d)');
+{
+  const r17 = read('src/rules.js');
+  const e17 = read('src/ui/energy.js');
+  const m17 = read('src/main.js');
+  const i17 = read('src/i18n.js');
+  const s17 = read('src/state.js');
+  const c17 = read('styles/components.css');
+  const q17 = read('scripts/qa/run-s17d.mjs');
+  ok(/export const RULE_PRESETS = \[/.test(r17) && (r17.match(/id: 'preset-[a-z-]+'/g) || []).length === 9 && /export function presetRuleSpec\(presetId\)/.test(r17) && /export function hasPresetRule\(state, presetId\)/.test(r17) && /export function addPresetRule\(state, presetId\)/.test(r17), 'src/rules.js: RULE_PRESETS (9 presets) + presetRuleSpec / hasPresetRule / addPresetRule');
+  ok(/if \(spec\.presetId != null\)/.test(r17) && /reason: 'duplicate'/.test(r17) && /\.\.\.\(spec\.presetId \? \{ presetId: spec\.presetId \} : \{\}\)/.test(r17) && /return addRule\(state, spec\);/.test(r17), 'presets go through normalizeCustomSpec/addRule (presetId carried on the rule, duplicates rejected, no new engine path)');
+  ok(/return \(state\.rules \|\| \[\]\)\.some\(\(r\) => r && r\.presetId === presetId\);/.test(r17) && /if \(\(state\.rules \|\| \[\]\)\.length >= ruleCapacity\(state\)\) return \{ ok: false, reason: 'slots_full' \};/.test(r17), 'presets share the same ruleCapacity() slots as custom rules (no separate preset slots)');
+  ok(/preset-night-lights[\s\S]*preset-stress-alert/.test(r17) && /name: \{ th: tIn\('th', p\.nameKey\), en: tIn\('en', p\.nameKey\) \}/.test(r17) && /export function tIn\(lang, key, params\)/.test(i17), 'bilingual preset names come from i18n via tIn()');
+  for (const k of ['rule.presets.btn', 'rule.presets.title', 'rule.presets.add', 'rule.presets.added', 'rule.presets.full', 'rule.presets.tag', 'toast.rule_duplicate', 'preset.nightLights.name', 'preset.stressAlert.desc']) {
+    ok(new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i17), `i18n: ${k} has TH + EN`);
+  }
+  const presetBlock = r17.slice(r17.indexOf('export const RULE_PRESETS'), r17.indexOf('export function presetById'));
+  const presetKeys = [...new Set([...presetBlock.matchAll(/'(preset\.[a-zA-Z.]+)'/g)].map((m) => m[1]))];
+  ok(presetKeys.length === 18 && presetKeys.every((k) => new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i17)), `every preset name/desc key has TH + EN text (${presetKeys.length} keys)`);
+  ok(/data-action="toggle-presets" data-b="presetsBtn"/.test(e17) && /data-action="toggle-rule-editor"/.test(e17) && /data-b="rulePresets" hidden/.test(e17) && /function renderPresets\(state\)/.test(e17) && /data-action="add-preset" data-id=/.test(e17) && /rule\.presetId \? t\('rule\.presets\.tag'\) : t\('rule\.editor\.custom'\)/.test(e17), 'energy.js: PRESETS button beside + ADD RULE, in-card panel (renderPresets) with ADD per preset and PRESET tag on added rows');
+  ok(/import \{ addRule, addPresetRule, removeRule, setRuleEnabled \} from '\.\/rules\.js';/.test(m17) && /togglePresets\(\) \{/.test(m17) && /addPreset\(id\) \{/.test(m17) && /addPresetRule\(state, id\)/.test(m17) && /case 'add-preset':/.test(m17) && /case 'toggle-presets':/.test(m17), 'main.js: toggle-presets / add-preset actions with rule_added / toast.rule_duplicate / toast.rule_slots_full feedback');
+  ok(/presetsOpen: false,/.test(s17) && /if \(typeof raw\.settings\.presetsOpen !== 'boolean'\) raw\.settings\.presetsOpen = false;/.test(s17) && /export const SAVE_VERSION = 1;/.test(s17), 'state.js: settings.presetsOpen defaults + hydrates (SAVE_VERSION stays 1)');
+  ok(/\.rule-presets \{/.test(c17) && /\.rule-presets\[hidden\] \{ display: none; \}/.test(c17) && /\.rule-actions \{/.test(c17) && /\.preset-row \{/.test(c17), 'components.css: preset panel + two-button rule actions row (panel scrolls internally, hidden respected)');
+  ok(JSON.parse(read('package.json')).scripts['qa:s17d'] === 'node scripts/qa/run-s17d.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s17d.mjs')) && /preset-row/.test(q17) && /1280, 800/.test(q17) && /presetId/.test(q17) && /SLOTS|rule\.presets\.full/.test(q17), 'qa:s17d adds presets through the panel, checks persistence/toggle/delete/slots-full and 1280/1440 layouts');
+  ok(!/preset/i.test(read('scripts/balance-sim.mjs')) && /export const RULE_PRESETS/.test(r17), 'S17d leaves the canonical sim untouched (presets are opt-in; nothing auto-added to the default rules)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

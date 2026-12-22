@@ -289,6 +289,38 @@ const DICT = {
   'rule.rule-04.name': ['ระบายไฟส่วนเกินไป Water Heater', 'Divert surplus power to water heater'],
   'rule.slots': ['กฎ {n}/{max}', 'RULES {n}/{max}'],
   'rule.add': ['+ ADD RULE', '+ ADD RULE'],
+  // ── S17d: rule preset library (opt-in; uses 1 shared slot, passes normalizeCustomSpec) ──
+  'rule.presets.btn': ['PRESETS', 'PRESETS'],
+  'rule.presets.title': ['คลังกฎพร้อมใช้', 'PRESET LIBRARY'],
+  'rule.presets.hint': ['ใช้ 1 ช่องร่วมกับกฎที่สร้างเอง — เพิ่มแล้วปิด/ลบได้เหมือนกฎทั่วไป', 'Uses 1 slot shared with custom rules — added presets can be toggled/deleted like any custom rule'],
+  'rule.presets.add': ['เพิ่ม', 'ADD'],
+  'rule.presets.added': ['เพิ่มแล้ว', 'ADDED'],
+  'rule.presets.full': ['ช่องเต็ม', 'SLOTS FULL'],
+  'rule.presets.ariaAdd': ['เพิ่มกฎ {name}', 'Add rule {name}'],
+  'rule.presets.tag': ['คลัง', 'PRESET'],
+  'rule.presets.cat.power': ['ไฟ', 'POWER'],
+  'rule.presets.cat.farm': ['ฟาร์ม', 'FARM'],
+  'rule.presets.cat.cold': ['ความเย็น', 'COLD'],
+  'rule.presets.cat.operator': ['ผู้ปฏิบัติงาน', 'OPERATOR'],
+  'toast.rule_duplicate': ['กฎนี้มีอยู่แล้ว', 'This rule is already in your list'],
+  'preset.nightLights.name': ['ปิดไฟกลางคืน', 'Lights out at night'],
+  'preset.nightLights.desc': ['22:00–06:00 ทุกคืน — ตัด LIGHTS ประหยัด 80 W กล้องยังทำงาน', '22:00–06:00 every night — sheds LIGHTS to save 80 W; cameras stay on'],
+  'preset.lowSunAi.name': ['แดดน้อยตัด AI ก่อน', 'Shed AI on low sun'],
+  'preset.lowSunAi.desc': ['แดดต่ำกว่า 150 W และแบตต่ำกว่า 50 % — ตัด AI node ก่อนโหลดอื่น', 'Solar below 150 W and battery below 50 % — sheds the AI node before other loads'],
+  'preset.critBattCameras.name': ['แบตวิกฤตตัดกล้อง', 'Shed cameras on critical battery'],
+  'preset.critBattCameras.desc': ['แบตต่ำกว่า 15 % — สละการเฝ้าระวังกล้องเพื่อประคองระบบหลัก', 'Battery below 15 % — gives up camera surveillance to keep the core systems alive'],
+  'preset.surplusDiversion.name': ['ระบายไฟส่วนเกิน 800 W', 'Surplus diversion 800 W'],
+  'preset.surplusDiversion.desc': ['แบตเกิน 90 % และแดดเกิน 300 W — ระบายเข้า Water Heater สูงสุด 800 W', 'Battery above 90 % and solar above 300 W — diverts up to 800 W into the Water Heater'],
+  'preset.sunWater.name': ['รดน้ำด้วยแดดล้วน', 'Sun-powered watering'],
+  'preset.sunWater.desc': ['แดดเกิน 250 W และดินแห้งต่ำกว่า 45 % — เปิดปั๊ม 30 นาที', 'Solar above 250 W and soil below 45 % — runs the pump for 30 minutes'],
+  'preset.dawnWater.name': ['รดน้ำเช้าก่อนแดดร้อน', 'Dawn watering'],
+  'preset.dawnWater.desc': ['05:00–06:00 ทุกวัน — เปิดปั๊ม 30 นาที (ไม่เช็กความชื้น)', 'Every day 05:00–06:00 — runs the pump for 30 minutes (no moisture check)'],
+  'preset.freezerWarm.name': ['เตือนตู้แช่เริ่มอุ่น', 'Warn when the freezer warms up'],
+  'preset.freezerWarm.desc': ['ตู้แช่เกิน 6 °C — แจ้งเตือนก่อนถึงเกณฑ์เสียของ 8 °C (rule-03)', 'Freezer above 6 °C — warns before the 8 °C spoilage threshold (rule-03)'],
+  'preset.battLowAlert.name': ['เตือนแบตเหลือน้อย', 'Low battery alert'],
+  'preset.battLowAlert.desc': ['แบตต่ำกว่า 30 % — แจ้งเตือนทาง LINE ก่อนถูกตัดโหลดที่ 25 %', 'Battery below 30 % — sends a LINE alert before load shedding kicks in at 25 %'],
+  'preset.stressAlert.name': ['เตือนเมื่อเครียดหนัก', 'High stress alert'],
+  'preset.stressAlert.desc': ['STRESS เกิน 70 — แจ้งเตือนทาง LINE ให้พักหรือทำสมาธิ', 'STRESS above 70 — sends a LINE alert to rest or meditate'],
   'rule.editor.title': ['RULE EDITOR', 'RULE EDITOR'],
   'rule.editor.name': ['ชื่อกฎ (ไม่บังคับ)', 'Rule name (optional)'],
   'rule.editor.when': ['IF', 'IF'],
@@ -1269,8 +1301,13 @@ export function hasKey(key) {
 
 /** Translate a key with optional {param} interpolation. Falls back to the key itself. */
 export function t(key, params) {
+  return tIn(currentLang, key, params);
+}
+
+/** Same as t(), but in an explicit language without touching the current one (e.g. bilingual rule names). */
+export function tIn(lang, key, params) {
   const entry = DICT[key];
-  let s = entry ? entry[currentLang === 'th' ? 0 : 1] : key;
+  let s = entry ? entry[lang === 'th' ? 0 : 1] : key;
   if (params) {
     for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v ?? ''));
   }

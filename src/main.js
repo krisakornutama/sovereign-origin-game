@@ -21,7 +21,7 @@ import {
   waterPlot,
   wellbeingPreview,
 } from './simulation.js';
-import { addRule, removeRule, setRuleEnabled } from './rules.js';
+import { addRule, addPresetRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule } from './ai.js';
 import { resolveCrisis } from './events.js';
@@ -1191,6 +1191,24 @@ const actions = {
     audio.play('click');
     dirty = true;
   },
+  togglePresets() {
+    state.settings.presetsOpen = !state.settings.presetsOpen;
+    audio.play('click');
+    dirty = true;
+  },
+  addPreset(id) {
+    const res = addPresetRule(state, id);
+    dirty = true;
+    if (!res.ok) {
+      const k = `toast.rule_${res.reason}`;
+      if (shell) shell.toast(hasKey(k) ? t(k) : t('toast.rule_bad'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    if (shell) shell.toast(t('toast.rule_added'), 'info');
+    audio.play('relay');
+    saveNow();
+  },
   createRule() {
     const mod = modules.energy;
     if (!mod || !mod.submitRule) return;
@@ -1720,6 +1738,12 @@ function dispatchClick(action, el) {
       break;
     case 'toggle-rule-editor':
       actions.toggleRuleEditor();
+      break;
+    case 'toggle-presets':
+      actions.togglePresets();
+      break;
+    case 'add-preset':
+      actions.addPreset(el.dataset.id);
       break;
     case 'create-rule':
       actions.createRule();

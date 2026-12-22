@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   muted: false,
   speed: 1,
   ruleEditorOpen: false,
+  presetsOpen: false,
   volume: 0.7,
   reduceMotion: false,
   warView: 'ops',
@@ -395,6 +396,7 @@ export function hydrateState(raw, seed) {
   if (![0, 1, 2, 4].includes(raw.settings.speed)) raw.settings.speed = 1;
   if (!['th', 'en'].includes(raw.settings.lang)) raw.settings.lang = 'th';
   if (typeof raw.settings.ruleEditorOpen !== 'boolean') raw.settings.ruleEditorOpen = false;
+  if (typeof raw.settings.presetsOpen !== 'boolean') raw.settings.presetsOpen = false;
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;

@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S17d: Automation preset library (9 presets, shared slots, in-card panel)
+
+**คิวงาน:** S17d ตามแผน `docs/S17_POLISH_PLAN.md` §6 — คลังกฎพร้อมใช้ที่ผ่าน `normalizeCustomSpec` เดิม ใช้ช่อง capacity ร่วม (มติเจ้าของ 2026-12-22) ไม่มี semantics ใหม่ในเอนจิน
+
+**ทำอะไร:**
+- `src/rules.js`: `RULE_PRESETS` 9 กฎ (power 4 · farm 2 · cold 2 · operator 1 — ตัด preset ที่ซ้ำ rule-01 ออกตามหมายเหตุในแผน), `presetById`, `presetRuleSpec` (คืน spec ใหม่ทุกครั้ง พร้อมชื่อ `{th,en}` จาก `tIn`), `hasPresetRule`, `addPresetRule`; `normalizeCustomSpec` รับ `spec.presetId` → ซ้ำ = `{ ok:false, reason:'duplicate' }`, rule ที่ได้มี `presetId` + `custom:true`
+- `src/ui/energy.js`: การ์ด AUTOMATION RULES มีแถวปุ่ม `.rule-actions` (`+ ADD RULE` เดิม + `PRESETS` ใหม่) และ panel `.rule-presets[hidden]` (scroll ภายใน panel/การ์ด ไม่มี modal): `renderPresets(state)` — 4 หมวด, ชื่อ/คำอธิบาย/IF → THEN จาก `condText`/`actionText` เดิม, ปุ่ม ADD / chip "เพิ่มแล้ว" / chip "ช่องเต็ม"; rule จาก preset มีแท็ก "คลัง" (แทน "กำหนดเอง")
+- `src/main.js`: `togglePresets()`, `addPreset(id)` (toast rule_added / toast.rule_duplicate / toast.rule_slots_full) + delegate `toggle-presets` / `add-preset`
+- `src/state.js`: `settings.presetsOpen` default false + hydrate (ไม่ bump `SAVE_VERSION`); `src/i18n.js`: `tIn(lang, key, params)` + keys `rule.presets.*`, `preset.<id>.name/desc` ×9, `toast.rule_duplicate` TH/EN
+- `styles/components.css`: `.rule-actions`, `.rule-presets` (+`[hidden]`), `.preset-head/-hint/-group/-cat/-row/-main/-name/-desc/-status/-add`; `tests/s17d.test.mjs` 9; `scripts/qa/run-s17d.mjs` (port 9382); `scripts/check.mjs` `[36]` (18) + REQUIRED; `package.json` `qa:s17d`
+
+**หลักฐาน:**
+- `node --test tests/s17d.test.mjs` **9/9** (ทุก preset ผ่าน `normalizeCustomSpec` + `presetId` + กันซ้ำ + capacity ร่วม 4→8→12 + toggle/ลบ/เพิ่มใหม่ + effect ในเอนจิน: night-lights ตัด LIGHTS ที่ 23:00/03:00 ไม่ตัด 12:00, low-sun-ai ตัด AI เมื่อ 100 W/40 % แต่ไม่ตัดที่ 400 W หรือ 60 %, surplus 800 W diverting ที่ 95 %/400 W, sun-water เปิดปั๊ม 30 นาทีแล้วปิดเมื่อหมดเวลา)
+- `npm run check` **652/652** · `npm test` **301/301** · `npm run sim` PASS เลขเดิม · `npm run sim:s16` PASS เลขเดิม
+- `npm run qa:s17d` **15/15** (`errors: []`): PRESETS ข้าง ADD RULE, panel ปิดไว้ก่อน/เปิดในการ์ด/ไม่เลื่อนหน้า 1440, 9 แถว 4 หมวด พร้อม IF → THEN, ADD แล้ว state มี rule `presetId` + rule row แท็ก "คลัง" + กฎ 5/8, toggle ปิด/เปิด, reload ยังอยู่ + panel เปิดค้าง + "เพิ่มแล้ว", EN เปลี่ยนข้อความ, ลบ → ADD กลับ, Lv 6 เพิ่ม 8 ใบถึง 12/12 → ใบที่ 9 "ช่องเต็ม", 1280×800 ไม่เลื่อนหน้า
+- ภาพ `.qa/s17d-1440-presets.png`, `.qa/s17d-1440-full.png`, `.qa/s17d-1280-presets.png` ตรวจด้วยตา: panel ในการ์ด AUTOMATION RULES, ไม่ทับการ์ดกราฟ
+
+**ปัญหาที่พบ:** (1) check สแกน key literal `nameKey: '…'` ใน `rules.js` — เขียน regex ใน check โดยหลีกเลี่ยง literal `nameKey: '` (ใช้ `'name' + "Key: '…"`) → ผ่าน; (2) test เช็ค target ของ `ENABLE_DIVERSION_LOAD` กับ `RULE_RELAY_TARGETS` ไม่ได้ (เป็นโหลด ไม่ใช่ relay) → ยกเว้น action นี้; (3) `renderPresets` ไม่มีช่องว่างระหว่าง token → ข้อความ `IFTIME_HOUR` ติดกัน → ใส่ space รอบ span; (4) QA อ่าน chip `enabled/total` โดยสมมุติ seed เปิดทั้ง 4 → คำนวณจาก save แทน
+
+**ข้อจำกัด:** กฎ preset เพิ่ม/ลบถาวรในเซฟ như custom rule; ยังไม่มีหน้าจอลบ preset ทั้งหมดในคลิกเดียว (ลบทีละใบ); agent ไม่ได้เล่นด้วยมือ — QA ขับผ่าน DOM จริงเท่านั้น
+
+**ต่อไป:** S17e — AI report card
+
 ## 2026-12-22 — S17c: "Why?" rationale pass (details.why on 4 cards)
 
 **คิวงาน:** S17c ตามแผน `docs/S17_POLISH_PLAN.md` §5 — `<details class="why">` ปิดไว้ก่อน ต่อการ์ด ตัวเลข interpolate จาก seed/state

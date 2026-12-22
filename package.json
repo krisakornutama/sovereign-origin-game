@@ -15,6 +15,7 @@
     "start": "node scripts/serve.mjs",
     "test": "node --test \"tests/*.test.mjs\" \"desktop/test/*.test.cjs\"",
     "sim": "node scripts/balance-sim.mjs",
+    "sim:s16": "node scripts/balance-s16.mjs",
     "check": "node scripts/check.mjs",
     "qa:layout": "node scripts/qa/run-layout.mjs",
     "qa:s1": "node scripts/qa/run-s1.mjs",
@@ -43,6 +44,7 @@
     "qa:s16a": "node scripts/qa/run-s16a.mjs",
     "qa:s16b": "node scripts/qa/run-s16b.mjs",
     "qa:s16c": "node scripts/qa/run-s16c.mjs",
+    "qa:s16d": "node scripts/qa/run-s16d.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },
   "engines": {

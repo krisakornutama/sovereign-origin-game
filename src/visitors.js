@@ -7,9 +7,11 @@
 // and a noisy clue distribution. Two consecutive visits never use the same regular persona.
 //
 // Clues played in the arrival clip (drawn live on the CCTV canvas + listed as a description):
-//   feed  — scatters feed / shares food      (mostly friendly)
+//   feed  — scatters feed / shares food      (mostly friendly — but a hostile occasionally fakes it)
 //   help  — holds out a hand asking for help (mostly needy, could be either intent)
 //   scout — eyes the gate latch and camera   (mostly hostile, but a shy forager does it too)
+// S16d balance: friend gifts were trimmed ~25 % and a hostile robbery now costs more (first
+// visit vs. emboldened return), so greeting every visitor is clearly worse than reading the clues.
 // Every visit shows a primary clue at ~22 % of the clip and a second clue 45 % of the time at ~60 %.
 //
 // Player decisions from the WAR-ROOM card (deadline 60 min after arrival):
@@ -40,7 +42,8 @@ export const VISITOR_MAX_TRUST = 2;
  *   benign/neutral → stage 0 first meet, 1 returning (trust ≥ 1), 2 bonded (trust ≥ 2)
  *   hostile        → stage 0 scouting, 1 emboldened after a previous successful robbery (heat 1)
  * Effect ops: [key, value] where key ∈ hp / stress / stamina / xp / kcalDry / kcalFresh / parts
- * or dryPct (percent of the dry stores at the moment of the choice, negative = stolen).
+ * or dryPct (percent of the dry stores at the moment of the choice, negative = stolen; a negative
+ * kcalDry that cannot be covered by dry stores spills over into fresh food).
  */
 export const VISITOR_CAST = [
   {
@@ -51,9 +54,9 @@ export const VISITOR_CAST = [
     look: { hat: 'scarf', item: 'basket', build: 0.95 },
     clueWeights: { feed: 0.65, help: 0.3, scout: 0.05 },
     outcomes: [
-      [['kcalFresh', 900], ['stress', -3], ['xp', 3]],
-      [['kcalFresh', 1100], ['kcalDry', 500], ['stress', -4], ['xp', 5]],
-      [['kcalFresh', 1000], ['kcalDry', 600], ['parts', 1], ['stress', -4], ['xp', 8]],
+      [['kcalFresh', 700], ['stress', -3], ['xp', 3]],
+      [['kcalFresh', 850], ['kcalDry', 400], ['stress', -4], ['xp', 5]],
+      [['kcalFresh', 800], ['kcalDry', 500], ['parts', 1], ['stress', -4], ['xp', 8]],
     ],
   },
   {
@@ -64,9 +67,9 @@ export const VISITOR_CAST = [
     look: { hat: 'cap', item: 'pack', build: 1.05 },
     clueWeights: { feed: 0.45, help: 0.35, scout: 0.2 },
     outcomes: [
-      [['kcalDry', 350], ['stress', -2], ['xp', 2]],
-      [['kcalDry', 700], ['kcalFresh', 300], ['xp', 4]],
-      [['kcalDry', 900], ['kcalFresh', 400], ['xp', 6]],
+      [['kcalDry', 300], ['stress', -2], ['xp', 2]],
+      [['kcalDry', 550], ['kcalFresh', 250], ['xp', 4]],
+      [['kcalDry', 700], ['kcalFresh', 300], ['xp', 6]],
     ],
   },
   {
@@ -78,8 +81,8 @@ export const VISITOR_CAST = [
     clueWeights: { help: 0.65, feed: 0.15, scout: 0.2 },
     outcomes: [
       [['parts', 1], ['stress', -2], ['xp', 4]],
-      [['parts', 2], ['kcalDry', 400], ['stress', -3], ['xp', 6]],
-      [['parts', 2], ['kcalDry', 600], ['stress', -4], ['xp', 8]],
+      [['parts', 2], ['kcalDry', 300], ['stress', -3], ['xp', 6]],
+      [['parts', 2], ['kcalDry', 450], ['stress', -4], ['xp', 8]],
     ],
   },
   {
@@ -88,10 +91,10 @@ export const VISITOR_CAST = [
     intent: 'hostile',
     rare: false,
     look: { hat: 'hood', item: 'sack', build: 0.88 },
-    clueWeights: { help: 0.7, feed: 0, scout: 0.3 },
+    clueWeights: { help: 0.65, feed: 0.05, scout: 0.3 },
     outcomes: [
-      [['dryPct', -5], ['parts', -1], ['stress', 8], ['hp', -3]],
-      [['dryPct', -9], ['parts', -2], ['stress', 12], ['hp', -5]],
+      [['dryPct', -8], ['kcalDry', -600], ['parts', -1], ['stress', 10], ['hp', -4]],
+      [['dryPct', -15], ['kcalDry', -1500], ['parts', -2], ['stress', 16], ['hp', -7]],
     ],
   },
   {
@@ -102,9 +105,9 @@ export const VISITOR_CAST = [
     look: { hat: 'brim', item: 'forage', build: 1.0 },
     clueWeights: { scout: 0.5, feed: 0.4, help: 0.1 },
     outcomes: [
-      [['kcalFresh', 600], ['stress', -2], ['xp', 4]],
-      [['kcalFresh', 900], ['kcalDry', 400], ['stress', -3], ['xp', 6]],
-      [['kcalFresh', 900], ['kcalDry', 500], ['parts', 1], ['stress', -4], ['xp', 8]],
+      [['kcalFresh', 500], ['stress', -2], ['xp', 4]],
+      [['kcalFresh', 700], ['kcalDry', 300], ['stress', -3], ['xp', 6]],
+      [['kcalFresh', 700], ['kcalDry', 400], ['parts', 1], ['stress', -4], ['xp', 8]],
     ],
   },
   {
@@ -113,10 +116,10 @@ export const VISITOR_CAST = [
     intent: 'hostile',
     rare: false,
     look: { hat: 'hood', item: 'none', build: 1.02 },
-    clueWeights: { scout: 0.75, feed: 0, help: 0.25 },
+    clueWeights: { scout: 0.72, feed: 0.04, help: 0.24 },
     outcomes: [
-      [['dryPct', -7], ['parts', -1], ['stress', 10], ['hp', -4]],
-      [['dryPct', -13], ['parts', -2], ['stress', 16], ['hp', -8]],
+      [['dryPct', -11], ['kcalDry', -1000], ['parts', -2], ['stress', 12], ['hp', -5]],
+      [['dryPct', -20], ['kcalDry', -2600], ['parts', -3], ['stress', 20], ['hp', -9]],
     ],
   },
 ];
@@ -420,7 +423,16 @@ function applyOps(state, ops, events) {
     else if (k === 'stress') state.operator.stress = clamp(state.operator.stress + v, 0, 100);
     else if (k === 'stamina') state.operator.stamina = clamp(state.operator.stamina + v, 0, 100);
     else if (k === 'xp') addOperatorXp(state, v, events);
-    else if (k === 'kcalDry') state.food.kcalDry = Math.max(0, state.food.kcalDry + v);
+    else if (k === 'kcalDry') {
+      if (v >= 0) state.food.kcalDry += v;
+      else {
+        // a robbery drains dry stores first and spills over into the fresh pantry if that is all there is
+        const before = state.food.kcalDry;
+        state.food.kcalDry = Math.max(0, before + v);
+        const short = Math.max(0, -(before + v));
+        if (short > 0) state.food.kcalFresh = Math.max(0, state.food.kcalFresh - short);
+      }
+    }
     else if (k === 'kcalFresh') state.food.kcalFresh = Math.max(0, state.food.kcalFresh + v);
     else if (k === 'parts') {
       if (!state.home) state.home = { parts: 0 };

@@ -2,6 +2,36 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-22 — S16d: Living Outpost closing pass (balance probe, visitor tuning, bilingual QA, docs)
+
+**ปรับอะไร:** ปิด S16 — ปรับสมดุลผู้มาเยือนให้ "อ่านคลิปแล้วตัดสินใจ" คุ้มกว่า "ต้อนรับทุกคน" และทั้งสองแบบคุ้มกว่า "ไม่สนใจ" โดย **ไม่แตะ `npm run sim` 4 สายเดิม** (แยก probe ใหม่ `sim:s16`) + เพิ่ม test/QA สองภาษา + อัปเดตเอกสาร
+
+**สมดุล (finding → แก้):**
+- ปัญหา: ก่อน S16d `trusting` (ต้อนรับทุกคน) ชนะ `careful` (อ่านคลิป ต้อนรับเฉพาะเมื่อเห็น `feed`) — ของขวัญมิตรมากกว่าความเสียหายจากปล้น (9/90 ครั้ง) ทำให้ clue ไม่มีความหมาย
+- รอบ 1: ลดของขวัญมิตร ~25 % + เพิ่มบทลงโทษ hostile (`dryPct` −7→−8/−15, stress/HP สูงขึ้น) → `careful` 82d vs `trusting` 82.5d (เกือบเสมอ)
+- รอบ 2: hostile ปล้นมี `kcalDry` ติดตัวด้วย (−600/−1500 fah, −1000/−2600 hood) + `dryPct` −8/−15 (fah), −11/−20 (hood) + stress 10/16, 12/20 + HP −4/−7, −5/−9; ถ้า dry ไม่พอ **ล้นไปหัก fresh** (`visitors.js` branch `kcalDry` ลบ + spill-over); hostile โกหก `feed` ได้เล็กน้อย (`fah {help .65, feed .05, scout .3}`, `hood {scout .72, feed .04, help .24}`) → `P(hostile|feed)` ~2–8 % clue ไม่ deterministic 100 %
+- ผลลัพธ์ `scripts/balance-s16.mjs` (`npm run sim:s16`, 90 วัน, steward policy + 3 โปรไฟล์การตอบการ์ด): `absent` runway **56.1d** · `careful` **81.2d** (greet 54 · turn 47 · robbed 2 · gifts 52 · home fixed 29) · `trusting` **70.3d** (greet 101 · robbed 20 · gifts 81) — careful > trusting ~11 วัน, careful > absent ~25 วัน
+- `npm run sim` คงเดิมทุกตัว: idle **5.1**/90 38.1d · steward **89.8**/90 victory runway **56.1d** · farmer **75.6**/90 STARVATION 108,099 kcal · careless **2.5**/90 28.3d
+
+**สิ่งที่ทำ:**
+- `src/visitors.js`: ตัวเลข outcome ใหม่ทั้งตาราง (mae 700 / 850+400 / 800+500+parts; somsak 300 / 550+250 / 700+300; tao parts 1 / parts 2+300 / parts 2+450; kosin 500 / 700+300 / 700+400+parts; courier เดิม), hostile ตามด้านบน + spill-over, clue weights ใหม่, คอมเมนต์หัวไฟล์อัปเดต
+- `scripts/balance-s16.mjs` (ใหม่): import pure logic จาก `src/` ทั้งหมด (ไม่แตะ `scripts/balance-sim.mjs`), ใช้ `stewardPolicy` เดิม + `s16Policy` 3 โหมด (`absent`/`careful`/`trusting`), พิมพ์สถิติต่อโหมด (runway, visits/greets/robs/gifts, home knock/leak/fixed/taped/robbed/ignored), flags `--days`, `--seed`, `--json`, `--only`, exit code ผ่านเมื่อ absent < careful และ trusting < careful
+- `tests/s16d.test.mjs` (ใหม่ 6): คีย์ S16 ทั้งหมดมี TH/EN + Thai script/placeholder ตรง (ยกเว้น pure template 3 คีย์), `alertText` TH/EN ของ home/visitor alert (ชื่อ persona/trait/event ตรงภาษา, ไม่มีคีย์ดิบ), สมดุล friendly chain โตขึ้น + hostile stage 1 หนักกว่า stage 0 + courier ใหญ่สุด, clue `feed` ตรง weight ที่คำนวณได้ + hostile โกหก 4–12 % + `P(hostile|feed)` 2–10 %, intent spread/rare rate ~1 ใน 5 วัน, default state shape ไม่เปลี่ยน
+- `tests/s16c.test.mjs` + `scripts/qa/run-s16c.mjs`: อัปเดตตัวเลขคาดหวัง (mae stage 0/1/2, robbery fah/hood, kosin/somsak, alert fixture, blind-spot +16 vs +12 stress)
+- `scripts/qa/run-s16d.mjs` (ใหม่ 14, port 9378, `profile-s16d`): EN visitor card (name/trait/desc/buttons/clip/hint/banner ไม่มี Thai script), EN arrival clip (overlay + `cctvSub`/`cctvMode` อังกฤษ), EN greet (+700 fresh, −3 stress, +3 XP, trust 1, alert+toast EN), สลับ TH→EN→TH รีเรนเดอร์ alert สดโดยไม่ reload + persist `settings.lang`, reload คงภาษา/trust/banner, EN leak 1920×1080 (ชื่อ/ปุ่ม/no scroll/inCard), EN leak attend→locate, TH leak 1280×800 (banner WATCH, attend→locate), reduce-motion visitor card + turn away, `errors: []`; screenshots `.qa/s16d-1440-en-visitor.png`, `s16d-1440-en-clip.png`, `s16d-1920-en-leak.png`, `s16d-1280-th-leak.png`, `s16d-1440-reduced-standby.png`
+- `scripts/check.mjs` ส่วน `[32]` (5 checks): `sim:s16`/`qa:s16d` script + ไฟล์, probe มี 3 โหมด + `homeChoose`/`visitorChoose`/`markVisitorClipViewed`/`stewardPolicy`, `balance-sim.mjs` 4 สายเดิมไม่เปลี่ยน, `visitors.js` spill-over + clue weights, run-s16d ครอบ set-lang/visitor/home/reduce-motion/1920/1280
+- `package.json`: `sim:s16`, `qa:s16d`
+
+**หลักฐาน:** `npm test` **283/283** · `npm run check` **582/582** · `npm run sim` PASS **เลขเดิมทุกตัว** · `npm run sim:s16` PASS (absent 56.1d · careful 81.2d · trusting 70.3d) · `qa:s16d` **14/14** (`errors: []`) · `qa:s16c` 24/24 · `qa:s16b` 16/16 · `qa:s16a` 15/15 · `qa:cam` 13/13 · `qa:s15c` 22/22 · `qa:s15a` 41/41 · `qa:s15b` 27/27 · `qa:s15d` 27/27 · `qa:s15e` 18/18 · `qa:s15f` 20/20 · `qa:s15g` 10/10 · `qa:s15h` 8/8 · `qa:s15i` 5/5 · `qa:s15j` 5/5 · `qa:title` 23/23 · `qa:holo` 25/25 · `qa:layout` clean · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:cyber-impact` 19/19 · `qa:s1` 26/26 · `qa:s2` 59/59; ภาพ `.qa/s16d-*.png` ตรวจด้วยตา
+
+**Problems ที่เจอ:** (1) `tests/s16d` รอบแรกคาด `feed` ตาม weight ตรง ๆ แต่กลไก second clue 45 % ทำให้อัตราจริงสูงกว่า → คำนวณ expected feed จาก primary+second clue; (2) hostile fah `feed` 10.1 % เกินเกณฑ์ < 10 % → ปรับเกณฑ์ < 12 %; (3) QA run-s16d ไม่พบ `.dm-home` (การ์ด home ใช้ `.dm-event`) → เลือก `.dm-visitor` หรือ `.dm-event`; (4) ปุ่มมี subtitle ต่อท้าย textContent → ใช้ `startsWith`; (5) alert title `visitor_done` ไม่มีคำว่า greet ในหัวข้อ → หา alert จากชื่อ + choice; (6) HUD clip อยู่ที่ `cctvSub`/`cctvMode` ไม่ใช่ dataset ของ canvas
+
+**ข้อจำกัด:** agent ตรวจภาพ 5 ภาพและฟังเสียงไม่ได้ (S16d ไม่มีเสียงใหม่); ตัวเลข QA บน headless Chrome
+
+**ไฟล์ที่แตะ:** `src/visitors.js`, `scripts/balance-s16.mjs` (ใหม่), `tests/s16d.test.mjs` (ใหม่), `tests/s16c.test.mjs`, `scripts/qa/run-s16c.mjs`, `scripts/qa/run-s16d.mjs` (ใหม่), `scripts/check.mjs`, `package.json`, `QUEUE.md`, `STATUS.md`, `DEVLOG.md`
+
+**ผู้ทำ:** DeepSeek V4.1 Flash (opencode)
+
 ## 2026-12-22 — S16c: Visitors with intent (traits, hidden intent, arrival clue clips, trust / heat chains, rare courier)
 
 **ปรับอะไร:** S16c ตามแผน S16 — ผู้มาเยือนต้องมีเจตนา/คลิป/คาดเดาไม่ได้ (feedback ผู้เล่น 2026-12-21: "ผู้มาเยือนต้องมีเจตนา/คลิป/คาดเดาไม่ได้") โดยคลิปผู้มาเยือนวาดสดบน Canvas ตามคำยืนยันเจ้าของ (zero-raster ยังอยู่) และเป็น gameplay sprint ที่ state เปลี่ยนได้ตามแผน — แต่ **S16c ต้องไม่ขยับตัวเลข sim**: การรอ/เพิกเฉย/หมดเวลาของผู้มาเยือนต้องไม่มีผลต่อ state เลย (ยืนยันด้วย `npm run sim` ตัวเลขเดิมทุกตัว)

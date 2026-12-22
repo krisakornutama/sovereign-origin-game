@@ -1186,6 +1186,19 @@ ok(['visitor.persona.mae.name','visitor.persona.somsak.name','visitor.persona.ta
 ok(/'\.\/src\/visitors\.js'/.test(read('sw.js')) && JSON.parse(read('package.json')).scripts['qa:s16c'] === 'node scripts/qa/run-s16c.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16c.mjs')) && existsSync(join(ROOT, 'tests/s16c.test.mjs')), 'sw.js precaches visitors.js and package.json exposes qa:s16c with its script + tests');
 ok(!/\.(mp4|webm|png|jpe?g|gif|webp)\b/i.test(visSrc) && !/\.(mp4|webm|png|jpe?g|gif|webp|mp3|wav|ogg)/i.test((visAudio.match(/S16c:[\s\S]*?case 'ambienceDay'/) || [''])[0]) && /\.dm-clue|\.dm-clues/.test(read('styles/crisis.css')) && /\.cctv-clipdesc/.test(read('styles/crisis.css')), 'S16c stays pure JS + synthesised audio (no raster/video/audio assets) with visitor card + clip description styles');
 
+// ── S16d: Living Outpost closing pass (balance probe, clue/robbery tuning, bilingual QA) ──
+console.log('\n[32] Living Outpost closing pass - balance probe, clue + robbery tuning, bilingual QA (S16d)');
+{
+  const pkg = JSON.parse(read('package.json'));
+  const bal16 = read('scripts/balance-s16.mjs');
+  const qa16 = read('scripts/qa/run-s16d.mjs');
+  ok(pkg.scripts['sim:s16'] === 'node scripts/balance-s16.mjs' && existsSync(join(ROOT, 'scripts/balance-s16.mjs')) && existsSync(join(ROOT, 'tests/s16d.test.mjs')), 'package.json exposes sim:s16 (balance probe) and the S16d test file exists');
+  ok(pkg.scripts['qa:s16d'] === 'node scripts/qa/run-s16d.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16d.mjs')) && /const MODES = \['absent', 'careful', 'trusting'\]/.test(bal16) && /homeChoose\(/.test(bal16) && /visitorChoose\(/.test(bal16) && /markVisitorClipViewed\(/.test(bal16) && /stewardPolicy\(/.test(bal16), 'balance probe answers home + visitor cards in three profiles (absent / careful / trusting) on top of the steward policy and stays separate from the canonical 4-strategy sim');
+  ok(/const STRATEGIES = \['idle', 'steward', 'farmer', 'careless'\]/.test(read('scripts/balance-sim.mjs')), 'canonical npm run sim strategies are unchanged (4 profiles, S16 baseline preserved)');
+  ok(/if \(v >= 0\) state\.food\.kcalDry \+= v;[\s\S]{0,420}state\.food\.kcalFresh = Math\.max\(0, state\.food\.kcalFresh - short\)/.test(visSrc) && /help: 0\.65, feed: 0\.05, scout: 0\.3/.test(visSrc) && /scout: 0\.72, feed: 0\.04, help: 0\.24/.test(visSrc), 'S16d balance: hostile robberies carry flat kcal that spills into fresh stores when dry runs out, and hostiles can fake feed with a small decoy weight');
+  ok(/set-lang/.test(qa16) && /visitor-choice/.test(qa16) && /home-choice/.test(qa16) && /prefers-reduced-motion/.test(qa16) && /1920, 1080/.test(qa16) && /1280, 800/.test(qa16), 'S16d browser QA covers EN/TH cards, live language switching, reload persistence, reduce-motion and 1280/1440/1920 layouts');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

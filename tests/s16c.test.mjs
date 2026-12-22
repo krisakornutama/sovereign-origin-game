@@ -362,18 +362,18 @@ test('s16c: greet on a kind persona builds trust through a 3-visit chain with gr
     stages.push({ delta, fx: fxMap(res.effects), chain: res.chain, trust: st.visitors.trust.mae, returning: ev.return });
     assert.deepEqual(fxMap(res.effects), delta, 'reported effects match real state deltas');
   }
-  // stage 0: fresh food +900, stress −3, XP +3
-  assert.deepEqual(stages[0].delta, { stress: -3, xp: 3, kcalFresh: 900 });
+  // stage 0: fresh food +700, stress −3, XP +3
+  assert.deepEqual(stages[0].delta, { stress: -3, xp: 3, kcalFresh: 700 });
   assert.equal(stages[0].chain, false);
   assert.equal(stages[0].trust, 1);
   assert.equal(stages[0].returning, false);
-  // stage 1: fresh +1100, dry +500, stress −4, XP +5 — a chain reward
-  assert.deepEqual(stages[1].delta, { stress: -4, xp: 5, kcalDry: 500, kcalFresh: 1100 });
+  // stage 1: fresh +850, dry +400, stress −4, XP +5 — a chain reward
+  assert.deepEqual(stages[1].delta, { stress: -4, xp: 5, kcalDry: 400, kcalFresh: 850 });
   assert.equal(stages[1].chain, true);
   assert.equal(stages[1].trust, 2);
   assert.equal(stages[1].returning, true);
-  // stage 2: bonded — fresh +1000, dry +600, parts +1, stress −4, XP +8
-  assert.deepEqual(stages[2].delta, { stress: -4, xp: 8, kcalDry: 600, kcalFresh: 1000, parts: 1 });
+  // stage 2: bonded — fresh +800, dry +500, parts +1, stress −4, XP +8
+  assert.deepEqual(stages[2].delta, { stress: -4, xp: 8, kcalDry: 500, kcalFresh: 800, parts: 1 });
   assert.equal(stages[2].chain, true);
   assert.equal(stages[2].trust, VISITOR_MAX_TRUST, 'trust capped at 2');
   assert.equal(st.visitors.stats.greeted, 3);
@@ -441,10 +441,10 @@ test('s16c: greet on hostile personas gets you robbed — light first, emboldene
   const before = snaps(st);
   const r0 = visitorChoose(st, seed, 'greet');
   assert.equal(r0.tone, 'bad');
-  assert.deepEqual(fxMap(r0.effects), { hp: -3, stress: 8, kcalDry: -500, parts: -1 });
-  assert.equal(st.operator.hp, before.hp - 3);
-  assert.equal(st.operator.stress, before.stress + 8);
-  assert.equal(st.food.kcalDry, before.kcalDry - 500);
+  assert.deepEqual(fxMap(r0.effects), { hp: -4, stress: 10, kcalDry: -1400, parts: -1 });
+  assert.equal(st.operator.hp, before.hp - 4);
+  assert.equal(st.operator.stress, before.stress + 10);
+  assert.equal(st.food.kcalDry, before.kcalDry - 1400); // 8 % of 10,000 + 600 carried off
   assert.equal(st.home.parts, before.parts - 1);
   assert.equal(st.visitors.heat.fah, 1, 'robbed once → emboldened');
   assert.equal(st.visitors.stats.robbed, 1);
@@ -458,8 +458,8 @@ test('s16c: greet on hostile personas gets you robbed — light first, emboldene
   const before1 = snaps(st);
   const r1 = visitorChoose(st, seed, 'greet');
   assert.equal(r1.tone, 'bad');
-  assert.deepEqual(fxMap(r1.effects), { hp: -5, stress: 12, kcalDry: -855, parts: -2 }); // 9 % of the remaining 9,500 kcal
-  assert.equal(st.food.kcalDry, before1.kcalDry - 855);
+  assert.deepEqual(fxMap(r1.effects), { hp: -7, stress: 16, kcalDry: -2790, parts: -2 }); // 15 % of the remaining 8,600 kcal + 1,500
+  assert.equal(st.food.kcalDry, before1.kcalDry - 2790);
   assert.equal(st.home.parts, Math.max(0, before1.parts - 2));
   assert.equal(st.visitors.heat.fah || 0, 0, 'robbed twice → lies low again');
   assert.equal(st.visitors.stats.robbed, 2);
@@ -473,19 +473,31 @@ test('s16c: greet on hostile personas gets you robbed — light first, emboldene
   dark.energy.relays.CAMERAS.on = false;
   arrive(dark, hoodRow);
   const dRes = visitorChoose(dark, seed, 'greet');
-  assert.deepEqual(fxMap(dRes.effects), { hp: -4, stress: 14, kcalDry: -700, parts: -1 });
-  assert.equal(dark.operator.stress, 20 + 14);
+  assert.deepEqual(fxMap(dRes.effects), { hp: -5, stress: 16, kcalDry: -2100, parts: -2 }); // 11 % + 1,000, +4 blind-spot stress
+  assert.equal(dark.operator.stress, 20 + 16);
 
   const lit = baseState();
   arrive(lit, hoodRow);
   const lRes = visitorChoose(lit, seed, 'greet');
-  assert.deepEqual(fxMap(lRes.effects), { hp: -4, stress: 10, kcalDry: -700, parts: -1 });
+  assert.deepEqual(fxMap(lRes.effects), { hp: -5, stress: 12, kcalDry: -2100, parts: -2 });
 
   // denial by blackout counts as a blind spot too
   const black = baseState();
   black.energy.inverter.blackout = true;
   arrive(black, hoodRow);
-  assert.deepEqual(fxMap(visitorChoose(black, seed, 'greet').effects), { hp: -4, stress: 14, kcalDry: -700, parts: -1 });
+  assert.deepEqual(fxMap(visitorChoose(black, seed, 'greet').effects), { hp: -5, stress: 16, kcalDry: -2100, parts: -2 });
+
+  // a robbery that empties the dry store spills over into fresh food
+  const empty = baseState();
+  empty.food.kcalDry = 300;
+  empty.food.kcalFresh = 5000;
+  arrive(empty, hoodRow);
+  const eFx = fxMap(visitorChoose(empty, seed, 'greet').effects);
+  // 11 % of 300 = 33, then the 1,000 kcal haul takes the remaining 267 dry + 733 fresh
+  assert.equal(empty.food.kcalDry, 0);
+  assert.equal(empty.food.kcalFresh, 5000 - 733, 'the haul spills over into fresh food when dry stores run out');
+  assert.equal(eFx.kcalDry, -300);
+  assert.equal(eFx.kcalFresh, -733);
 
   // unknown trait is only a hint: Kosin (unknown / benign) is a shy forager who really gives food
   const kosinRow = findRow((r) => r.visitorId === 'kosin');
@@ -493,7 +505,7 @@ test('s16c: greet on hostile personas gets you robbed — light first, emboldene
   arrive(kst, kosinRow);
   const kRes = visitorChoose(kst, seed, 'greet');
   assert.equal(kRes.tone, 'good');
-  assert.deepEqual(fxMap(kRes.effects), { stress: -2, xp: 4, kcalFresh: 600 });
+  assert.deepEqual(fxMap(kRes.effects), { stress: -2, xp: 4, kcalFresh: 500 });
   assert.equal(kst.visitors.trust.kosin, 1);
 
   // Tao (needy / benign) brings spare parts even though the trait says "needy"
@@ -507,7 +519,7 @@ test('s16c: greet on hostile personas gets you robbed — light first, emboldene
   const sst = baseState();
   arrive(sst, somRow);
   assert.equal(sst.visitors.event.intent, 'neutral');
-  assert.deepEqual(fxMap(visitorChoose(sst, seed, 'greet').effects), { stress: -2, xp: 2, kcalDry: 350 });
+  assert.deepEqual(fxMap(visitorChoose(sst, seed, 'greet').effects), { stress: -2, xp: 2, kcalDry: 300 });
 });
 
 test('s16c: rare courier brings a big supply drop and is tracked as rare', () => {
@@ -585,7 +597,7 @@ test('s16c: i18n keys exist in TH/EN, visitor alerts read in plain language, new
       trait: 'kind',
       choice: 'greet',
       returning: true,
-      effects: [{ k: 'kcalFresh', v: 1100 }, { k: 'kcalDry', v: 500 }, { k: 'stress', v: -4 }, { k: 'xp', v: 5 }],
+      effects: [{ k: 'kcalFresh', v: 850 }, { k: 'kcalDry', v: 400 }, { k: 'stress', v: -4 }, { k: 'xp', v: 5 }],
     },
   };
   setLang('th');
@@ -599,8 +611,8 @@ test('s16c: i18n keys exist in TH/EN, visitor alerts read in plain language, new
   const alertEn = alertText(alert, null);
   assert.notEqual(nameTh, nameEn, 'bilingual names differ');
   assert.notEqual(traitTh, traitEn, 'bilingual traits differ');
-  assert.ok(alertTh.includes(nameTh) && alertTh.includes(traitTh) && alertTh.includes(choiceTh) && alertTh.includes('1,100'), `TH alert reads: ${alertTh}`);
-  assert.ok(alertEn.includes(nameEn) && alertEn.includes(traitEn) && alertEn.includes('1,100') && alertEn.includes('500') && alertEn.includes('4'), `EN alert reads: ${alertEn}`);
+  assert.ok(alertTh.includes(nameTh) && alertTh.includes(traitTh) && alertTh.includes(choiceTh) && alertTh.includes('850'), `TH alert reads: ${alertTh}`);
+  assert.ok(alertEn.includes(nameEn) && alertEn.includes(traitEn) && alertEn.includes('850') && alertEn.includes('400') && alertEn.includes('5'), `EN alert reads: ${alertEn}`);
   // start / turned / timeout alerts resolve placeholders too
   for (const [titleKey, params] of [
     ['alert.visitor_start', { visitor: 'hood', trait: 'unknown', rare: false }],

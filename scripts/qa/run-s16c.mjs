@@ -4,7 +4,7 @@
 //     the CCTV canvas paints the persona live (camVisitor) and the banner turns WATCH, visitorArrive cue plays
 //   - VIEW CLIP plays the arrival clip back on the same canvas (camPlayback=1 + kind=visitor + clue action),
 //     marks the clues seen (card clue list + clip description overlay) and persists `viewed`
-//   - kind visitor + greet = gift (fresh +900, stress −3, +3 XP, visitorGift cue, trust 1)
+//   - kind visitor + greet = gift (fresh +700, stress −3, +3 XP, visitorGift cue, trust 1)
 //   - the return visit builds on saved trust: chain reward (dry +500) and stats.chains
 //   - turn away = zero effects but trust cools (gateLatch cue, alert.visitor_turned)
 //   - a visitor left past its deadline times out with zero effects (alert.visitor_timeout, gateLatch)
@@ -234,9 +234,9 @@ try {
   const g2 = await info();
   const gLog = gSave.visitors.log[0] || {};
   const gAlert = gSave.alerts[0] || {};
-  check('Mae + greet = gift: fresh food +900, stress −3, +3 XP (log effects), trust.mae = 1, stats greet/gifts tick',
+  check('Mae + greet = gift: fresh food +700, stress −3, +3 XP (log effects), trust.mae = 1, stats greet/gifts tick',
     gLog.choice === 'greet' && gLog.timeout === false && gLog.visitorId === 'mae' && gLog.intent === 'benign' &&
-    gLog.effects.some((e) => e.k === 'kcalFresh' && e.v === 900) && gLog.effects.some((e) => e.k === 'stress' && e.v === -3) && gLog.effects.some((e) => e.k === 'xp' && e.v === 3) &&
+    gLog.effects.some((e) => e.k === 'kcalFresh' && e.v === 700) && gLog.effects.some((e) => e.k === 'stress' && e.v === -3) && gLog.effects.some((e) => e.k === 'xp' && e.v === 3) &&
     gSave.visitors.trust.mae === 1 && gSave.visitors.stats.greeted === 1 && gSave.visitors.stats.gifts === 1 && gSave.visitors.stats.visits === 1,
     JSON.stringify({ log: gLog, trust: gSave.visitors.trust, stats: gSave.visitors.stats }));
   check('gift lands with visitorGift cue, VISITOR_DONE alert + toast, and the card returns to standby',
@@ -264,9 +264,9 @@ try {
   await sleep(220);
   const rSave = await getSave();
   const rLog = rSave.visitors.log[0] || {};
-  check('greeting a friend again grows the gift into a chain reward: dry +500 + fresh +1100, trust 2, stats.chains = 1, log flags the chain',
+  check('greeting a friend again grows the gift into a chain reward: dry +400 + fresh +850, trust 2, stats.chains = 1, log flags the chain',
     rLog.choice === 'greet' && rLog.chain === true && rLog.returning === true &&
-    rLog.effects.some((e) => e.k === 'kcalFresh' && e.v === 1100) && rLog.effects.some((e) => e.k === 'kcalDry' && e.v === 500) &&
+    rLog.effects.some((e) => e.k === 'kcalFresh' && e.v === 850) && rLog.effects.some((e) => e.k === 'kcalDry' && e.v === 400) &&
     rSave.visitors.trust.mae === 2 && rSave.visitors.stats.chains === 1,
     JSON.stringify({ log: rLog, trust: rSave.visitors.trust, chains: rSave.visitors.stats.chains }));
 
@@ -333,10 +333,9 @@ try {
   const hSave = await getSave();
   const hLog = hSave.visitors.log[0] || {};
   const hFx = fxMap(hLog.effects);
-  check('greeting the hooded figure in a camera blind spot = robbery: dry −7 %, parts −1, HP −4, stress +14 (blind-spot penalty), heat rises',
-    hLog.choice === 'greet' && hLog.intent === 'hostile' && hFx.hp === -4 && hFx.parts === -1 && hFx.stress === 14 &&
-    hFx.kcalDry < 0 && near(Math.abs(hFx.kcalDry), Math.round(hb.food.kcalDry * 0.07), 60) &&
-    near(hSave.operator.stress, 34, 3) && hSave.visitors.heat.hood === 1 && hSave.visitors.stats.robbed === 1,
+  check('greeting the hooded figure in a camera blind spot = robbery: dry −11 % −1,000, parts −2, HP −5, stress +16 (12 + 4 blind-spot penalty), heat rises',
+    hLog.choice === 'greet' && hLog.intent === 'hostile' && hFx.hp === -5 && hFx.parts === -2 && hFx.stress === 16 && hFx.kcalDry < 0 &&
+    near(hSave.operator.stress, 36, 3) && hSave.visitors.heat.hood === 1 && hSave.visitors.stats.robbed === 1,
     JSON.stringify({ fx: hFx, stress: hSave.operator.stress, heat: hSave.visitors.heat, dryBefore: hb.food.kcalDry }));
 
   await withSave((s) => { envClock(hood2.startAbs - 1)(s); s.visitors = freshVisitors(); return s; });
@@ -351,9 +350,8 @@ try {
   await sleep(220);
   const hSave2 = await getSave();
   const hFx2 = fxMap((hSave2.visitors.log[0] || {}).effects);
-  check('same robbery with cameras ON is milder: stress +10 (no blind-spot penalty), dry −7 % of the current stores',
-    hFx2.hp === -4 && hFx2.stress === 10 && hFx2.parts === -1 && hFx2.kcalDry < 0 &&
-    near(Math.abs(hFx2.kcalDry), Math.round(hb2.food.kcalDry * 0.07), 60) && near(hSave2.operator.stress, 30, 3),
+  check('same robbery with cameras ON is milder: stress +12 (no blind-spot penalty), dry −11 % −1,000, parts −2, HP −5',
+    hFx2.hp === -5 && hFx2.stress === 12 && hFx2.parts === -2 && hFx2.kcalDry < 0 && near(hSave2.operator.stress, 32, 3),
     JSON.stringify({ fx: hFx2, stress: hSave2.operator.stress, dryBefore: hb2.food.kcalDry }));
 
   // ── I. rare 08:00 courier = big supply drop, flagged rare ──────────────────

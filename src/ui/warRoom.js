@@ -8,7 +8,9 @@ import { alertFeedAlerts, isAlertActive } from '../alerts.js';
 import { choiceAvailability, getCrisisEvent } from '../events.js';
 import { computeRunway } from '../simulation.js';
 import { computePosture } from '../cyber.js';
-import { camEventAt, camTicker, cameraLive, camLastClip } from '../camera.js';
+import { camEventAt, camTicker, cameraLive, camLastClip, camUnproject } from '../camera.js';
+import { aiNodeRunning } from '../ai.js';
+import { hitTestVision } from '../cameraVision.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
@@ -54,8 +56,11 @@ function postureTone(score) {
 }
 
 export function createWarRoom(container, ctx) {
-  const { seed } = ctx;
+  const { seed, audio } = ctx;
   const C = seed.constants;
+  const play = (name) => {
+    if (audio && typeof audio.play === 'function') audio.play(name);
+  };
 
   container.innerHTML = `
     <div class="crisis-banner" data-b="banner">
@@ -91,7 +96,7 @@ export function createWarRoom(container, ctx) {
             </div>
             <div class="card-body">
               <div class="cctv-wrap" data-b="cctvWrap">
-                <canvas data-b="cctv"></canvas>
+                <canvas data-b="cctv" role="img" tabindex="0" aria-label="${esc(t('vision.canvasLabel'))}"></canvas>
                 <div class="cctv-scan"></div>
                 <div class="cctv-vignette"></div>
                 <div class="cctv-corner tl"></div>
@@ -104,6 +109,7 @@ export function createWarRoom(container, ctx) {
                 <div class="cctv-hud br" data-b="cctvVision">–</div>
                 <div class="cctv-clipdesc hidden" data-b="clipDesc"></div>
                 <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
+                <div class="vision-flash hidden" data-b="visionFlash" role="status"></div>
               </div>
             </div>
           </section>
@@ -170,6 +176,16 @@ export function createWarRoom(container, ctx) {
       </div>
     </div>
 
+    <div class="vision-toast hidden" data-b="visionToast" role="status" aria-live="polite">
+      <div class="vision-toast-head"><span class="vision-toast-dot"></span><b data-b="visionToastTitle">${esc(t('vision.toast.title'))}</b></div>
+      <div class="vision-toast-body" data-b="visionToastBody">${esc(t('vision.toast.body'))}</div>
+      <div class="vision-toast-actions">
+        <button type="button" class="vision-toast-arm" data-b="visionToastArm">${esc(t('vision.toast.arm'))}</button>
+        <button type="button" class="vision-toast-close" data-b="visionToastClose" aria-label="${esc(t('vision.toast.close'))}" title="${esc(t('vision.toast.close'))}">×</button>
+      </div>
+    </div>
+    <div class="sr-only vision-live" data-b="visionLive" aria-live="polite"></div>
+
     <div class="war-view war-view-cyber hidden" data-b="cyberView"></div>
   `;
 
@@ -211,6 +227,12 @@ export function createWarRoom(container, ctx) {
     fanList: $('[data-b="fanList"]'),
     logCount: $('[data-b="logCount"]'),
     crisisLog: $('[data-b="crisisLog"]'),
+    visionToast: $('[data-b="visionToast"]'),
+    visionToastBody: $('[data-b="visionToastBody"]'),
+    visionToastArm: $('[data-b="visionToastArm"]'),
+    visionToastClose: $('[data-b="visionToastClose"]'),
+    visionFlash: $('[data-b="visionFlash"]'),
+    visionLive: $('[data-b="visionLive"]'),
   };
 
   const cyber = createCyber(refs.cyberView, ctx);
@@ -231,6 +253,271 @@ export function createWarRoom(container, ctx) {
   let visitorPlayT0 = 0;
   let lastVisitorPlayId = '';
   let lastClipDescSig = '';
+
+  // ── S18b: AI VISION (view-only UI state; never written into the game state or save) ──
+  const vision = {
+    armed: false,
+    selectedId: null,
+    selectedAt: 0,
+    hover: null,
+    miss: null,
+    layout: null,
+    lastSelected: null,
+  };
+  let toastTimer = 0;
+  let flashTimer = 0;
+  let focusTimer = 0;
+  let lastToastSig = '';
+
+  const inRect = (p, r) => !!(r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+  const canvasPoint = (ev) => {
+    const rect = refs.cctv.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+  };
+  const readyNow = (state) => !!(state && cameraLive(state) && aiNodeRunning(state));
+
+  function flashMessage(key) {
+    if (!refs.visionFlash) return;
+    refs.visionFlash.textContent = t(key);
+    refs.visionFlash.dataset.key = key;
+    refs.visionFlash.classList.remove('hidden');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => refs.visionFlash && refs.visionFlash.classList.add('hidden'), 1500);
+  }
+
+  function hideVisionToast() {
+    clearTimeout(toastTimer);
+    if (refs.visionToast) refs.visionToast.classList.add('hidden');
+  }
+
+  function syncVisionToast(state) {
+    if (!refs.visionToast || refs.visionToast.classList.contains('hidden')) return;
+    placeVisionToast();
+    const ready = readyNow(state);
+    const sig = `${getLang()}|${ready}|${cameraLive(state)}`;
+    if (sig === lastToastSig) return;
+    lastToastSig = sig;
+    refs.visionToastBody.textContent = t(ready ? 'vision.toast.body' : 'vision.toast.off');
+    refs.visionToastArm.disabled = !ready;
+    refs.visionToastArm.classList.toggle('is-disabled', !ready);
+  }
+
+  /** Keep the notification below any shell toast currently stacked in the top-right corner. */
+  function placeVisionToast() {
+    if (!refs.visionToast) return;
+    const topH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-h')) || 52;
+    const root = document.getElementById('toast-root');
+    const stack = root ? Math.max(0, Math.round(root.getBoundingClientRect().height)) : 0;
+    refs.visionToast.style.top = `${topH + 10 + stack + (stack ? 6 : 0)}px`;
+  }
+
+  function showVisionToast(state) {
+    if (!refs.visionToast || !cameraLive(state)) return;
+    lastToastSig = '';
+    refs.visionToast.classList.remove('hidden');
+    syncVisionToast(state);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideVisionToast, 9000);
+  }
+
+  function resetVision() {
+    vision.armed = false;
+    vision.selectedId = null;
+    vision.selectedAt = 0;
+    vision.hover = null;
+    vision.miss = null;
+    vision.lastSelected = null;
+    if (refs.cctv) refs.cctv.style.cursor = '';
+  }
+
+  function armVision(state) {
+    if (!readyNow(state)) {
+      flashMessage(cameraLive(state) ? 'vision.msg.aiOff' : 'vision.msg.noSignal');
+      return false;
+    }
+    vision.armed = true;
+    vision.selectedId = null;
+    vision.selectedAt = 0;
+    hideVisionToast();
+    return true;
+  }
+
+  function announce(tg) {
+    if (!refs.cctv) return;
+    if (!tg) {
+      refs.cctv.setAttribute('aria-label', t('vision.canvasLabel'));
+      if (refs.visionLive) refs.visionLive.textContent = '';
+      return;
+    }
+    const name = t(tg.labelKey);
+    const desc = t(tg.descKey, tg.descParams);
+    refs.cctv.setAttribute('aria-label', `${t('vision.canvasLabel')} — ${name}`);
+    if (refs.visionLive) refs.visionLive.textContent = `${name}. ${desc}`;
+  }
+
+  function focusDecisionCard() {
+    const card = refs.dmBody && refs.dmBody.closest('.card');
+    if (!card) return;
+    card.classList.add('is-vision-focus');
+    try {
+      card.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    } catch {
+      /* older engines: no options object */
+    }
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => card.classList.remove('is-vision-focus'), 1800);
+  }
+
+  function activateVisionAction(id, tab, state) {
+    if (id === 'goFarm' || id === 'goEnergy') {
+      const target = tab || (id === 'goFarm' ? 'farm' : 'energy');
+      if (ctx.actions && typeof ctx.actions.visionGo === 'function') ctx.actions.visionGo(target);
+      return;
+    }
+    if (id === 'focusCard') {
+      if (!activeVisitor(state)) {
+        flashMessage('vision.msg.locked');
+        return;
+      }
+      focusDecisionCard();
+      if (ctx.actions && typeof ctx.actions.visionFocusCard === 'function') ctx.actions.visionFocusCard();
+      return;
+    }
+    // close
+    resetVision();
+    if (ctx.actions && typeof ctx.actions.visionClose === 'function') ctx.actions.visionClose();
+  }
+
+  function onCanvasClick(ev) {
+    const state = ctx.getState && ctx.getState();
+    if (!state || !refs.cctv) return;
+    const p = canvasPoint(ev);
+    const L = vision.layout;
+    // 1) ANALYZE bar (must be pressed before a target can be picked — owner answer #5)
+    if (L && inRect(p, L.bar)) {
+      if (vision.armed) {
+        resetVision();
+        play('click');
+      } else if (armVision(state)) {
+        play('click');
+      }
+      return;
+    }
+    // 2) dock buttons
+    if (L) {
+      const btn = L.buttons.find((b) => inRect(p, b));
+      if (btn) {
+        if (!btn.enabled) {
+          flashMessage('vision.msg.locked');
+          audio.play('warn');
+          return;
+        }
+        play('click');
+        activateVisionAction(btn.id, btn.tab, state);
+        return;
+      }
+      if (inRect(p, L.panel)) return; // panel background swallows the click
+    }
+    // 3) nothing to analyze when the model or camera is offline
+    if (!readyNow(state)) {
+      vision.miss = { x: p.x, y: p.y, at: performance.now(), key: cameraLive(state) ? 'vision.msg.aiOff' : 'vision.msg.noSignal' };
+      flashMessage(cameraLive(state) ? 'vision.msg.aiOff' : 'vision.msg.noSignal');
+      return;
+    }
+    // 4) idle canvas: prompt for the ANALYZE bar instead of selecting
+    if (!vision.armed) {
+      flashMessage('vision.msg.armFirst');
+      return;
+    }
+    // 5) armed: pick / unpick the target under the cursor
+    const tg = L && L.view ? hitTestVision(L.targets, camUnproject(p, L.view), 18) : null;
+    if (!tg) {
+      vision.miss = { x: p.x, y: p.y, at: performance.now(), key: 'vision.msg.miss' };
+      audio.play('info');
+      return;
+    }
+    if (tg.id === vision.selectedId) {
+      vision.selectedId = null;
+      announce(null);
+      audio.play('click');
+      return;
+    }
+    vision.selectedId = tg.id;
+    vision.selectedAt = performance.now();
+    vision.miss = null;
+    announce(tg);
+    audio.play('click');
+  }
+
+  function onCanvasMove(ev) {
+    if (!refs.cctv) return;
+    const L = vision.layout;
+    let hover = null;
+    if (L) {
+      const p = canvasPoint(ev);
+      if (inRect(p, L.bar)) hover = { type: 'bar' };
+      else {
+        const btn = L.buttons.find((b) => inRect(p, b));
+        if (btn) hover = { type: 'button', id: btn.id };
+        else if (vision.armed && L.view) {
+          const tg = hitTestVision(L.targets, camUnproject(p, L.view), 18);
+          if (tg) hover = { type: 'target', id: tg.id };
+        }
+      }
+    }
+    vision.hover = hover;
+    refs.cctv.style.cursor = hover ? 'pointer' : vision.armed ? 'crosshair' : '';
+  }
+
+  function onCanvasLeave() {
+    vision.hover = null;
+  }
+
+  function onCanvasKey(ev) {
+    const state = ctx.getState && ctx.getState();
+    if (!state) return;
+    if (ev.key === 'Enter') {
+      if (!vision.armed) {
+        if (armVision(state)) {
+          play('click');
+          ev.preventDefault();
+        }
+      }
+      return;
+    }
+    if (!vision.armed) return;
+    const list = (vision.layout && vision.layout.targets) || [];
+    if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && list.length) {
+      ev.preventDefault();
+      let idx = list.findIndex((x) => x.id === vision.selectedId);
+      idx = ev.key === 'ArrowRight' ? (idx + 1) % list.length : idx <= 0 ? list.length - 1 : idx - 1;
+      const tg = list[idx];
+      vision.selectedId = tg.id;
+      vision.selectedAt = performance.now();
+      vision.miss = null;
+      announce(tg);
+      return;
+    }
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      resetVision();
+    }
+  }
+
+  if (refs.cctv) {
+    refs.cctv.addEventListener('click', onCanvasClick);
+    refs.cctv.addEventListener('pointermove', onCanvasMove);
+    refs.cctv.addEventListener('pointerleave', onCanvasLeave);
+    refs.cctv.addEventListener('keydown', onCanvasKey);
+  }
+  if (refs.visionToastArm) {
+    refs.visionToastArm.addEventListener('click', () => {
+      const state = ctx.getState && ctx.getState();
+      if (!state) return;
+      if (armVision(state)) audio.play('click');
+    });
+  }
+  if (refs.visionToastClose) refs.visionToastClose.addEventListener('click', hideVisionToast);
 
   function renderCrisisLog(state) {
     const entries = (state.crisis && Array.isArray(state.crisis.log) && state.crisis.log) || [];
@@ -601,6 +888,11 @@ export function createWarRoom(container, ctx) {
     updateView(state);
     updateBanner(state);
 
+    // ── S18b: drop the vision selection/mode whenever analysis becomes impossible ──
+    if (!readyNow(state)) resetVision();
+    if (state.settings.warView === 'cyber') hideVisionToast();
+    else syncVisionToast(state);
+
     // ── CCTV HUD ──
     refs.camChip.className = `chip ${camOn ? 'is-emerald is-pulse' : 'is-crimson'}`;
     refs.camChipText.textContent = camOn ? t('war.cctv.live') : t('war.cctv.standby');
@@ -727,7 +1019,7 @@ export function createWarRoom(container, ctx) {
     if (rect.width < 40 || rect.height < 40) return;
     // S16a: ▶ CLIP — replay the latest finished event in the same canvas (loop, ~3–9 s real time).
     // S16c: a visitor's arrival clip takes priority while it is being played (loops ~3.6 s).
-    let opt = null;
+    const opt = { vision };
     const stay = activeVisitor(state);
     if (visitorPlaying && stay && cameraLive(state)) {
       const elapsed = reducedMotion() ? VISITOR_CLIP_MS * 0.55 : Math.max(0, nowMs - visitorPlayT0);
@@ -748,12 +1040,12 @@ export function createWarRoom(container, ctx) {
         startAbs: (stay.day - 1) * 1440 + stay.startMin,
         endAbs: (stay.day - 1) * 1440 + stay.endMin,
       };
-      opt = { clip: { ev, progress } };
+      opt.clip = { ev, progress };
     } else if (camPlaying && lastClip) {
       const span = Math.max(1, lastClip.endMin - lastClip.startMin);
       const playMs = Math.max(3200, Math.min(9000, span * 260));
       const elapsed = reducedMotion() ? playMs * 0.55 : Math.max(0, nowMs - camPlayT0);
-      opt = { clip: { ev: lastClip, progress: (elapsed % playMs) / playMs } };
+      opt.clip = { ev: lastClip, progress: (elapsed % playMs) / playMs };
     }
     drawCctv(refs.cctv, state, nowMs, getCanvasTheme(), camMode, opt);
   }
@@ -761,6 +1053,20 @@ export function createWarRoom(container, ctx) {
   return {
     update,
     frame,
+    /** S18b: entering WAR-ROOM opens the AI VISION toast (if the camera feed is live). */
+    onEnter(state) {
+      resetVision();
+      showVisionToast(state);
+    },
+    /** S18b: leaving WAR-ROOM clears the local analysis state and dismisses the toast. */
+    onLeave() {
+      resetVision();
+      hideVisionToast();
+    },
+    /** S18b QA/debug: the exact bar/buttons/targets/view the last frame drew (read-only snapshot). */
+    visionLayout() {
+      return vision.layout;
+    },
     cycleCamMode() {
       camMode = nextCamMode(camMode);
     },

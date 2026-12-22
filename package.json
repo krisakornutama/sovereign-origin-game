@@ -52,6 +52,7 @@
     "qa:s17e": "node scripts/qa/run-s17e.mjs",
     "qa:s17f": "node scripts/qa/run-s17f.mjs",
     "qa:s18a": "node scripts/qa/run-s18a.mjs",
+    "qa:s18b": "node scripts/qa/run-s18b.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },
   "engines": {

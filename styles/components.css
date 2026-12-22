@@ -1369,3 +1369,142 @@ body.has-knock-modal { overflow: hidden; }
   .knock-choice { min-height: 0; }
   .knock-canvas { height: auto; aspect-ratio: 640 / 228; }
 }
+
+/* ── S18b: CAM-01 AI VISION — desktop-notification entry + canvas interaction chrome.
+   The analysis itself (bar, target box, dock) is painted in Canvas 2D; only the top-right
+   toast, the transient flash line, the live-region and the focus highlight are DOM. */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.cctv-wrap canvas { touch-action: manipulation; }
+.cctv-wrap canvas:focus { outline: none; }
+.cctv-wrap canvas:focus-visible { box-shadow: 0 0 0 1px var(--cyan-2) inset, 0 0 12px rgba(34, 211, 238, 0.35); }
+
+.vision-toast {
+  position: fixed;
+  top: calc(var(--top-h) + 10px);
+  right: 14px;
+  z-index: 230;
+  width: min(288px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px 9px;
+  border: 1px solid var(--line-strong);
+  border-left: 2px solid var(--cyan);
+  border-radius: 0;
+  background: linear-gradient(180deg, rgba(10, 22, 44, 0.97), rgba(6, 13, 28, 0.98));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(34, 211, 238, 0.08);
+  animation: vision-toast-in 0.22s ease-out;
+}
+@keyframes vision-toast-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.vision-toast-head { display: flex; align-items: center; gap: 7px; }
+.vision-toast-head b {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan-2);
+}
+.vision-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan-2);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.7);
+  animation: vision-dot 1.6s ease-in-out infinite;
+}
+@keyframes vision-dot {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.vision-toast-body { font-size: 11.5px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
+.vision-toast-actions { display: flex; align-items: center; gap: 7px; margin-top: 1px; }
+.vision-toast-arm {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(34, 211, 238, 0.6);
+  border-radius: 0;
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--cyan-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background var(--m-fast) var(--ease-out), box-shadow var(--m-fast) var(--ease-out);
+}
+.vision-toast-arm:hover:not(:disabled), .vision-toast-arm:focus-visible:not(:disabled) {
+  outline: none;
+  background: rgba(34, 211, 238, 0.26);
+  box-shadow: 0 0 0 1px var(--cyan-2) inset;
+}
+.vision-toast-arm:disabled, .vision-toast-arm.is-disabled {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+.vision-toast-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--panel-2);
+  color: var(--text-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.vision-toast-close:hover, .vision-toast-close:focus-visible { outline: none; color: var(--text); border-color: var(--cyan); }
+
+.vision-flash {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 4;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px;
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  border-radius: 0;
+  background: rgba(5, 11, 24, 0.92);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
+.card.is-vision-focus {
+  animation: vision-card-focus 1.8s ease-out;
+}
+@keyframes vision-card-focus {
+  0% { box-shadow: 0 0 0 1px var(--amber-2), 0 0 18px rgba(255, 176, 32, 0.35); }
+  70% { box-shadow: 0 0 0 1px var(--amber-2), 0 0 14px rgba(255, 176, 32, 0.22); }
+  100% { box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vision-toast, .vision-toast-dot, .card.is-vision-focus { animation: none; }
+}
+

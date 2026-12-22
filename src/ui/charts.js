@@ -5,8 +5,9 @@
 import { dayOf, fmtHM, hourOf, isDaylightClock } from '../util.js';
 import { t } from '../i18n.js';
 import { easeOutCubic, reducedMotion } from './motion.js';
-import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint } from '../camera.js';
+import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewParams, camProject } from '../camera.js';
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
+import { visionTargets } from '../cameraVision.js';
 import {
   glowStroke,
   chartMarkers,
@@ -1734,6 +1735,354 @@ function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lig
   ctx.restore();
 }
 
+/** Greedy Canvas text wrap; long unspaced Thai words fall back to per-character wrapping. */
+function wrapCanvasText(ctx, text, maxW, maxLines) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return [''];
+  const lines = [];
+  const words = s.split(' ');
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width <= maxW) {
+      line = test;
+    } else if (!line) {
+      let piece = '';
+      for (const ch of word) {
+        if (piece && ctx.measureText(piece + ch).width > maxW) {
+          lines.push(piece);
+          piece = ch;
+          if (lines.length >= maxLines) break;
+        } else piece += ch;
+      }
+      line = piece;
+    } else {
+      lines.push(line);
+      line = word;
+    }
+    if (lines.length >= maxLines) break;
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  if (lines.length > maxLines) lines.length = maxLines;
+  if (lines.length && lines.join(' ').length < s.length) {
+    let last = lines[lines.length - 1];
+    while (last && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1);
+    lines[lines.length - 1] = `${last.replace(/[ ,.;:]+$/, '')}…`;
+  }
+  return lines.length ? lines : [''];
+}
+
+function truncCanvasText(ctx, text, maxW) {
+  let s = String(text || '');
+  if (ctx.measureText(s).width <= maxW) return s;
+  while (s && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+  return `${s.replace(/[ ,.;:]+$/, '')}…`;
+}
+
+function visionColor(T, target) {
+  if (!target) return T.cyberCyan || T.dayBox;
+  if (target.kind === 'uncertain') return T.cyberBlue || T.mtnFar || T.dayBox;
+  if (target.kind === 'person') {
+    return target.id === 'person_intruder' ? T.cyberCrimson || T.alert || T.amber : T.cyberAmber || T.amber || T.dayBox;
+  }
+  return T.cyberCyan || T.dayBox;
+}
+
+function visionTagText(target) {
+  const pct = Math.round((Number(target.confidence) || 0) * 100);
+  if (target.kind === 'uncertain') return t('vision.tag.uncertain', { p: pct });
+  if (target.kind === 'person') return t('vision.tag.person', { p: pct });
+  return t('vision.tag.object');
+}
+
+/**
+ * S18b: Canvas-only AI VISION overlay + dock. The `vis` object is WAR-ROOM's local UI state;
+ * this painter writes `vis.layout` (bar/buttons/panel/targets/view) back so clicks can hit-test
+ * exactly the pixels that were drawn. Pure paint: no state writes, no timers, no game logic.
+ */
+function drawVisionOverlay(ctx, w, h, vis, targets, view, T, nowMs, clipOn, rm) {
+  const layout = { bar: null, buttons: [], panel: null, targets, view, selectedId: vis.selectedId || null, armed: !!vis.armed, miss: vis.miss || null };
+  vis.layout = layout;
+  if (!targets.length) {
+    vis.lastSelected = null;
+    return;
+  }
+  const cyan = T.cyberCyan || T.dayBox;
+  const armed = !!vis.armed;
+  const hover = vis.hover || null;
+  const now = Number(nowMs) || 0;
+  const boxBg = 'rgba(5,11,24,0.88)';
+
+  // Keep every style write scoped to this overlay so the crisis overlay after it is unaffected.
+  ctx.save();
+
+  // ── ANALYZE bar (must be pressed first — owner answer #5) ──
+  ctx.save();
+  ctx.font = `700 10px ${MONO}`;
+  const barText = t(armed ? 'vision.bar.active' : 'vision.bar.idle');
+  const barW = Math.min(w - 24, Math.max(150, ctx.measureText(barText).width + 30));
+  const barH = 26;
+  const barX = (w - barW) / 2;
+  const barY = 9;
+  layout.bar = { x: barX, y: barY, w: barW, h: barH };
+  const barHot = armed || (hover && hover.type === 'bar');
+  ctx.fillStyle = boxBg;
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.strokeStyle = withA(cyan, barHot ? 0.95 : 0.48);
+  ctx.lineWidth = barHot ? 1.6 : 1;
+  ctx.strokeRect(barX + 0.5, barY + 0.5, barW - 1, barH - 1);
+  if (armed) {
+    ctx.fillStyle = withA(cyan, 0.16);
+    ctx.fillRect(barX + 1, barY + 1, barW - 2, barH - 2);
+  }
+  ctx.fillStyle = armed ? cyan : withA(cyan, 0.82);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(barText, barX + barW / 2, barY + barH / 2 + 0.5);
+  ctx.restore();
+
+  // ── preview the target under the pointer while armed ──
+  if (armed && hover && hover.type === 'target' && hover.id !== vis.selectedId) {
+    const tg = targets.find((x) => x.id === hover.id);
+    if (tg) {
+      const corners = [
+        [tg.sceneRect.x, tg.sceneRect.y],
+        [tg.sceneRect.x + tg.sceneRect.w, tg.sceneRect.y],
+        [tg.sceneRect.x + tg.sceneRect.w, tg.sceneRect.y + tg.sceneRect.h],
+        [tg.sceneRect.x, tg.sceneRect.y + tg.sceneRect.h],
+      ].map(([x, y]) => camProject({ x, y }, view));
+      const light = visionColor(T, tg);
+      ctx.save();
+      ctx.strokeStyle = withA(light, 0.6);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  let selected = targets.find((x) => x.id === vis.selectedId) || null;
+  let lost = false;
+  if (selected) vis.lastSelected = selected;
+  if (!selected && vis.selectedId && vis.lastSelected && vis.lastSelected.id === vis.selectedId) {
+    selected = vis.lastSelected;
+    lost = true;
+  }
+  if (!selected) {
+    ctx.restore();
+    return;
+  }
+
+  const col = visionColor(T, selected);
+  const r = selected.sceneRect;
+  const corners = [
+    [r.x, r.y],
+    [r.x + r.w, r.y],
+    [r.x + r.w, r.y + r.h],
+    [r.x, r.y + r.h],
+  ].map(([x, y]) => camProject({ x, y }, view));
+  const minX = Math.min(...corners.map((p) => p.x));
+  const maxX = Math.max(...corners.map((p) => p.x));
+  const minY = Math.min(...corners.map((p) => p.y));
+  const maxY = Math.max(...corners.map((p) => p.y));
+
+  // ── box: tint + thin outline + thick HUD corners; uncertain shapes are dashed ──
+  ctx.save();
+  ctx.beginPath();
+  corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fillStyle = withA(col, lost ? 0.03 : 0.07);
+  ctx.fill();
+  ctx.strokeStyle = withA(col, lost ? 0.35 : 0.45);
+  ctx.lineWidth = 1;
+  if (selected.kind === 'uncertain') ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const side = Math.min(18, Math.max(7, Math.min(maxX - minX, maxY - minY) * 0.2));
+  ctx.strokeStyle = withA(col, lost ? 0.55 : 0.98);
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const p = corners[i];
+    const q = corners[(i + 1) % 4];
+    const s = corners[(i + 3) % 4];
+    const ux = Math.sign(q.x - p.x) || 0;
+    const uy = Math.sign(q.y - p.y) || 0;
+    const vx = Math.sign(s.x - p.x) || 0;
+    const vy = Math.sign(s.y - p.y) || 0;
+    ctx.beginPath();
+    ctx.moveTo(p.x + ux * side, p.y + uy * side);
+    ctx.lineTo(p.x, p.y);
+    ctx.lineTo(p.x + vx * side, p.y + vy * side);
+    ctx.stroke();
+  }
+
+  // one-shot scan line inside the box (skipped for reduce motion / a lost target)
+  if (!rm && !lost) {
+    const age = now - (Number(vis.selectedAt) || 0);
+    if (age >= 0 && age < 1200) {
+      const q = age / 1200;
+      const scanY = minY + (maxY - minY) * q;
+      ctx.save();
+      ctx.beginPath();
+      corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
+      ctx.strokeStyle = withA(col, 0.6);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(minX, scanY);
+      ctx.lineTo(maxX, scanY);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ── name + AI-style tag above (or below when the box touches the top edge) ──
+  const labelText = lost ? t('vision.lost') : t(selected.labelKey);
+  const tagText = lost ? t('vision.tag.lost') : visionTagText(selected);
+  ctx.font = `700 9.5px ${MONO}`;
+  const labelW = ctx.measureText(labelText).width;
+  ctx.font = `700 9px ${MONO}`;
+  const tagW = ctx.measureText(tagText).width;
+  const labelBoxW = Math.min(w - 8, labelW + tagW + 22);
+  const above = minY - 20 >= 2;
+  const labelY = above ? minY - 19 : maxY + 3;
+  const labelX = Math.max(4, Math.min(w - labelBoxW - 4, minX));
+  ctx.fillStyle = boxBg;
+  ctx.fillRect(labelX, labelY, labelBoxW, 16);
+  ctx.strokeStyle = withA(col, 0.55);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(labelX + 0.5, labelY + 0.5, labelBoxW - 1, 15);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 9.5px ${MONO}`;
+  ctx.fillStyle = col;
+  ctx.fillText(truncCanvasText(ctx, labelText, Math.max(24, labelBoxW - tagW - 18)), labelX + 6, labelY + 8.5);
+  ctx.font = `700 9px ${MONO}`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = withA(P_hudText(T), 0.72);
+  ctx.fillText(tagText, labelX + labelBoxW - 5, labelY + 8.5);
+  ctx.restore();
+
+  // ── bottom-left dock: title + 1–2 description lines + action buttons ──
+  const title = t('vision.dock.title', { name: lost ? t('vision.lost') : t(selected.labelKey) });
+  const desc = lost ? t('vision.desc.lost') : t(selected.descKey, selected.descParams);
+  const actions = lost ? [{ id: 'close', labelKey: 'vision.act.close', enabled: true, tab: null }] : selected.actions;
+  const pw = Math.min(w - 16, Math.max(236, Math.min(392, w - 24)));
+  const innerW = pw - 20;
+  ctx.font = `500 10.5px ${MONO}`;
+  const descLines = wrapCanvasText(ctx, desc, innerW, 2);
+  const ph = 8 + 12 + 3 + descLines.length * 13 + (actions.length ? 8 + 24 : 0) + 8;
+  const bottomGap = clipOn ? Math.max(20, Math.min(28, h * 0.07)) + 14 : 30;
+  const panelX = 12;
+  const panelY = Math.max(38, h - bottomGap - ph);
+  layout.panel = { x: panelX, y: panelY, w: pw, h: ph };
+  ctx.fillStyle = boxBg;
+  ctx.fillRect(panelX, panelY, pw, ph);
+  ctx.strokeStyle = withA(col, 0.55);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(panelX + 0.5, panelY + 0.5, pw - 1, ph - 1);
+  ctx.fillStyle = withA(col, 0.9);
+  ctx.fillRect(panelX, panelY, 2, ph);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 9.5px ${MONO}`;
+  ctx.fillStyle = col;
+  ctx.fillText(truncCanvasText(ctx, title, innerW), panelX + 10, panelY + 14);
+  ctx.font = `500 10.5px ${MONO}`;
+  ctx.fillStyle = withA(P_hudText(T), 0.72);
+  descLines.forEach((line, i) => ctx.fillText(line, panelX + 10, panelY + 28 + i * 13));
+
+  if (actions.length) {
+    let btnFont = 9.5;
+    let pad = 9;
+    let gap = 6;
+    const labelFor = (a) => t(a.labelKey);
+    const widths = () => {
+      ctx.font = `700 ${btnFont}px ${MONO}`;
+      return actions.map((a) => Math.max(46, ctx.measureText(labelFor(a)).width + pad * 2));
+    };
+    let ws = widths();
+    let total = ws.reduce((s, x) => s + x, 0) + gap * (actions.length - 1);
+    if (total > innerW) {
+      pad = 6;
+      gap = 4;
+      ws = widths();
+      total = ws.reduce((s, x) => s + x, 0) + gap * (actions.length - 1);
+    }
+    if (total > innerW) {
+      btnFont = 8.5;
+      ws = widths();
+    }
+    const btnY = panelY + 8 + 12 + 3 + descLines.length * 13 + 8;
+    let bx = panelX + 10;
+    actions.forEach((a, i) => {
+      const bw = ws[i];
+      const bCol = a.id === 'focusCard' ? T.cyberAmber || T.amber || col : a.id === 'close' ? T.cyberCyan || col : col;
+      const hot = hover && hover.type === 'button' && hover.id === a.id;
+      ctx.fillStyle = a.enabled ? withA(bCol, hot ? 0.28 : 0.13) : 'rgba(255,255,255,0.035)';
+      ctx.fillRect(bx, btnY, bw, 24);
+      ctx.strokeStyle = a.enabled ? withA(bCol, hot ? 0.95 : 0.5) : withA(P_hudText(T), 0.16);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, btnY + 0.5, bw - 1, 23);
+      ctx.font = `700 ${btnFont}px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = a.enabled ? withA(P_hudText(T), hot ? 1 : 0.9) : withA(P_hudText(T), 0.36);
+      ctx.fillText(labelFor(a), bx + bw / 2, btnY + 12.5);
+      layout.buttons.push({ id: a.id, labelKey: a.labelKey, enabled: a.enabled, tab: a.tab || null, x: bx, y: btnY, w: bw, h: 24 });
+      bx += bw + gap;
+    });
+  }
+
+  // ── transient miss hint (real-time 1.2 s; not part of game state) ──
+  if (vis.miss && Number.isFinite(vis.miss.x) && Number.isFinite(vis.miss.y)) {
+    const age = now - (Number(vis.miss.at) || 0);
+    if (age >= 0 && age < 1200) {
+      const a = age > 900 ? Math.max(0, 1 - (age - 900) / 300) : 1;
+      const mx = vis.miss.x;
+      const my = vis.miss.y;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = withA(cyan, 0.9);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 10, 0, Math.PI * 2);
+      ctx.moveTo(mx - 14, my);
+      ctx.lineTo(mx - 5, my);
+      ctx.moveTo(mx + 5, my);
+      ctx.lineTo(mx + 14, my);
+      ctx.moveTo(mx, my - 14);
+      ctx.lineTo(mx, my - 5);
+      ctx.moveTo(mx, my + 5);
+      ctx.lineTo(mx, my + 14);
+      ctx.stroke();
+      const msg = t(vis.miss.key || 'vision.msg.miss');
+      ctx.font = `700 9.5px ${MONO}`;
+      const tw = Math.min(w - 12, ctx.measureText(msg).width + 14);
+      const tx = Math.max(6, Math.min(w - tw - 6, mx - tw / 2));
+      const ty = my > 46 ? my - 38 : my + 18;
+      ctx.fillStyle = boxBg;
+      ctx.fillRect(tx, ty, tw, 16);
+      ctx.strokeStyle = withA(cyan, 0.5);
+      ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 15);
+      ctx.fillStyle = withA(P_hudText(T), 0.9);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(truncCanvasText(ctx, msg, tw - 10), tx + 5, ty + 8.5);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+/** Palette HUD text fallback (kept tiny so the overlay never hardcodes a colour). */
+function P_hudText(T) {
+  return T.hudText || T.nightHudText || T.dayHudText || T.cyberCyan || '#e6f6ff';
+}
+
 /** CCTV procedural camera scene (see drawCctv). */
 export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const t0 = performance.now();
@@ -1818,18 +2167,23 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
       ctx.fillRect(x, y, 1.6, 1.6);
     }
     canvas.dataset.camCache = 'off';
+    canvas.dataset.visionState = 'off';
+    canvas.dataset.visionBar = '';
+    canvas.dataset.visionTarget = '';
+    canvas.dataset.visionButtons = '';
+    if (opt && opt.vision) opt.vision.layout = null;
     finishCamTiming(canvas, t0);
     return;
   }
 
   // S16a: apply the rig motion to the whole scene (framing only — sensor overlay and HUD stay fixed)
-  const shx = motion.shake ? Math.sin(t * 31.7) * motion.shake : 0;
-  const shy = motion.shake ? Math.cos(t * 27.3) * motion.shake * 0.7 : 0;
+  // S18b: camViewParams is the single source for this transform; the vision overlay uses the same view.
+  const view = camViewParams(w, h, motion, t);
   ctx.save();
   ctx.translate(w / 2, h / 2);
-  ctx.rotate(motion.roll);
-  ctx.scale(motion.zoom, motion.zoom);
-  ctx.translate(-w / 2 + (motion.panX + shx) * w, -h / 2 + (motion.panY + shy) * h);
+  ctx.rotate(view.roll);
+  ctx.scale(view.zoom, view.zoom);
+  ctx.translate(-w / 2 + (view.panX + view.shx) * w, -h / 2 + (view.panY + view.shy) * h);
 
   // ── static layers via offscreen cache ──
   const phaseKey = effMode === 'DAY' || effMode === 'PATROL' ? sky.phaseKey : 'x';
@@ -2225,6 +2579,16 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     ctx.fillRect(0, 0, w, h);
   }
   if (clip) paintPlaybackOverlay(ctx, w, h, clip, camEvent.progress, T);
+  // S18b: AI VISION overlay (bar, target box, dock buttons) on top of the scene + playback chrome.
+  if (opt && opt.vision) {
+    const targets = visionTargets(state, { w, h, t, clip: clip ? { ev: clip.ev, progress: camEvent.progress } : null });
+    drawVisionOverlay(ctx, w, h, opt.vision, targets, view, T, nowMs, !!clip, rm);
+    const L = opt.vision.layout;
+    canvas.dataset.visionState = !targets.length ? 'off' : opt.vision.selectedId ? 'selected' : opt.vision.armed ? 'armed' : 'idle';
+    canvas.dataset.visionBar = L && L.bar ? `${Math.round(L.bar.x)},${Math.round(L.bar.y)},${Math.round(L.bar.w)},${Math.round(L.bar.h)}` : '';
+    canvas.dataset.visionTarget = opt.vision.selectedId || '';
+    canvas.dataset.visionButtons = L ? L.buttons.map((b) => b.id).join(',') : '';
+  }
   if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis, T);
   finishCamTiming(canvas, t0);
 }

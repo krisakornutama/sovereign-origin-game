@@ -275,6 +275,72 @@ export function camMotion(o = {}) {
 }
 
 /**
+ * S18b: the exact screen transform the CCTV painter applies for one frame.
+ * Pure: same `camMotion` values + paint clock in → the numbers `drawCctv` feeds to
+ * `translate/rotate/scale/translate`. `shx`/`shy` carry the deterministic shake offset.
+ */
+export function camViewParams(w, h, motion, t) {
+  const m = motion && typeof motion === 'object' ? motion : {};
+  const width = Number.isFinite(Number(w)) ? Number(w) : 1;
+  const height = Number.isFinite(Number(h)) ? Number(h) : 1;
+  const time = Number(t) || 0;
+  const shake = Number(m.shake) || 0;
+  const shx = shake ? Math.sin(time * 31.7) * shake : 0;
+  const shy = shake ? Math.cos(time * 27.3) * shake * 0.7 : 0;
+  return {
+    w: width,
+    h: height,
+    zoom: Number(m.zoom) || 1,
+    roll: Number(m.roll) || 0,
+    panX: Number(m.panX) || 0,
+    panY: Number(m.panY) || 0,
+    shx,
+    shy,
+  };
+}
+
+/** Scene px → screen px through a `camViewParams` view (matches the Canvas transform order). */
+export function camProject(point, view) {
+  const v = view || {};
+  const w = Number(v.w) || 1;
+  const h = Number(v.h) || 1;
+  const sx = Number(point && point.x) || 0;
+  const sy = Number(point && point.y) || 0;
+  const zoom = Number(v.zoom) || 1;
+  const roll = Number(v.roll) || 0;
+  const qx = sx - w / 2 + ((Number(v.panX) || 0) + (Number(v.shx) || 0)) * w;
+  const qy = sy - h / 2 + ((Number(v.panY) || 0) + (Number(v.shy) || 0)) * h;
+  const ux = qx * zoom;
+  const uy = qy * zoom;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  return { x: cos * ux - sin * uy + w / 2, y: sin * ux + cos * uy + h / 2 };
+}
+
+/** Screen px → scene px (inverse of `camProject`). */
+export function camUnproject(point, view) {
+  const v = view || {};
+  const w = Number(v.w) || 1;
+  const h = Number(v.h) || 1;
+  const px = Number(point && point.x) || 0;
+  const py = Number(point && point.y) || 0;
+  const zoom = Number(v.zoom) || 1;
+  const roll = Number(v.roll) || 0;
+  const dx = px - w / 2;
+  const dy = py - h / 2;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  const ux = cos * dx + sin * dy;
+  const uy = -sin * dx + cos * dy;
+  const qx = ux / zoom;
+  const qy = uy / zoom;
+  return {
+    x: qx + w / 2 - ((Number(v.panX) || 0) + (Number(v.shx) || 0)) * w,
+    y: qy + h / 2 - ((Number(v.panY) || 0) + (Number(v.shy) || 0)) * h,
+  };
+}
+
+/**
  * Latest finished camera event before `clockMin` (for the ▶ CLIP playback button):
  * the same deterministic record the camera ticker uses, newest first, looking back 2 days.
  */

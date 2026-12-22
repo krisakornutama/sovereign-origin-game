@@ -437,11 +437,14 @@ function updateAll() {
 function setTab(id) {
   if (!TAB_FACTORIES[id] || id === activeTab) return;
   if (state && isTutorialTabLocked(state, id)) return; // S13b: veiled until its tutorial step unlocks it
+  const prev = modules[activeTab];
+  if (prev && typeof prev.onLeave === 'function') prev.onLeave(state);
   activeTab = id;
   setGamepadFocus(null);
   if (shell) shell.setActiveTab(id);
   const mod = modules[id];
   if (mod) mod.update(state);
+  if (mod && typeof mod.onEnter === 'function') mod.onEnter(state);
   dirty = true;
 }
 
@@ -1541,6 +1544,23 @@ const actions = {
     setTab(tab);
     audio.play('click');
   },
+  // ── S18b: AI VISION actions (view-only: change tab / focus the card / close) ──
+  visionGo(tab) {
+    if (!state || state.status !== 'playing') return false;
+    const dest = tab === 'energy' ? 'energy' : tab === 'farm' ? 'farm' : null;
+    if (!dest || isTutorialTabLocked(state, dest) || dest === activeTab) return false;
+    setTab(dest);
+    audio.play('click');
+    return true;
+  },
+  visionFocusCard() {
+    return !!(state && activeVisitor(state));
+  },
+  visionClose() {
+    const canvas = document.querySelector('#tab-warroom [data-b="cctv"]');
+    if (canvas && typeof canvas.blur === 'function') canvas.blur();
+    return true;
+  },
   // ── S4 cyber-defense bench (WAR-ROOM ▸ CYBER DEFENSE) ──────────────────────
   setWarView(view) {
     if (!state || !['ops', 'cyber'].includes(view) || state.settings.warView === view) return;
@@ -2389,6 +2409,8 @@ async function boot() {
       events: (list) => {
         if (Array.isArray(list)) processEvents(list);
       },
+      visionLayout: () =>
+        modules.warroom && typeof modules.warroom.visionLayout === 'function' ? modules.warroom.visionLayout() : null,
     });
     booted = true;
     updateAll();

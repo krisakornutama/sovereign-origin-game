@@ -46,6 +46,7 @@ const PRECACHE = [
   './src/cyber.js',
   './src/cyberImpact.js',
   './src/cyberAi.js',
+  './src/cyberSignal.js',
   './src/decisionMatrix.js',
   './src/directives.js',
   './src/events.js',

@@ -2,6 +2,35 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — feat(s23): Cyber Signal Budget — AI เป็นผู้สังเกต/สรุป ไม่ใช่ไซเรนเพิ่ม + งบไซเรนทะลุ/ข้อเสนอ
+
+**คิวงานรอบนี้:** (1) pure module `src/cyberSignal.js` (digest รายวันจาก `threat.log`, near-miss จาก stopper จริง, cooldown ต่อสาเหตุ, grouping ในหน้าต่างเหตุการณ์) (2) ต่อเข้า `cyberImpact.js`/`cyberAi.js`/`simulation.js`/`cyber.js` (3) UI `AI SIGNAL` ในแถว OVERRIDE ของ WAR-ROOM ▸ CYBER DEFENSE + TH/EN (4) `tests/s23.test.mjs`, `scripts/qa/run-s23.mjs`, `scripts/check.mjs` `[45]`, `sw.js`, `package.json` (5) รัน test/check/sim/QA + ดูภาพ + เอกสาร + commit/push — **นอกขอบเขต:** สูตรโอกาสโจมตี/ดาเมจ/บทลงโทษ, ป๊อปอัป/กลไกใหม่, logic Incident Zero, save schema break
+
+**ทำอะไร:**
+- `src/cyberSignal.js` ใหม่ (pure, Node-safe, zero-dep): ค่าคงที่ `CYBER_SIGNAL_WINDOW_MIN=1440`, `CYBER_SIGNAL_DIGEST_AT_MIN=360` (digest 06:00), `CYBER_SIGNAL_DIGEST_COOLDOWN=1380`, `CYBER_SIGNAL_EXPOSURE_WINDOW_MIN=2880`, `CYBER_SIGNAL_EXPOSURE_MIN=3`, `CYBER_SIGNAL_EXPOSURE_COOLDOWN=2880`, `CYBER_SIGNAL_INCIDENT_COOLDOWN=2880`, `CYBER_SIGNAL_INCIDENT_WINDOW_MIN=90`, `CYBER_AI_SIGNAL_COOLDOWN=2880`; `nearMissOf` (นับเฉพาะชั้น stopper จริงจาก `CYBER_ATTACK_STOPPERS` ของโจมตีที่ถูกบล็อก), `incidentGroupsFromLog` (จัดกลุ่มตาม `attackId` ในหน้าต่าง 90 นาที), `summarizeSignal` (จาก `threat.log` จริง), `stepCyberSignal` (exposure ≥3 near-miss ใน 48 ชม. → alert `CYBER_SIGNAL_EXPOSURE` เตือนครั้งเดียว/48 ชม., digest รายวัน 06:00 → `CYBER_SIGNAL_DIGEST` info ช่อง DISCORD, หยุดนับขณะ `incident.status === 'active'`), `cyberSignalStatus` (บรรทัด UI 24 ชม. ล่าสุด), `defaultCyberSignalState`/`hydrateCyberSignal`/`ensureCyberSignal`; tie-break เรียงชื่อ `attackId` ให้ผล deterministic ไม่ขึ้นกับลำดับ log; state อยู่ที่ `cyber.signal` ไม่แตะ `cyber.threat`/`cyber.ai`
+- `src/cyber.js`: `defaultCyberState().signal` + sanitize ใน `hydrateCyber` (save เก่าไม่มี `signal` → ค่า default เฉย; คงลำดับ key ให้ JSON round-trip ตรง)
+- `src/cyberImpact.js`: alert ทะลุอัตโนมัติใช้ key ต่อสาเหตุ `CYBER_BREACH_AUTO:${attackId}` + cooldown `CYBER_SIGNAL_INCIDENT_COOLDOWN` (งบ 1 ครั้ง/สาเหตุ/2 วันเกม); bench breach และช่วง Incident Zero ยังใช้ key ต่อ clock + cooldown 0 (ทุกครั้งเหมือนเดิม — คงเทสต์ S5/Incident Zero)
+- `src/cyberAi.js`: ข้อเสนอ AUTO ต่อสาเหตุเดิมเว้นอย่างน้อย `CYBER_AI_SIGNAL_COOLDOWN` ผ่าน `signal.lastPropose` (ยังอัปเดต `seenBreaches` ก่อนเสมอ)
+- `src/simulation.js`: เรียก `stepCyberSignal` หลัง `stepCyberAi`
+- `src/ui/cyber.js` + `styles/cyber.css`: `<span class="ai-signal mono" data-b="aiSignal">` อยู่ในแถว `.ai-actions` ซ้ายปุ่ม OVERRIDE (แถวสูงเท่าเดิม ไม่เพิ่มความสูงการ์ด), `renderSignal()` แสดง `กัน N · ทะลุ N · เกือบโดน N` + tooltip ภาษาคน (โทน alarm เมื่อมีทะลุ/near-miss)
+- `src/i18n.js`: `cyber.signal.{label,line,tip,tipCause,tipCalm,digestCause}`, `alert.cyber_signal_digest`, `alert.cyber_signal_exposure` + ข้อความ `alertText` ทั้ง TH/EN
+- `src/main.js`: event `CYBER_SIGNAL_*` ลง feed เงียบ ๆ (ไม่ toast/ไม่เสียง) — AI เป็นผู้สังเกต/สรุป ไม่ใช่ไซเรนเพิ่ม
+- `sw.js` PRECACHE `./src/cyberSignal.js`; `package.json` `qa:s23`; `tests/s23.test.mjs` 11 tests; `scripts/qa/run-s23.mjs` 12 checks (`profile-s23`, port 9372); `scripts/check.mjs` `[45]` 21 checks; `tests/s15e.test.mjs` ปรับ 2 จุดให้ตรง S23 (ขยับ clock ผ่าน propose cooldown ก่อนรอบที่ 2; กรองเฉพาะ alert `alert.cyber_ai_*` ไม่นับ digest/exposure กับดัก manual baseline) และย้ายลำดับ key hydrate ให้ round-trip ตรง
+
+**หลักฐาน:**
+- `node --test tests/s23.test.mjs` → 11/11 pass; `node --test tests/s23.test.mjs tests/s15e.test.mjs tests/state.test.mjs` → 29 pass 0 fail
+- `node --test tests/*.test.mjs` → **354 tests, 353 pass, 1 fail** — fail เดียวคือ `tests/s17f.test.mjs` (regex `\n` กับ CRLF บน Windows — baseline เดิม)
+- `npm run check` → **792/794 passed** — 2 fail เป็น CRLF baseline เดิม (`node --test` summary + auto-open rules regex ตาม `core.autocrlf=true`); `[45]` ผ่านครบ 21 checks
+- `npm run sim` → **PASS** outcome เดิมทุกตัว (idle 5.1 BURNOUT · steward 89.8/90 victory · farmer 75.6 STARVATION · careless 2.5 BURNOUT)
+- `npm run qa:s23` → **12/12 passed**, `errors: []` — fresh save มี signal block inert, บรรทัด AI SIGNAL อยู่ในแถว OVERRIDE (TH), layout S15e 5 การ์ดไม่ล้น/ไม่ scroll (1440×900), bench breach ยัง critical+toast ทุกครั้ง, บรรทัดอัปเดตตาม log จริง (`ทะลุ 2`) โดยแถวไม่สูงขึ้น, digest 06:00 ลง feed ครั้งเดียว (info, `cyber_ai`, DISCORD) โดยไม่มี toast/เสียง critical-warn, บันทึก digest ต่อ, EN labels, 1280×800 / 1920×1080 ไม่มี page scroll, ไม่มี console error
+- Regression QA: `qa:s15e` **18/18** · `qa:cyber-impact` **19/19** · `qa:incident` **19/19** · `qa:s22` **26/26**
+- `qa:s15a` → ล้ม timeout ที่ "diagnose done + payoff banner" (บรรทัด 350) + 3 fails (AI queue แสดง 8 แถวรวม REPORT READY/why-body overflow) — **ยืนยันว่าเป็นปัญหาเดิมบน HEAD `d8b478a`** โดย `git stash -u` แล้วรันซ้ำ: ล้มตำแหน่ง/timeout เดียวกัน + 3 fails เดิม แล้ว `git stash pop` กลับครบ (ไม่เกี่ยวข้องกับ S23)
+- ตรวจภาพ `.qa/s23-1440-signal-th.png`, `s23-1440-signal-en.png`, `s23-1280-signal-en.png`, `s23-1440-digest.png` ด้วยตา: แถว AI SIGNAL อยู่ในการ์ด AI monitor ซ้ายปุ่ม OVERRIDE, feed แสดง digest 06:00 (DISCORD) และ exposure 05:01 (LINE) พร้อมข้อความภาษาคน; ภาพ `s23-1440-bench-breach.png`, `s23-1920-signal-en.png` ผลิตครบ (ตรวจภาพหลักแล้ว)
+
+**ปัญหาที่พบ:** (1) hydrate เดิมเรียง key ต่างจาก default ทำให้ `tests/state.test.mjs` เทียบ JSON string ล้ม → แก้ลำดับ key ทั้ง `cyber.js`/`cyberSignal.js` (2) S23 cooldown ทำให้ `s15e.test.mjs` รอบสองไม่เสนอซ้ำและ digest ปนกับ `seen` → ปรับเทสต์ให้สะท้อนงบใหม่ (3) เกณฑ์ QA เองวัด `top` แถวตรง ๆ ไม่ผ่านเพราะ align center และคาดว่า 06:00 ต้องไม่มี cue ใดเลย แต่ dawn/ambient เล่นปกติ → แก้เกณฑ์เป็นเทียบกึ่งกลางและนับเฉพาะ critical/warn (4) `qa:s15a` เป็น baseline เดิม (พิสูจน์ด้วย stash)
+
+**ต่อไป:** commit + push `origin main`; งานค้าง基準เดิม (s17f CRLF, s15a) เป็นปัญหาเดิมก่อน S23 แยกบันทึกไว้ตามกฎ; S23 ไม่แตะดาเมจ/โอกาสโจมตี/ป๊อปอัป/Incident Zero/save schema
+
 ## 2026-12-23 — feat(s22): DECISION MATRIX popup — สถานการณ์ปัจจุบัน + ทางเลือกตอบโต้ พร้อมภาพ Canvas และเสียงตามสถานการณ์
 
 **คำขอเจ้าของ:** "สถานการณ์ปัจจุบันและทางเลือกตอบโต้ (DECISION MATRIX) ให้เด้งขึ้นหน้าจอได้เลย พร้อมให้ผู้เล่นตัดสินใจ โดยมีภาพด้วย สร้างเป็นภาพสถานการณ์นั้นมา ใส่เสียงเอ็ฟเฟ็กตามสถานการณ์นั้นด้วย"

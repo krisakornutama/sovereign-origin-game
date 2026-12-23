@@ -288,6 +288,17 @@ export function defaultCyberState() {
       log: [],
     },
     ai: defaultCyberAiState(),
+    // S23: AI SIGNAL budget bookkeeping (digest/exposure/propose cooldowns). Shape is
+    // mirrored by defaultCyberSignalState() in src/cyberSignal.js — keep both in sync.
+    signal: {
+      lastDigestClock: null,
+      lastDigestBlocked: 0,
+      lastDigestBreaches: 0,
+      lastDigestNear: 0,
+      lastExposureClock: null,
+      exposureCause: null,
+      lastPropose: null,
+    },
   };
 }
 
@@ -1154,6 +1165,21 @@ export function hydrateCyber(raw) {
     }
   }
   out.ai = hydrateCyberAi(raw.ai, out.threat.breaches);
+  // S23: signal budget block — old saves (no signal) hydrate to the inert default.
+  const sg = raw.signal && typeof raw.signal === 'object' ? raw.signal : {};
+  const clockOr = (v) => (Number.isFinite(v) && v >= 0 ? Math.max(0, Math.trunc(v)) : null);
+  out.signal = {
+    lastDigestClock: clockOr(sg.lastDigestClock),
+    lastDigestBlocked: clampInt(sg.lastDigestBlocked, 0, 1e9, 0),
+    lastDigestBreaches: clampInt(sg.lastDigestBreaches, 0, 1e9, 0),
+    lastDigestNear: clampInt(sg.lastDigestNear, 0, 1e9, 0),
+    lastExposureClock: clockOr(sg.lastExposureClock),
+    exposureCause: CYBER_ATTACK_IDS.includes(sg.exposureCause) ? sg.exposureCause : null,
+    lastPropose:
+      sg.lastPropose && typeof sg.lastPropose === 'object' && CYBER_ATTACK_IDS.includes(sg.lastPropose.attackId) && Number.isFinite(sg.lastPropose.atClock) && sg.lastPropose.atClock >= 0
+        ? { attackId: sg.lastPropose.attackId, atClock: Math.trunc(sg.lastPropose.atClock) }
+        : null,
+  };
   const maxSeq = out.incidents.reduce((m, i) => Math.max(m, i.seq), 0);
   out.seq = Math.max(clampInt(raw.seq, 0, 1e9, 0), maxSeq);
   return out;

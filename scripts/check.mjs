@@ -1567,6 +1567,41 @@ console.log(`\n[44] DECISION MATRIX popup — current situation + response optio
   ok(!/decisionMatrix|pendingDecision|decisionPopup|decision-modal/.test(read('scripts/balance-sim.mjs')) && !/decisionMatrix|pendingDecision|decisionPopup|decision-modal/.test(read('scripts/balance-s16.mjs')), 'S22 leaves the canonical sim and S16 probe untouched (UI/flow only)');
 }
 
+console.log(`\n[45] Cyber Signal Budget — AI observer, feed-only digest + alert cooldowns (S23)`);
+{
+  const cs45 = read('src/cyberSignal.js');
+  const cs45c = cs45.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const ci45 = read('src/cyberImpact.js');
+  const ca45 = read('src/cyberAi.js');
+  const cb45 = read('src/cyber.js');
+  const sm45 = read('src/simulation.js');
+  const ui45 = read('src/ui/cyber.js');
+  const mn45 = read('src/main.js');
+  const i45 = read('src/i18n.js');
+  const css45 = read('styles/cyber.css');
+  const sw45 = read('sw.js');
+  const pkg45 = JSON.parse(read('package.json'));
+  const q45 = read('scripts/qa/run-s23.mjs');
+  ok(/export function summarizeSignal\(/.test(cs45) && /export function nearMissOf\(/.test(cs45) && /export function incidentGroupsFromLog\(/.test(cs45) && /export function stepCyberSignal\(/.test(cs45) && /export function cyberSignalStatus\(/.test(cs45) && /export function defaultCyberSignalState\(/.test(cs45) && /export function hydrateCyberSignal\(/.test(cs45) && /export function ensureCyberSignal\(/.test(cs45), 'cyberSignal.js: summarize/near-miss/incident-grouping/step/status/default/hydrate/ensure exports');
+  ok(!/document\.|window\.|Math\.random|Date\.now|performance\.now|setTimeout|localStorage|AudioContext/.test(cs45c), 'cyberSignal.js is pure / Node-safe: no DOM, clock, random, timer or storage');
+  ok(/CYBER_SIGNAL_WINDOW_MIN = 1440/.test(cs45) && /CYBER_SIGNAL_DIGEST_AT_MIN = 360/.test(cs45) && /CYBER_SIGNAL_EXPOSURE_MIN = 3/.test(cs45) && /CYBER_SIGNAL_EXPOSURE_COOLDOWN = 2880/.test(cs45) && /CYBER_SIGNAL_INCIDENT_COOLDOWN = 2880/.test(cs45) && /CYBER_SIGNAL_INCIDENT_WINDOW_MIN = 90/.test(cs45) && /CYBER_AI_SIGNAL_COOLDOWN = 2880/.test(cs45), 'cyberSignal.js: budget constants — digest 06:00 daily, near-miss ≥3 in 48h, breach/propose cooldowns 2 game days, incident window 90 min');
+  ok(/CYBER_ATTACK_STOPPERS\[entry\.attackId\]/.test(cs45) && /entry\.breached !== false/.test(cs45) && /stoppers\.includes\(entry\.layer\)/.test(cs45), 'cyberSignal.js: near-miss counts only real stopper layers of a blocked attack');
+  ok(/perCause \? `CYBER_BREACH_AUTO:\$\{attack\.id\}` : `CYBER_BREACH:\$\{clock\}:\$\{attack\.id\}`/.test(ci45) && /perCause \? CYBER_SIGNAL_INCIDENT_COOLDOWN : 0/.test(ci45) && /state\.incident && state\.incident\.status === 'active'/.test(ci45), 'cyberImpact.js: auto breach alerts budgeted per cause; bench + Incident Zero keep per-clock keys with cooldown 0');
+  ok(/sig\.lastPropose && sig\.lastPropose\.attackId === entry\.attackId && clock - sig\.lastPropose\.atClock < CYBER_AI_SIGNAL_COOLDOWN/.test(ca45) && /sig\.lastPropose = \{ attackId: entry\.attackId, atClock: clock \}/.test(ca45), 'cyberAi.js: AUTO monitor proposes the same cause at most once per cooldown');
+  ok(/signal: \{/.test(cb45) && /lastPropose: null/.test(cb45) && /out\.signal = \{/.test(cb45) && /clampInt\(sg\.lastDigestBlocked, 0, 1e9, 0\)/.test(cb45), 'cyber.js: signal block in defaultCyberState + sanitized hydration (old saves → inert default)');
+  ok(/stepCyberSignal\(state, seed, events\)/.test(sm45) && /from '\.\/cyberSignal\.js'/.test(sm45), 'simulation.js: stepCyberSignal wired into stepMinute');
+  ok(/aiSignal: \$\('\[data-b="aiSignal"\]'\)/.test(ui45) && /renderSignal\(state\)/.test(ui45) && /cyberSignalStatus/.test(ui45) && /cyber\.signal\.line/.test(ui45), 'ui/cyber.js: AI SIGNAL line rendered from cyberSignalStatus inside the OVERRIDE row');
+  ok(/key\.startsWith\('CYBER_SIGNAL_'\)/.test(mn45), 'main.js: CYBER_SIGNAL_ events are feed-only (no sound, no toast)');
+  for (const k of ['cyber.signal.label', 'cyber.signal.line', 'cyber.signal.tip', 'cyber.signal.digestCause', 'alert.cyber_signal_digest', 'alert.cyber_signal_exposure']) {
+    ok(new RegExp(`'${k.replace(/\./g, '\\.')}'\\s*:`).test(i45), `i18n: ${k} present (TH/EN)`);
+  }
+  ok(/alert\.cyber_signal_digest/.test(i45) && /alert\.cyber_signal_exposure/.test(i45) && /cyber\.signal\.digestCause/.test(i45), 'i18n: alertText resolves the two signal alerts');
+  ok(/\.cyber-ai \.ai-signal \{/.test(css45) && /\.ai-signal\.is-alarm/.test(css45) && /align-items: center; gap: 6px/.test(css45), 'cyber.css: .ai-signal shares the OVERRIDE row (fixed height, alarm tone)');
+  ok(/'\.\/src\/cyberSignal\.js'/.test(sw45), 'sw.js PRECACHE lists src/cyberSignal.js');
+  ok(pkg45.scripts['qa:s23'] === 'node scripts/qa/run-s23.mjs' && existsSync(join(ROOT, 'tests/s23.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s23.mjs')), 'package.json qa:s23 + tests/s23.test.mjs + scripts/qa/run-s23.mjs exist');
+  ok(/aiSignal/.test(q45) && /alert\.cyber_signal_digest/.test(q45) && /1440, 900/.test(q45) && /1280, 800/.test(q45) && /1920, 1080/.test(q45) && /appErrors/.test(q45) && /profile-s23/.test(q45), 'qa:s23 drives the signal line / bench breach / silent digest / EN + 1280/1440/1920 and errors');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

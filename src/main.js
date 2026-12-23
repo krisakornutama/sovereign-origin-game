@@ -685,7 +685,10 @@ function processEvents(events) {
             else pendingAiReport = rKey;
           }
         }
-        else if (sev === 'critical') {
+        else if (key.startsWith('CYBER_SIGNAL_')) {
+          // S23: AI SIGNAL alerts (daily digest / near-miss exposure) are feed-only —
+          // the player reads them in the alert feed, they never beep or toast.
+        } else if (sev === 'critical') {
           const now = performance.now();
           if (now - lastCritSound > 1500) {
             lastCritSound = now;

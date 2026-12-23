@@ -21,6 +21,7 @@ import {
   setDefense,
 } from './cyber.js';
 import { pushAlert } from './alerts.js';
+import { CYBER_AI_SIGNAL_COOLDOWN, ensureCyberSignal } from './cyberSignal.js';
 
 function ensureAi(cyber) {
   if (!cyber.ai || typeof cyber.ai !== 'object') cyber.ai = defaultCyberAiState();
@@ -183,6 +184,13 @@ export function stepCyberAi(state, seed, events) {
   const missing = openCyberDefenseFixes(cyber.defenses, entry.attackId);
   if (!missing.length) return null;
   const source = entry.source === 'bench' ? 'bench' : 'auto';
+  // S23: the AI proposes the same cause at most once per cooldown window — repeated
+  // breaches of an already-announced cause stay in the digest instead of re-alarming.
+  const sig = ensureCyberSignal(cyber);
+  if (sig.lastPropose && sig.lastPropose.attackId === entry.attackId && clock - sig.lastPropose.atClock < CYBER_AI_SIGNAL_COOLDOWN) {
+    return null;
+  }
+  sig.lastPropose = { attackId: entry.attackId, atClock: clock };
   ai.pending = {
     attackId: entry.attackId,
     atClock: clock,

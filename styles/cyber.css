@@ -221,7 +221,20 @@
   overflow-wrap: anywhere;
 }
 .cyber-ai.is-pending .ai-status { color: var(--cy-amber); }
-.cyber-ai .ai-actions { display: flex; justify-content: flex-end; flex-shrink: 0; }
+.cyber-ai .ai-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-shrink: 0; }
+/* S23: AI SIGNAL — observer summary sharing the OVERRIDE row (fixed height, no strip growth). */
+.cyber-ai .ai-signal {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 8.5px;
+  letter-spacing: 0.03em;
+  text-align: left;
+  color: var(--cy-dim);
+}
+.cyber-ai .ai-signal.is-alarm { color: var(--cy-crimson); }
 .cyber-ai .ai-override {
   height: 22px;
   padding: 0 11px;

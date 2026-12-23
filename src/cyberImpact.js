@@ -20,6 +20,7 @@ import {
   wafScan,
 } from './cyber.js';
 import { pushAlert } from './alerts.js';
+import { CYBER_SIGNAL_INCIDENT_COOLDOWN } from './cyberSignal.js';
 import { clamp, mix32 } from './util.js';
 
 /** Attack catalogue: id matches CYBER_ATTACK_IDS; effect matches CYBER_EFFECT_TYPES. */
@@ -302,8 +303,14 @@ export function applyCyberBreach(state, attack, opts = {}) {
     source: opts.source === 'bench' ? 'bench' : 'auto',
     effect: { ...effect },
   });
+  // S23 signal budget: bench breaches and scripted Incident Zero waves alert every time;
+  // an automatic breach of the same cause stays quiet for CYBER_SIGNAL_INCIDENT_COOLDOWN
+  // game minutes (~1 actionable incident per 2 game days) — losses and the threat log still
+  // record every breach, and the daily AI digest reports the suppressed repeats.
+  const source = opts.source === 'bench' ? 'bench' : 'auto';
+  const perCause = source === 'auto' && !(state.incident && state.incident.status === 'active');
   pushAlert(state, opts.events || null, {
-    key: `CYBER_BREACH:${clock}:${attack.id}`,
+    key: perCause ? `CYBER_BREACH_AUTO:${attack.id}` : `CYBER_BREACH:${clock}:${attack.id}`,
     severity: 'critical',
     channel: 'TELEGRAM',
     titleKey: 'alert.cyber_breach',
@@ -311,10 +318,10 @@ export function applyCyberBreach(state, attack, opts = {}) {
       kind: attack.kind,
       effect: effect,
       missing: openCyberDefenseFixes(cyber.defenses, attack.id),
-      source: opts.source === 'bench' ? 'bench' : 'auto',
+      source,
     },
     source: 'cyber',
-    cooldownMin: 0,
+    cooldownMin: perCause ? CYBER_SIGNAL_INCIDENT_COOLDOWN : 0,
   });
   return { ok: true, effect, attackId: attack.id };
 }

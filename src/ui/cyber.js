@@ -19,6 +19,7 @@ import {
 } from '../cyber.js';
 import { cyberRisk, explainBreach, simulateAttack } from '../cyberImpact.js';
 import { cyberAiStatus } from '../cyberAi.js';
+import { cyberSignalStatus } from '../cyberSignal.js';
 import { INCIDENT_ZERO_WAVES } from '../incidentZero.js';
 
 const GRADE_KEY = { A: 'cyber.grade.A', B: 'cyber.grade.B', C: 'cyber.grade.C', D: 'cyber.grade.D', F: 'cyber.grade.F' };
@@ -419,6 +420,7 @@ export function createCyber(container, ctx) {
             </div>
             <div class="ai-status" data-b="aiStatus" role="status" aria-live="polite">–</div>
             <div class="ai-actions">
+              <span class="ai-signal mono" data-b="aiSignal" role="status" aria-label="${esc(t('cyber.signal.label'))}"></span>
               <button type="button" class="btn btn-xs ai-override" data-action="cyber-ai-override" data-b="aiOverride" title="${esc(t('cyber.ai.overrideHint'))}" disabled>${esc(t('cyber.ai.override'))}</button>
             </div>
             <div class="ai-log" data-b="aiLog" role="log" aria-label="${esc(t('cyber.ai.logTitle'))}"></div>
@@ -439,6 +441,7 @@ export function createCyber(container, ctx) {
     aiManual: $('[data-b="aiManual"]'),
     aiAuto: $('[data-b="aiAuto"]'),
     aiStatus: $('[data-b="aiStatus"]'),
+    aiSignal: $('[data-b="aiSignal"]'),
     aiOverride: $('[data-b="aiOverride"]'),
     aiLog: $('[data-b="aiLog"]'),
     threatChip: $('[data-b="threatChip"]'),
@@ -595,6 +598,24 @@ export function createCyber(container, ctx) {
       : `<span class="ai-log-empty">${esc(t('cyber.ai.logEmpty'))}</span>`;
   }
 
+  // S23: AI SIGNAL — one observer line in the OVERRIDE row (no extra strip height).
+  function renderSignal(state) {
+    if (!refs.aiSignal) return;
+    const sig = cyberSignalStatus(state);
+    const lang = getLang();
+    const key = `${lang}|${sig.blocked}|${sig.breaches}|${sig.nearMiss}|${sig.topCause || ''}|${sig.topNearMiss || ''}`;
+    once('aiSignal', key, () => {
+      const line = t('cyber.signal.line', { blocked: sig.blocked, breaches: sig.breaches, near: sig.nearMiss });
+      refs.aiSignal.textContent = line;
+      const cause = sig.topCause
+        ? t('cyber.signal.tipCause', { attack: kindName(sig.topCause) })
+        : t('cyber.signal.tipCalm');
+      const tip = t('cyber.signal.tip', { blocked: sig.blocked, breaches: sig.breaches, near: sig.nearMiss, cause });
+      refs.aiSignal.title = tip;
+      refs.aiSignal.classList.toggle('is-alarm', sig.breaches > 0);
+    });
+  }
+
   function renderIds(cyber) {
     const m = computeIdsMetrics(cyber.defenses);
     const tiles = [
@@ -738,6 +759,7 @@ export function createCyber(container, ctx) {
       .map((d) => `${d.atClock}:${d.kind}:${d.attackId || ''}:${d.layers.join('+')}`)
       .join(';')}`;
     once('ai', aiSig, () => renderAi(state));
+    renderSignal(state);
 
     // ── sentinel HUD counters + rate window ──
     once('hudScore', `${posture.score}|${lang}`, () => {

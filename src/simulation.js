@@ -10,6 +10,7 @@ import { clearAlert, pushActivity, pushAlert } from './alerts.js';
 import { stepEvents } from './events.js';
 import { stepCyberThreat } from './cyberImpact.js';
 import { stepCyberAi } from './cyberAi.js';
+import { stepCyberSignal } from './cyberSignal.js';
 import { stepIncidentZero } from './incidentZero.js';
 import { stepDirectives } from './directives.js';
 import { stepHomeEvents } from './homeEvents.js';
@@ -674,6 +675,7 @@ export function stepMinute(state, seed) {
   stepVisitors(state, seed, events); // S16c: visitors with intent + clues + trust (pure; timeout is a no-op, so headless sims stay neutral)
   stepOutpostEvents(state, seed, events); // S20: outpost side events (pure; timeout is neutral, so headless sims stay unchanged)
   stepCyberAi(state, seed, events); // S15e: Cyber AI monitor — no-op in MANUAL (default)
+  stepCyberSignal(state, seed, events); // S23: AI SIGNAL budget — daily digest + near-miss warning (feed-only)
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);
   checkEndConditions(state, seed, events);

@@ -14,6 +14,7 @@ import {
   hydrateCyber,
   hydrateCyberAi,
 } from '../src/cyber.js';
+import { CYBER_AI_SIGNAL_COOLDOWN } from '../src/cyberSignal.js';
 import { simulateAttack } from '../src/cyberImpact.js';
 import { cyberAiStatus, overrideCyberAi, setCyberAiMode, stepCyberAi } from '../src/cyberAi.js';
 import { alertText, getLang, hasKey, setLang, t } from '../src/i18n.js';
@@ -277,7 +278,9 @@ test('s15e: OVERRIDE stops the AI, reverts the layers it switched on and hands c
   assert.equal(stepCyberAi(st, seed, []), null);
   assert.equal(overrideCyberAi(st).ok, false);
 
-  // Second round: let the AI fix, then override.
+  // Second round: let the AI fix, then override. (S23: move past the propose cooldown so
+  // the same cause may announce a fresh review — the budget only silences repeats.)
+  st.clockMin = 900 + CYBER_AI_SIGNAL_COOLDOWN + 1;
   setCyberAiMode(st, 'auto');
   recordBreach(st, 'sqli');
   stepCyberAi(st, seed, []);
@@ -366,7 +369,11 @@ test('s15e: MANUAL baseline stepMinute is unchanged; AUTO recovers via the real 
     const seen = new Set();
     for (let i = 0; i < 60 * 26 && st.status === 'playing'; i += 1) {
       const ev = stepMinute(st, seed);
-      for (const e of ev || []) if (e.type === 'alert' && e.alert && e.alert.source === 'cyber_ai') seen.add(e.alert.titleKey);
+      for (const e of ev || []) {
+        // S23: the AI observer also emits feed-only signal alerts (digest/exposure); only
+        // the real monitor decisions count for this manual-baseline assertion.
+        if (e.type === 'alert' && e.alert && e.alert.source === 'cyber_ai' && String(e.alert.titleKey).startsWith('alert.cyber_ai_')) seen.add(e.alert.titleKey);
+      }
     }
     return { st, seen };
   };

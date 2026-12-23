@@ -37,6 +37,7 @@
     "qa:shots": "node scripts/qa/shots.mjs",
     "store:assets": "node scripts/store/build-assets.mjs",
     "qa:s15e": "node scripts/qa/run-s15e.mjs",
+    "qa:s23": "node scripts/qa/run-s23.mjs",
     "qa:s15g": "node scripts/qa/run-s15g.mjs",
     "qa:s15h": "node scripts/qa/run-s15h.mjs",
     "qa:s15i": "node scripts/qa/run-s15i.mjs",

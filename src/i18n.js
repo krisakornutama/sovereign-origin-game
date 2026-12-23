@@ -1427,6 +1427,16 @@ const DICT = {
   'cyber.ai.tag.override': ['โอเวอร์ไรด์', 'OVERRIDE'],
   'cyber.ai.tag.cancel': ['ยกเลิก', 'CANCELED'],
 
+  // S23: AI SIGNAL — observer summary line (crypto card) + feed-only digest/exposure alerts
+  'cyber.signal.label': ['สัญญาณ AI', 'AI SIGNAL'],
+  'cyber.signal.line': ['กัน {blocked} · ทะลุ {breaches} · เกือบโดน {near}', 'blocked {blocked} · breached {breaches} · near-miss {near}'],
+  'cyber.signal.tip': ['AI เฝ้าดู 24 ชม.: กัน {blocked} · ทะลุ {breaches} · เกือบโดน {near} · {cause}', 'AI watcher, 24h: blocked {blocked} · breached {breaches} · near-miss {near} · {cause}'],
+  'cyber.signal.tipCause': ['สาเหตุหลัก: {attack}', 'top cause: {attack}'],
+  'cyber.signal.tipCalm': ['ยังไม่มีทะลุใน 24 ชม.', 'no breaches in 24h'],
+  'cyber.signal.digestCause': [' · สาเหตุ: {attack}', ' · top cause: {attack}'],
+  'alert.cyber_signal_digest': ['AI รายงานประจำวัน: กัน {blocked} · ทะลุ {breaches} · เกือบโดน {near}{cause}', 'AI daily report: blocked {blocked} · breached {breaches} · near-miss {near}{cause}'],
+  'alert.cyber_signal_exposure': ['AI เฝ้าดู: {attack} เกือบผ่าน {n} ครั้งใน 48 ชม. — {layer} หยุดไว้หมด อย่าปิดชั้นนี้', 'AI watch: {attack} nearly got through {n}× in 48h — {layer} stopped them all, keep it ON'],
+
   'cyber.effect.tamper': ['อาหารแห้งถูกขโมย {value} kcal', 'dry food stolen: {value} kcal'],
   'cyber.effect.exfil': ['น้ำในแทงก์รั่วออก {value} L', 'water tank drained: {value} L'],
   'cyber.effect.spoof': ['ความเครียดผู้ดูแล +{value}', 'operator stress +{value}'],
@@ -1630,6 +1640,18 @@ export function alertText(alert, state) {
       .map((id) => (hasKey(`cyber.layer.${id}`) ? t(`cyber.layer.${id}`) : id))
       .join(' + ');
     return t(key, { ...p, attack, layers: layers || '—' });
+  }
+  // S23: AI SIGNAL feed-only alerts (daily digest + near-miss exposure).
+  if (key === 'alert.cyber_signal_digest') {
+    const cause = p.attack
+      ? t('cyber.signal.digestCause', { attack: hasKey(`cyber.kind.${p.attack}`) ? t(`cyber.kind.${p.attack}`) : String(p.attack) })
+      : '';
+    return t(key, { blocked: p.blocked, breaches: p.breaches, near: p.near, cause });
+  }
+  if (key === 'alert.cyber_signal_exposure') {
+    const attack = hasKey(`cyber.kind.${p.attack}`) ? t(`cyber.kind.${p.attack}`) : String(p.attack || '');
+    const layer = hasKey(`cyber.layer.${p.layer}`) ? t(`cyber.layer.${p.layer}`) : String(p.layer || '');
+    return t(key, { ...p, attack, layer });
   }
   if (typeof key === 'string' && key.startsWith('alert.home_')) {
     const evName = hasKey(`home.${p.event}.name`) ? t(`home.${p.event}.name`) : String(p.event || '');

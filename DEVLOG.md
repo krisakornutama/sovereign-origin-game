@@ -2,7 +2,19 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
-## 2026-12-23 — S20: Clip scrubber + Outpost Event Deck (5 new events besides the door knock)
+## 2026-12-23 — docs(queue): ปรับแถว P2 — Crisis & Ops Loop ใน QUEUE.md ให้ตรงกับงานที่ส่งมอบจริง (S4–S20)
+
+**คำขอเจ้าของ:** "อัปเดตแถว P2 ใน QUEUE.md ของ sovereign-origin-game ให้ตรงกับงานที่ส่งมอบจริงผ่าน S4–S20 แล้ว commit + push"
+
+**ทำอะไร:**
+- `QUEUE.md` แถว **P2 — Crisis & Ops Loop** ในตาราง "สถานะเฟส": `⬜ ยังไม่เริ่ม` → `✅ เสร็จ (ส่งมอบผ่าน S4–S20)` — แก้ DoD เป็น Day 90/จบเกม (DoD เดิมวัน 30 ครอบคลุมแล้ว) และใส่หลักฐาน: `src/events.js` (Crisis Event Deck 8 เหตุการณ์) + `tests/events.test.mjs` · `tests/simulation.test.mjs` · `npm run sim` (steward 89.8/90 victory · idle/farmer/careless defeat) · WAR-ROOM QA S5/S6/S10/S15c/S16a–d/S18a/S18b/S20
+- `QUEUE.md` เพิ่มบรรทัดใน "บันทึกการส่งมอบ" (append-only)
+- `STATUS.md` เพิ่มหมายเหตุด้านบนว่าอัปเดตแถว P2 ในคิวแล้ว (สถานะเดิมระบุ P2 ✅ อยู่แล้ว)
+- ไม่แตะโค้ดเกม/เทสต์/state/save/สมดุล
+
+**หลักฐาน (รันบน clone Windows `E:\My work\sovereign-origin-game` หลัง commit `3df2629`):** `npm run sim` **PASS** เลขเดิม (idle 5.1 BURNOUT · steward 89.8/90 victory · farmer 75.6 STARVATION · careless 2.5 BURNOUT) · `npm test` **320 passed / 1 failed** และ `npm run check` **fail 2** — ทั้งสองมาจาก regex ใน `scripts/check.mjs` `[38]` และ `tests/s17e.test.mjs` ที่คาด `\n` แต่ไฟล์ checkout เป็น CRLF (`core.autocrlf=true`) → เป็นสภาพเครื่อง Windows ไม่ใช่ผลจากการแก้ docs รอบนี้ (คิว S20 บันทึก `npm test` 346/346 · `check` 743/743 บนสภาพก่อนหน้า)
+
+**ต่อไป:** งานที่เหลือคือนอกเกม — Steam S3b (รอ App ID/Depot ID จากเจ้าของ), M4 trailer/store sign-off, M5 launch
 
 **คำขอเจ้าของ:** "อีกอย่าง คลิปวิดีโอก็เลื่อนดูไม่ได้ด้วย แก้เลย" และ "ผมอยากให้เพิ่มอีเว้นอื่น ๆ ด้วยนอกจากคนเคาะประตู ระดมความคิดมา แล้วใส่เข้าไปในส่วนที่เหมาะสม"
 

@@ -79,6 +79,7 @@ const REQUIRED = [
   'src/camera.js',
   'src/directives.js',
   'src/homeEvents.js',
+  'src/outpostEvents.js',
   'src/visitors.js',
   'src/i18n.js',
   'src/store.js',
@@ -192,8 +193,11 @@ const REQUIRED = [
   'src/platformStats.js',
   'tests/platformStats.test.mjs',
   'src/homeEvents.js',
+  'src/outpostEvents.js',
   'tests/s16b.test.mjs',
+  'tests/s20.test.mjs',
   'scripts/qa/run-s16b.mjs',
+  'scripts/qa/run-s20.mjs',
   'scripts/qa/run-s17a.mjs',
   'scripts/qa/run-s17b.mjs',
   'src/rationale.js',
@@ -1451,6 +1455,38 @@ console.log('\n[41] weather audio rebuild — thunder / rain / wind PCM renderer
   ok(/'(\.\/src\/weatherAudio\.js)'/.test(sw21) || sw21.includes("'./src/weatherAudio.js'"), 'sw.js PRECACHE lists weatherAudio.js');
   ok(JSON.parse(read('package.json')).scripts['qa:s18c'] === 'node scripts/qa/run-s18c.mjs' && existsSync(join(ROOT, 'tests/s18c.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s18c.mjs')), 'package.json + tests + QA script for S18c exist');
   ok(!/weatherAudio|renderThunder|renderRainBed|renderWindBed/.test(read('scripts/balance-sim.mjs')) && !/weatherAudio|renderThunder|renderRainBed|renderWindBed/.test(read('scripts/balance-s16.mjs')), 'S18c leaves the canonical sim and S16 probe untouched (audio-only)');
+}
+
+console.log(`\n[42] S20 — clip scrubber + outpost side events`);
+{
+  const pkg20 = JSON.parse(read('package.json'));
+  const oe20 = read('src/outpostEvents.js');
+  const oe20c = oe20.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const st20 = read('src/state.js');
+  const sim20 = read('src/simulation.js');
+  const m20 = read('src/main.js');
+  const wr20 = read('src/ui/warRoom.js');
+  const i20 = read('src/i18n.js');
+  const c20 = read('styles/components.css');
+  const sw20 = read('sw.js');
+  const q20 = read('scripts/qa/run-s20.mjs');
+  ok(/export function outpostSchedule\(/.test(oe20) && /export function stepOutpostEvents\(/.test(oe20) && /export function outpostChoose\(/.test(oe20) && /export function defaultOutpostState\(/.test(oe20) && /export function hydrateOutpost\(/.test(oe20) && /OUTPOST_START_DAY = 4/.test(oe20) && /weatherGate/.test(oe20) && /timeout is neutral|timeout stays neutral|never change resources/.test(oe20), 'outpostEvents.js: deterministic schedule + hydration + step/choose + weather gate + neutral timeout');
+  ok(!/Math\.random|Date\.now|performance\.now|document\.|window\.|AudioContext/.test(oe20c), 'outpostEvents.js is pure: no clock / random / DOM / AudioContext');
+  ok(/outpost: defaultOutpostState\(\)/.test(st20) && /raw\.outpost = hydrateOutpost\(raw\.outpost\)/.test(st20) && /export const SAVE_VERSION = 1;/.test(st20) && /stepOutpostEvents\(state, seed, events\)/.test(sim20), 'state.outpost defaults + legacy hydration (SAVE_VERSION 1) and stepMinute calls stepOutpostEvents');
+  ok(/import \{ outpostChoose \} from '\.\/outpostEvents\.js'/.test(m20) && /OUTPOST_START:/.test(m20) && /OUTPOST_DONE:/.test(m20) && /outpostChoice\(id\)[\s\S]{0,800}effectListText\(res\.effects\)/.test(m20) && /case 'outpost-choice':[\s\S]{0,120}actions\.outpostChoice\(el\.dataset\.id\)/.test(m20), 'main.js wires outpost alerts/toasts, outpostChoice and outpost-choice dispatch');
+  ok(/outpostChoices/.test(wr20) && /function renderOutpostCard\(state, oe\)/.test(wr20) && /data-action="outpost-choice"/.test(wr20) && /dm-outpost/.test(wr20) && /renderOutpostCard\(state, oe\)/.test(wr20) && /state\.outpost && state\.outpost\.event/.test(wr20), 'WAR-ROOM renders the outpost side-event card and banner');
+  ok(/data-b="clipSeek"/.test(wr20) && /function onClipPointerDown\(/.test(wr20) && /function onClipInput\(/.test(wr20) && /function onClipChange\(/.test(wr20) && /function syncClipSlider\(/.test(wr20) && /function clipProgressAt\(/.test(wr20) && /syncClipSlider\(clipProgress\)/.test(wr20) && /resetClipPos\(\)/.test(wr20), 'warRoom.js: clip scrubber range input, drag/click/keyboard handlers and progress sync');
+  ok(/\.cctv-wrap \.clip-seek \{/.test(c20) && /\.clip-seek::\-webkit-slider-thumb/.test(c20) && /\.clip-seek::\-moz-range-thumb/.test(c20) && /\.dm-outpost \{/.test(c20), 'components.css: clip scrubber track/thumb styles + outpost card accent');
+  const need20 = ['alert.outpost_start', 'alert.outpost_done', 'alert.outpost_timeout', 'toast.outpost_start', 'war.cam.playback.seek', 'war.cam.playback.seekPct',
+    'outpost.cat.gate', 'outpost.cat.farm', 'outpost.cat.energy', 'outpost.cat.comms',
+    'outpost.gate_dog.name', 'outpost.gate_dog.desc', 'outpost.parcel_drop.name', 'outpost.parcel_drop.desc', 'outpost.greenhouse_tarp.name', 'outpost.greenhouse_tarp.desc', 'outpost.inverter_fan.name', 'outpost.inverter_fan.desc', 'outpost.radio_call.name', 'outpost.radio_call.desc',
+    'outpost.choice.feed', 'outpost.choice.water', 'outpost.choice.shoo', 'outpost.choice.open', 'outpost.choice.leave', 'outpost.choice.tie', 'outpost.choice.weight', 'outpost.choice.ignore', 'outpost.choice.clean', 'outpost.choice.tap', 'outpost.choice.answer', 'outpost.choice.listen', 'outpost.choice.off'];
+  const missing20 = need20.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i20));
+  ok(missing20.length === 0, `i18n: outpost event/choice/category/alert + clip scrubber keys have TH + EN${missing20.length ? ` (missing: ${missing20.join(', ')})` : ''}`);
+  ok(/startsWith\('alert\.outpost_'\)/.test(i20) && /outpost\.\$\{p\.event\}\.name/.test(i20), 'alertText resolves outpost event names, choices and effects');
+  ok(sw20.includes("'./src/outpostEvents.js'") && pkg20.scripts['qa:s20'] === 'node scripts/qa/run-s20.mjs' && existsSync(join(ROOT, 'tests/s20.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s20.mjs')), 'sw.js precaches outpostEvents.js; package.json + tests + QA script for S20 exist');
+  ok(/cam-playback/.test(q20) && /clipSeek/.test(q20) && /dragSlider\('down'\)/.test(q20) && /outpost-choice/.test(q20) && /OUTPOST_START/.test(q20) && /timeout/.test(q20) && /1280, 800/.test(q20) && /reduceMotion/.test(q20) && /appErrors/.test(q20), 'qa:s20 drives the clip scrubber (seek/drag/keyboard), outpost card choice/live start/timeout, EN, reduce motion, 1280 and error check');
+  ok(!/outpostEvents|outpostSchedule|outpostChoose/.test(read('scripts/balance-sim.mjs')) && !/outpostEvents|outpostSchedule|outpostChoose/.test(read('scripts/balance-s16.mjs')), 'S20 leaves the canonical sim and S16 probe untouched (timeout is neutral)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

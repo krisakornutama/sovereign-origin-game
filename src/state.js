@@ -15,6 +15,7 @@ import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
 import { defaultDirectivesState, hydrateDirectives } from './directives.js';
 import { defaultHomeState, hydrateHome } from './homeEvents.js';
 import { defaultVisitorState, hydrateVisitors } from './visitors.js';
+import { defaultOutpostState, hydrateOutpost } from './outpostEvents.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -305,6 +306,8 @@ export function createInitialState(seed, opts = {}) {
     home: defaultHomeState(),
     // S16c: visitors with intent (traits, hidden intent, clue clips, trust / heat) — idle at boot.
     visitors: defaultVisitorState(),
+    // S20: outpost side events (gate dog, parcel, tarp, inverter fan, radio call) — idle at boot.
+    outpost: defaultOutpostState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -419,6 +422,8 @@ export function hydrateState(raw, seed) {
   raw.home = hydrateHome(raw.home);
   // S16c: visitors (legacy saves get an idle visitor state with empty trust maps).
   raw.visitors = hydrateVisitors(raw.visitors);
+  // S20: outpost side events (legacy saves get an idle outpost state).
+  raw.outpost = hydrateOutpost(raw.outpost);
   return raw;
 }
 

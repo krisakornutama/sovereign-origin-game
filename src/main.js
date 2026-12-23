@@ -29,6 +29,7 @@ import { createKnockDecision } from './ui/knockDecision.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
 import { homeChoose } from './homeEvents.js';
+import { outpostChoose } from './outpostEvents.js';
 import { visitorChoose, markVisitorClipViewed, activeVisitor } from './visitors.js';
 import { runRestoreDrill } from './ops.js';
 import {
@@ -615,6 +616,14 @@ function processEvents(events) {
           // S16c: sound + toast are handled by the matching `visitor` start event below.
         } else if (key.startsWith('VISITOR_DONE:')) {
           if (shell) shell.toast(alertText(ev.alert, state), sev === 'warn' ? 'warn' : 'info', 5600);
+        } else if (key.startsWith('OUTPOST_START:')) {
+          // S20: side event around the outpost — info toast pointing at the WAR-ROOM card.
+          const oeId = ev.alert && ev.alert.titleParams ? ev.alert.titleParams.event : '';
+          audio.play('info');
+          if (shell) shell.toast(t('toast.outpost_start', { event: t(`outpost.${oeId}.name`) }), 'info', 5200);
+        } else if (key.startsWith('OUTPOST_DONE:')) {
+          audio.play(sev === 'warn' ? 'warn' : 'info');
+          if (shell) shell.toast(alertText(ev.alert, state), 'info', 5600);
         } else if (key.startsWith('STORM_START')) {
           // S15b: storm front = heavy rain sheet + first close thunder crack.
           audio.play('rainStorm');
@@ -1506,6 +1515,22 @@ const actions = {
       dirty = true;
     }
   },
+  // ── S20: outpost side events (gate dog, parcel, tarp, inverter fan, radio call) ──
+  outpostChoice(id) {
+    if (!state || state.status !== 'playing') return;
+    const res = outpostChoose(state, seed, id);
+    if (!res.ok) {
+      if (shell) shell.toast(t('home.busy'), 'warn');
+      audio.play('warn');
+      return;
+    }
+    if (res.sfx) audio.play(res.sfx);
+    processEvents(res.events);
+    const fxTxt = effectListText(res.effects);
+    if (res.done && fxTxt && shell) shell.toast(t('toast.home_effects', { effects: fxTxt }), res.tone === 'bad' ? 'warn' : 'info', 5600);
+    dirty = true;
+    saveNow();
+  },
   // ── S16c: visitors with intent (greet / turn away + arrival clip review) ──
   visitorChoice(id) {
     if (!state || state.status !== 'playing') return;
@@ -1955,6 +1980,9 @@ function dispatchClick(action, el) {
       break;
     case 'home-choice':
       actions.homeChoice(el.dataset.id);
+      break;
+    case 'outpost-choice':
+      actions.outpostChoice(el.dataset.id);
       break;
     case 'visitor-choice':
       actions.visitorChoice(el.dataset.id);

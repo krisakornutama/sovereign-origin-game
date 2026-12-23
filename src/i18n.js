@@ -467,6 +467,8 @@ const DICT = {
   'war.cam.playback.stop': ['■ หยุด', '■ STOP'],
   'war.cam.playback.title': ['เล่นคลิปเหตุการณ์ล่าสุดซ้ำ (วาดสดบน Canvas — ไม่มีไฟล์วิดีโอ)', 'Replay the latest camera event (drawn live on canvas — no video files)'],
   'war.cam.playback.empty': ['ยังไม่มีคลิปให้เล่น — กล้องต้องเปิดและมีเหตุการณ์ที่จบแล้ว', 'No clip yet — the camera must be on and a finished event must exist'],
+  'war.cam.playback.seek': ['เลื่อนดูคลิป — ลากแถบหรือกดลูกศรซ้าย/ขวา', 'Scrub the clip — drag the bar or use left/right arrows'],
+  'war.cam.playback.seekPct': ['ตำแหน่งคลิป {p}%', 'Clip position {p}%'],
   // S15d: Base Directives (opt-in contracts) + numeric effect summaries
   'directive.title': ['สัญญาฐาน', 'BASE DIRECTIVES'],
   'directive.sub': ['สัญญาเสริมแบบเลือกเอง — รับแล้วมีกำหนดส่ง รางวัล และบทลงโทษจริง', 'Optional contracts — accept for real rewards, or decline with no cost'],
@@ -576,6 +578,38 @@ const DICT = {
   'toast.home_knock': ['มีคนเคาะประตูหน้าบ้านกลางดึก — ดูภาพแล้วตัดสินใจว่าจะทำอะไร', 'Someone is knocking at the front door — look at the scene and decide what to do'],
   'toast.home_leak': ['น้ำรั่วที่ท่อโรงเรือน — เสียงหยดน้ำดังไม่หยุด', 'Water is leaking at the greenhouse pipe — constant dripping'],
   'toast.home_effects': ['ผลลัพธ์: {effects}', 'Result: {effects}'],
+  // ── S20: outpost side events (gate dog, parcel, tarp, inverter fan, radio call) ──
+  'alert.outpost_start': ['เหตุการณ์รอบ OUTPOST: {event} — ต้องตัดสินใจที่ WAR-ROOM', 'Outpost event: {event} — decision needed in WAR-ROOM'],
+  'alert.outpost_done': ['{event} → {choice} · {effects}', '{event} → {choice} · {effects}'],
+  'alert.outpost_timeout': ['{event} หมดเวลา → ไม่มีผลกระทบ', '{event} timed out → no effect'],
+  'toast.outpost_start': ['{event} — เปิดการ์ดตัดสินใจที่ WAR-ROOM', '{event} — open the decision card in WAR-ROOM'],
+  'outpost.cat.gate': ['ประตูหน้า', 'GATE'],
+  'outpost.cat.farm': ['โรงเรือน', 'FARM'],
+  'outpost.cat.energy': ['พลังงาน', 'ENERGY'],
+  'outpost.cat.comms': ['สื่อสาร', 'COMMS'],
+  'outpost.gate_dog.name': ['สุนัขจรจัดหน้าประตู', 'Stray Dog at the Gate'],
+  'outpost.gate_dog.desc': ['สุนัขตัวหนึ่งมานั่งรออยู่หน้าประตู มันไม่เห่าและไม่เข้าใกล้ — เหลือเวลา {m} นาที', 'A thin dog waits at the gate. It does not bark or come closer — {m} min left'],
+  'outpost.choice.feed': ['แบ่งอาหารแห้งให้ (180 kcal)', 'Share dry food (180 kcal)'],
+  'outpost.choice.water': ['แบ่งน้ำให้ (2 L)', 'Share water (2 L)'],
+  'outpost.choice.shoo': ['ไล่ให้มันไป', 'Shoo it away'],
+  'outpost.parcel_drop.name': ['พัสดุไม่มีชื่อหน้าประตู', 'Unmarked Parcel at the Gate'],
+  'outpost.parcel_drop.desc': ['มีกล่องเทปสีน้ำตาลวางอยู่ข้างรั้ว ไม่มีชื่อผู้ส่ง — เหลือเวลา {m} นาที', 'A taped box sits by the fence with no sender name — {m} min left'],
+  'outpost.choice.open': ['ค่อย ๆ แกะดู', 'Open it carefully'],
+  'outpost.choice.leave': ['ปล่อยไว้ที่เดิม', 'Leave it where it is'],
+  'outpost.greenhouse_tarp.name': ['ผ้าใบโรงเรือนปลิว', 'Greenhouse Tarp Loosened'],
+  'outpost.greenhouse_tarp.desc': ['ลมเริ่มกระตุกผ้าใบคลุมโรงเรือนก่อนฝนมา — เหลือเวลา {m} นาที', 'Wind is tugging the greenhouse tarp before the rain — {m} min left'],
+  'outpost.choice.tie': ['ไต้มุมผ้าใบให้แน่น', 'Tie the tarp corners down'],
+  'outpost.choice.weight': ['ทับด้วยของหนัก', 'Weigh it down'],
+  'outpost.choice.ignore': ['ปล่อยไว้ก่อน', 'Leave it for now'],
+  'outpost.inverter_fan.name': ['พัดลมอินเวอร์เตอร์คราง', 'Inverter Fan Rattling'],
+  'outpost.inverter_fan.desc': ['พัดลมระบายความร้อนของอินเวอร์เตอร์มีเสียงครางเป็นจังหวะ — เหลือเวลา {m} นาที', 'The inverter cooling fan is rattling in rhythm — {m} min left'],
+  'outpost.choice.clean': ['ถอดฝาปัดเป่าเศษฝุ่น', 'Open the cover and blow out dust'],
+  'outpost.choice.tap': ['เคาะฝาปัดเบา ๆ', 'Tap the cover lightly'],
+  'outpost.radio_call.name': ['สัญญาณวิทยุอ่อน ๆ', 'Weak Radio Call'],
+  'outpost.radio_call.desc': ['มีเสียงคนพูดผ่านวิทยุเก่าเป็นช่วง ๆ จับใจความไม่ได้ — เหลือเวลา {m} นาที', 'A broken voice comes through the old radio — {m} min left'],
+  'outpost.choice.answer': ['ตอบรับและจดพิกัด', 'Answer and note the coordinates'],
+  'outpost.choice.listen': ['ฟังเงียบ ๆ', 'Listen in silence'],
+  'outpost.choice.off': ['ปิดวิทยุ', 'Switch the radio off'],
   // ── S16c: visitors with intent (traits, clue clips, trust / heat, rare courier) ──
   'visitor.persona.mae.name': ['ป้านวล', 'Auntie Nuan'],
   'visitor.persona.somsak.name': ['ลุงสมศักดิ์', 'Uncle Somsak'],
@@ -1580,6 +1614,12 @@ export function alertText(alert, state) {
   if (typeof key === 'string' && key.startsWith('alert.home_')) {
     const evName = hasKey(`home.${p.event}.name`) ? t(`home.${p.event}.name`) : String(p.event || '');
     const chName = p.choice && hasKey(`home.choice.${p.choice}`) ? t(`home.choice.${p.choice}`) : (p.choice || '');
+    return t(key, { ...p, event: evName, choice: chName, effects: effectListText(p.effects) || '—' });
+  }
+  // S20: outpost side events — event name + choice label + numeric effects.
+  if (typeof key === 'string' && key.startsWith('alert.outpost_')) {
+    const evName = hasKey(`outpost.${p.event}.name`) ? t(`outpost.${p.event}.name`) : String(p.event || '');
+    const chName = p.choice && p.choice !== 'timeout' && hasKey(`outpost.choice.${p.choice}`) ? t(`outpost.choice.${p.choice}`) : (p.choice === 'timeout' ? t('home.choice.timeout') : (p.choice || ''));
     return t(key, { ...p, event: evName, choice: chName, effects: effectListText(p.effects) || '—' });
   }
   // S16c: visitor alerts — persona + visible trait + choice label + numeric effects.

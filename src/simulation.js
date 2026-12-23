@@ -14,6 +14,7 @@ import { stepIncidentZero } from './incidentZero.js';
 import { stepDirectives } from './directives.js';
 import { stepHomeEvents } from './homeEvents.js';
 import { stepVisitors } from './visitors.js';
+import { stepOutpostEvents } from './outpostEvents.js';
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -671,6 +672,7 @@ export function stepMinute(state, seed) {
   stepDirectives(state, seed, events); // S15d: opt-in contracts — no-op unless the player accepted one
   stepHomeEvents(state, seed, events); // S16b: knock at the door + water leak (pure, deterministic; tam-stop while a crisis is active)
   stepVisitors(state, seed, events); // S16c: visitors with intent + clues + trust (pure; timeout is a no-op, so headless sims stay neutral)
+  stepOutpostEvents(state, seed, events); // S20: outpost side events (pure; timeout is neutral, so headless sims stay unchanged)
   stepCyberAi(state, seed, events); // S15e: Cyber AI monitor — no-op in MANUAL (default)
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);

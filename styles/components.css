@@ -1196,6 +1196,16 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 .cam-play-btn.is-off { opacity: 0.55; }
 /* S16a: during ▶ CLIP playback the canvas draws its own progress bar along the bottom — lift the HUD labels above it */
 .cctv-wrap.is-playback .cctv-hud.bl, .cctv-wrap.is-playback .cctv-hud.br { bottom: 34px; }
+/* S20: scrub the clip with a real range control over the canvas timeline bar (drag / click / arrow keys) */
+.cctv-wrap .clip-seek { position: absolute; left: 16px; right: 16px; bottom: 8px; width: calc(100% - 32px); height: 18px; margin: 0; z-index: 6; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; touch-action: none; }
+.cctv-wrap .clip-seek[hidden], .cctv-wrap .clip-seek.hidden { display: none; }
+.cctv-wrap .clip-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--amber) var(--p, 0%), rgba(160, 190, 230, 0.28) var(--p, 0%)); }
+.cctv-wrap .clip-seek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 13px; height: 13px; margin-top: -4.5px; border-radius: 50%; background: var(--amber-2, var(--amber)); border: 2px solid #081124; box-shadow: 0 0 8px rgba(255, 176, 32, 0.7); }
+.cctv-wrap .clip-seek::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(160, 190, 230, 0.28); }
+.cctv-wrap .clip-seek::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--amber); }
+.cctv-wrap .clip-seek::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--amber-2, var(--amber)); border: 2px solid #081124; }
+.cctv-wrap .clip-seek:focus-visible { outline: 2px solid var(--cyan-2, var(--cyan)); outline-offset: 2px; }
+.dm-event.dm-outpost { border-left: 2px solid var(--cyan); padding-left: 7px; }
 @keyframes cam-tick-pulse { 50% { opacity: 0.3; } }
 @keyframes cam-chip-pulse { 50% { opacity: 0.55; } }
 html[data-reduce-motion='on'] .cam-tick-dot,

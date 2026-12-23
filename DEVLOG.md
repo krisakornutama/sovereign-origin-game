@@ -2,6 +2,36 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-23 — S20: Clip scrubber + Outpost Event Deck (5 new events besides the door knock)
+
+**คำขอเจ้าของ:** "อีกอย่าง คลิปวิดีโอก็เลื่อนดูไม่ได้ด้วย แก้เลย" และ "ผมอยากให้เพิ่มอีเว้นอื่น ๆ ด้วยนอกจากคนเคาะประตู ระดมความคิดมา แล้วใส่เข้าไปในส่วนที่เหมาะสม"
+
+**ระดมความคิด → 5 อีเวนต์ที่เลือก (คนละส่วนของ OUTPOST, ไม่ซ้ำคนเคาะประตู/น้ำรั่ว):**
+- `gate_dog` (ประตูหน้า 17:00–21:00) — สุนัขจรจัดหน้าประตู: แบ่งอาหารแห้ง (dry −180 kcal, stamina −1, stress −5, +4 XP) / แบ่งน้ำ (water −2 L, stress −3, +2 XP) / ไล่ไป (stress +1)
+- `parcel_drop` (ประตูหน้า 09:00–15:00) — พัสดุไม่มีชื่อหน้าประตู: แกะดู (variant ซ่อนใน seed: อะไหล่ +1/+3 XP, อาหารแห้ง +400/+2 XP, หรือกล่องเปล่า stress +1/+1 XP) / ปล่อยไว้ (ไม่มีผล)
+- `greenhouse_tarp` (โรงเรือน 06:00–10:00, เฉพาะวันฝนหนัก/พายุ) — ผ้าใบปลิว: ไต้มัด (stamina −5, stress −2, +4 XP) / ทับของหนัก (stamina −2, +2 XP) / ปล่อยไว้
+- `inverter_fan` (พลังงาน 11:00–16:00) — พัดลมอินเวอร์เตอร์คราง: เป่าฝุ่น (stamina −3, stress −1, +3 XP) / เคาะฝาปัด (stamina −1, +1 XP) / ปล่อยไว้
+- `radio_call` (สื่อสาร 19:00–23:00) — สัญญาณวิทยุอ่อน ๆ: ตอบรับ+จดพิกัด (stress +2, +6 XP) / ฟังเงียบ ๆ (stress −2, +1 XP) / ปิดวิทยุ
+
+**ทำอะไร:**
+- `src/outpostEvents.js` ใหม่ (pure/Node-safe/deterministic): `outpostSchedule` (เริ่มวันที่ 4, สูงสุด 1 อีเวนต์/วัน, hash เดียวกับ family เดิม), `defaultOutpostState`/`hydrateOutpost` (`state.outpost`), `activeOutpost`, `outpostChoices`, `outpostChoiceAvailability`, `outpostChoose`, `stepOutpostEvents`; timeout และตัวเลือก ignore/leave/shoo/off/ปิดวิทยุ **ไม่แตะ resource** เพื่อรักษาเลข sim เดิม; freeze deadline ขณะ crisis/home event/visitor ทำงาน และไม่เริ่มทับซ้อน; `greenhouse_tarp` มี weather gate; variant พัสดุไม่โชว์บนการ์ด (เห็นเฉพาะผลหลังเปิด)
+- `src/state.js`: เพิ่ม `outpost: defaultOutpostState()` + hydrate saves เก่า (SAVE_VERSION ยัง 1)
+- `src/simulation.js`: เรียก `stepOutpostEvents(state, seed, events)` หลัง `stepVisitors`
+- `src/main.js`: import `outpostChoose`; alert `OUTPOST_START:` → toast + info cue, `OUTPOST_DONE:` → alertText toast; action `outpostChoice(id)` + dispatch `case 'outpost-choice'`
+- `src/ui/warRoom.js`: การ์ด `renderOutpostCard` ใน DECISION MATRIX (ชื่อ + หมวด + คำอธิบาย + ปุ่ม `outpost-choice` + chip countdown), banner WATCH, priority crisis > home > visitor > outpost
+- `src/ui/warRoom.js` + `styles/components.css` — **ที่เลื่อนดูคลิป**: `<input type="range" data-b="clipSeek">` ทับแถบเวลาบน Canvas; `pointerdown/input/pointerup/change` ลาก/คลิกเลื่อนได้, หยุดชั่วคราวระหว่างลากแล้วเล่นต่อจากจุดใหม่, คลิปลูปต่อ, reduce-motion หยุดที่ 55% แต่เลื่อนดูได้, aria-label/aria-valuetext, ซ่อนเมื่อ LIVE/หยุดเล่น; ใช้กับทั้งคลิปล่าสุดของกล้องและ arrival clip ของผู้มาเยือน (`resetClipPos` ใน `cycleCamPlayback`/`cycleVisitorClip`; `clipProgressAt`/`syncClipSlider`)
+- `src/i18n.js`: TH/EN สำหรับ outpost (event/choice/category/alert/toast) + `war.cam.playback.seek/seekPct`; `alertText` resolve ชื่ออีเวนต์/ตัวเลือก/ผลจาก `alert.outpost_*`
+- `sw.js` PRECACHE `./src/outpostEvents.js`; `package.json` `qa:s20`; `tests/s20.test.mjs` 8 tests; `scripts/qa/run-s20.mjs` 17 checks; `scripts/check.mjs` REQUIRED + `[42]` 12 checks
+- **ไม่แตะ** `homeEvents.js`/knock popup S18a, visitors, audio, state เดิม, canonical balance scripts
+
+**หลักฐาน:**
+- `npm test` **346/346** (เพิ่ม S20 8 tests) · `npm run check` **743/743**
+- `qa:s20` **17/17** (`errors: []`): scrubber แสดง/เลื่อน/ลากหยุดชั่วคราว/ปล่อยเล่นต่อ, หยุดเล่นซ่อน, keyboard focus ได้; การ์ด gate_dog + feed ได้ dry −180/stamina −1/stress −5/XP +4; live-loop เริ่ม `parcel_drop` เองพร้อม OUTPOST_START + toast + การ์ด; timeout มี log effects [] และ ignored +1; 1280×800 ไม่ล้น; EN + reduce motion ผ่าน; screenshots `.qa/s20-1440-clip-scrub.png`, `.qa/s20-1440-outpost-card.png` (ตรวจด้วยตาแล้ว: แถบเลื่อนอยู่เหนือ timeline, การ์ด/ปุ่มอยู่ในการ์ด)
+- regression `qa:s16a` **15/15** (▶ CLIP เดิมยังทำงาน: progress วิ่ง, loops, หยุดแล้วกลับ live, 1440/1280, errors []) · `qa:s16c` **24/24** (visitor arrival clip/card เดิมยังทำงาน)
+- `npm run sim` PASS: outcome/runway/blackouts/harvests/compost/spoiled/ruleFires/crises/HP เดิมทุกตัว (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5); เฉพาะคอลัมน์ `alerts` เพิ่มขึ้นตามอีเวนต์ใหม่ (steward 1370→1444, farmer 1291→1355) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+
+**ข้อจำกัด/บันทึก:** อีเวนต์ใหม่อยู่ใน WAR-ROOM decision card + toast + alert (ไม่มี popup ชั้นใหม่ — popup เดิมยังเป็นของ knock เท่านั้น); scrubber ของ visitor clip ใช้เส้นทางเดียวกับกล้องแต่ QA รอบนี้ทดสอบกับคลิปกล้อง; working tree ยังมีงาน S19a ของ agent อื่นค้าง — รอบนี้ stage เฉพาะไฟล์ S20 (ตัด S19a hunk ในไฟล์ที่ใช้ร่วมกันออกด้วย blob staging)
+
 ## 2026-12-23 — S18c: Weather audio rebuild (thunder / heavy rain / storm — pure PCM renderers)
 
 **คำขอเจ้าของ:** "ย้อนกลับไปที่เสียงฟ้าผ่า ฝนตกหนัก พายุ ทำไมมันกากกว่าเดิมล่ะ ใช้วิศวะกรรมเสียงใหม่สิ"

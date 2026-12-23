@@ -46,6 +46,14 @@
 //     soft tanh drive, air noise, slightly detuned stereo twin) instead of saw/square nodes.
 // Reduce-motion rule: looping beds (hum, rain, wind, piano, auto-thunder, auto-gusts) stop;
 // one-shot cues still play (they are the only way to preview the mix).
+// S18c weather audio rebuild (audio-only — same cue names, API, mixProfile numbers and master chain):
+//   - thunder / rain one-shots / wind gusts are rendered as complete stereo PCM buffers in
+//     src/weatherAudio.js (layered cracks, rolling peals, falling sub, drop-grain banks, squall
+//     sweeps, moving wind resonators) instead of short stacks of filtered-noise nodes.
+//   - the rain and wind beds are looped 24 kHz stereo PCM beds (~10 s with a circular crossfade),
+//     so there is no seam and each side is decorrelated. Engine handles (g/src/srcR/bp1) stay the
+//     same for QA: `bp1` is a transparent peaking filter with Q 7 kept in the wind path.
+import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
 
 /** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the studio chain. */
 // S15g: 0.9 -> 2.4 (the old level measured -20..-24 dBFS and was inaudible on laptop speakers).
@@ -774,54 +782,46 @@ export class AudioEngine {
     }
   }
 
-  /** S15b/S15h: stereo filtered-noise rain bed, two decorrelated channels plus sparse droplet patter. */
+  /** S18c: build one looping mono source from a rendered channel (24 kHz PCM, browser resamples). */
+  _weatherLoopSource(ctx, data, sampleRate, pan) {
+    const buf = ctx.createBuffer(1, data.length, sampleRate || 24000);
+    buf.getChannelData(0).set(data);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    let tail = src;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      src.connect(p);
+      tail = p;
+    }
+    return { src, tail };
+  }
+
+  /** S18c: copy one rendered stereo weather spec into an AudioBuffer and play it through the bus. */
+  _playWeather(spec, gain = 0.5, { send = 0.2 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx || !spec || !Array.isArray(spec.channels)) return;
+    try {
+      const [L, R] = spec.channels;
+      const buf = ctx.createBuffer(2, L.length, spec.sampleRate || 24000);
+      buf.getChannelData(0).set(L);
+      buf.getChannelData(1).set(R);
+      this._playBuffer(buf, 0, gain, { send });
+    } catch {
+      /* weather voice is optional */
+    }
+  }
+
+  /** S18c: stereo rain bed — a seamless ~10 s PCM loop rendered by weatherAudio.renderRainBed().
+   *  Each side has its own decorrelated source; dry/wet is handled by the bed gain node. */
   _startRainBed() {
     try {
       const ctx = this.ctx;
-      const mkBuf = () => {
-        // S15i: 6 s loop (was 2.4 s) — the repeat point sits far outside the ear's pattern memory.
-        const len = Math.floor(ctx.sampleRate * 6.0);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        let last = 0;
-        for (let i = 0; i < len; i++) {
-          // Pink-ish noise: white noise through a one-pole low-pass so the bed is soft, not hissy.
-          const white = Math.random() * 2 - 1;
-          last = last * 0.72 + white * 0.28;
-          data[i] = white * 0.55 + last * 0.9;
-        }
-        // Sparse droplets on top of the wash — the "patter" that makes rain read as rain.
-        for (let k = 0; k < 280; k++) {
-          const at = Math.floor(Math.random() * (len - 200));
-          const amp = (0.25 + Math.random() * 0.75) * 0.5;
-          for (let j = 0; j < 80; j++) data[at + j] += Math.sin(j * 0.5) * Math.exp(-j / 11) * amp;
-        }
-        return buf;
-      };
-      const voice = (pan) => {
-        const src = ctx.createBufferSource();
-        src.buffer = mkBuf();
-        src.loop = true;
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 700;
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 5200;
-        lp.Q.value = 0.4;
-        src.connect(hp);
-        hp.connect(lp);
-        let tail = lp;
-        if (typeof ctx.createStereoPanner === 'function') {
-          const p = ctx.createStereoPanner();
-          p.pan.value = pan;
-          lp.connect(p);
-          tail = p;
-        }
-        return { src, tail };
-      };
-      const L = voice(-0.45);
-      const R = voice(0.45);
+      const spec = renderRainBed();
+      const L = this._weatherLoopSource(ctx, spec.channels[0], spec.sampleRate, -0.9);
+      const R = this._weatherLoopSource(ctx, spec.channels[1], spec.sampleRate, 0.9);
       const g = ctx.createGain();
       g.gain.value = 0;
       L.tail.connect(g);
@@ -830,6 +830,7 @@ export class AudioEngine {
       L.src.start();
       R.src.start();
       this.rainBed = { g, src: L.src, srcR: R.src };
+      this.rainBed.spec = spec;
       this._applyRainBed(this.muted ? 0 : this.profile.rainGain || 0);
     } catch {
       this.rainBed = null;
@@ -846,103 +847,32 @@ export class AudioEngine {
   }
 
   /**
-   * S15f: looping wind bed — two resonant band-passes swept slowly by LFOs give the "whoo" howl,
-   * a low-passed path adds body, and a third slow LFO makes the gusts swell. Silent until the mix
-   * asks for wind (cloudy breeze / heavy rain / storm).
+   * S18c: looping storm-wind bed — a seamless ~10.5 s stereo PCM loop rendered by
+   * weatherAudio.renderWindBed() (gusting low body, broadband whoosh, two wandering howl
+   * resonators, gust-driven air). Each side is a decorrelated source feeding the bed gain.
+   * `bp1` is kept as a transparent Q-7 peaking node so existing QA/debug handles keep working.
    */
   _startWindBed() {
     try {
       const ctx = this.ctx;
-      // S15h: two decorrelated wind voices (left/right) with their own slow filter drifts give a wide
-      // howl; a shared tremolo (inside the profile gain, so gain 0 is truly silent) breathes the gusts.
-      const mkBuf = () => {
-        // S15i: longer 6.4 s wind loop keeps the howl from repeating audibly.
-        const len = Math.floor(ctx.sampleRate * 6.4);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        let last = 0;
-        for (let i = 0; i < len; i++) {
-          const white = Math.random() * 2 - 1;
-          last = last * 0.9 + white * 0.1;
-          data[i] = white * 0.5 + last * 1.6;
-        }
-        return buf;
-      };
-      const drift = (param, rate, depth) => {
-        const o = ctx.createOscillator();
-        o.frequency.value = rate;
-        const d = ctx.createGain();
-        d.gain.value = depth;
-        o.connect(d);
-        d.connect(param);
-        o.start();
-      };
-      const voice = (pan, baseF) => {
-        const src = ctx.createBufferSource();
-        src.buffer = mkBuf();
-        src.loop = true;
-        const bp1 = ctx.createBiquadFilter();
-        bp1.type = 'bandpass';
-        bp1.frequency.value = baseF;
-        bp1.Q.value = 7;
-        const bp2 = ctx.createBiquadFilter();
-        bp2.type = 'bandpass';
-        bp2.frequency.value = baseF * 1.72;
-        bp2.Q.value = 9;
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 150;
-        lp.Q.value = 0.6;
-        const h1 = ctx.createGain();
-        h1.gain.value = 1.9;
-        const h2 = ctx.createGain();
-        h2.gain.value = 1.4;
-        const lo = ctx.createGain();
-        lo.gain.value = 1.0;
-        const amp = ctx.createGain();
-        amp.gain.value = 0.72;
-        src.connect(bp1);
-        src.connect(bp2);
-        src.connect(lp);
-        bp1.connect(h1);
-        bp2.connect(h2);
-        lp.connect(lo);
-        h1.connect(amp);
-        h2.connect(amp);
-        lo.connect(amp);
-        let tail = amp;
-        if (typeof ctx.createStereoPanner === 'function') {
-          const p = ctx.createStereoPanner();
-          p.pan.value = pan;
-          amp.connect(p);
-          tail = p;
-        }
-        return { src, tail, amp, bp1, bp2 };
-      };
-      const L = voice(-0.55, 360);
-      const R = voice(0.55, 300);
-      const trem = ctx.createGain();
-      trem.gain.value = 0.86;
-      L.tail.connect(trem);
-      R.tail.connect(trem);
+      const spec = renderWindBed();
+      const L = this._weatherLoopSource(ctx, spec.channels[0], spec.sampleRate, -0.95);
+      const R = this._weatherLoopSource(ctx, spec.channels[1], spec.sampleRate, 0.95);
+      const bp1 = ctx.createBiquadFilter();
+      bp1.type = 'peaking';
+      bp1.frequency.value = 320;
+      bp1.Q.value = 7;
+      bp1.gain.value = 0;
       const g = ctx.createGain();
       g.gain.value = 0;
-      trem.connect(g);
+      L.tail.connect(bp1);
+      R.tail.connect(bp1);
+      bp1.connect(g);
       g.connect(this.mixBus || this.master);
-      const lfoC = ctx.createOscillator();
-      lfoC.frequency.value = 0.075;
-      const lfoCG = ctx.createGain();
-      lfoCG.gain.value = 0.14;
-      lfoC.connect(lfoCG);
-      lfoCG.connect(trem.gain);
-      lfoC.start();
-      drift(L.bp1.frequency, 0.11, 120);
-      drift(L.bp2.frequency, 0.17, 190);
-      drift(R.bp1.frequency, 0.093, 110);
-      drift(R.bp2.frequency, 0.14, 170);
       L.src.start();
       R.src.start();
-      this.windBed = { g, src: L.src, srcR: R.src, amp: L.amp, bp1: L.bp1, bp2: L.bp2 };
+      this.windBed = { g, src: L.src, srcR: R.src, amp: g, bp1 };
+      this.windBed.spec = spec;
       this._applyWindBed(this.muted ? 0 : this.profile.windGain || 0);
     } catch {
       this.windBed = null;
@@ -1545,13 +1475,12 @@ export class AudioEngine {
     }
   }
 
-  /** S15f/S15h storm gust: a wide, swelling howl — two staggered resonant sweeps left/right, a
-   *  dark body underneath and a trailing whistle, all sent into the hall. */
+  /** S15f/S15h storm gust: S18c renders one stereo swell (4.2 s) that rises left, crosses
+   *  right and dies out. */
   _windGust(vol = 1) {
-    this._noise({ dur: 2.9, gain: 0.5 * vol, freq: 280, q: 2.6, type: 'bandpass', sweepTo: 860, attack: 0.95, hold: 1.2, send: 0.28, pan: -0.3 });
-    this._noise({ dur: 2.7, gain: 0.41 * vol, freq: 420, q: 3.1, type: 'bandpass', when: 0.15, sweepTo: 680, attack: 1.0, hold: 1.1, send: 0.28, pan: 0.35 });
-    this._noise({ dur: 2.3, gain: 0.29 * vol, freq: 150, q: 0.9, type: 'lowpass', when: 0.2, sweepTo: 78, attack: 0.6, hold: 0.9 });
-    this._noise({ dur: 1.8, gain: 0.17 * vol, freq: 640, q: 2.8, type: 'bandpass', when: 0.95, sweepTo: 300, attack: 0.4, send: 0.2, pan: 0.1 });
+    if (!this._ctx()) return;
+    const spec = renderWindGust({ seed: (Math.random() * 0xffffffff) >>> 0 });
+    this._playWeather(spec, 0.64 * Math.max(0, Number(vol) || 0), { send: 0.22 });
   }
 
   /** Rest: a warm detuned pad descending to a low C, with a breath of air and a hall tail. */
@@ -1602,30 +1531,14 @@ export class AudioEngine {
     this._tone({ freq: 180, dur: 0.07, type: 'sine', gain: 0.055, slideTo: 110, when: 0.87, attack: 0.003 });
   }
 
-  /** Thunder variations: distant (far rumble), near (crack + boom), roll (staggered waves).
-   *  S15h: layered sub drops, panned rumble and a hall send so the roll travels across the sky. */
+  /** S18c thunder: complete rendered stereo events — near (crack + boom), roll (peals crossing
+   *  the sky), distant (long dark rumble). Each call renders a fresh seed for natural variation. */
   _thunder(kind) {
-    const pan = (Math.random() - 0.5) * 0.4;
-    if (kind === 'near') {
-      this._noise({ dur: 0.22, gain: 0.24, freq: 3200, q: 0.5, type: 'highpass', attack: 0.002, send: 0.35, pan });
-      this._noise({ dur: 0.12, gain: 0.15, freq: 1400, q: 0.8, type: 'bandpass', when: 0.045, attack: 0.002, send: 0.35, pan: -pan });
-      this._noise({ dur: 3.0, gain: 0.3, freq: 420, q: 0.5, type: 'lowpass', sweepTo: 44, when: 0.03, attack: 0.02, send: 0.4, pan });
-      this._noise({ dur: 2.4, gain: 0.16, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 38, when: 0.42, attack: 0.08, send: 0.4, pan: -pan * 0.5 });
-      this._tone({ freq: 58, dur: 2.4, type: 'sine', gain: 0.1, when: 0.05, slideTo: 33, attack: 0.03, send: 0.15 });
-      this._tone({ freq: 42, dur: 2.8, type: 'triangle', gain: 0.055, when: 0.1, slideTo: 28, attack: 0.1 });
-      return;
-    }
-    if (kind === 'distant') {
-      this._noise({ dur: 3.2, gain: 0.3, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 48, attack: 0.12, send: 0.5, pan });
-      this._noise({ dur: 2.3, gain: 0.17, freq: 190, q: 0.5, type: 'lowpass', sweepTo: 44, when: 0.55, attack: 0.15, send: 0.5, pan: -pan });
-      this._tone({ freq: 46, dur: 2.2, type: 'sine', gain: 0.11, when: 0.12, slideTo: 36, attack: 0.1, send: 0.2 });
-      return;
-    }
-    // roll — three staggered rumbles crossing left → right with overlapping reverb
-    this._noise({ dur: 1.7, gain: 0.38, freq: 290, q: 0.5, type: 'lowpass', sweepTo: 56, when: 0.0, attack: 0.02, send: 0.45, pan: -0.3 });
-    this._noise({ dur: 1.9, gain: 0.28, freq: 200, q: 0.5, type: 'lowpass', sweepTo: 46, when: 0.4, attack: 0.05, send: 0.45, pan: 0.05 });
-    this._noise({ dur: 2.2, gain: 0.2, freq: 160, q: 0.5, type: 'lowpass', sweepTo: 38, when: 0.9, attack: 0.08, send: 0.45, pan: 0.32 });
-    this._tone({ freq: 50, dur: 2.2, type: 'sine', gain: 0.11, when: 0.05, slideTo: 34, attack: 0.06, send: 0.12 });
+    if (!this._ctx()) return;
+    const k = kind === 'near' || kind === 'distant' || kind === 'roll' ? kind : 'roll';
+    const cfg = k === 'near' ? { gain: 0.66, send: 0.36 } : k === 'distant' ? { gain: 0.42, send: 0.5 } : { gain: 0.56, send: 0.42 };
+    const spec = renderThunder(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
+    this._playWeather(spec, cfg.gain, { send: cfg.send });
   }
 
   /** Short band-passed droplets for rain texture. */
@@ -1637,29 +1550,14 @@ export class AudioEngine {
     }
   }
 
-  /** Rain one-shots: light / heavy / storm — hiss, patter droplets, low wash and (storm) a swiping gust. */
+  /** S18c rain one-shots: complete rendered stereo swells — light / heavy / storm (storm adds a
+   *  sweeping squall band and more low roof body). */
   _rain(kind) {
-    if (kind === 'light') {
-      this._noise({ dur: 1.8, gain: 0.038, freq: 3600, q: 0.5, type: 'highpass', attack: 0.08, send: 0.15, pan: -0.2 });
-      this._noise({ dur: 1.6, gain: 0.03, freq: 1500, q: 0.9, when: 0.12, attack: 0.08, send: 0.15, pan: 0.25 });
-      this._droplets(5, 0.1, 1.2, 0.02);
-      return;
-    }
-    if (kind === 'storm') {
-      this._noise({ dur: 2.8, gain: 0.1, freq: 3800, q: 0.5, type: 'highpass', attack: 0.04, send: 0.18, pan: -0.25 });
-      this._noise({ dur: 2.8, gain: 0.1, freq: 4200, q: 0.5, type: 'highpass', when: 0.07, attack: 0.05, send: 0.18, pan: 0.25 });
-      this._noise({ dur: 2.6, gain: 0.085, freq: 950, q: 0.8, when: 0.08, attack: 0.04, send: 0.15, pan: 0.1 });
-      this._noise({ dur: 2.8, gain: 0.11, freq: 480, q: 0.5, type: 'lowpass', sweepTo: 240, attack: 0.06, send: 0.1 });
-      this._noise({ dur: 2.2, gain: 0.09, freq: 260, q: 3.8, type: 'bandpass', when: 0.1, sweepTo: 760, attack: 0.5, hold: 0.9, send: 0.25, pan: -0.3 });
-      this._noise({ dur: 2.0, gain: 0.075, freq: 380, q: 4.2, type: 'bandpass', when: 0.35, sweepTo: 620, attack: 0.4, hold: 0.8, send: 0.25, pan: 0.3 });
-      this._droplets(9, 0.05, 2.0, 0.032);
-      return;
-    }
-    // heavy (also the legacy 'rain' alias)
-    this._noise({ dur: 2.2, gain: 0.09, freq: 3200, q: 0.5, type: 'highpass', attack: 0.03, send: 0.15, pan: -0.2 });
-    this._noise({ dur: 2.0, gain: 0.078, freq: 1050, q: 0.8, when: 0.08, attack: 0.03, send: 0.15, pan: 0.2 });
-    this._noise({ dur: 2.2, gain: 0.078, freq: 520, q: 0.5, type: 'lowpass', when: 0.02, sweepTo: 300, attack: 0.05, send: 0.1 });
-    this._droplets(7, 0.05, 1.7, 0.028);
+    if (!this._ctx()) return;
+    const k = kind === 'light' || kind === 'storm' ? kind : 'heavy';
+    const cfg = k === 'light' ? { gain: 0.3, send: 0.14 } : k === 'storm' ? { gain: 0.68, send: 0.16 } : { gain: 0.56, send: 0.14 };
+    const spec = renderRainOneShot(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
+    this._playWeather(spec, cfg.gain, { send: cfg.send });
   }
 
   /** Job done: warm two-note marimba/bell with a soft sub. */

@@ -75,6 +75,7 @@ const REQUIRED = [
   'src/events.js',
   'src/ops.js',
   'src/audio.js',
+  'src/weatherAudio.js',
   'src/camera.js',
   'src/directives.js',
   'src/homeEvents.js',
@@ -1109,7 +1110,7 @@ ok(/const RENDER_SR = 24000;/.test(audioSrc) && /_pianoBuffer\(freq, dur, vel = 
 ok(/Math\.sqrt\(1 \+ B \* n \* n\)/.test(audioSrc) && /const fast = 6\.9/.test(audioSrc) && /const slow = 6\.9/.test(audioSrc) && /hammerLen/.test(audioSrc) && /step % 11 === 9/.test(audioSrc) && /this\._pianoNote\(v\.notes\[gIdx\]/.test(audioSrc), 'felt piano: stiff-string inharmonic partials, two-stage decay, hammer noise + body thunk, plural phrase logic (rests, rolled bass, grace notes, accents)');
 ok(/export function vocalContour\(points, steps = 32, jitter = 0, rand = Math\.random\)/.test(audioSrc) && /_voiceCall\(points/.test(audioSrc) && /bp\.type = 'bandpass'/.test(audioSrc) && /flutter: \{ rate: 24/.test(audioSrc), 'rooster/chickens use formant voice calls: vocalContour pitch arcs through three band-pass formants with flutter + breath (no raw saw slide)');
 ok(/this\._makeBuffer\(0\.12/.test(audioSrc) && /this\._playBuffer\(buf, 0, 0\.21 \* gain, \{ pan, send: 0\.06, rate: pitch \}\)/.test(audioSrc) && /_relay\(\) \{[\s\S]{0,500}this\._makeBuffer\(0\.24/.test(audioSrc), 'click + relay are modal-foley buffers (inharmonic housing modes + contact noise + delayed ticks/bounces) instead of tone pips');
-ok(/modes\.forEach\(\(\[mult, amp, dscale\], i\) =>/.test(audioSrc) && /_playBuffer\(buf, when \+ Math\.random\(\) \* 0\.006, gain \* 1\.0/.test(audioSrc) && /ctx\.sampleRate \* 6\.0/.test(audioSrc) && /ctx\.sampleRate \* 6\.4/.test(audioSrc), 'bell is a stereo struck-bar modal buffer (mallet transient, per-mode detune/beat) and rain/wind beds loop 6.0 s / 6.4 s');
+ok(/modes\.forEach\(\(\[mult, amp, dscale\], i\) =>/.test(audioSrc) && /_playBuffer\(buf, when \+ Math\.random\(\) \* 0\.006, gain \* 1\.0/.test(audioSrc) && /const spec = renderRainBed\(\);/.test(audioSrc) && /const spec = renderWindBed\(\);/.test(audioSrc), 'bell is a stereo struck-bar modal buffer (mallet transient, per-mode detune/beat) and rain/wind beds are seamless rendered stereo loops (S18c)');
 ok(JSON.parse(read('package.json')).scripts['qa:s15i'] === 'node scripts/qa/run-s15i.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s15i.mjs')) && existsSync(join(ROOT, 'tests/s15i.test.mjs')), 'scripts/qa/run-s15i.mjs + tests/s15i.test.mjs exist and package.json exposes qa:s15i');
 const qaI = read('scripts/qa/run-s15i.mjs');
 ok(/_pianoBuffer\(261\.63, 2\.8, 1\)/.test(qaI) && /_pianoNote\(261\.63/.test(qaI) && /play\('rooster'\)/.test(qaI) && /play\('chickens'\)/.test(qaI), 'qa:s15i measures piano buffer render + bus playback, modal click band and rooster/chickens levels');
@@ -1433,6 +1434,23 @@ console.log('\n[40] CAM-01 AI VISION — toast entry, ANALYZE bar, Canvas target
   ok(/'\.\/src\/cameraVision\.js'/.test(sw20) && JSON.parse(read('package.json')).scripts['qa:s18b'] === 'node scripts/qa/run-s18b.mjs' && existsSync(join(ROOT, 'tests/cameraVision.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s18b.mjs')), 'sw.js PRECACHE lists cameraVision.js; package.json + tests + QA script for S18b exist');
   ok(/getImageData/.test(q20) && /visionToastArm/.test(q20) && /vision\.msg\.armFirst/.test(q20) && /cam-playback/.test(q20) && /vision\.msg\.noSignal/.test(q20) && /vision\.msg\.aiOff/.test(q20) && /reduceMotion/.test(q20) && /1280, 800/.test(q20) && /1920, 1080/.test(q20), 'qa:s18b drives toast/bar/targets/clip/offline gates, EN, reduce motion and 1280/1440/1920');
   ok(!/cameraVision|visionTargets|camViewParams|vision-toast/.test(read('scripts/balance-sim.mjs')) && !/cameraVision|visionTargets/.test(read('scripts/balance-s16.mjs')), 'S18b leaves the canonical sim and S16 probe untouched (view-only analysis)');
+}
+
+// ── S18c: weather audio rebuild (thunder / heavy rain / storm) ──
+console.log('\n[41] weather audio rebuild — thunder / rain / wind PCM renderers (S18c)');
+{
+  const wa = read('src/weatherAudio.js');
+  const au = read('src/audio.js');
+  const sw21 = read('sw.js');
+  ok(/export const WEATHER_SR = 24000;/.test(wa) && /export function renderThunder\(/.test(wa) && /export function renderRainBed\(/.test(wa) && /export function renderRainOneShot\(/.test(wa) && /export function renderWindBed\(/.test(wa) && /export function renderWindGust\(/.test(wa) && /export function weatherStats\(/.test(wa), 'src/weatherAudio.js exports pure renderers for thunder, rain bed/one-shots, wind bed/gust and stats');
+  ok(!/Math\.random|Date\.now|performance\.now|AudioContext|window\.|document\./.test(wa.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')) && /function makeRng\(seed\)/.test(wa), 'weatherAudio.js is deterministic seeded PCM with no clock / random / DOM / AudioContext');
+  ok(/import \{ renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust \} from '\.\/weatherAudio\.js';/.test(au) && /_weatherLoopSource\(/.test(au) && /_playWeather\(spec, gain/.test(au), 'audio.js imports the weather renderers and plays them via _playWeather / looping sources');
+  ok(/const spec = renderRainBed\(\);/.test(au) && /const spec = renderWindBed\(\);/.test(au) && /this\.rainBed = \{ g, src: L\.src, srcR: R\.src \};/.test(au) && /this\.windBed = \{ g, src: L\.src, srcR: R\.src, amp: g, bp1 \};/.test(au) && /bp1\.Q\.value = 7;/.test(au), 'audio.js starts both beds from rendered loops with decorrelated L/R sources and keeps the Q-7 bp1 handle');
+  ok(/renderThunder\(k, \{ seed:/.test(au) && /renderRainOneShot\(k, \{ seed:/.test(au) && /renderWindGust\(\{ seed:/.test(au) && /this\._playWeather\(spec, cfg\.gain, \{ send: cfg\.send \}\)/.test(au), 'audio.js one-shots render fresh seeds per play through _thunder / _rain / _windGust and route through _playWeather');
+  ok(/export const MOODED_SFX = \['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare'\];/.test(au) && /rainGain = reduceMotion \? 0 : storm \? 0\.16 : heavyRain \? 0\.085 : 0;/.test(au) && /windGain = reduceMotion \? 0 : storm \? 0\.2 : heavyRain \? 0\.075 : cloudy \? 0\.028 : 0;/.test(au) && /nearChance: 0\.45, rollChance: 0\.35, gain: 1/.test(au), 'S18c leaves MOODED_SFX, mixProfile rain/wind/thunder numbers and pickThunder unchanged');
+  ok(/'(\.\/src\/weatherAudio\.js)'/.test(sw21) || sw21.includes("'./src/weatherAudio.js'"), 'sw.js PRECACHE lists weatherAudio.js');
+  ok(JSON.parse(read('package.json')).scripts['qa:s18c'] === 'node scripts/qa/run-s18c.mjs' && existsSync(join(ROOT, 'tests/s18c.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s18c.mjs')), 'package.json + tests + QA script for S18c exist');
+  ok(!/weatherAudio|renderThunder|renderRainBed|renderWindBed/.test(read('scripts/balance-sim.mjs')) && !/weatherAudio|renderThunder|renderRainBed|renderWindBed/.test(read('scripts/balance-s16.mjs')), 'S18c leaves the canonical sim and S16 probe untouched (audio-only)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

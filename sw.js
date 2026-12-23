@@ -27,6 +27,7 @@ const PRECACHE = [
   './src/ai.js',
   './src/alerts.js',
   './src/audio.js',
+  './src/weatherAudio.js',
   './src/camera.js',
 './src/cameraVision.js',
   './src/cyber.js',

@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-23 — S18c: Weather audio rebuild (thunder / heavy rain / storm — pure PCM renderers)
+
+**คำขอเจ้าของ:** "ย้อนกลับไปที่เสียงฟ้าผ่า ฝนตกหนัก พายุ ทำไมมันกากกว่าเดิมล่ะ ใช้วิศวะกรรมเสียงใหม่สิ"
+
+**ทำอะไร:**
+- `src/weatherAudio.js` ใหม่ (pure, Node-safe, zero-dep, deterministic ด้วย mulberry32 seed; ไม่มี `Math.random`/`Date.now`/`performance.now`/`AudioContext`/DOM; PCM stereo 24 kHz สำหรับฟ้าผ่า/ฝน และ 16 kHz สำหรับ wind bed; normalize ต่ำกว่า full scale + DC removal + channel balance + edge fade):
+  - `renderThunder(kind)` — `near` (4.8 s: crack hp 5.2→1.7 kHz + tearing bp 1.9→0.78 kHz + 18 micro-crackles + boom lp 900→62 Hz + peals 2 ชั้น + sub 64→31 Hz), `roll` (6.0 s: soft crack + 5 peals กางซ้าย→ขวา + sub 3 ก้อน), `distant` (6.8 s: ไม่มี crack, 4 swells lp 150–280→37–44 Hz + air front จาง + sub 43→29 Hz); soft tanh drive 1.05–1.22; fade out 0.22 s
+  - `renderRainCore`/`renderRainBed()`/`renderRainOneShot(kind)` — ชีตฝนสูง 2-stage HP + LP, mid wash band-pass เคลื่อนที่ ~1 kHz, low roof body ~150 Hz, grain bank 24 แบบกระจายหลายพันเม็ดแบบ stereo pan, low thumps บนหลังคา, และ storm squall band กวาด 360→1180 Hz ซ้าย→ขวา; rain bed 10 s loop ด้วย circular crossfade (fade 0.8 s), one-shot light 2.4 s / heavy 3.0 s / storm 3.9 s
+  - `renderWindBed()` — 10.5 s stereo loop 16 kHz: gust envelope (3 slow sines periodic ตาม loop), low body, broadband whoosh, howl resonator 2 ตัว (Q 4.6/5.2) กวาดความถี่, air band; คั่น stereo ด้วย noise คนละชุด + filter phase ต่างกัน แต่ใช้ gust envelope เดียวกันสองข้างเพื่อ balance ในหน้าต่างสั้น; `renderWindGust()` — swell 4.2 s สองก้อน ไล่ซ้าย→ขวา
+  - `weatherStats(spec)` — สรุป peak/RMS สำหรับ test/QA (ไม่แก้ข้อมูล)
+- `src/audio.js` (คง API/cue/ชื่อเดิมทั้งหมด): import renderer จาก `./weatherAudio.js`; เพิ่ม `_weatherLoopSource`, `_playWeather`; เปลี่ยนเฉพาะ synthesis ของ `_startRainBed`, `_startWindBed`, `_thunder`, `_rain`, `_windGust` ให้เล่น PCM buffer ที่ render แล้ว; คง handle `{ g, src, srcR }` และ `bp1` (transparent peaking Q=7, gain=0) เพื่อ QA เดิม; คง `_droplets` ไว้ให้ `_pour`; one-shot สร้าง seed ใหม่ทุกครั้งที่เล่น; headless return ก่อน render; ไม่แตะ `BASE_GAIN`, master chain, reverb, `mixProfile`, `pickThunder`, `MOODED_SFX`, `moodSfx`, `PIANO_VOICINGS`, `DAWN_SLOTS`, `dawnCue`, `periodOf`
+- `tests/s18c.test.mjs` 7 — stereo/level/edge, thunder 3 แบบ (crack brightness, distant tail, roll 3 peals + L→R travel), rain bed seamless/wide/bright, rain one-shots long/peak/low-body เพิ่มตามระดับ, wind bed gust modulation + seamless, wind gust swell + L→R, purity + pure helper invariants + headless safety
+- `scripts/qa/run-s18c.mjs` (`qa:s18c`, port 9387) 14 checks — engine specs, วัดบน bus จริงด้วย AnalyserNode/Splitter: rain-only, wind-only, storm รวม, heavy rain, thunder 3 แบบ (peak/RMS/tail/ZCR/roll balance), rain 3 แบบ + windGust, stack storm ≤ 0.985, `STORM_START` sequence, render timing, layout, errors
+- `sw.js` PRECACHE + `./src/weatherAudio.js`; `package.json` `qa:s18c`; `scripts/check.mjs` REQUIRED + `[41]` 8 checks; แก้ check เดิม S15i ให้ยอมรับ bed loop ที่ render ใหม่ (แทน regex `ctx.sampleRate * 6.0/6.4`)
+- ไม่แตะ state/save/sim/rules/UI/i18n/`scripts/balance-*.mjs`
+
+**หลักฐาน:**
+- `npm test` **338/338** · `npm run check` **727/727** (`[41]` ผ่านครบ)
+- `npm run qa:s18c` **14/14** (`errors: []`): rain bed 0.16 → RMS 0.068, balance 1.00, corr 0.36; wind bed 0.2 → RMS 0.056, balance 0.97, corr 0.23; storm รวม → RMS 0.103 (หนักกว่าฝนหนัก 2.59×), peak 0.429, balance 0.97; thunder peaks 0.83–0.89, RMS 0.32–0.35, distant tail หลัง 3 วิ ยังดังชัด; roll early/late R/L = 0.64→2.55; rain one-shot light 0.45→heavy 0.80→storm 0.90 (peak), RMS 0.087/0.173/0.187; stack storm peak 0.899 ≤ 0.985; render timing ใน Chrome: thunder 82–108 ms, rainStorm 134 ms, windGust 103 ms, rainBed 271 ms, windBed 170 ms; 1440×900 ไม่ล้น
+- regression: `qa:s15h` **8/8** (stereo beds: wind+rain RMS 0.128/0.123, corr 0.272, balance 0.963, wind `bp1.Q=7`; stacked stress peak 0.861) · `qa:s15f` **20/20** (storm auto-gust/auto-thunder, reduce-motion, sound-test 6 ปุ่ม, EN, 1280/1440/1920; `errors: []`)
+- `npm run sim` PASS เลขเดิม (idle 5.1/90 38.1d · steward 89.8/90 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90) · `npm run sim:s16` PASS เลขเดิม (absent 56.1 · careful 81.2 · trusting 70.3)
+
+**ข้อจำกัด/บันทึก:** agent ฟังเสียงด้วยหูไม่ได้ — ตรวจด้วย waveform metrics (peak/RMS/correlation/ZCR/envelope/loop seam) ใน Node + วัดบน bus จริงใน Chrome; การ render bed ทำครั้งเดียวตอนปลุก AudioContext (rain ~0.27 วิ + wind ~0.17 วิ ใน headless Chrome) และ one-shot ใช้เวลา ~0.08–0.13 วิต่อครั้ง; working tree มีงาน S18b/S19a ของ agent อื่นค้างอยู่ (main/charts/warRoom/i18n/CSS) — รอบนี้ stage เฉพาะไฟล์เสียง/เทสต์/QA/เอกสารของ S18c
+
 ## 2026-12-22 — S18b: CAM-01 AI VISION (toast → ANALYZE bar → click target → box + dock)
 
 **คำขอเจ้าของ:** "คลิกที่กล้องแล้วมีกรอบสี่เหลี่ยมล้อมตัวละครหรือสิ่งของ พร้อมบอกว่าเป็นอะไรและมีอะไรให้ทำได้บ้าง โดยใช้ Canvas 2D ล้วนและไม่ทำให้สมดุลเกมเสีย"

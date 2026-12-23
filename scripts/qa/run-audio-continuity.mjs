@@ -1,0 +1,298 @@
+// scripts/qa/run-audio-continuity.mjs — browser QA: weather + incident audio keep sounding for
+// the whole event through the real app.
+// Covers: heavy rain and storm beds stay audible after the start one-shot ends (two measured
+// windows + live bed state), crisis-driven rain matches the CAM-01 visuals (thermal_spike under a
+// sunny sky), critical crisis siren repeats while the crisis is active and stops once resolved,
+// perimeter breach intrusion siren repeats then stops, reduce-motion disables repeating alarms,
+// and the freezer alarm repeats while the freezer is over critical.
+// Usage: start the dev server (`npm run dev`), then `node scripts/qa/run-audio-continuity.mjs`.
+import { launch, sleep } from './cdp.mjs';
+import { genDayWeather } from '../../src/weather.js';
+
+const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
+const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const results = [];
+function check(name, cond, detail = '') {
+  results.push({ name, ok: !!cond, detail });
+  const text = detail ? String(detail).replace(/\s+/g, ' ') : '';
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${text ? ` — ${text.slice(0, 300)}` : ''}`);
+}
+
+function weatherSeedFor(wanted) {
+  for (let ws = 1; ws < 4000; ws++) {
+    const d = genDayWeather(ws, 1);
+    if (d.blocks[1] === wanted) return ws;
+  }
+  return null;
+}
+const seedHeavy = weatherSeedFor('HEAVY_RAIN');
+const seedStorm = weatherSeedFor('STORM');
+const seedSunny = weatherSeedFor('SUNNY');
+
+const b = await launch({ port: 9396, profile: 'profile-audio-continuity' });
+try {
+  await b.viewport(1440, 900);
+  await b.goto(BASE);
+  await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot');
+  await sleep(300);
+  await b.key('Shift', 'ShiftLeft');
+  await sleep(200);
+  await b.click('[data-action="set-speed"][data-speed="0"]');
+  await sleep(200);
+
+  const saveExpr = `(() => { try { return JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}) || 'null'); } catch { return null; } })()`;
+  const getSave = () => b.eval(saveExpr);
+  await b.waitFor(saveExpr + ' !== null', 5000, 'first save');
+  const base = JSON.parse(JSON.stringify(await getSave()));
+  const dayStartOf = (clockMin) => clockMin - (((clockMin % 1440) + 1440) % 1440);
+
+  async function withSave(mutator) {
+    const next = mutator(JSON.parse(JSON.stringify(base)));
+    await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
+    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    await b.goto(BASE);
+    await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
+    await sleep(280);
+    await b.key('Shift', 'ShiftLeft');
+    await sleep(220);
+    return next;
+  }
+
+  const hist = () => b.eval(`window.OUTPOST_DEBUG ? window.OUTPOST_DEBUG.audio().history.map((h) => ({ name: h.name, at: h.at })) : []`);
+  const clearHist = () => b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.history.length = 0; return true; })()`);
+  const stateInfo = () => b.eval(`(() => {
+    const d = window.OUTPOST_DEBUG; const a = d.audio(); const m = d.mix();
+    const rb = a.rainBed, wb = a.windBed;
+    return {
+      key: m && m.key, rainGain: m && m.rainGain, windGain: m && m.windGain, sky: m && m.sky,
+      ambience: m && m.ambience, crisis: !!(m && /\\|c$/.test(m.key || '')),
+      profileRain: a.profile && a.profile.rainGain, profileWind: a.profile && a.profile.windGain,
+      rainBedGain: rb ? rb.g.gain.value : null, windBedGain: wb ? wb.g.gain.value : null,
+      rainSampleLoop: !!(rb && rb.sampleSrc && rb.sampleSrc.loop), windSampleLoop: !!(wb && wb.sampleSrc && wb.sampleSrc.loop),
+      rainSample: !!(rb && rb.sampleSrc && a.samples && rb.sampleSrc.buffer === a.samples['rain-bed']),
+      windSample: !!(wb && wb.sampleSrc && a.samples && wb.sampleSrc.buffer === a.samples['wind-bed']),
+      ctx: a.ctx && a.ctx.state, unlocked: a.unlocked,
+    };
+  })()`);
+
+  // Attach an analyser to the real bus and stop automatic ambient one-shots from polluting bed
+  // measurements (weather start cues still play through play()).
+  const prepMeasure = (isolate) => b.eval(`(() => {
+    const a = window.OUTPOST_DEBUG.audio();
+    const ctx = a.ctx;
+    if (!window.__ac) {
+      const an = ctx.createAnalyser(); an.fftSize = 2048;
+      a.bus.connect(an);
+      window.__ac = { an, buf: new Float32Array(2048) };
+    }
+    if (!a.__qaRawPlay) {
+      a.__qaRawPlay = a.play.bind(a);
+      a.play = (name) => {
+        if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder'].includes(name)) return;
+        return a.__qaRawPlay(name);
+      };
+    }
+    if (${isolate ? 'true' : 'false'}) {
+      a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0 });
+      a._syncPiano();
+    } else {
+      a.setMix({ ...a.profile, pianoOn: false, humGain: 0 });
+      a._syncPiano();
+    }
+    return true;
+  })()`);
+  const readRms = () => b.eval(`(() => {
+    const h = window.__ac; h.an.getFloatTimeDomainData(h.buf);
+    let s = 0; for (let i = 0; i < h.buf.length; i++) s += h.buf[i] * h.buf[i];
+    return Math.sqrt(s / h.buf.length);
+  })()`);
+  const measureRms = async (ms) => {
+    const end = Date.now() + ms;
+    let sum = 0, n = 0, peak = 0, min = 1;
+    while (Date.now() < end) {
+      const v = await readRms();
+      sum += v * v; n++; if (v > peak) peak = v; if (v < min) min = v;
+      await sleep(55);
+    }
+    return { rms: +Math.sqrt(sum / Math.max(1, n)).toFixed(4), peak: +peak.toFixed(4), min: +min.toFixed(4), n };
+  };
+  async function resolveCrisisUi(choiceId) {
+    const inModal = await b.eval(`!!document.querySelector('#modal-root [data-action="crisis-choice"][data-id="${choiceId}"]')`);
+    if (inModal) {
+      await b.click(`#modal-root [data-action="crisis-choice"][data-id="${choiceId}"]`);
+      return 'modal';
+    }
+    await b.click('[data-action="set-tab"][data-tab="warroom"]');
+    await sleep(350);
+    const inStage = await b.eval(`!!document.querySelector('#stage [data-action="crisis-choice"][data-id="${choiceId}"]')`);
+    if (inStage) {
+      await b.click(`#stage [data-action="crisis-choice"][data-id="${choiceId}"]`);
+      return 'warroom';
+    }
+    return 'missing';
+  }
+
+  // ── A. HEAVY_RAIN: continuous bed after the start one-shot ends ───────────────
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedHeavy; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
+    s.crisis.active = null; s.crisis.queue = [];
+    s.freezer.tempC = Math.min(s.freezer.tempC, s.freezer.criticalC - 6);
+    return s;
+  });
+  await prepMeasure(true);
+  await sleep(7500); // rainHeavy start one-shot (5–7 s) is over by now
+  const heavyStart = await stateInfo();
+  const heavyEarly = await measureRms(2200);
+  await sleep(1800);
+  const heavyLate = await measureRms(2200);
+  const heavyEnd = await stateInfo();
+  const heavyHist = await hist();
+  check('HEAVY_RAIN: start cue fires once, then the looping rain bed stays on for the whole block (state + two measured windows after the one-shot)',
+    heavyHist.some((h) => h.name === 'rainHeavy') &&
+      String(heavyStart.key).includes('|heavy|') && heavyEnd.key === heavyStart.key &&
+      heavyStart.rainGain === 0.14 && heavyStart.profileRain === 0.14 && heavyStart.rainSampleLoop && heavyStart.rainSample &&
+      heavyEnd.rainBedGain > 0.11 &&
+      heavyEarly.rms >= 0.02 && heavyLate.rms >= 0.02 && heavyLate.rms >= heavyEarly.rms * 0.6,
+    JSON.stringify({ hist: heavyHist.map((h) => h.name).filter((n) => n === 'rainHeavy').length, key: heavyEnd.key, gain: heavyEnd.rainBedGain, early: heavyEarly, late: heavyLate }));
+
+  // ── B. STORM: rain + wind beds stay audible for the whole block ───────────────
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedStorm; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
+    s.crisis.active = null; s.crisis.queue = [];
+    s.freezer.tempC = Math.min(s.freezer.tempC, s.freezer.criticalC - 6);
+    return s;
+  });
+  await prepMeasure(false);
+  await sleep(10200); // rainStorm start one-shot (6–9 s) + initial thunder are over
+  const stormStart = await stateInfo();
+  const stormEarly = await measureRms(2200);
+  await sleep(1800);
+  const stormLate = await measureRms(2200);
+  const stormEnd = await stateInfo();
+  const stormHist = await hist();
+  check('STORM: STORM_START cue (rainStorm + thunderNear) still fires, then rain + wind beds keep sounding through the block',
+    stormHist.some((h) => h.name === 'rainStorm') && stormHist.some((h) => h.name === 'thunderNear') &&
+      String(stormStart.key).includes('|storm|') && stormEnd.key === stormStart.key &&
+      stormStart.rainGain === 0.24 && stormStart.profileWind === 0.2 &&
+      stormStart.rainSampleLoop && stormStart.windSampleLoop && stormStart.rainSample && stormStart.windSample &&
+      stormEnd.rainBedGain > 0.18 && stormEnd.windBedGain > 0.15 &&
+      stormEarly.rms >= 0.055 && stormLate.rms >= 0.055 && stormLate.rms >= stormEarly.rms * 0.6,
+    JSON.stringify({ hist: stormHist.map((h) => h.name).filter((n) => n === 'rainStorm' || n === 'thunderNear').length, key: stormEnd.key, rainGain: stormEnd.rainBedGain, windGain: stormEnd.windBedGain, early: stormEarly, late: stormLate }));
+
+  // ── C. Crisis-driven rain (thermal_spike under a sunny sky) + repeating siren ──
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedSunny; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
+    s.crisis.queue = [];
+    s.crisis.active = { id: 'thermal_spike', startedClock: s.clockMin, deadlineClock: s.clockMin + 90, defaultChoice: 'accept', severity: 'critical', meta: {} };
+    s.freezer.tempC = Math.min(s.freezer.tempC, s.freezer.criticalC - 6);
+    return s;
+  });
+  await prepMeasure(false);
+  await clearHist();
+  const thermalStart = await stateInfo();
+  await sleep(2500);
+  const thermalBed = await stateInfo();
+  await sleep(4700); // alarm cadence 3.2 s → at least two sirens by ~7.2 s
+  const thermalHist = await hist();
+  const sirens = thermalHist.filter((h) => h.name === 'siren');
+  const sirenGaps = sirens.slice(1).map((h, i) => h.at - sirens[i].at);
+  check('thermal_spike under a sunny sky: mixes heavy-rain bed matching CAM-01 rain, and the critical siren repeats while the crisis is active',
+    thermalStart.rainGain === 0.14 && thermalStart.sky === 'heavy' && thermalStart.profileRain === 0.14 &&
+      thermalBed.rainBedGain > 0.1 && thermalBed.rainSampleLoop &&
+      sirens.length >= 2 && sirenGaps.every((g) => g >= 2400 && g <= 4200),
+    JSON.stringify({ mix: { rainGain: thermalStart.rainGain, sky: thermalStart.sky, key: thermalStart.key }, bedGain: thermalBed.rainBedGain, sirens: sirens.map((h) => h.at), gaps: sirenGaps }));
+
+  const resolvedThermal = await resolveCrisisUi('accept');
+  await sleep(600);
+  const thermalAfter = await stateInfo();
+  const sirenCountBefore = (await hist()).filter((h) => h.name === 'siren').length;
+  await sleep(4200);
+  const sirenCountAfter = (await hist()).filter((h) => h.name === 'siren').length;
+  check('resolving the crisis stops the siren loop and clears the crisis-only rain mix',
+    resolvedThermal !== 'missing' && thermalAfter.crisis === false && thermalAfter.rainGain === 0 &&
+      sirenCountAfter === sirenCountBefore,
+    JSON.stringify({ resolvedVia: resolvedThermal, crisis: thermalAfter.crisis, rainGain: thermalAfter.rainGain, sirenBefore: sirenCountBefore, sirenAfter: sirenCountAfter }));
+
+  // ── D. perimeter_breach: intrusion siren repeats, then stops after choice ─────
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedSunny; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
+    s.crisis.queue = [];
+    s.crisis.active = { id: 'perimeter_breach', startedClock: s.clockMin, deadlineClock: s.clockMin + 60, defaultChoice: 'ignore', severity: 'warn', meta: {} };
+    s.freezer.tempC = Math.min(s.freezer.tempC, s.freezer.criticalC - 6);
+    return s;
+  });
+  await clearHist();
+  await sleep(7200);
+  const breachHist = await hist();
+  const intrusions = breachHist.filter((h) => h.name === 'intrusionSiren');
+  const intrusionGaps = intrusions.slice(1).map((h, i) => h.at - intrusions[i].at);
+  check('perimeter_breach: intrusion siren repeats every ~3 s for as long as the breach is active',
+    intrusions.length >= 2 && intrusionGaps.every((g) => g >= 2300 && g <= 3800),
+    JSON.stringify({ entries: intrusions.map((h) => h.at), gaps: intrusionGaps }));
+
+  const resolvedBreach = await resolveCrisisUi('ignore');
+  await sleep(600);
+  const breachBefore = (await hist()).filter((h) => h.name === 'intrusionSiren').length;
+  await sleep(4200);
+  const breachAfter = (await hist()).filter((h) => h.name === 'intrusionSiren').length;
+  check('perimeter_breach: resolving with a crisis choice stops the intrusion siren loop',
+    resolvedBreach !== 'missing' && breachAfter === breachBefore,
+    JSON.stringify({ resolvedVia: resolvedBreach, before: breachBefore, after: breachAfter }));
+
+  // ── E. reduce-motion disables repeating alarms (one-shots only) ───────────────
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedSunny; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = true; s.settings.muted = false;
+    s.crisis.queue = [];
+    s.crisis.active = { id: 'perimeter_breach', startedClock: s.clockMin, deadlineClock: s.clockMin + 60, defaultChoice: 'ignore', severity: 'warn', meta: {} };
+    s.freezer.tempC = Math.min(s.freezer.tempC, s.freezer.criticalC - 6);
+    return s;
+  });
+  await clearHist();
+  await sleep(4000);
+  const rmHist = await hist();
+  check('reduce-motion: the breach produces no repeating siren loop',
+    rmHist.filter((h) => h.name === 'intrusionSiren').length === 0,
+    JSON.stringify({ sirenCount: rmHist.filter((h) => h.name === 'intrusionSiren').length }));
+
+  // ── F. freezer over critical: freezer alarm repeats while it is hot ───────────
+  await withSave((s) => {
+    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.weather.weatherSeed = seedSunny; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
+    s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
+    s.crisis.active = null; s.crisis.queue = [];
+    if (s.energy && s.energy.relays && s.energy.relays.FREEZER) s.energy.relays.FREEZER.on = false;
+    s.freezer.cooling = false; s.freezer.tempC = s.freezer.criticalC + 4;
+    return s;
+  });
+  await clearHist();
+  await sleep(4600);
+  const freezerHist = await hist();
+  const freezerCues = freezerHist.filter((h) => h.name === 'freezerSiren');
+  check('freezer above critical: freezerSiren repeats while the temperature stays over the limit',
+    freezerCues.length >= 2,
+    JSON.stringify({ cues: freezerCues.map((h) => h.at) }));
+
+  // ── G. errors ─────────────────────────────────────────────────────────────────
+  const appErrors = b.errors.filter((e) => !/favicon\.ico/.test(String(e)));
+  check('no console errors / uncaught exceptions during the whole audio-continuity run', appErrors.length === 0, JSON.stringify(appErrors.slice(0, 5)));
+} finally {
+  await b.close();
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\nAudio continuity QA: ${results.length - failed.length}/${results.length} passed`);
+if (failed.length) {
+  console.log('FAILED:');
+  for (const f of failed) console.log(` - ${f.name}${f.detail ? ` — ${String(f.detail).slice(0, 500)}` : ''}`);
+  process.exitCode = 1;
+}

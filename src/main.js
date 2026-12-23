@@ -54,7 +54,7 @@ import { applyBenchBreach } from './cyberImpact.js';
 import { setCyberAiMode, overrideCyberAi } from './cyberAi.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { randomSeedInt, formatSeedInt } from './util.js';
-import { AudioEngine, mixProfile, dawnCue, pickThunder } from './audio.js';
+import { AudioEngine, mixProfile, dawnCue, pickThunder, incidentAlarm } from './audio.js';
 import { camEventAt, cameraLive } from './camera.js';
 import {
   achievementDef,
@@ -124,6 +124,9 @@ let lastMixKey = '';
 let lastDawnKey = '';
 let nextThunderAt = 0;
 let thunderAutoOn = false;
+// Audio continuity: repeating incident alarm state (crisis siren / freezer / CAM intruder).
+let activeAlarmKey = '';
+let nextAlarmAt = 0;
 // S15f audio state (audio-only): auto-gust timer + one-time "sound is on" hint flag.
 let nextGustAt = 0;
 let gustAutoOn = false;
@@ -322,11 +325,13 @@ function applyReduceMotion() {
 
 /** S15b: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion). */
 function currentMix() {
+  const active = state && state.crisis && state.crisis.active ? state.crisis.active : null;
   return mixProfile({
     clockMin: state ? state.clockMin : 360,
     weather: state && state.weather ? state.weather.current : 'SUNNY',
     stress: state && state.operator ? state.operator.stress : 0,
-    crisis: !!(state && state.crisis && state.crisis.active),
+    crisis: !!active,
+    crisisId: active ? active.id : null,
     reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
   });
 }
@@ -2413,6 +2418,26 @@ function loop(now) {
         const gg = mix.gust.gapMs;
         nextGustAt = now + gg[0] + Math.random() * Math.max(0, gg[1] - gg[0]);
       }
+    }
+    // Audio continuity: while an incident is really active (crisis / freezer over critical / CAM
+    // intruder) keep its alarm sounding on the incident's cadence; silence once the state clears.
+    const alarmCamEv = cameraLive(state) ? camEventAt(state.meta.worldSeed, state.clockMin) : null;
+    const alarmCamKey = alarmCamEv && alarmCamEv.kind === 'intruder' ? alarmCamEv.key : null;
+    const alarm = state.status === 'playing' && state.settings.speed > 0 && !state.settings.reduceMotion
+      ? incidentAlarm(state, { camIntruderKey: alarmCamKey })
+      : null;
+    if (alarm) {
+      if (alarm.key !== activeAlarmKey) {
+        activeAlarmKey = alarm.key;
+        // The start alert already played the first cue; the next repeat follows after one cadence.
+        nextAlarmAt = now + alarm.repeatMs;
+      } else if (now >= nextAlarmAt) {
+        audio.play(alarm.cue);
+        nextAlarmAt = now + alarm.repeatMs;
+      }
+    } else {
+      activeAlarmKey = '';
+      nextAlarmAt = 0;
     }
     const act = state.crisis && state.crisis.active;
     if (act) {

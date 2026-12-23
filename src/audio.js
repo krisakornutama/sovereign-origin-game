@@ -170,21 +170,61 @@ export function moodSfx(name, profile) {
   return { freqScale: s.freqScale ?? 1, gainScale: s.gainScale ?? 1 };
 }
 
+/** Incident alarm cues + repeat cadence (real ms) while the incident stays active. */
+export const INCIDENT_ALARM = {
+  perimeter_breach: { cue: 'intrusionSiren', repeatMs: 3000 },
+  critical: { cue: 'siren', repeatMs: 3200 },
+  warn: { cue: 'warn', repeatMs: 2600 },
+  freezer: { cue: 'freezerSiren', repeatMs: 1800 },
+  intruder: { cue: 'intrusionSiren', repeatMs: 3000 },
+};
+
+/**
+ * The alarm that should keep sounding for the current real incident state, or null.
+ * Priority: active crisis (breach / critical / warn) > freezer above critical > intruder on CAM.
+ * Pure and Node-safe: main.js drives the repeat timer from this so the sound lasts exactly as long
+ * as the incident does and stops as soon as the state clears. Reduce-motion disables repeating
+ * alarms (same rule as the looping weather beds).
+ */
+export function incidentAlarm(state, opts = {}) {
+  if (!state) return null;
+  const reduceMotion = opts.reduceMotion !== undefined
+    ? !!opts.reduceMotion
+    : !!(state.settings && state.settings.reduceMotion);
+  if (reduceMotion) return null;
+  const active = state.crisis && state.crisis.active;
+  if (active) {
+    const key = `crisis:${active.id}:${active.startedClock ?? 0}`;
+    if (active.id === 'perimeter_breach') return { key, ...INCIDENT_ALARM.perimeter_breach };
+    if (active.severity === 'critical') return { key, ...INCIDENT_ALARM.critical };
+    return { key, ...INCIDENT_ALARM.warn };
+  }
+  const f = state.freezer;
+  if (f && Number.isFinite(f.tempC) && Number.isFinite(f.criticalC) && f.tempC > f.criticalC) {
+    return { key: 'freezer:critical', ...INCIDENT_ALARM.freezer };
+  }
+  const camKey = opts.camIntruderKey;
+  if (camKey) return { key: `cam:intruder:${camKey}`, ...INCIDENT_ALARM.intruder };
+  return null;
+}
+
 /**
  * Pure mix profile for the current moment. `key` changes whenever something audible changes.
  * `reduceMotion` turns every looping bed off (hum, rain, wind, piano, auto-thunder, auto-gusts);
  * one-shots stay.
  */
 export function mixProfile(opts = {}) {
-  const { clockMin = 360, weather = 'SUNNY', stress = 0, crisis = false, reduceMotion = false } = opts;
+  const { clockMin = 360, weather = 'SUNNY', stress = 0, crisis = false, crisisId = null, reduceMotion = false } = opts;
   const period = periodOf(clockMin);
-  const storm = weather === 'STORM';
-  const heavyRain = weather === 'HEAVY_RAIN';
+  const crisisOn = !!crisis || !!crisisId;
+  // Match the CAM-01 visuals: storm_outage is a storm on screen, thermal_spike draws rain.
+  const storm = weather === 'STORM' || crisisId === 'storm_outage';
+  const heavyRain = !storm && (weather === 'HEAVY_RAIN' || crisisId === 'thermal_spike');
   const cloudy = weather === 'CLOUDY';
   const sky = storm ? 'storm' : heavyRain ? 'heavy' : cloudy ? 'cloudy' : 'clear';
   const s = Math.max(0, Math.min(100, Number(stress) || 0));
   const stressBand = s >= 70 ? 'high' : s >= 40 ? 'mid' : 'low';
-  const tense = !storm && (s >= 70 || !!crisis);
+  const tense = !storm && (s >= 70 || crisisOn);
   const ambience = storm ? 'storm' : period === 'night' ? 'night' : 'day';
   const piano = storm ? 'storm' : tense ? 'tense' : period;
   const v = PIANO_VOICINGS[piano] || PIANO_VOICINGS.day;
@@ -200,7 +240,9 @@ export function mixProfile(opts = {}) {
 
   const humGain = reduceMotion ? 0 : ambience === 'storm' ? 0.05 : ambience === 'night' ? 0.015 : 0.022;
   const humBase = ambience === 'storm' ? 44 : ambience === 'night' ? 48 : 54;
-  const rainGain = reduceMotion ? 0 : storm ? 0.16 : heavyRain ? 0.085 : 0;
+  // Audio continuity: the looping beds are the main weather voice, so they sit clearly above the
+  // old near-silent wash and carry the rain for the whole weather block (not just the start burst).
+  const rainGain = reduceMotion ? 0 : storm ? 0.24 : heavyRain ? 0.14 : 0;
   // S15f: the wind bed — a howl in storms, a steady breeze when it rains or clouds over.
   const windGain = reduceMotion ? 0 : storm ? 0.2 : heavyRain ? 0.075 : cloudy ? 0.028 : 0;
   const thunder = reduceMotion
@@ -222,7 +264,7 @@ export function mixProfile(opts = {}) {
           : { auto: false, firstMs: [0, 0], gapMs: [0, 0] };
 
   return {
-    key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisis ? 'c' : '-'}`,
+    key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
     period,
     stressBand,
     tense,
@@ -304,18 +346,21 @@ export class AudioEngine {
     if (!profile || typeof profile !== 'object') return;
     this.profile = profile;
     this.ambienceKind = profile.ambience === 'night' || profile.ambience === 'storm' ? profile.ambience : 'day';
-    if (this.ctx && this.ambience) {
-      try {
-        const { g, o1, o2, lfoGain } = this.ambience;
-        const now = this.ctx.currentTime;
-        const hum = profile.humGain ?? 0;
-        g.gain.setTargetAtTime(hum, now, 1.2);
-        o1.frequency.setTargetAtTime(profile.humBase ?? 54, now, 1.2);
-        o2.frequency.setTargetAtTime((profile.humBase ?? 54) * 2.008, now, 1.2);
-        if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? 0.006 : 0, now, 0.35);
-      } catch {
-        /* ambience is optional */
+    if (this.ctx) {
+      if (this.ambience) {
+        try {
+          const { g, o1, o2, lfoGain } = this.ambience;
+          const now = this.ctx.currentTime;
+          const hum = profile.humGain ?? 0;
+          g.gain.setTargetAtTime(hum, now, 1.2);
+          o1.frequency.setTargetAtTime(profile.humBase ?? 54, now, 1.2);
+          o2.frequency.setTargetAtTime((profile.humBase ?? 54) * 2.008, now, 1.2);
+          if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? 0.006 : 0, now, 0.35);
+        } catch {
+          /* ambience is optional */
+        }
       }
+      // Weather beds follow the profile even if the optional hum ambience failed to start.
       this._applyRainBed(profile.rainGain ?? 0);
       this._applyWindBed(profile.windGain ?? 0);
     }
@@ -943,7 +988,8 @@ export class AudioEngine {
   _applyRainBed(gain) {
     if (!this.rainBed || !this.ctx) return;
     try {
-      this.rainBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 1.4);
+      // Quicker fade-in so the continuous rain arrives with the first drops, not seconds later.
+      this.rainBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 0.8);
     } catch {
       /* optional */
     }
@@ -1665,7 +1711,9 @@ export class AudioEngine {
   _rain(kind) {
     if (!this._ctx()) return;
     const k = kind === 'light' || kind === 'storm' ? kind : 'heavy';
-    const cfg = k === 'light' ? { gain: 0.3, send: 0.14 } : k === 'storm' ? { gain: 0.68, send: 0.16 } : { gain: 0.56, send: 0.14 };
+    // Softer start swells so the start cue blends into the continuous rain bed instead of
+    // drowning it out for a few seconds and then leaving only near-silence.
+    const cfg = k === 'light' ? { gain: 0.3, send: 0.14 } : k === 'storm' ? { gain: 0.46, send: 0.16 } : { gain: 0.4, send: 0.14 };
     if (this._playSample(`rain-${k}`, cfg.gain, { send: cfg.send })) return;
     const spec = renderRainOneShot(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, cfg.gain, { send: cfg.send });

@@ -56,6 +56,7 @@
     "qa:s18b": "node scripts/qa/run-s18b.mjs",
     "qa:s18c": "node scripts/qa/run-s18c.mjs",
     "qa:sounds": "node scripts/qa/run-sounds.mjs",
+    "qa:audio": "node scripts/qa/run-audio-continuity.mjs",
     "qa:s20": "node scripts/qa/run-s20.mjs",
     "qa:s22": "node scripts/qa/run-s22.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"

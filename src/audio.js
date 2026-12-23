@@ -54,6 +54,7 @@
 //     so there is no seam and each side is decorrelated. Engine handles (g/src/srcR/bp1) stay the
 //     same for QA: `bp1` is a transparent peaking filter with Q 7 kept in the wind path.
 import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
+import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 
 /** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the studio chain. */
 // S15g: 0.9 -> 2.4 (the old level measured -20..-24 dBFS and was inaudible on laptop speakers).
@@ -279,6 +280,13 @@ export class AudioEngine {
     this.clickSeq = 0;
     this.history = [];
     this._sfx = { freqScale: 1, gainScale: 1 };
+    // Real recorded samples (thunder, rain, wind, sirens). The synthesised voices below remain
+    // the fallback while a file loads, when it is missing, or when the browser is offline.
+    this.samples = {};
+    this.sampleLoading = {};
+    this.sampleErrors = {};
+    this.samplePreloadStarted = false;
+    this.lastSample = null;
   }
 
   /** Create/resume the AudioContext. Safe to call from any user gesture. */
@@ -288,6 +296,7 @@ export class AudioEngine {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     this.setAmbience(this.profile.ambience || this.ambienceKind);
     this._syncPiano();
+    this._preloadSamples();
   }
 
   /** Apply a mixProfile() result (called by main.js whenever the audible mood changes). */
@@ -419,6 +428,7 @@ export class AudioEngine {
       this._startAmbience();
       this._startRainBed();
       this._startWindBed();
+      this._preloadSamples();
     } catch {
       this.ctx = null;
     }
@@ -485,6 +495,98 @@ export class AudioEngine {
       src.start(ctx.currentTime + Math.max(0, Number(when) || 0));
     } catch {
       /* optional */
+    }
+  }
+
+  /** Start loading every recorded sample once (fire-and-forget; failures stay silent). */
+  _preloadSamples() {
+    if (this.samplePreloadStarted || !this.ctx) return;
+    this.samplePreloadStarted = true;
+    for (const key of Object.keys(SAMPLE_URLS)) this._loadSample(key);
+  }
+
+  /** Fetch + decode one recorded sample into this.samples[key]; returns cached buffer when ready. */
+  _loadSample(key) {
+    if (this.samples[key]) return Promise.resolve(this.samples[key]);
+    if (this.sampleLoading[key]) return this.sampleLoading[key];
+    const ctx = this.ctx;
+    const url = SAMPLE_URLS[key];
+    if (!ctx || !url) return Promise.resolve(null);
+    const p = decodeSample(ctx, url)
+      .then((buf) => {
+        if (buf) {
+          this.samples[key] = buf;
+          this._onSampleLoaded(key);
+        } else {
+          this.sampleErrors[key] = true;
+        }
+        return buf;
+      })
+      .catch(() => {
+        this.sampleErrors[key] = true;
+        return null;
+      })
+      .finally(() => {
+        delete this.sampleLoading[key];
+      });
+    this.sampleLoading[key] = p;
+    return p;
+  }
+
+  /** A sample finished decoding: let a live weather bed switch over to the recording. */
+  _onSampleLoaded(key) {
+    if (key === 'rain-bed' && this.rainBed) this._enableSampleBed('rain-bed', this.rainBed);
+    if (key === 'wind-bed' && this.windBed) this._enableSampleBed('wind-bed', this.windBed);
+  }
+
+  /**
+   * Play a recorded sample if it is already decoded. Returns false (and starts loading) when the
+   * buffer is still loading / missing so the caller can fall back to the synthesised voice.
+   */
+  _playSample(key, gain = 0.5, { send = 0.2, pan = 0, rate = 1, when = 0 } = {}) {
+    const ctx = this._ctx();
+    if (!ctx) return false;
+    const buf = this.samples && this.samples[key];
+    if (!buf) {
+      this._loadSample(key);
+      return false;
+    }
+    this.lastSample = key;
+    this._playBuffer(buf, when, gain, { pan, send, rate });
+    return true;
+  }
+
+  /**
+   * Switch a running weather bed from the synthesised loop to its recorded loop. The bed gain
+   * node (g) is shared, so mute / volume / rainGain / windGain keep controlling the recording,
+   * and the old synth sources are stopped so only one bed is heard.
+   */
+  _enableSampleBed(key, bed) {
+    const ctx = this.ctx;
+    const buf = this.samples && this.samples[key];
+    if (!ctx || !bed || !bed.g || !buf || bed.sampleSrc) return false;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      // The wind bed recording is compressed and quiet after the master high-pass; trim it up here
+      // so the same bed gain values as the synth loop still give the signed-off wind level.
+      const trim = key === 'wind-bed' ? 1.6 : 1;
+      if (trim !== 1) {
+        const tg = ctx.createGain();
+        tg.gain.value = trim;
+        src.connect(tg);
+        tg.connect(bed.g);
+      } else {
+        src.connect(bed.g);
+      }
+      src.start();
+      try { if (bed.src) bed.src.stop(); } catch { /* synth source may not have started */ }
+      try { if (bed.srcR) bed.srcR.stop(); } catch { /* synth source may not have started */ }
+      bed.sampleSrc = src;
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -832,6 +934,7 @@ export class AudioEngine {
       this.rainBed = { g, src: L.src, srcR: R.src };
       this.rainBed.spec = spec;
       this._applyRainBed(this.muted ? 0 : this.profile.rainGain || 0);
+      this._enableSampleBed('rain-bed', this.rainBed);
     } catch {
       this.rainBed = null;
     }
@@ -874,6 +977,7 @@ export class AudioEngine {
       this.windBed = { g, src: L.src, srcR: R.src, amp: g, bp1 };
       this.windBed.spec = spec;
       this._applyWindBed(this.muted ? 0 : this.profile.windGain || 0);
+      this._enableSampleBed('wind-bed', this.windBed);
     } catch {
       this.windBed = null;
     }
@@ -1393,6 +1497,7 @@ export class AudioEngine {
    * 0.86 s each) through a horn formant with rotor flutter and soft drive, plus sub rumble and air.
    */
   _siren() {
+    if (this._playSample('siren', 0.35, { send: 0.2 })) return;
     const buf = this._sirenBuffer({
       seconds: 2.58, cycleDur: 0.86, f1: 470, f2: 1040, rise: 0.5, harmonics: 14, rolloff: 1.25,
       formant: [1050, 650], drive: 1.45, flutterRate: 5.6, flutterDepth: 0.045, attack: 0.04, release: 0.16, air: 0.05, wobble: 0.005,
@@ -1446,6 +1551,7 @@ export class AudioEngine {
    * formant, faster attack and harder drive than the air-raid siren, plus sub thump and air.
    */
   _intrusionSiren() {
+    if (this._playSample('intrusion-siren', 0.18, { send: 0.25 })) return;
     const buf = this._sirenBuffer({
       seconds: 2.88, cycleDur: 0.96, f1: 470, f2: 980, rise: 0.5, harmonics: 14, rolloff: 1.15,
       formant: [1350, 700], drive: 1.65, flutterRate: 6.4, flutterDepth: 0.055, attack: 0.018, release: 0.12, air: 0.045, wobble: 0.006,
@@ -1463,6 +1569,7 @@ export class AudioEngine {
    * formant with light drive, soft sine shimmer and low body — urgent but no saw/square edge.
    */
   _freezerSiren() {
+    if (this._playSample('freezer-siren', 0.12, { send: 0.24 })) return;
     const buf = this._sirenBuffer({
       seconds: 1.24, cycleDur: 0.62, f1: 760, f2: 1120, rise: 0.47, harmonics: 10, rolloff: 1.5,
       formant: [2300, 900], drive: 1.15, flutterRate: 7.2, flutterDepth: 0.035, attack: 0.012, release: 0.08, air: 0.035, wobble: 0.003,
@@ -1479,8 +1586,10 @@ export class AudioEngine {
    *  right and dies out. */
   _windGust(vol = 1) {
     if (!this._ctx()) return;
+    const gustGain = 0.64 * Math.max(0, Number(vol) || 0);
+    if (this._playSample('wind-gust', gustGain, { send: 0.22 })) return;
     const spec = renderWindGust({ seed: (Math.random() * 0xffffffff) >>> 0 });
-    this._playWeather(spec, 0.64 * Math.max(0, Number(vol) || 0), { send: 0.22 });
+    this._playWeather(spec, gustGain, { send: 0.22 });
   }
 
   /** Rest: a warm detuned pad descending to a low C, with a breath of air and a hall tail. */
@@ -1537,6 +1646,7 @@ export class AudioEngine {
     if (!this._ctx()) return;
     const k = kind === 'near' || kind === 'distant' || kind === 'roll' ? kind : 'roll';
     const cfg = k === 'near' ? { gain: 0.66, send: 0.36 } : k === 'distant' ? { gain: 0.42, send: 0.5 } : { gain: 0.56, send: 0.42 };
+    if (this._playSample(`thunder-${k}`, cfg.gain, { send: cfg.send })) return;
     const spec = renderThunder(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, cfg.gain, { send: cfg.send });
   }
@@ -1556,6 +1666,7 @@ export class AudioEngine {
     if (!this._ctx()) return;
     const k = kind === 'light' || kind === 'storm' ? kind : 'heavy';
     const cfg = k === 'light' ? { gain: 0.3, send: 0.14 } : k === 'storm' ? { gain: 0.68, send: 0.16 } : { gain: 0.56, send: 0.14 };
+    if (this._playSample(`rain-${k}`, cfg.gain, { send: cfg.send })) return;
     const spec = renderRainOneShot(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, cfg.gain, { send: cfg.send });
   }

@@ -1,7 +1,8 @@
 // scripts/qa/run-s18c.mjs — S18c browser QA: rebuilt storm audio (thunder / heavy rain / wind).
 // Covers: engine wiring (rendered loop specs, decorrelated sources, Q-7 bp1 handle), measured bus
 // levels for rain-only / wind-only / combined storm + heavy rain, real one-shot peaks/RMS for all
-// thunder + rain + wind-gust cues, stereo width, roll pan travel, distant thunder tail, stacked
+// thunder + rain + wind-gust cues, stereo width, recorded sample use (thunder clips are real
+// stereo recordings), distant thunder tail, stacked
 // storm limiter ceiling, STORM_START cue sequence, pure-render timing in the browser, errors.
 // Usage: PORT=5173 npm run dev (or set QA_URL), then `npm run qa:s18c`.
 import { launch, sleep } from './cdp.mjs';
@@ -37,6 +38,14 @@ try {
     window.__w = { an, anL, anR, bm: new Float32Array(1024), bl: new Float32Array(1024), br: new Float32Array(1024) };
     a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0, rainGain: 0 });
     a._syncPiano();
+    // Keep the app's own ambient weather cues (auto wind-gust / thunder) out of cue measurements.
+    const rawPlay = a.play.bind(a);
+    window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
+    a.play = (name) => {
+      if (window.__qaCue) return rawPlay(name);
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      return rawPlay(name);
+    };
     const rb = a.rainBed, wb = a.windBed;
     return {
       ctx: ctx.state, sr: ctx.sampleRate,
@@ -58,6 +67,20 @@ try {
 
   // Let the initial piano / hall tail decay so the bed measurements see only weather.
   await sleep(3800);
+  const rec = await b.eval(`(() => {
+    const a = window.OUTPOST_DEBUG.audio();
+    const dur = (k) => (a.samples[k] ? +a.samples[k].duration.toFixed(1) : 0);
+    return {
+      loaded: Object.keys(a.samples || {}).length,
+      errors: Object.keys(a.sampleErrors || {}),
+      rainSample: !!(a.rainBed && a.rainBed.sampleSrc),
+      windSample: !!(a.windBed && a.windBed.sampleSrc),
+      rainDur: dur('rain-bed'), windDur: dur('wind-bed'),
+    };
+  })()`);
+  check('recorded weather beds decoded and replaced the synth loops (all 12 Ogg samples loaded, rain-bed 27 s / wind-bed 6.6 s loops playing through the bed gains)',
+    rec.loaded === 12 && rec.errors.length === 0 && rec.rainSample && rec.windSample && rec.rainDur > 20 && rec.windDur > 5 && rec.windDur < 10,
+    JSON.stringify(rec));
 
   const setBeds = (wind, rain) => b.eval(`(() => {
     const a = window.OUTPOST_DEBUG.audio(); const now = a.ctx.currentTime;
@@ -118,8 +141,9 @@ try {
   const th = {};
   for (const [name, ms, gap] of [['thunderNear', 3000, 1800], ['thunderRoll', 3200, 2400], ['thunderDistant', 4200, 1200]]) {
     await sleep(gap);
-    await b.eval(`window.OUTPOST_DEBUG.audio().play(${JSON.stringify(name)})`);
-    th[name] = await runMeasure(ms, 22);
+    th[name] = { usedSample: await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.lastSample = null; window.__qaPlay(${JSON.stringify(name)}); return a.lastSample; })()`) };
+    const m = await runMeasure(ms, 22);
+    th[name] = { ...th[name], ...m };
   }
   const loudOk = (m) => m.pk >= 0.35 && m.pk <= 0.985 && m.rms >= 0.045;
   check('thunder near / roll / distant all play strong and un-clipped on the bus (peak 0.35–0.985, RMS ≥ 0.045)',
@@ -132,23 +156,26 @@ try {
   check('distant thunder keeps a long rumble (tail RMS after 3 s > 0.04) while near thunder has decayed much further (distant tail > near tail × 1.6)',
     tailOf(th.thunderDistant, 3.0) > 0.04 && tailOf(th.thunderDistant, 3.0) > tailOf(th.thunderNear, 2.2) * 1.6,
     JSON.stringify({ distantTail: +tailOf(th.thunderDistant, 3.0).toFixed(3), nearTail: +tailOf(th.thunderNear, 2.2).toFixed(3) }));
-  const earlyZcr = (m) => {
-    const rows = m.tail.filter((v) => v.t <= 320);
-    return rows.length ? rows.reduce((s, v) => s + v.zcr, 0) / rows.length : 0;
-  };
-  const rlOf = (rows) => rows.reduce((s, v) => s + v.r * v.r, 0) / Math.max(1e-9, rows.reduce((s, v) => s + v.l * v.l, 0));
-  const rollEarlyRL = rlOf(th.thunderRoll.tail.slice(0, 12));
-  const rollLateRL = rlOf(th.thunderRoll.tail.slice(-14));
-  check('near thunder opens with a bright crack (early zero-crossing rate > roll) while distant stays dark; roll sweeps energy L→R (late R/L > early R/L × 1.15)',
-    earlyZcr(th.thunderNear) > earlyZcr(th.thunderRoll) * 1.05 && earlyZcr(th.thunderDistant) < earlyZcr(th.thunderNear) * 0.75 && rollLateRL > rollEarlyRL * 1.15,
-    JSON.stringify({ zcr: { near: Math.round(earlyZcr(th.thunderNear)), roll: Math.round(earlyZcr(th.thunderRoll)), distant: Math.round(earlyZcr(th.thunderDistant)) }, rollRL: { early: +rollEarlyRL.toFixed(2), late: +rollLateRL.toFixed(2) } }));
+  const thSamples = await b.eval(`(() => {
+    const a = window.OUTPOST_DEBUG.audio(); const o = {};
+    for (const k of ['thunder-near', 'thunder-roll', 'thunder-distant']) {
+      const buf = a.samples[k];
+      o[k] = buf ? { dur: +buf.duration.toFixed(1), ch: buf.numberOfChannels } : null;
+    }
+    return o;
+  })()`);
+  const thUsed = { thunderNear: 'thunder-near', thunderRoll: 'thunder-roll', thunderDistant: 'thunder-distant' };
+  check('thunder cues play the recorded clips (near / roll / distant), roll is the longest, every clip is decoded stereo audio',
+    Object.entries(thUsed).every(([n, k]) => th[n].usedSample === k && thSamples[k] && thSamples[k].ch === 2) &&
+      thSamples['thunder-roll'].dur > thSamples['thunder-near'].dur + 3 && thSamples['thunder-distant'].dur > 7,
+    JSON.stringify({ used: Object.fromEntries(Object.keys(thUsed).map((n) => [n, th[n].usedSample])), samples: thSamples }));
 
   // ── C. Rain one-shots + wind gust ──────────────────────────────────────────────────────────
   await sleep(3600);
   const one = {};
   for (const [name, ms, gap] of [['rainLight', 1500, 1400], ['rainHeavy', 1700, 1600], ['rainStorm', 1900, 1800], ['windGust', 2000, 1300]]) {
     await sleep(gap);
-    await b.eval(`window.OUTPOST_DEBUG.audio().play(${JSON.stringify(name)})`);
+    await b.eval(`window.__qaPlay(${JSON.stringify(name)})`);
     one[name] = await runMeasure(ms, 22);
   }
   check('rain light / heavy / storm and wind gust all play audible un-clipped one-shots (peak 0.3–0.985, RMS ≥ 0.03) with wide stereo (corr < 0.8)',
@@ -160,7 +187,7 @@ try {
 
   // ── D. Stacked storm (sound-test STORM) stays inside the limiter ───────────────────────────
   await sleep(2200);
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.play('rainStorm'); a.play('windGust'); a.play('thunderNear'); })()`);
+  await b.eval(`(() => { for (const c of ['rainStorm', 'windGust', 'thunderNear']) window.__qaPlay(c); })()`);
   const stack = await runMeasure(1500, 20);
   check('sound-test storm stack (rainStorm + windGust + thunderNear together): bus limiter holds (peak ≤ 0.985) while the stack stays loud (peak ≥ 0.4)',
     stack.pk <= 0.985 && stack.pk >= 0.4, JSON.stringify(fmt(stack)));
@@ -168,7 +195,9 @@ try {
   // ── E. Event cue sequence (STORM_START) is unchanged ───────────────────────────────────────
   const seq = await b.eval(`(() => {
     const d = window.OUTPOST_DEBUG; const a = d.audio(); const before = a.history.length;
-    d.events([{ type: 'alert', alert: { event_key: 'STORM_START:7', severity: 'warn', titleKey: 'alert.storm_start', titleParams: { day: 2 } } }]);
+    window.__qaCue = 1;
+    try { d.events([{ type: 'alert', alert: { event_key: 'STORM_START:7', severity: 'warn', titleKey: 'alert.storm_start', titleParams: { day: 2 } } }]); }
+    finally { window.__qaCue = 0; }
     return a.history.slice(before).map((h) => h.name);
   })()`);
   check('STORM_START still plays rainStorm + thunderNear in order (cue API unchanged)',

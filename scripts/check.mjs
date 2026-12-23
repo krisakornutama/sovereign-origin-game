@@ -1489,6 +1489,46 @@ console.log(`\n[42] S20 — clip scrubber + outpost side events`);
   ok(!/outpostEvents|outpostSchedule|outpostChoose/.test(read('scripts/balance-sim.mjs')) && !/outpostEvents|outpostSchedule|outpostChoose/.test(read('scripts/balance-s16.mjs')), 'S20 leaves the canonical sim and S16 probe untouched (timeout is neutral)');
 }
 
+console.log(`\n[43] Recorded sound samples — real thunder / rain / wind / sirens (CC0 / public domain)`);
+{
+  const as43 = read('src/audioSamples.js');
+  const as43c = as43.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const au43 = read('src/audio.js');
+  const sw43 = read('sw.js');
+  const cred43 = read('assets/audio/CREDITS.md');
+  const pkg43 = JSON.parse(read('package.json'));
+  const qa43 = existsSync(join(ROOT, 'scripts/qa/run-sounds.mjs')) ? read('scripts/qa/run-sounds.mjs') : '';
+  const s18c43 = read('scripts/qa/run-s18c.mjs');
+  const s15j43 = read('scripts/qa/run-s15j.mjs');
+  const keys43 = [...new Set([...as43.matchAll(/\.\/assets\/audio\/([a-z-]+)\.ogg/g)].map((m) => m[1]))].sort();
+  const need43 = ['freezer-siren', 'intrusion-siren', 'rain-bed', 'rain-heavy', 'rain-light', 'rain-storm', 'siren', 'thunder-distant', 'thunder-near', 'thunder-roll', 'wind-bed', 'wind-gust'];
+  ok(/export const SAMPLE_URLS = \{/.test(as43) && /export const SAMPLE_KEYS = Object\.keys\(SAMPLE_URLS\);/.test(as43) && /export async function decodeSample\(ctx, url, fetchImpl\)/.test(as43) && /export function isSampleKey\(key\)/.test(as43), 'audioSamples.js: SAMPLE_URLS manifest + SAMPLE_KEYS + fail-soft decodeSample + isSampleKey exports');
+  ok(!/window\.|document\.|AudioContext|new AudioContext|localStorage/.test(as43c), 'audioSamples.js is Node-safe: no top-level window / document / AudioContext / localStorage');
+  ok(JSON.stringify(keys43) === JSON.stringify(need43), `audioSamples manifest maps the 12 recorded cues to assets/audio/*.ogg${JSON.stringify(keys43) === JSON.stringify(need43) ? '' : ` (got ${keys43.join(', ')})`}`);
+  const badOgg43 = [];
+  let audioBytes43 = 0;
+  for (const key of need43) {
+    const p = join(ROOT, 'assets', 'audio', `${key}.ogg`);
+    if (!existsSync(p)) { badOgg43.push(`${key}:missing`); continue; }
+    const sz = statSync(p).size;
+    audioBytes43 += sz;
+    const buf = readFileSync(p);
+    const head = buf.subarray(0, 4).toString('latin1');
+    if (sz < 8000 || sz > 400000 || head !== 'OggS' || !buf.includes(Buffer.from('vorbis'))) badOgg43.push(`${key}:invalid(${sz})`);
+  }
+  ok(badOgg43.length === 0 && audioBytes43 < 1200000, `all 12 recorded Ogg Vorbis files exist in assets/audio/ and stay compact (${Math.round(audioBytes43 / 1024)} KB total)${badOgg43.length ? ` — ${badOgg43.join(', ')}` : ''}`);
+  ok(/\| File in `assets\/audio\/` \| Sound \| Source recording \| Author \| Licence \| Source URL \|/.test(cred43) && /CC0 1\.0/.test(cred43) && /Public domain/.test(cred43) && need43.every((k) => cred43.includes(`\`${k}.ogg\``)) && /Ylmir/.test(cred43) && /IgnasD/.test(cred43) && /SketchMan3/.test(cred43) && /Heggyhomolit/.test(cred43), 'assets/audio/CREDITS.md lists every sample with source recording, author, permissive licence and URL');
+  ok(/import \{ SAMPLE_URLS, decodeSample \} from '\.\/audioSamples\.js';/.test(au43) && /_preloadSamples\(\) \{/.test(au43) && /_loadSample\(key\) \{/.test(au43) && /_playSample\(key, gain = 0\.5, \{ send = 0\.2, pan = 0, rate = 1, when = 0 \} = \{\}\)/.test(au43) && /_enableSampleBed\(key, bed\) \{/.test(au43) && /this\.samples\[key\] = buf;/.test(au43) && /this\._loadSample\(key\);\s*return false;/.test(au43), 'audio.js: imports the sample manifest, preloads/decodes once, plays recorded samples, switches live beds and returns false on miss');
+  ok(/const cfg = k === 'near' \? \{ gain: 0\.66, send: 0\.36 \}[\s\S]{0,420}if \(this\._playSample\(`thunder-\$\{k\}`, cfg\.gain, \{ send: cfg\.send \}\)\) return;[\s\S]{0,140}renderThunder\(k, \{ seed:/.test(au43) && /if \(this\._playSample\(`rain-\$\{k\}`, cfg\.gain, \{ send: cfg\.send \}\)\) return;[\s\S]{0,140}renderRainOneShot\(k, \{ seed:/.test(au43) && /const gustGain = 0\.64 \* Math\.max\(0, Number\(vol\) \|\| 0\);\s*if \(this\._playSample\('wind-gust', gustGain, \{ send: 0\.22 \}\)\) return;[\s\S]{0,150}renderWindGust\(\{ seed:/.test(au43), 'thunder / rain / wind-gust play recorded samples first and keep the synthesised renderers as fallback');
+  ok(/if \(this\._playSample\('siren', 0\.35, \{ send: 0\.2 \}\)\) return;[\s\S]{0,420}this\._playBuffer\(buf, 0, 0\.19, \{ send: 0\.2 \}\);/.test(au43) && /if \(this\._playSample\('intrusion-siren', 0\.18, \{ send: 0\.25 \}\)\) return;[\s\S]{0,420}this\._playBuffer\(buf, 0, 0\.1, \{ send: 0\.25 \}\);/.test(au43) && /if \(this\._playSample\('freezer-siren', 0\.12, \{ send: 0\.24 \}\)\) return;[\s\S]{0,420}this\._playBuffer\(buf, 0, 0\.078, \{ send: 0\.24 \}\);/.test(au43), 'all three sirens play the real Whelen recordings first and keep the _sirenBuffer fallback');
+  ok(/this\._enableSampleBed\('rain-bed', this\.rainBed\);/.test(au43) && /this\._enableSampleBed\('wind-bed', this\.windBed\);/.test(au43) && /if \(key === 'rain-bed' && this\.rainBed\) this\._enableSampleBed\('rain-bed', this\.rainBed\);/.test(au43) && /if \(key === 'wind-bed' && this\.windBed\) this\._enableSampleBed\('wind-bed', this\.windBed\);/.test(au43), 'recorded rain/wind beds replace the synth loops on start and when the sample finishes decoding');
+  ok(sw43.includes("'./src/audioSamples.js'") && need43.every((k) => sw43.includes(`'./assets/audio/${k}.ogg'`)), 'sw.js PRECACHE lists audioSamples.js and all 12 recorded Ogg files');
+  ok(pkg43.scripts['qa:sounds'] === 'node scripts/qa/run-sounds.mjs' && existsSync(join(ROOT, 'tests/audioSamples.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-sounds.mjs')), 'package.json + tests/audioSamples.test.mjs + QA script for recorded sounds exist');
+  ok(/all 12 recorded samples decode/.test(qa43) && /recorded rain\/wind beds are looping/.test(qa43) && /every recorded cue plays its sample/.test(qa43) && /thunderRoll and siren are audible on the real bus/.test(qa43) && /mute silences the recorded beds/.test(qa43) && /missing samples fall back to the synth renderers/.test(qa43) && /profile-sounds/.test(qa43) && /incident=0/.test(qa43), 'qa:sounds covers decode/durations, bed swap, every cue, real bus level, mute, synth fallback and console errors');
+  ok(/usedSample: await b\.eval/.test(s18c43) && /thunder cues play the recorded clips \(near \/ roll \/ distant\)/.test(s18c43) && /rec\.loaded === 12/.test(s18c43), 'qa:s18c now asserts the recorded thunder clips and bed swap on the real bus (replaces synth-only pan-travel check)');
+  ok(/siren\.peak >= 0\.58 && siren\.peak <= 0\.84 && intr\.peak >= 0\.40 && intr\.peak <= 0\.60 && frz\.peak >= 0\.30 && frz\.peak <= 0\.47/.test(s15j43), 'qa:s15j keeps the signed-off siren loudness bands unchanged');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

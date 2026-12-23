@@ -41,6 +41,16 @@ try {
     window.__j = { an, anL, anR, buf: new Float32Array(4096), bl: new Float32Array(4096), br: new Float32Array(4096) };
     a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 });
     a._syncPiano();
+    // Isolate measurements from the app's own ambient cues (auto wind-gust / thunder): the main
+    // loop can fire them while a cue is measured. Only this QA's __qaPlay() may start weather or
+    // intrusion cues; UI clicks and alert cues keep going through the normal play() path.
+    const rawPlay = a.play.bind(a);
+    window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
+    a.play = (name) => {
+      if (window.__qaCue) return rawPlay(name);
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      return rawPlay(name);
+    };
   })()`);
   await sleep(6500); // let any auto piano note + hall tail decay
   const read = () => b.eval(`(() => {
@@ -50,7 +60,7 @@ try {
     return { peak: m.peak, rms: m.rms, l: l.rms, r: r.rms };
   })()`);
   async function measureCue(name, floor = 0.08) {
-    await b.eval(`window.OUTPOST_DEBUG.audio().play(${JSON.stringify(name)})`);
+    await b.eval(`window.__qaPlay(${JSON.stringify(name)})`);
     let peak = 0, rms = 0, l = 0, r = 0;
     const start = Date.now();
     let lastLoud = start;
@@ -61,7 +71,9 @@ try {
       if (v.l > l) l = v.l;
       if (v.r > r) r = v.r;
       if (v.peak > floor * 0.5) lastLoud = Date.now();
-      if (Date.now() - start > 1500 && Date.now() - lastLoud > 480) break;
+      // Hold longer before calling a cue finished: the recorded siren samples run ~2.7–2.9 s, and a
+      // short CDP poll stall must not end a cue early so the next one overlaps it.
+      if (Date.now() - start > 1700 && Date.now() - lastLoud > 1100) break;
       await sleep(16);
     }
     await sleep(500);
@@ -114,7 +126,7 @@ try {
 
   // ── D. all five alert voices stacked: limiter holds ───────────────────────────────────────
   await sleep(900);
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); for (const c of ['warn','critical','siren','intrusionSiren','freezerSiren']) a.play(c); })()`);
+  await b.eval(`(() => { for (const c of ['warn','critical','siren','intrusionSiren','freezerSiren']) window.__qaPlay(c); })()`);
   let stackPeak = 0;
   for (let i = 0; i < 100; i++) { const v = await read(); if (v.peak > stackPeak) stackPeak = v.peak; await sleep(18); }
   check('all five alert/siren voices stacked at once: limiter holds (peak ≤ 0.985) and the stack is still loud (≥ 0.5)',

@@ -32,6 +32,14 @@ try {
     (a.bus || a.master).connect(an);
     window.__an = an;
     window.__s15gBuf = new Float32Array(an.fftSize);
+    // Keep the app's own ambient weather cues (auto wind-gust / thunder) out of cue measurements.
+    const rawPlay = a.play.bind(a);
+    window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
+    a.play = (name) => {
+      if (window.__qaCue) return rawPlay(name);
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      return rawPlay(name);
+    };
   })()`);
   const readPeak = () => b.eval(`(() => {
     const an = window.__an, buf = window.__s15gBuf;
@@ -54,7 +62,7 @@ try {
   let floors = {};
   async function measureCue(name) {
     const floor = floors[name] || 0.1;
-    await b.eval(`window.OUTPOST_DEBUG.audio().play(${JSON.stringify(name)})`);
+    await b.eval(`window.__qaPlay(${JSON.stringify(name)})`);
     let peak = 0, rms = 0;
     const start = Date.now();
     let lastLoud = start;

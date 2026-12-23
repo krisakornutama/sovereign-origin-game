@@ -1806,6 +1806,79 @@ export class AudioEngine {
     this._noise({ dur: 0.9, gain: 0.02, freq: 4200, q: 1.0, type: 'bandpass', when: 0.1, attack: 0.3, send: 0.5 });
   }
 
+  /** S22 decision cue (thermal_spike): rising heat ping — two high glassy pings + shimmer noise. */
+  _heatPing() {
+    this._tone({ freq: 1320, dur: 0.22, type: 'sine', gain: 0.075, attack: 0.004, send: 0.3, pan: -0.1 });
+    this._tone({ freq: 1760, dur: 0.3, type: 'sine', gain: 0.065, when: 0.11, attack: 0.004, send: 0.34, pan: 0.12 });
+    this._tone({ freq: 660, dur: 0.34, type: 'triangle', gain: 0.03, slideTo: 990, attack: 0.05, send: 0.2 });
+    this._noise({ dur: 0.42, gain: 0.018, freq: 5200, q: 1.4, type: 'bandpass', attack: 0.12, hold: 0.16, send: 0.24 });
+  }
+
+  /** S22 decision cue (sensor_drift): three dry calibration beeps from a field probe. */
+  _sensorBeep() {
+    for (let i = 0; i < 3; i++) {
+      const w = i * 0.115;
+      const pan = i % 2 ? 0.14 : -0.14;
+      this._tone({ freq: i === 2 ? 1480 : 1240, dur: 0.06, type: 'triangle', gain: 0.07, when: w, attack: 0.002, hold: 0.02, send: 0.16, pan });
+      this._tone({ freq: i === 2 ? 2960 : 2480, dur: 0.04, type: 'sine', gain: 0.02, when: w, attack: 0.002, send: 0.14, pan: -pan });
+    }
+    this._noise({ dur: 0.08, gain: 0.016, freq: 3400, q: 3.0, type: 'bandpass', when: 0.26, attack: 0.002, send: 0.12 });
+  }
+
+  /** S22 decision cue (service_crash): power-down slide + data burst cutting out. */
+  _serverDown() {
+    this._tone({ freq: 520, dur: 0.46, type: 'sawtooth', gain: 0.045, slideTo: 92, attack: 0.004, send: 0.18, pan: -0.08 });
+    this._tone({ freq: 260, dur: 0.5, type: 'triangle', gain: 0.06, slideTo: 58, attack: 0.006, when: 0.02, send: 0.16, pan: 0.1 });
+    this._noise({ dur: 0.16, gain: 0.05, freq: 1900, q: 1.2, type: 'bandpass', attack: 0.002, send: 0.14 });
+    this._noise({ dur: 0.2, gain: 0.022, freq: 420, q: 0.8, type: 'lowpass', when: 0.34, attack: 0.01, send: 0.12 });
+  }
+
+  /** S22 decision cue (blight_outbreak): wobbly low alert chime with a dry spore hiss. */
+  _blightAlert() {
+    this._bell(392, { gain: 0.07, dur: 1.1, send: 0.24, pan: -0.12 });
+    this._bell(369.99, { when: 0.16, gain: 0.06, dur: 1.3, send: 0.26, pan: 0.12 });
+    this._tone({ freq: 196, dur: 0.42, type: 'triangle', gain: 0.05, attack: 0.02, send: 0.16, detune: 14, when: 0.03 });
+    this._noise({ dur: 0.46, gain: 0.016, freq: 2600, q: 0.9, type: 'bandpass', attack: 0.1, hold: 0.14, send: 0.2 });
+  }
+
+  /** S22 decision cue (gate_dog): two short low barks from beyond the gate. */
+  _dogBark() {
+    for (let i = 0; i < 2; i++) {
+      const w = i * 0.19 + (i ? 0.02 : 0);
+      this._tone({ freq: 150, dur: 0.1, type: 'sawtooth', gain: 0.075, slideTo: 96, when: w, attack: 0.006, hold: 0.02, send: 0.2, pan: i ? 0.16 : -0.1 });
+      this._tone({ freq: 300, dur: 0.08, type: 'triangle', gain: 0.04, slideTo: 180, when: w, attack: 0.004, send: 0.16 });
+      this._noise({ dur: 0.07, gain: 0.045, freq: 760, q: 1.4, type: 'bandpass', when: w, attack: 0.003, send: 0.14 });
+    }
+    this._noise({ dur: 0.3, gain: 0.012, freq: 320, q: 0.7, type: 'lowpass', when: 0.34, attack: 0.05, send: 0.1 });
+  }
+
+  /** S22 decision cue (parcel_drop): a box set down on the ground — soft thud + tape rustle. */
+  _parcelThud() {
+    this._tone({ freq: 98, dur: 0.2, type: 'sine', gain: 0.12, slideTo: 48, attack: 0.004, send: 0.12 });
+    this._tone({ freq: 180, dur: 0.12, type: 'triangle', gain: 0.045, slideTo: 90, when: 0.004, attack: 0.003, send: 0.1 });
+    this._noise({ dur: 0.09, gain: 0.04, freq: 220, q: 0.8, type: 'lowpass', attack: 0.002, send: 0.1 });
+    this._noise({ dur: 0.16, gain: 0.02, freq: 3000, q: 1.2, type: 'bandpass', when: 0.12, attack: 0.02, send: 0.12 });
+  }
+
+  /** S22 decision cue (inverter_fan): dry bearing rattle over a low fan hum. */
+  _fanRattle() {
+    for (let i = 0; i < 9; i++) {
+      const w = 0.03 + i * 0.052 + (i % 3) * 0.006;
+      this._noise({ dur: 0.022, gain: 0.04 + (i % 2) * 0.012, freq: 2100 + (i % 3) * 520, q: 2.8, type: 'bandpass', when: w, attack: 0.001, send: 0.1, pan: i % 2 ? 0.1 : -0.1 });
+    }
+    this._tone({ freq: 112, dur: 0.56, type: 'triangle', gain: 0.04, attack: 0.06, send: 0.1, detune: 10 });
+    this._noise({ dur: 0.5, gain: 0.016, freq: 640, q: 0.7, type: 'bandpass', attack: 0.12, hold: 0.2, send: 0.1 });
+  }
+
+  /** S22 decision cue (radio_call): squelch burst, static sweep and a broken two-tone carrier. */
+  _radioStatic() {
+    this._noise({ dur: 0.1, gain: 0.06, freq: 2400, q: 1.2, type: 'bandpass', attack: 0.002, send: 0.14 });
+    this._noise({ dur: 0.42, gain: 0.045, freq: 1400, q: 0.9, type: 'bandpass', sweepTo: 3400, when: 0.1, attack: 0.02, hold: 0.22, send: 0.16, pan: 0.08 });
+    this._tone({ freq: 780, dur: 0.16, type: 'triangle', gain: 0.04, when: 0.16, attack: 0.004, send: 0.16, pan: -0.12 });
+    this._tone({ freq: 620, dur: 0.14, type: 'triangle', gain: 0.035, when: 0.31, attack: 0.004, slideTo: 500, send: 0.16, pan: -0.12 });
+    this._noise({ dur: 0.08, gain: 0.045, freq: 1900, q: 1.4, type: 'bandpass', when: 0.58, attack: 0.002, send: 0.12 });
+  }
+
   /** S16b: wooden knocks on the front door — four humanised raps on a hollow panel. */
   _knock() {
     const ctx = this.ctx;
@@ -2118,6 +2191,30 @@ export class AudioEngine {
           break;
         case 'gateLatch':
           this._gateLatch();
+          break;
+        case 'heatPing':
+          this._heatPing();
+          break;
+        case 'sensorBeep':
+          this._sensorBeep();
+          break;
+        case 'serverDown':
+          this._serverDown();
+          break;
+        case 'blightAlert':
+          this._blightAlert();
+          break;
+        case 'dogBark':
+          this._dogBark();
+          break;
+        case 'parcelThud':
+          this._parcelThud();
+          break;
+        case 'fanRattle':
+          this._fanRattle();
+          break;
+        case 'radioStatic':
+          this._radioStatic();
           break;
         case 'ambienceDay':
           this.setAmbience('day');

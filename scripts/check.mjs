@@ -1529,6 +1529,44 @@ console.log(`\n[43] Recorded sound samples — real thunder / rain / wind / sire
   ok(/siren\.peak >= 0\.58 && siren\.peak <= 0\.84 && intr\.peak >= 0\.40 && intr\.peak <= 0\.60 && frz\.peak >= 0\.30 && frz\.peak <= 0\.47/.test(s15j43), 'qa:s15j keeps the signed-off siren loudness bands unchanged');
 }
 
+console.log(`\n[44] DECISION MATRIX popup — current situation + response options (S22)`);
+{
+  const dm44 = read('src/decisionMatrix.js');
+  const dm44c = dm44.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const art44 = read('src/ui/situationArt.js');
+  const pop44 = read('src/ui/decisionPopup.js');
+  const pop44c = pop44.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const m44 = read('src/main.js');
+  const i44 = read('src/i18n.js');
+  const c44 = read('styles/components.css');
+  const au44 = read('src/audio.js');
+  const sw44 = read('sw.js');
+  const pkg44 = JSON.parse(read('package.json'));
+  const q44 = read('scripts/qa/run-s22.mjs');
+  ok(/export function pendingDecision\(state\)/.test(dm44) && /export const DECISION_CUES = Object\.freeze\(\{/.test(dm44) && /export const DECISION_ART_KEYS = Object\.freeze\(\{/.test(dm44) && /export const DECISION_AUTO_STEPS = \['decide', 'locate', 'isolate', 'patch', 'test'\]/.test(dm44) && /export function decisionArtKey\(/.test(dm44) && /export function decisionCue\(/.test(dm44), 'decisionMatrix.js: pure pendingDecision resolver + cue/art maps + decisionArtKey/decisionCue exports');
+  ok(!/document\.|window\.|Math\.random|Date\.now|performance\.now|setTimeout|localStorage|AudioContext/.test(dm44c), 'decisionMatrix.js is pure / Node-safe: no DOM, clock, random, timer or storage');
+  ok(/kind: 'crisis'/.test(dm44) && /kind: 'home'/.test(dm44) && /kind: 'visitor'/.test(dm44) && /kind: 'outpost'/.test(dm44) && /h\.kind === 'leak' && DECISION_AUTO_STEPS\.includes\(h\.step\)/.test(dm44) && /crisis > home leak|Priority: crisis > home leak/.test(dm44) && /ev\.kind === 'knock'/.test(dm44) === false && /choiceAvailability\(state, crisis, ch\.id\)/.test(dm44) && /homeChoices\(state\)/.test(dm44) && /outpostChoices\(state\)/.test(dm44) && /visitorChoices\(state\)/.test(dm44), 'decisionMatrix.js: priority crisis > home leak (actionable steps only) > visitor > outpost, reads real availability, leaves knock to its own popup');
+  const cueKeys44 = [...dm44.matchAll(/'(crisis|home|outpost|visitor):[a-z_]+': '(?!decision\.art)/g)];
+  ok(cueKeys44.length === 15 && /visitor:visitor': 'visitorArrive'/.test(dm44) && /home:leak': 'drip'/.test(dm44), 'decisionMatrix.js: 15 situation cues mapped to existing/new synth cues');
+  ok(/export function drawSituation\(ctx, situation, state, ms, labels\)/.test(art44) && /export const SITUATION_ART_KEYS = Object\.keys\(SCENES\)/.test(art44) && ['storm_outage', 'perimeter_breach', 'thermal_spike', 'sensor_drift', 'service_crash', 'supply_freeze', 'blight_outbreak', 'battery_thermal', 'leak', 'gate_dog', 'parcel_drop', 'greenhouse_tarp', 'inverter_fan', 'radio_call', 'visitor'].every((k) => new RegExp(`  ${k}: scene[A-Z]`).test(art44)), 'situationArt.js: 15 painted Canvas 2D scenes keyed by situation');
+  ok(!/<img|new Image|\.png|\.jpg|\.jpeg|<audio|new Audio|https?:\/\//.test(art44 + pop44) && /if \(typeof fn !== 'function'\)/.test(art44) && /ms > 0 \? ms : 0/.test(art44), 'situationArt.js + decisionPopup.js: procedural Canvas only (no raster / external media), static frame when ms = 0');
+  ok(/export function createDecisionPopup\(modalRoot\)/.test(pop44) && /role="dialog" aria-modal="true"/.test(pop44) && /drawSituation\(ctx, dec\.artKey, state, ms, labels\)/.test(pop44) && /data-action="decision-later"/.test(pop44) && /data-action="\$\{esc\(ch\.action\)\}"/.test(pop44) && /has-decision-modal/.test(pop44) && /e\.key !== 'Tab'/.test(pop44) && /isReduced\(state\)/.test(pop44) && /decisionArtKey\(dec\.situation\)/.test(pop44) && !/crisis-choice|home-choice|outpost-choice|visitor-choice/.test(pop44c), 'decisionPopup.js: single-layer popup, Canvas scene, real resolver choices via data-action, decision-later, focus trap, reduce-motion static frame');
+  ok(/import \{ createDecisionPopup \} from '\.\/ui\/decisionPopup\.js';/.test(m44) && /import \{ pendingDecision \} from '\.\/decisionMatrix\.js';/.test(m44) && /const decisionPopup = createDecisionPopup\(/.test(m44) && /function canAutoOpenDecision\(\)/.test(m44) && /function openDecisionNow\(\)/.test(m44) && /function closeDecisionIfOpen\(\)/.test(m44) && /decisionPopup\.open\(state, dec\)/.test(m44) && /audio\.play\(dec\.cue\)/.test(m44) && /dismissedDecisionKey/.test(m44) && /modalKind = 'decision';/.test(m44) && /else if \(modalKind === 'decision'\)/.test(m44) && /case 'decision-later':/.test(m44) && /canAutoOpenDecision\(\)\) openDecisionNow\(\)/.test(m44), 'main.js: auto-open resolver wiring, modalKind decision, decide-later remembers the dismissed key, cue playback, closeModal branch');
+  ok(m44.indexOf('const decNow = pendingDecision(state);') > 0 && m44.indexOf('const decNow = pendingDecision(state);') < m44.indexOf('// S17e: flush a deferred AI report auto-open'), 'main.js: DECISION MATRIX flush runs before the deferred AI report auto-open (single layer, no stacking)');
+  ok((m44.match(/closeDecisionIfOpen\(\);/g) || []).length >= 4, 'main.js: every real choice handler (crisis/home/outpost/visitor) closes the decision popup through closeDecisionIfOpen');
+  const need44 = ['decision.kicker', 'decision.later', 'decision.canvas.feed', 'decision.canvas.clock',
+    'decision.art.storm_outage', 'decision.art.perimeter_breach', 'decision.art.thermal_spike', 'decision.art.sensor_drift', 'decision.art.service_crash', 'decision.art.supply_freeze', 'decision.art.blight_outbreak', 'decision.art.battery_thermal', 'decision.art.leak', 'decision.art.gate_dog', 'decision.art.parcel_drop', 'decision.art.greenhouse_tarp', 'decision.art.inverter_fan', 'decision.art.radio_call', 'decision.art.visitor'];
+  const missing44 = need44.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i44));
+  ok(missing44.length === 0, `i18n: decision popup shell + 15 situation captions have TH + EN${missing44.length ? ` (missing: ${missing44.join(', ')})` : ''}`);
+  ok(/\.modal\.decision-modal \{/.test(c44) && /\.decision-canvas \{/.test(c44) && /\.decision-choices \{/.test(c44) && /\.decision-choice \{/.test(c44) && /\.decision-choice-s \{/.test(c44) && /\.decision-choice-why \{/.test(c44) && /\.decision-choice\.is-disabled/.test(c44) && /body\.has-decision-modal \{/.test(c44) && /@keyframes decision-pulse/.test(c44) && /prefers-reduced-motion: reduce/.test(c44), 'components.css: decision card, Canvas wrap/scanlines, choices grid, disabled reason style, body lock, reduce-motion');
+  const newCues44 = ['heatPing', 'sensorBeep', 'serverDown', 'blightAlert', 'dogBark', 'parcelThud', 'fanRattle', 'radioStatic'];
+  ok(newCues44.every((n) => new RegExp(`  _${n}\\(\\) \\{`).test(au44) && au44.includes(`case '${n}':`) && au44.includes(`this._${n}();`)) && /export const MOODED_SFX = \['click', 'relay', 'info', 'warn', 'jobDone', 'levelup', 'backup', 'backupArpeggio', 'fanfare'\];/.test(au44), 'audio.js: 8 new synthesised situation cues wired into play(); MOODED_SFX list untouched');
+  ok(sw44.includes("'./src/decisionMatrix.js'") && sw44.includes("'./src/ui/decisionPopup.js'") && sw44.includes("'./src/ui/situationArt.js'") && /DECISION MATRIX popup/.test(read('AGENTS.md')), 'sw.js PRECACHE lists all three new modules; AGENTS.md documents the DECISION MATRIX popup exception');
+  ok(pkg44.scripts['qa:s22'] === 'node scripts/qa/run-s22.mjs' && existsSync(join(ROOT, 'tests/s22.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s22.mjs')), 'package.json qa:s22 + tests/s22.test.mjs + scripts/qa/run-s22.mjs exist');
+  ok(/getImageData/.test(q44) && /decision-later/.test(q44) && /crisis-choice/.test(q44) && /home-choice/.test(q44) && /visitor-choice/.test(q44) && /outpost-choice/.test(q44) && /reduceMotion/.test(q44) && /decision\.kicker/.test(q44) && /1280, 800/.test(q44) && /1920, 1080/.test(q44) && /appErrors/.test(q44) && /profile-s22/.test(q44), 'qa:s22 drives crisis / disabled choice / decide-later fallback / leak steps / visitor / outpost through the real loop, checks canvas pixels, EN + reduce motion, 1280/1440/1920 and errors');
+  ok(!/decisionMatrix|pendingDecision|decisionPopup|decision-modal/.test(read('scripts/balance-sim.mjs')) && !/decisionMatrix|pendingDecision|decisionPopup|decision-modal/.test(read('scripts/balance-s16.mjs')), 'S22 leaves the canonical sim and S16 probe untouched (UI/flow only)');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

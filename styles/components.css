@@ -1380,6 +1380,57 @@ body.has-knock-modal { overflow: hidden; }
   .knock-canvas { height: auto; aspect-ratio: 640 / 228; }
 }
 
+/* ── S22: DECISION MATRIX popup (single layer, pauses time) ──
+   Auto-opens in #modal-root for a pending crisis / home-leak step / visitor / outpost event:
+   header + timer, painted Canvas 2D situation scene, plain-language description, the real
+   choices (crisis-choice / home-choice / outpost-choice / visitor-choice) and decide-later.
+   Fits 700px wide and stays inside 1280×800 / 1440×900 / 1920×1080 without page scroll. */
+.modal.decision-modal { width: min(700px, 94vw); max-height: min(760px, calc(100vh - 44px)); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-top: 2px solid var(--amber); }
+.modal.decision-modal:focus { outline: none; }
+.modal.decision-modal.is-critical { border-top-color: var(--crimson); }
+.modal.decision-modal.is-info { border-top-color: var(--cyan); }
+.decision-head { flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.decision-head-main { min-width: 0; }
+.decision-kicker { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--amber-2); }
+.decision-modal.is-critical .decision-kicker { color: var(--crimson-2); }
+.decision-modal.is-info .decision-kicker { color: var(--cyan-2); }
+.decision-kicker-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; animation: decision-pulse 1.6s ease-in-out infinite; }
+@keyframes decision-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.decision-title { margin-top: 3px; display: flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.decision-title-ico { display: inline-flex; flex: 0 0 auto; }
+.decision-title-ico svg { width: 19px; height: 19px; color: var(--amber-2); }
+.decision-modal.is-critical .decision-title-ico svg { color: var(--crimson-2); }
+.decision-modal.is-info .decision-title-ico svg { color: var(--cyan-2); }
+.decision-clock { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.12); color: var(--amber-2); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.decision-modal.is-critical .decision-clock { border-color: rgba(255, 77, 109, 0.5); background: rgba(255, 77, 109, 0.12); color: var(--crimson-2); }
+.decision-clock svg { width: 13px; height: 13px; }
+.decision-canvas-wrap { position: relative; flex: 0 0 auto; border: 1px solid var(--line-soft); background: #050b18; overflow: hidden; box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45); }
+.decision-canvas-wrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px); }
+.decision-canvas { display: block; width: 100%; height: 236px; }
+.decision-desc { flex: 0 0 auto; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+.decision-choices { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); gap: 8px; }
+.decision-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 78px; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 0; background: linear-gradient(180deg, rgba(14, 28, 54, 0.92), rgba(8, 17, 36, 0.96)); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--m-fast) var(--ease-out), background var(--m-fast) var(--ease-out), box-shadow var(--m-fast) var(--ease-out); }
+.decision-choice:hover, .decision-choice:focus-visible { outline: none; border-color: var(--amber); color: var(--amber-2); box-shadow: 0 0 0 1px currentColor inset, 0 0 14px rgba(255, 176, 32, 0.16); }
+.decision-choice.is-disabled, .decision-choice:disabled { opacity: 0.55; cursor: not-allowed; border-color: var(--line-soft); background: rgba(8, 17, 36, 0.7); color: var(--text-dim); box-shadow: none; }
+.decision-choice.is-disabled:hover, .decision-choice.is-disabled:focus-visible { border-color: var(--line-soft); color: var(--text-dim); box-shadow: none; }
+.decision-choice-head { display: flex; align-items: center; gap: 6px; width: 100%; }
+.decision-choice-ico { display: inline-flex; flex: 0 0 auto; }
+.decision-choice-ico svg { width: 15px; height: 15px; color: var(--amber-2); }
+.decision-choice.is-disabled .decision-choice-ico svg { color: var(--text-faint); }
+.decision-choice-t { font-size: 11.5px; font-weight: 700; line-height: 1.35; color: inherit; }
+.decision-choice-s { font-size: 10.5px; line-height: 1.44; color: var(--text-dim); }
+.decision-choice-why { color: var(--amber-2); }
+.decision-actions { flex: 0 0 auto; margin-top: 0; padding-top: 2px; }
+body.has-decision-modal { overflow: hidden; }
+@media (max-width: 640px) {
+  .decision-choices { grid-template-columns: 1fr; }
+  .decision-choice { min-height: 0; }
+  .decision-canvas { height: auto; aspect-ratio: 640 / 228; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision-kicker-dot { animation: none; }
+}
+
 /* ── S18b: CAM-01 AI VISION — desktop-notification entry + canvas interaction chrome.
    The analysis itself (bar, target box, dock) is painted in Canvas 2D; only the top-right
    toast, the transient flash line, the live-region and the focus highlight are DOM. */

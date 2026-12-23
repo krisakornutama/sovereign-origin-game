@@ -26,6 +26,8 @@ import { previewRule } from './rulePreview.js';
 import { queueAiJob, cancelAiJob, suggestionToRule, aiReportKey, isAiReportSeen, markAiReportSeen, AI_REPORT_CUES, AI_REPORT_JOBS } from './ai.js';
 import { createAiReport } from './ui/aiReport.js';
 import { createKnockDecision } from './ui/knockDecision.js';
+import { createDecisionPopup } from './ui/decisionPopup.js';
+import { pendingDecision } from './decisionMatrix.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
 import { homeChoose } from './homeEvents.js';
@@ -139,11 +141,13 @@ const SOUND_TESTS = {
 };
 let moodFxTimer = 0;
 let lastCamKey = '';
-let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | null — end/confirm cannot be dismissed without a choice
+let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | 'decision' | null — end/confirm cannot be dismissed without a choice
 // S17e: single-layer AI REPORT modal controller + deferred auto-open key (crisis / hidden tab only; never persisted)
 const aiReport = createAiReport(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 // S18a: single-layer KNOCK DECISION popup (pauses time while the player looks at the scene)
 const knockDecision = createKnockDecision(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+const decisionPopup = createDecisionPopup(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+let dismissedDecisionKey = null; // S22: signature of the situation the player closed with "decide later"
 let pendingAiReport = null;
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
@@ -243,6 +247,44 @@ function openKnockNow() {
   acc = 0;
   dirty = true;
   return true;
+}
+
+// ── S22: DECISION MATRIX popup (crisis / home leak / visitor / outpost) ───────
+/** Auto-open only when a decision is pending, the run is playing/visible, and no other layer is up. */
+function canAutoOpenDecision() {
+  return !!(
+    state &&
+    state.status === 'playing' &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    !(shell && shell.isModalOpen()) &&
+    !modalKind &&
+    !titleVisible() &&
+    !tutorialActive(state)
+  );
+}
+
+/** Open the DECISION MATRIX popup with the situation's sound cue; closing resumes at the same speed. */
+function openDecisionNow() {
+  const dec = state ? pendingDecision(state) : null;
+  if (!dec || !decisionPopup) return false;
+  if (!canAutoOpenDecision()) return false;
+  if (!decisionPopup.open(state, dec)) return false;
+  modalKind = 'decision';
+  acc = 0;
+  if (audio) audio.play(dec.cue);
+  dirty = true;
+  return true;
+}
+
+/** A real choice made inside the popup closes it; the loop re-opens the next actionable step. */
+function closeDecisionIfOpen() {
+  if (modalKind === 'decision' && decisionPopup && decisionPopup.isOpen()) {
+    decisionPopup.close();
+    modalKind = null;
+    dismissedDecisionKey = null;
+    dirty = true;
+  }
 }
 
 // ── persistence ────────────────────────────────────────────────────────────────
@@ -1473,6 +1515,8 @@ const actions = {
     if (fxTxt && shell) shell.toast(t('toast.crisis_effects', { effects: fxTxt }), 'info', 5200);
     dirty = true;
     saveNow();
+    // S22: a choice made inside the DECISION MATRIX popup closes it (time resumes at the same speed).
+    closeDecisionIfOpen();
   },
   // ── S15d: Base Directives (opt-in contracts) ─────────────────────────────────
   directiveAccept() {
@@ -1514,6 +1558,7 @@ const actions = {
       modalKind = null;
       dirty = true;
     }
+    closeDecisionIfOpen();
   },
   // ── S20: outpost side events (gate dog, parcel, tarp, inverter fan, radio call) ──
   outpostChoice(id) {
@@ -1530,6 +1575,7 @@ const actions = {
     if (res.done && fxTxt && shell) shell.toast(t('toast.home_effects', { effects: fxTxt }), res.tone === 'bad' ? 'warn' : 'info', 5600);
     dirty = true;
     saveNow();
+    closeDecisionIfOpen();
   },
   // ── S16c: visitors with intent (greet / turn away + arrival clip review) ──
   visitorChoice(id) {
@@ -1544,6 +1590,7 @@ const actions = {
     processEvents(res.events); // toast (alert) + visitorGift / visitorRob / gateLatch (visitor resolved)
     dirty = true;
     saveNow();
+    closeDecisionIfOpen();
   },
   visitorClip() {
     if (!state || state.status !== 'playing') return;
@@ -1835,6 +1882,16 @@ const actions = {
       audio.play('click');
       dirty = true;
       saveNow();
+    } else if (modalKind === 'decision') {
+      // S22: decide later — remember the dismissed situation so it does not pop straight back,
+      // while the WAR-ROOM card stays available; a new step / new situation has a new key.
+      const cur = state ? pendingDecision(state) : null;
+      dismissedDecisionKey = cur ? cur.key : null;
+      decisionPopup.close();
+      modalKind = null;
+      audio.play('click');
+      dirty = true;
+      saveNow();
     } else {
       shell.closeModal();
       modalKind = null;
@@ -1927,6 +1984,9 @@ function dispatchClick(action, el) {
       actions.closeModal();
       break;
     case 'knock-later':
+      actions.closeModal();
+      break;
+    case 'decision-later':
       actions.closeModal();
       break;
     case 'ai-report-goto':
@@ -2268,6 +2328,14 @@ function loop(now) {
     if (steps > 0) dirty = true;
   } else {
     acc = 0;
+  }
+
+  // S22: flush the DECISION MATRIX popup — auto-open a new pending situation, re-arm when the
+  // situation clears (or advances to a new step, which gets a new key).
+  if (state) {
+    const decNow = pendingDecision(state);
+    if (!decNow) dismissedDecisionKey = null;
+    else if (decNow.key !== dismissedDecisionKey && canAutoOpenDecision()) openDecisionNow();
   }
 
   // S17e: flush a deferred AI report auto-open (waits for crisis / hidden tab / another modal to clear).

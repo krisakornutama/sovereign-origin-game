@@ -47,6 +47,8 @@ const DICT = {
   'title.btn.settings': ['ตั้งค่า', 'SETTINGS'],
   'title.settings.lang': ['ภาษา', 'LANGUAGE'],
   'title.settings.audio': ['เสียง', 'AUDIO'],
+  'title.settings.soundOn': ['เสียง: เปิด', 'SOUND: ON'],
+  'title.settings.soundOff': ['เสียง: ปิด', 'SOUND: OFF'],
   'title.settings.motion': ['ลดการเคลื่อนไหว', 'REDUCE MOTION'],
   'title.esc': ['Esc — กลับเข้าสู่ระบบ', 'Esc — back to the system'],
   'title.setup.diff': ['ความยาก', 'DIFFICULTY'],
@@ -194,6 +196,7 @@ const DICT = {
   'toast.save_import_bad': ['ไฟล์เซฟไม่ถูกต้อง เกมไม่รองรับ หรือข้อมูลเสียหาย', 'Invalid save file, unsupported version or corrupted data'],
   'toast.audio_on': ['เปิดเสียงแล้ว — ทดสอบเสียงไซเรน ฟ้าผ่า พายุ และลมโหมได้ที่ LIFE & OPS › SYSTEM SETTINGS', 'Sound is on — test the siren, thunder, storm and wind in LIFE & OPS › SYSTEM SETTINGS'],
   'toast.audio_muted': ['เสียงปิดอยู่ — กดปุ่มลำโพงบนแถบด้านบนก่อนเพื่อฟังเสียง', 'Audio is muted — unmute from the top bar to hear sound'],
+  'toast.audio_blocked': ['เบราว์เซอร์ยังไม่เริ่มเสียง — แตะหน้าจออีกครั้ง หรือตรวจว่าแท็บ/เครื่องไม่ได้ปิดเสียงอยู่', 'Your browser has not started audio — tap the screen again, or check that the tab and device are not muted'],
   'toast.gamepad_connected': ['เชื่อมต่อเกมแพดแล้ว — A ยืนยัน · B ถอยกลับ · START พักเกม · LB/RB สลับแท็บ', 'Gamepad connected — A confirm · B back · START pause · LB/RB switch tabs'],
 
   // ── COMMAND ────────────────────────────────────────────────────

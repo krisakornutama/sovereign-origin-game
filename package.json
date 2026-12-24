@@ -62,7 +62,8 @@
     "qa:s20": "node scripts/qa/run-s20.mjs",
     "qa:notify": "node scripts/qa/run-notify-fx.mjs",
     "qa:s22": "node scripts/qa/run-s22.mjs",
-    "qa:s15f": "node scripts/qa/run-s15f.mjs"
+    "qa:s15f": "node scripts/qa/run-s15f.mjs",
+    "qa:unlock": "node scripts/qa/run-audio-unlock.mjs"
   },
   "engines": {
     "node": ">=20"

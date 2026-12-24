@@ -2,6 +2,28 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(audio): ปลดล็อกเสียงทุก gesture (มือถือ/Safari/WebView) + ป้ายสถานะเสียงจริง
+
+**คิวงานรอบนี้:** เจ้าของเล่นเกมจริงที่ GitHub Pages ของ repo นี้ (`sovereign-origin-game`) แล้วเปิดเสียงแต่ไม่ได้ยินเสียงเลยมาหลายรอบ — ตรวจแล้วเว็บ live ตรงกับ `origin/main` `c73ff69` และโค้ดเสียงสร้างคลื่นจริงใน headless Edge แต่พบช่องโหว่จริง: `src/main.js` ปลดล็อก AudioContext เฉพาะ `pointerdown`/`keydown` (iOS Safari ต้องการ `touchend`/`click`, WebView เก่าต้องการ `mousedown`) และ `unlock()` ตั้ง `unlocked=true` ทันทีแม้ `ctx.resume()` ยังไม่สำเร็จ ทำให้เกมคิดว่าเสียงเปิดแล้วแต่ AudioContext ยัง `suspended` ตลอด
+
+**ทำอะไร:**
+- `src/audio.js`: เพิ่ม `_resumeContext(ctx)` (รองรับ state `suspended` และ `interrupted` ของ iOS, กลืน promise rejection ได้) — `unlock()` เรียกตัวนี้; `play()` ลอง resume ซ้ำเมื่อ context ยัง suspended; `setMuted(false)` และ `setVolume(>0)` resume context ที่ค้างอยู่ (mute/volume 0 ไม่ปลุก context)
+- `src/main.js`: เปลี่ยน listener ปลดล็อกเป็น `pointerdown`, `mousedown`, `touchstart`, `touchend`, `click`, `keydown` (capture, passive สำหรับ pointer/touch/click) — ครอบทั้งเดสก์ท็อปและมือถือ; `visibilitychange` กลับมาแล้วลอง resume ถ้า context มีอยู่และไม่ running (ไม่สร้าง context ก่อน gesture); toast "เปิดเสียงแล้ว" แสดงเฉพาะเมื่อ `ctx.state === 'running'` จริง; ถ้ายังค้าง suspended เกิน 1.8 วิ แสดง toast ใหม่ `toast.audio_blocked` แทนการบอกว่าเสียงเปิดแล้ว; ปุ่มทดสอบเสียง (@test-sound) ก็เตือนถ้า context ยังไม่ running หลัง 500 ms
+- `src/ui/title.js` + `src/i18n.js`: ปุ่มเสียงในหน้า Title แสดง **สถานะ** ชัดเจนเป็น "เสียง: เปิด / เสียง: ปิด" (เดิมแสดงคำสั่ง "ปิดเสียง" ตอนเสียงเปิด อาจทำให้สับสนได้) + เพิ่มข้อความ TH/EN `title.settings.soundOn/Off` และ `toast.audio_blocked`
+- เทสต์/QA: `tests/audioUnlock.test.mjs` (5 tests: resume ซ้ำ/interrupted, play retry, unmute/volume, unlock ปลอดภัยใน Node, source guard listeners ครบ 6 event); `scripts/qa/run-audio-unlock.mjs` (`npm run qa:unlock`) — self-contained dev server + Edge CDP **ไม่ใช้ flag `--autoplay-policy=no-user-gesture-required`** (ใช้ `document-user-activation-required` ตามนโยบายจริง), ตรวจ context ถูกล็อกก่อน gesture, ปลดล็อกด้วย real mouse input ผ่าน CDP, วัด RMS/peak ที่ bus หลัง unlock, ตรวจ listener ครบ 6 event, suspend แล้ว resume ด้วย gesture จริง, ป้ายเสียงบน Title, console errors; ปรับ `scripts/qa/cdp.mjs` ให้รับ `autoplayPolicy` (default เดิมไม่กระทบ QA อื่น); `package.json` เพิ่ม `qa:unlock`
+
+**หลักฐาน (รันจริง 2026-12-24 บน worktree `origin/main` `c73ff69`):**
+- `npm test` → **425 tests, 425 pass, 0 fail** (baseline 420 + 5 ใหม่)
+- `npm run check` → **834/834 passed** (ALL CHECKS PASSED)
+- `npm run sim` → **PASS** เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6 · careless 2.5)
+- `npm run qa:unlock` → **8/8 passed**: ก่อน gesture `unlocked=false, hasCtx=false`; หลัง real mouse click `ctx=running, master=1.68`; cue `thunderNear` ที่ bus RMS `0.220` peak `0.604`; listener ครบ 6 event (calls=6); suspend → click → `ctx=running`; title label `เสียง: เปิด`; errors `[]`
+- regression `qa:s15f` → **20/20 passed** (hint toast / sound-test / mute / EN / 3 ขนาดจอ)
+- ตรวจเว็บ live `https://krisakornutama.github.io/sovereign-origin-game/` ก่อนแก้: ไฟล์ `src/audio.js`, `src/weatherAudio.js`, `src/main.js`, `sw.js`, `index.html` ตรงกับ `origin/main` `c73ff69` ทุกไฟล์; headless Edge วัดได้ ctx running + สัญญาณจริง + assets .ogg โหลด 200 ครบ (หลัง push ต้องรอ GitHub Pages deploy แล้วตรวจ hash live ซ้ำ)
+
+**ปัญหาที่พบ:** QA เดิมทุกตัวใน repo ใช้ `--autoplay-policy=no-user-gesture-required` จึงไม่เคยทดสอบนโยบาย autoplay จริงและไม่จับปัญหา gesture บนมือถือ; repo ไม่มีสคริปต์ build (vanilla static) และ agent ไม่มีลำโพง/มือถือจริงให้ฟัง — วัดด้วย AnalyserNode/สถานะ AudioContext; ไฟล์ dirty ของ agent อื่นใน checkout หลัก `E:/News/Game Soverign Origin/sovereign-origin-game` ไม่ได้แตะ (ทำงานใน worktree แยกแล้วลบ)
+
+**ต่อไป:** รอ GitHub Pages deploy แล้วยืนยันไฟล์ live ตรง commit ใหม่; ให้เจ้าของลองบนเครื่อง/เบราว์เซอร์เดิม (ถ้ายังเงียบ ให้ดูว่ามี toast "เบราว์เซอร์ยังไม่เริ่มเสียง" ขึ้นไหม และตรวจ mute ของแท็บ/ระบบ/โหมดเงียบของเครื่อง) — ถ้าเป็น Safari/iOS ยังต้องทดสอบจริงบนอุปกรณ์เพราะ headless Edge ไม่ใช่ WebKit
+
 ## 2026-12-24 — feat(s25): เอฟเฟ็กต์แจ้งเตือน cinematic (toast / modal / backdrop / Canvas / crisis banner)
 
 **คิวงานรอบนี้:** (คำขอเจ้าของ: “เวลาจะแจ้งเตือนอะไรเด้งขึ้น ก็ทำให้มีเอ็ฟเฟ็กบ้าง เช่นเกม resident evill ภาคปัจจุบันอะ ไม่ใช่ว่าแค่มีข้อความขึ้นมาแจ้งเตือนหรือบอกเท่านั้น ยังทำให้ให้สวยด้วย”) — ทำใน repo OUTPOST 90 (`sovereign-origin-game`) จาก worktree สะอาดที่ `origin/main` `8685c11`; งานก่อนหน้าที่แก้ผิด repo (`sovereign-game`) ไม่ได้ revert (รอเจ้าของสั่ง)

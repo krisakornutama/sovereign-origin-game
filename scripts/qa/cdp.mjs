@@ -17,7 +17,7 @@ const CHROME =
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ port = 9333, profile = 'profile' } = {}) {
+export async function launch({ port = 9333, profile = 'profile', autoplayPolicy = 'no-user-gesture-required' } = {}) {
   const dir = join(HERE, profile);
   if (existsSync(dir)) {
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore locked */ }
@@ -31,7 +31,7 @@ export async function launch({ port = 9333, profile = 'profile' } = {}) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-extensions',
-      '--autoplay-policy=no-user-gesture-required',
+      `--autoplay-policy=${autoplayPolicy}`,
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${dir}`,
       '--window-size=1440,900',

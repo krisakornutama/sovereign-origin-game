@@ -354,11 +354,22 @@ export class AudioEngine {
     this.lastSample = null;
   }
 
+  /** Resume a suspended or interrupted AudioContext (Safari/iOS needs a fresh gesture). */
+  _resumeContext(ctx = this.ctx) {
+    if (!ctx || (ctx.state !== 'suspended' && ctx.state !== 'interrupted')) return;
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* resume can be refused before the first user gesture */
+    }
+  }
+
   /** Create/resume the AudioContext. Safe to call from any user gesture. */
   unlock() {
     this.unlocked = true;
     const ctx = this._ctx();
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    this._resumeContext(ctx);
     // Apply the full profile mix (hum / weather beds / piano) instead of the legacy fixed
     // setAmbience levels: loading a save mid-storm never bumps the 44 Hz hum to 0.16 (3x the
     // profile value), which used to bury the rain bed until the next mix key change.
@@ -437,6 +448,7 @@ export class AudioEngine {
   setMuted(muted) {
     this.muted = !!muted;
     this._applyGain();
+    if (!this.muted) this._resumeContext();
     this._syncPiano();
     this._syncPianoBgm();
   }
@@ -446,6 +458,7 @@ export class AudioEngine {
     const v = Number(volume);
     this.volume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.7;
     this._applyGain();
+    if (this.volume > 0) this._resumeContext();
   }
 
   _applyGain() {
@@ -2216,6 +2229,7 @@ export class AudioEngine {
     if (this.muted || !this.unlocked) return;
     const ctx = this._ctx();
     if (!ctx) return;
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') this._resumeContext(ctx);
     this._sfx = moodSfx(name, this.profile);
     try {
       switch (name) {

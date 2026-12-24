@@ -104,7 +104,10 @@ export function syncTitle(state) {
     btn.classList.toggle('is-active', btn.dataset.lang === lang);
   }
   const mute = node.querySelector('[data-b="titleMute"]');
-  if (mute) mute.textContent = state.settings.muted ? t('top.unmute') : t('top.mute');
+  if (mute) {
+    mute.textContent = state.settings.muted ? t('title.settings.soundOff') : t('title.settings.soundOn');
+    mute.setAttribute('aria-pressed', state.settings.muted ? 'false' : 'true');
+  }
   const motion = node.querySelector('[data-b="titleMotion"]');
   if (motion) motion.textContent = state.settings.reduceMotion ? t('life.settings.motionOn') : t('life.settings.motionOff');
 }

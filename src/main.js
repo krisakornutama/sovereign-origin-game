@@ -140,6 +140,8 @@ let gustAutoOn = false;
 // S16b audio state: water-leak drip timer (ms, real time).
 let nextDripAt = 0;
 let audioHintShown = false;
+let audioBlockedHintShown = false;
+let audioBlockedSince = 0;
 const SOUND_TESTS = {
   siren: ['siren'],
   intruder: ['intrusionSiren'],
@@ -1238,6 +1240,13 @@ const actions = {
       return;
     }
     for (const name of list) audio.play(name);
+    // Browser can leave the context suspended (blocked autoplay / silent mode): tell the player
+    // instead of failing silently, once per session.
+    setTimeout(() => {
+      if (!audio || !audio.ctx || audio.ctx.state === 'running' || audioBlockedHintShown) return;
+      audioBlockedHintShown = true;
+      if (shell) shell.toast(t('toast.audio_blocked'), 'warn', 6200);
+    }, 500);
   },
   toggleReduceMotion() {
     state.settings.reduceMotion = !state.settings.reduceMotion;
@@ -2438,11 +2447,15 @@ document.addEventListener('keydown', (e) => {
 function unlockAudio() {
   if (audio) audio.unlock();
 }
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
-document.addEventListener('keydown', unlockAudio, { capture: true });
+// Browsers differ on which event counts as a user gesture (iOS Safari needs touchend/click, older
+// WebViews need mousedown). Listen to every one so audio unlocks on phones as well as desktop.
+for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown']) {
+  document.addEventListener(ev, unlockAudio, { capture: true, passive: ev !== 'keydown' });
+}
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveNow();
+  else if (audio && audio.ctx && audio.ctx.state !== 'running') audio.unlock();
   lastFrame = 0;
 });
 window.addEventListener('beforeunload', saveNow);
@@ -2545,10 +2558,21 @@ function loop(now) {
     // because setMix just applied the same values).
     if (typeof audio.setBedLevels === 'function') audio.setBedLevels(mix.rainGain, mix.windGain, mix.rainTone ?? 1);
     if (state.status === 'playing' && !modalPaused) {
-      // S15f: once sound is actually enabled in-game, say so once and point at the sound tests.
-      if (!audioHintShown && audio.unlocked && !titleVisible()) {
-        audioHintShown = true;
-        if (!audio.muted && shell) shell.toast(t('toast.audio_on'), 'info', 5600);
+      // S15f: once sound is actually running in-game, say so once and point at the sound tests.
+      // If the browser still keeps the AudioContext suspended after a gesture, warn instead of
+      // claiming sound is on (blocked autoplay, muted tab or device silent mode).
+      if (!audioHintShown && audio.unlocked && !audio.muted && !titleVisible()) {
+        if (audio.ctx && audio.ctx.state === 'running') {
+          audioHintShown = true;
+          audioBlockedSince = 0;
+          if (shell) shell.toast(t('toast.audio_on'), 'info', 5600);
+        } else if (!audioBlockedHintShown) {
+          if (!audioBlockedSince) audioBlockedSince = performance.now();
+          else if (performance.now() - audioBlockedSince > 1800) {
+            audioBlockedHintShown = true;
+            if (shell) shell.toast(t('toast.audio_blocked'), 'warn', 6200);
+          }
+        }
       }
       const cue = dawnCue(state.clockMin);
       if (cue && cue.key !== lastDawnKey) {

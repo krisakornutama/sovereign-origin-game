@@ -24,15 +24,15 @@ const day = (n, blocks) => ({ day: n, season: 'monsoon', main: blocks[2], blocks
 const single = (w) => day(1, ['SUNNY', 'SUNNY', w, 'SUNNY']);
 
 test('rainArc: intensity envelope is deterministic, audible light at both ends (never silent) and heaviest in the middle', () => {
-  assert.equal(RAIN_ARC_FLOOR, 0.35);
+  assert.equal(RAIN_ARC_FLOOR, 0.75);
   assert.equal(rainArcLevel(0), RAIN_ARC_FLOOR, 'first drop of the spell is already light rain, not silence');
   assert.equal(rainArcLevel(1), RAIN_ARC_FLOOR, 'last drop eases to light rain, not silence');
   assert.equal(rainArcLevel(0.5), 1);
   const pts = [0.05, 0.15, 0.3, 0.5, 0.7, 0.9, 0.97].map(rainArcLevel);
   for (let i = 1; i < 4; i++) assert.ok(pts[i] > pts[i - 1], 'rising into the middle');
   for (let i = 5; i < pts.length; i++) assert.ok(pts[i] < pts[i - 1], 'easing back down');
-  assert.ok(pts[0] >= RAIN_ARC_FLOOR && pts[0] < 0.5, `starts light: ${pts.slice(0, 2)}`);
-  assert.ok(pts[5] < 0.7 && pts[6] >= RAIN_ARC_FLOOR && pts[6] < 0.5, `ends light: ${pts.slice(5)}`);
+  assert.ok(pts[0] >= RAIN_ARC_FLOOR && pts[0] < 0.85, `starts strong: ${pts.slice(0, 2)}`);
+  assert.ok(pts[5] < 0.9 && pts[6] >= RAIN_ARC_FLOOR && pts[6] < 0.85, `ends strong: ${pts.slice(5)}`);
   assert.equal(rainArcLevel(0.25), rainArcLevel(0.75), 'symmetric build and fade');
   assert.equal(rainArcLevel(2), rainArcLevel(1), 'clamped');
   assert.equal(rainArcLevel(-1), rainArcLevel(0), 'clamped');
@@ -66,7 +66,7 @@ test('rainArc: a single heavy-rain block ramps from light to heavy and back, and
   assert.equal(mid.level, 1);
 
   const late = rainSpellAt(makeSave([single('HEAVY_RAIN')], start + 300, 'HEAVY_RAIN'), start + 300);
-  assert.ok(late.level > RAIN_ARC_FLOOR && late.level < 0.8, `late block eases: ${late.level}`);
+  assert.ok(late.level > RAIN_ARC_FLOOR && late.level < 0.92, `late block eases: ${late.level}`);
 
   const early = rainSpellAt(makeSave([single('HEAVY_RAIN')], start + 60, 'HEAVY_RAIN'), start + 60);
   assert.ok(early.level > RAIN_ARC_FLOOR && early.level < mid.level, `starts light: ${early.level}`);
@@ -108,7 +108,7 @@ test('rainArc: contiguous rainy blocks merge into one spell so monsoon/storm doe
   assert.equal(storm.storm, true);
   assert.equal(storm.rainy, true);
   const tail = at(start + 1080 - 10, 'HEAVY_RAIN');
-  assert.ok(tail.level >= RAIN_ARC_FLOOR && tail.level < 0.45, `fades out to light rain at end of spell: ${tail.level}`);
+  assert.ok(tail.level >= RAIN_ARC_FLOOR && tail.level < 0.85, `stays strong at the end of the spell: ${tail.level}`);
 
   // Clear sky after the spell is dry.
   const dry = rainSpellAt(makeSave(days, start + 1080, 'SUNNY'), start + 1080);
@@ -194,4 +194,24 @@ test('rainArc: engine glides the bed through a tone filter and routes the record
   assert.doesNotThrow(() => a.setBedLevels(0.1, 0.05, 0.5));
   assert.doesNotThrow(() => a.setMix(mixProfile({ weather: 'STORM', rainLevel: 0.3 })));
   assert.ok(Math.abs(a.profile.rainGain - 0.072) < 1e-9);
+});
+
+test('rainArc: storm sound stays clearly audible at the end of the spell (11:57 tail) and unlock applies the profile hum, not legacy ambience', () => {
+  assert.ok(RAIN_ARC_FLOOR >= 0.7, 'rain bed keeps most of its strength through the whole spell');
+  const tailSave = makeSave([single('STORM')], 17 * 60 + 57, 'STORM');
+  const tailSpell = rainSpellAt(tailSave, 17 * 60 + 57);
+  assert.ok(tailSpell.rainy && tailSpell.storm);
+  assert.ok(tailSpell.level >= 0.7 && tailSpell.level < 0.85, 'tail level ' + tailSpell.level);
+  const tailMix = mixProfile({ weather: 'STORM', rainLevel: tailSpell.level });
+  const peakMix = mixProfile({ weather: 'STORM', rainLevel: 1 });
+  assert.ok(tailMix.rainGain >= 0.16, 'tail rainGain ' + tailMix.rainGain);
+  assert.ok(tailMix.windGain >= 0.13, 'tail windGain ' + tailMix.windGain);
+  assert.ok(tailMix.rainGain >= peakMix.rainGain * 0.7, 'tail keeps at least 70% of peak rain gain');
+  const heavyTail = rainSpellAt(makeSave([single('HEAVY_RAIN')], 17 * 60 + 50, 'HEAVY_RAIN'), 17 * 60 + 50);
+  const heavyMix = mixProfile({ weather: 'HEAVY_RAIN', rainLevel: heavyTail.level });
+  assert.ok(heavyMix.rainGain >= 0.09, 'heavy tail rainGain ' + heavyMix.rainGain);
+  const unlockStart = audioSrc.indexOf('unlock() {');
+  const unlockFn = audioSrc.slice(unlockStart, audioSrc.indexOf('/** Apply a mixProfile() result', unlockStart));
+  assert.ok(/this[.]setMix[(]this[.]profile[)]/.test(unlockFn), 'unlock applies the profile mix');
+  assert.ok(!/this[.]setAmbience[(]/.test(unlockFn), 'unlock no longer overrides the hum with legacy setAmbience levels');
 });

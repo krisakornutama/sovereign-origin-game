@@ -49,7 +49,7 @@ export function genDayWeather(weatherSeed, day) {
  * Pure + deterministic: depends only on the weather schedule and the game clock (no wall clock, no RNG).
  */
 export const RAIN_BLOCK_MIN = 360;
-export const RAIN_ARC_FLOOR = 0.35;
+export const RAIN_ARC_FLOOR = 0.75;
 const RAIN_WEATHERS = { HEAVY_RAIN: true, STORM: true };
 
 function rainWeatherAtBlock(state, absBlock) {
@@ -65,7 +65,7 @@ function rainWeatherAtBlock(state, absBlock) {
   return entry.blocks[bi] || null;
 }
 
-/** Rain intensity 0.35..1 for spell progress p (0.35 = first/last drop = audible light rain, 1 = heaviest). */
+/** Rain intensity 0.75..1 for spell progress p (0.75 = strong rain at the spell edges, 1 = heaviest at the middle). */
 export function rainArcLevel(p) {
   const x = Math.max(0, Math.min(1, Number(p) || 0));
   const arc = Math.pow(Math.sin(Math.PI * x), 1.15);

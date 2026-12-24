@@ -2,6 +2,35 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(audio): ฝนตก/พายุเข้าแต่เสียงมีแค่ตอนเริ่ม — ให้เสียงฝน-ลมดังต่อเนื่องทั้ง spell
+
+**คิวงานรอบนี้:** (feedback เจ้าของ + ภาพ Day 58 11:57 พายุ ฝนตก แต่มีเสียงเฉพาะตอนเริ่ม) ตรวจสอบว่าบั๊กอยู่ที่โค้ดจริงหรือ cache → วัดเสียงจริงในเบราว์เซอร์ → แก้สาเหตุ → เพิ่มเทสต์/QA กันกลับมา → commit + push
+
+**ทำอะไร:**
+- วินิจฉัย: วัดหน้าเกมจริงด้วย save จำลอง Day 58 11:57 (single STORM block 06:00–12:00) พบว่า rain bed ยังดังจริงแต่เบามาก: rainLevel 0.36 (floor เดิม 0.35), rainGain 0.086, bed gain 0.14, tone filter ปิดที่ ~3.4 kHz → rain-only RMS ~0.011 เทียบกับ hum ที่วัดได้ 0.11 ( কারণ `unlock()` เรียก legacy `setAmbience('storm')` ตั้ง hum = 0.16 = 3× profile 0.05 และค้างเมื่อ mix key ไม่เปลี่ยน ) ⇒ ผู้เล่นได้ยินแค่ cue one-shot ตอนเริ่ม spell (rainLight/thunderNear/windGust) แล้วเสียงฝนเงียบไปตลอดท้าย block
+- `src/weather.js`: `RAIN_ARC_FLOOR` 0.35 → **0.75** (rainArcLevel = 0.75 + 0.25·sin(πp)^1.15) — ฝนดังต่อเนื่อง ≥75% ของจุดดังสุดทั้ง spell, มี swell เบา ๆ ตรงกลาง; อัปเดตคอมเมนต์
+- `src/audio.js`: `unlock()` เรียก `this.setMix(this.profile)` แทน `this.setAmbience(...)` — hum/rain/wind/piano ใช้ค่าจาก mixProfile ถูกต้องทันที (storm hum 0.05 ไม่ใช่ 0.16)
+- `src/main.js`: อัปเดตคอมเมนต์ `currentMix()` เรื่อง rain arc
+- `tests/rainArc.test.mjs`: อัปเดตค่า floor/ช่วง + เพิ่มเทสต์ tail 17:57 storm/heavy ต้องได้ rainGain ≥0.16 / ≥0.09, windGain ≥0.13, คง ≥70% ของ peak และ source guard ว่า `unlock()` ใช้ `setMix(this.profile)` ไม่เรียก `setAmbience`
+- `scripts/qa/run-rain-arc.mjs`: ปรับเกณฑ์เป็น audible เข้มขึ้นตามดีไซน์ใหม่ — A2 rain-only RMS ≥ 0.009 ทุก bin 07:00–16:00, A3 swell อ่อน + ปลายทั้งสอง ≥0.008, A4 floor 0.75 / cutoff ≥6.5 kHz, B1 ขอบ storm RMS ≥0.012, B2 ชั่วโมงสุดท้าย level ≥0.7 และ RMS ≥0.012, C1 paused onset bed gain ≥0.25
+- เอกสาร: `QUEUE.md`, `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-24, dev server localhost:5180):**
+- ก่อนแก้ (save จำลอง Day 58 11:57 STORM block เดียว): rain tap RMS ~0.011, bedGain 0.138, cutoff ~3.4 kHz, level 0.36, amb/hum tap RMS 0.11
+- หลังแก้ (สถานการณ์เดียวกัน): rain tap RMS **0.030**, bedGain **0.288**, cutoff **~8.4 kHz**, level **0.754**, rainGain 0.181, windGain 0.151, amb/hum tap RMS **0.029**, bus RMS 0.15–0.19 (ไม่มี hum บวมกลบ)
+- `npm test` → **404 tests: 404 pass, 0 fail**
+- `npm run check` → **819/819 passed — ALL CHECKS PASSED**
+- `npm run sim` → PASS ตัวเลขเดิมทุกตัว
+- `npm run qa:rain` → **10/10** (A2 ทุก bin RMS 0.019–0.027, B1 storm ขอบ 0.030, C1 rms ≥0.02 bedGain ≥0.25)
+- `npm run qa:sounds` → **8/8** · `npm run qa:s18c` → **15/15** · `npm run qa:audio` → **9/9**
+- ตรวจ live site: `src/weather.js`, `src/audio.js`, `src/main.js` บน GitHub Pages เป็นเวอร์ชันล่าสุด และ deploy ล่าสุด success (ไม่ใช่ปัญหา cache)
+
+**ปัญหาที่พบ:** บั๊กเดิมคือเสียงฝนเบาลงมากที่ปลาย spell (floor 0.35 + tone filter ปิด) และ hum ถูก override เป็น 0.16 ตอน unlock; การแก้รอบก่อน (floor 0.35) ยังไม่พอให้ได้ยินชัดในช่วงท้าย block
+
+**ข้อจำกัด:** ยังไม่ได้ฟังด้วยหู — ตรวจด้วย AnalyserNode (rain/amb/bus RMS), ค่า gain/filter และค่าความดังในไฟล์เสียง; เจ้าของควรเปิดเกมฟังยืนยัน (โดยเฉพาะช่วง 06:00–12:00 ของวันพายุ)
+
+**ต่อไป:** รอฟีดแบ็กเรื่องความดัง/สมดุลเสียงฝน-ลม-เปียโนจากเจ้าของ
+
 ## 2026-12-24 — feat(audio): เพิ่มเสียงพื้นหลังเปียโนเบา ๆ ชิลล์ (piano-bgm loop)
 
 **คิวงานรอบนี้:** (คำขอเจ้าของ: "อยากเพิ่มเสียงพื้นหลัง เป็นเสียงเปียโน เบาสมอง ชิว ๆ หามาใส่ให้เหมาะกับเกม") ตรวจระบบเสียงเดิม → เลือกเพลงเปียโน CC0 → ใส่เป็นเบดเพลงพื้นหลังวนลูปผ่าน sample layer เดิม → คุมด้วย mute/volume/reduce-motion → เทสต์ + QA + เอกสาร

@@ -383,7 +383,7 @@ function currentMix() {
     crisis: !!active,
     crisisId: active ? active.id : null,
     reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
-    // S24: soft -> heavy -> soft rain arc across the whole rainy spell (0 when not raining).
+    // S24: continuous rain arc across the whole rainy spell — strong from start to end, mild swell mid-spell (0 when not raining).
     rainLevel: state ? rainLevelAt(state, state.clockMin) : 1,
   });
 }

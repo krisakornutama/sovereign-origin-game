@@ -355,9 +355,10 @@ export class AudioEngine {
     this.unlocked = true;
     const ctx = this._ctx();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-    this.setAmbience(this.profile.ambience || this.ambienceKind);
-    this._syncPiano();
-    this._syncPianoBgm();
+    // Apply the full profile mix (hum / weather beds / piano) instead of the legacy fixed
+    // setAmbience levels: loading a save mid-storm never bumps the 44 Hz hum to 0.16 (3x the
+    // profile value), which used to bury the rain bed until the next mix key change.
+    this.setMix(this.profile);
     this._preloadSamples();
   }
 

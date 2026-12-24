@@ -89,7 +89,7 @@ export function createDecisionPopup(modalRoot) {
         </button>`;
     }).join('');
     modalRoot.innerHTML = `
-      <div class="modal-backdrop decision-backdrop" data-action="modal-backdrop">
+      <div class="modal-backdrop decision-backdrop is-${esc(dec.severity || 'info')}" data-action="modal-backdrop">
         <div class="modal decision-modal is-${esc(dec.severity || 'info')}" role="dialog" aria-modal="true" aria-labelledby="decisionTitle" tabindex="-1" data-decision-key="${esc(dec.key)}" data-decision-kind="${esc(dec.kind)}" data-decision-situation="${esc(dec.situation)}">
           <div class="decision-head">
             <div class="decision-head-main">

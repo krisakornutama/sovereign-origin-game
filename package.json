@@ -60,6 +60,7 @@
     "qa:audio": "node scripts/qa/run-audio-continuity.mjs",
     "qa:rain": "node scripts/qa/run-rain-arc.mjs",
     "qa:s20": "node scripts/qa/run-s20.mjs",
+    "qa:notify": "node scripts/qa/run-notify-fx.mjs",
     "qa:s22": "node scripts/qa/run-s22.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs"
   },

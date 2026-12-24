@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — feat(s25): เอฟเฟ็กต์แจ้งเตือน cinematic (toast / modal / backdrop / Canvas / crisis banner)
+
+**คิวงานรอบนี้:** (คำขอเจ้าของ: “เวลาจะแจ้งเตือนอะไรเด้งขึ้น ก็ทำให้มีเอ็ฟเฟ็กบ้าง เช่นเกม resident evill ภาคปัจจุบันอะ ไม่ใช่ว่าแค่มีข้อความขึ้นมาแจ้งเตือนหรือบอกเท่านั้น ยังทำให้ให้สวยด้วย”) — ทำใน repo OUTPOST 90 (`sovereign-origin-game`) จาก worktree สะอาดที่ `origin/main` `8685c11`; งานก่อนหน้าที่แก้ผิด repo (`sovereign-game`) ไม่ได้ revert (รอเจ้าของสั่ง)
+
+**ทำอะไร:**
+- `styles/notify.css` ใหม่ (โหลดท้ายสุดหลัง `prologue.css` ใน `index.html` + เพิ่มใน `sw.js` PRECACHE): เลเยอร์เอฟเฟ็กต์ paint-only ไม่มีข้อความ/asset ภายนอก/import; tone tokens — info cyan (+violet bloom), warn/knock/medal amber, critical/defeat/crisis crimson, AI report cyan-violet, victory emerald
+- Toast: การ์ด glass radial+linear gradient + `backdrop-filter`, ขอบซ้าย accent, `::before` scanlines+sheen sweep `nt-toast-sheen`, `::after` แถบเวลาชีวิต `nt-toast-life var(--toast-life)` (ผูกms เดียวกับ timer), icon badge `nt-icon-in`, medal `nt-medal-in`, critical `nt-toast-in-crit` + `nt-toast-breathe`, exit `nt-toast-out` บน `.is-out`
+- Backdrop: fade + grid vignette + tone edge glow (`nt-backdrop-in`) + sweep `nt-backdrop-scan`; modal การ์ด glass entry `nt-modal-in` (critical `nt-modal-in-crit`, knock `nt-knock-in`, victory `nt-modal-in-victory`) + scan overlay `nt-modal-scan` + ลูกโดยตรงไล่โผล่ `nt-rise` หน่วง 70/115/160/205/250/290 ms (n+7 → 320 ms)
+- กรอบ Canvas (decision/knock/AI report): readout scanlines + sweep `nt-art-scan`, ภาพ `nt-art-in` push-in ช้า 1.04→1; crisis banner: `nt-banner-sweep` + `.is-critical::after` `nt-banner-pulse`; ปุ่ม X ของ AI report หมุนเบา ๆ ตอน hover
+- Wiring ขั้นต่ำ: `src/ui/shell.js` ตั้ง `--toast-life: ${ms}ms` ใน `toast()` และใส่ `is-${tone}` ให้ `.modal-backdrop` ใน `openModal()`; `src/ui/decisionPopup.js` ใส่ `is-${severity}` ให้ `.decision-backdrop` (knock/AI report มี class ของตัวเองอยู่แล้ว) — ไม่แตะ logic เกม/state/save/i18n/สมดุล
+- Reduced motion: ปิดทุก animation/transition ทั้ง `@media (prefers-reduced-motion: reduce)` และ `html[data-reduce-motion='on']` (รวม toast/backdrop/modal/children/canvas/banner) โดยข้อความยังมองเห็นครบ
+- เทสต์/QA: `tests/notifyFx.test.mjs` 10 tests; `scripts/qa/run-notify-fx.mjs` (`qa:notify`, port 9391, `profile-notify-fx`) 41 ข้อ ตรวจ toast จริงผ่าน `OUTPOST_DEBUG.events` (info/warn/critical/stack 4/timer 4200 ms), About modal, knock popup (schedule จริง), decision critical, AI report, victory modal, crisis banner, reduced motion ทั้ง 2 ทาง, 1280×800, console errors; `scripts/check.mjs` section `[46]`; `package.json` `qa:notify`
+- เอกสาร: `QUEUE.md` (บันทึกการส่งมอบ append-only), `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-24, worktree `.qa/outpost-wt`, dev server 127.0.0.1:5181):**
+- `npm test` → **420 tests: 420 pass, 0 fail** (baseline 410 + 10 S25)
+- `npm run check` → **834/834 passed** (baseline 823 + 11 S25: 10 checks ใน `[46]` + notify.css ผ่าน PRECACHE coverage อัตโนมัติ)
+- `npm run sim` → **PASS** เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6 · careless 2.5)
+- `qa:notify` → **41/41 passed**; ภาพ `.qa/notify-*.png` เปิดดูด้วยตา: toast info/warn/critical, about (cyan), knock (amber), decision critical (crimson), AI report (cyan), victory (emerald), reduced-motion, 1280×800 — ขอบ/แสง/การ์ด/กรอบ Canvas ตรงโทน ไม่ล้นจอ
+- Regression: `qa:s22` **26/26** · `qa:s18a` **19/19**; `qa:s17e` fail ที่ `waitFor timeout (fresh report row during crisis)` — ตรวจแล้วเป็นอาการเดิมที่ HEAD `8685c11`: กรณี crisis active แล้ว S22 decision popup เด้งเองและหยุดเวลา (job จึงไม่จบ) ไม่เกี่ยวกับ S25 (`src/main.js` ไม่ได้แตะ, `decisionPopup.js` เปลี่ยนแค่ class ของ backdrop) จึงไม่แก้เพราะอยู่นอกขอบเขตงานแจ้งเตือน
+
+**ปัญหาที่พบ:** QA รอบแรกอ่าน toast ผิดตัวเพราะ toast archive ตอน boot (6000 ms) อยู่ก่อนหน้า → แก้เป็นเลือก `:last-child` และล้าง toast ก่อนยิงแต่ละโทน; การ inject `home.event` ตรง ๆ ไม่ทำให้ knock popup เปิดเพราะ popup เปิดจาก event alert `HOME_START:knock` → ใช้ schedule จริงแบบ `run-s18a` แทน; ยังไม่ได้ revert งานผิด repo เดิม (`sovereign-game` commits `43fe0ad` + `54817c1`)
+
 ## 2026-12-24 — fix(audio) + feat(auto): ปรับสมดุลเสียง (เปียโน/ลม/ฟ้าผ่า) + ระบบไฟอัตโนมัติ (เปิด 18:00 ปิด 06:00)
 
 **คิวงานรอบนี้:** (คำขอเจ้าของ: ทดสอบเสียงในเกมจริงว่าขณะฝนตก/ฟ้าผ่าเสียงเล่นไหม ถ้าไม่เล่นให้แก้ + เพิ่มระบบ auto เปิดไฟกลางคืน ปิดไฟตอนเช้า) → วัดเสียงหน้าเกมจริง → ปรับสมดุลเสียงตามผลวัด → ตรวจว่าฝน/ฟ้าผ่าเล่นจริง → เพิ่ม auto lights แบบตั้งค่าได้ (default ปิด) → เทสต์/QA/เอกสาร → commit + push

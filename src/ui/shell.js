@@ -286,6 +286,8 @@ export function createShell({ actions }) {
     const tier = badge ? (['bronze', 'silver', 'gold'].includes(badge.tier) ? badge.tier : 'bronze') : '';
     const stars = badge ? Math.max(1, Math.min(3, Number(badge.stars) || 1)) : 0;
     el.className = `toast is-${severity}${badge ? ` has-medal is-medal-${tier}` : ''}`;
+    // S25: the accent lifetime bar in styles/notify.css follows the same ms as the dismiss timer.
+    el.style.setProperty('--toast-life', `${ms}ms`);
     const badgeHtml = badge
       ? `<span class="toast-medal is-${tier}" title="${esc(badge.label || '')}">${'★'.repeat(stars)}</span>`
       : '';
@@ -315,7 +317,7 @@ export function createShell({ actions }) {
       })
       .join('');
     modalRoot.innerHTML = `
-      <div class="modal-backdrop" data-action="modal-backdrop">
+      <div class="modal-backdrop${tone ? ` is-${esc(tone)}` : ''}" data-action="modal-backdrop">
         <div class="modal ${tone ? `is-${tone}` : ''}" role="dialog" aria-modal="true">
           ${kicker ? `<div class="modal-kicker">${esc(kicker)}</div>` : ''}
           <div class="modal-title">${esc(title)}</div>

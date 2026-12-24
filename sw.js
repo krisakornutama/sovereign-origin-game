@@ -36,6 +36,7 @@ const PRECACHE = [
   './styles/tutorial.css',
   './styles/mood.css',
   './styles/prologue.css',
+  './styles/notify.css',
   './data/seed/sovereign-origin.seed.json',
   './src/achievements.js',
   './src/ai.js',

@@ -1,0 +1,551 @@
+/* styles/notify.css — S25: cinematic notification effects for OUTPOST 90.
+   Paint-only layer loaded last (after prologue.css). Covers the shell toast stack,
+   the single #modal-root layer (generic / decision / knock / AI report), the
+   WAR-ROOM crisis banner and the Canvas art frames. Deep-space holographic glass:
+   tone-tinted edge glows, scan sweeps, staggered content rise, slow art push-in.
+   No external assets and no user-facing copy lives here; motion uses transform,
+   opacity and background-position only and is fully disabled under both
+   prefers-reduced-motion and html[data-reduce-motion='on']. */
+
+/* ── 1. Tone tokens ────────────────────────────────────────────────────────── */
+.toast,
+.modal,
+.modal-backdrop,
+.crisis-banner {
+  --nt-a: var(--cyan);
+  --nt-a2: var(--cyan-2);
+  --nt-glow: rgba(34, 211, 238, 0.26);
+  --nt-glow2: rgba(167, 139, 250, 0.22);
+  --nt-line: rgba(103, 232, 249, 0.4);
+  --nt-scan: rgba(180, 230, 255, 0.05);
+}
+
+/* watch / warning / door knock: amber */
+.toast.is-warn,
+.toast.has-medal,
+.modal.decision-modal,
+.modal.knock-modal,
+.modal-backdrop.is-warn,
+.modal-backdrop.decision-backdrop,
+.modal-backdrop.knock-backdrop,
+.crisis-banner.is-watch {
+  --nt-a: var(--amber);
+  --nt-a2: var(--amber-2);
+  --nt-glow: rgba(255, 176, 32, 0.26);
+  --nt-glow2: rgba(255, 77, 109, 0.16);
+  --nt-line: rgba(255, 176, 32, 0.42);
+  --nt-scan: rgba(255, 226, 166, 0.045);
+}
+
+/* critical / defeat / erase confirm / crisis banner: crimson */
+.toast.is-critical,
+.modal.is-critical,
+.modal-backdrop.is-critical,
+.crisis-banner.is-critical {
+  --nt-a: var(--crimson);
+  --nt-a2: var(--crimson-2);
+  --nt-glow: rgba(255, 77, 109, 0.3);
+  --nt-glow2: rgba(255, 176, 32, 0.16);
+  --nt-line: rgba(255, 77, 109, 0.48);
+  --nt-scan: rgba(255, 170, 186, 0.05);
+}
+
+/* info / AI report: cyan with a violet second bloom */
+.modal.ai-report,
+.modal.decision-modal.is-info,
+.modal-backdrop.ai-report-backdrop,
+.modal-backdrop.decision-backdrop.is-info {
+  --nt-a: var(--cyan);
+  --nt-a2: var(--cyan-2);
+  --nt-glow: rgba(34, 211, 238, 0.26);
+  --nt-glow2: rgba(167, 139, 250, 0.26);
+  --nt-line: rgba(103, 232, 249, 0.42);
+  --nt-scan: rgba(180, 230, 255, 0.05);
+}
+
+/* victory: emerald with a cyan second bloom */
+.modal.is-victory,
+.modal-backdrop.is-victory {
+  --nt-a: var(--emerald);
+  --nt-a2: var(--emerald-2);
+  --nt-glow: rgba(25, 227, 160, 0.26);
+  --nt-glow2: rgba(34, 211, 238, 0.2);
+  --nt-line: rgba(25, 227, 160, 0.4);
+  --nt-scan: rgba(170, 255, 226, 0.045);
+}
+
+/* ── 2. Toast stack: holographic glass + scan sheen + lifetime bar ─────────── */
+#toast-root .toast {
+  position: relative;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 13px 11px 11px;
+  overflow: hidden;
+  border: 1px solid var(--nt-line);
+  border-left: 2px solid var(--nt-a);
+  border-radius: 10px;
+  background:
+    radial-gradient(130% 120% at 0% 0%, var(--nt-glow), transparent 46%),
+    linear-gradient(180deg, rgba(12, 26, 56, 0.97), rgba(5, 12, 30, 0.98));
+  color: var(--text);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 22px var(--nt-glow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  transform-origin: 100% 0%;
+  animation: nt-toast-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#toast-root .toast > * {
+  position: relative;
+  z-index: 2;
+}
+#toast-root .toast::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, var(--nt-scan) 0 1px, transparent 1px 3px),
+    linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.11) 44%, transparent 58%);
+  background-size: 100% 100%, 240% 100%;
+  background-position: 0 0, 135% 0;
+  background-repeat: no-repeat;
+  animation: nt-toast-sheen 900ms var(--ease-out) 70ms both;
+}
+#toast-root .toast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 100%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--nt-a), var(--nt-a2) 42%, rgba(255, 255, 255, 0.08));
+  box-shadow: 0 0 10px var(--nt-glow);
+  transform-origin: left center;
+  opacity: 0.92;
+  animation: nt-toast-life var(--toast-life, 4200ms) linear both;
+}
+#toast-root .toast > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  padding: 4px;
+  margin-top: 0;
+  border: 1px solid var(--nt-line);
+  border-radius: 7px;
+  background: rgba(8, 18, 40, 0.78);
+  color: var(--nt-a2);
+  box-shadow: 0 0 12px var(--nt-glow), inset 0 0 8px rgba(255, 255, 255, 0.04);
+  animation: nt-icon-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both;
+}
+#toast-root .toast .toast-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+#toast-root .toast .toast-medal {
+  box-shadow: 0 0 10px rgba(255, 176, 32, 0.28);
+  animation: nt-medal-in 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+#toast-root .toast.is-critical {
+  animation:
+    nt-toast-in-crit 640ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    nt-toast-breathe 2.6s ease-in-out 700ms infinite;
+}
+#toast-root .toast.is-out {
+  animation: nt-toast-out 240ms cubic-bezier(0.5, 0, 1, 1) forwards;
+  transition: none;
+  pointer-events: none;
+}
+
+/* ── 3. Modal backdrop: grid vignette + tone edge + scan sweep ─────────────── */
+#modal-root .modal-backdrop {
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(62% 56% at 50% 44%, rgba(9, 20, 46, 0.58) 0%, rgba(2, 5, 14, 0.88) 68%),
+    linear-gradient(180deg, rgba(2, 5, 14, 0.86), rgba(2, 5, 14, 0.93));
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
+  box-shadow: inset 0 0 160px rgba(0, 0, 0, 0.5), inset 0 0 110px var(--nt-glow);
+  animation: nt-backdrop-in 360ms var(--ease-out) both;
+}
+#modal-root .modal-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(180, 230, 255, 0.032) 0 1px, transparent 1px 3px),
+    radial-gradient(72% 62% at 50% 46%, transparent 48%, rgba(0, 0, 0, 0.42) 100%);
+  opacity: 0.9;
+}
+#modal-root .modal-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--nt-glow) 42%,
+    rgba(255, 255, 255, 0.16) 50%,
+    var(--nt-glow) 58%,
+    transparent 100%
+  );
+  background-size: 100% 220%;
+  background-repeat: no-repeat;
+  background-position: 0 -120%;
+  opacity: 0.9;
+  animation: nt-backdrop-scan 820ms var(--ease-out) 50ms both;
+}
+
+/* ── 4. Modal cards: glass entry, scan sweep, staggered content rise ───────── */
+#modal-root .modal {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  border: 1px solid var(--nt-line);
+  border-top: 2px solid var(--nt-a);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 85% at 0% 0%, var(--nt-glow), transparent 44%),
+    linear-gradient(180deg, rgba(13, 27, 58, 0.975), rgba(5, 10, 26, 0.985));
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.62),
+    0 0 44px var(--nt-glow),
+    0 0 80px var(--nt-glow2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 34px rgba(34, 211, 238, 0.035);
+  animation: nt-modal-in 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#modal-root .modal > * {
+  position: relative;
+  z-index: 1;
+  animation: nt-rise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#modal-root .modal > *:nth-child(1) { animation-delay: 70ms; }
+#modal-root .modal > *:nth-child(2) { animation-delay: 115ms; }
+#modal-root .modal > *:nth-child(3) { animation-delay: 160ms; }
+#modal-root .modal > *:nth-child(4) { animation-delay: 205ms; }
+#modal-root .modal > *:nth-child(5) { animation-delay: 250ms; }
+#modal-root .modal > *:nth-child(6) { animation-delay: 290ms; }
+#modal-root .modal > *:nth-child(n + 7) { animation-delay: 320ms; }
+#modal-root .modal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(180, 230, 255, 0.028) 0 1px, transparent 1px 3px),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.03) 44%,
+      var(--nt-glow) 50%,
+      rgba(255, 255, 255, 0.03) 56%,
+      transparent 100%
+    );
+  background-size: 100% 100%, 100% 240%;
+  background-repeat: no-repeat;
+  background-position: 0 0, 50% -130%;
+  opacity: 0.9;
+  animation: nt-modal-scan 720ms var(--ease-out) 140ms both;
+}
+#modal-root .modal.is-critical {
+  animation: nt-modal-in-crit 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#modal-root .modal.knock-modal {
+  animation: nt-knock-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#modal-root .modal.is-victory {
+  animation: nt-modal-in-victory 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ── 5. Canvas art frames: slow push-in + scan sweep + readout lines ───────── */
+#modal-root .decision-canvas-wrap,
+#modal-root .knock-canvas-wrap,
+#modal-root .ai-report-canvas-wrap {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: var(--nt-line);
+  background: #050b18;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(0, 0, 0, 0.25);
+}
+#modal-root .decision-canvas-wrap::after,
+#modal-root .knock-canvas-wrap::after,
+#modal-root .ai-report-canvas-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(180, 230, 255, 0.035) 0 1px, transparent 1px 3px);
+}
+#modal-root .decision-canvas-wrap::before,
+#modal-root .knock-canvas-wrap::before,
+#modal-root .ai-report-canvas-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--nt-glow) 42%,
+    rgba(255, 255, 255, 0.22) 50%,
+    var(--nt-glow) 58%,
+    transparent 100%
+  );
+  background-size: 100% 220%;
+  background-repeat: no-repeat;
+  background-position: 0 -120%;
+  animation: nt-art-scan 1400ms var(--ease-out) 180ms both;
+}
+#modal-root .decision-canvas,
+#modal-root .knock-canvas,
+#modal-root .ai-report-canvas {
+  transform-origin: 50% 55%;
+  animation: nt-art-in 6500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#modal-root .ai-report-x {
+  transition: color var(--m-fast) var(--ease-out), border-color var(--m-fast) var(--ease-out), transform var(--m-fast) var(--ease-out);
+}
+#modal-root .ai-report-x:hover {
+  transform: rotate(90deg);
+}
+
+/* ── 6. WAR-ROOM crisis banner: sweep on watch/critical + danger pulse ─────── */
+.crisis-banner > * {
+  position: relative;
+  z-index: 1;
+}
+.crisis-banner.is-watch {
+  box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.16), 0 0 22px rgba(255, 176, 32, 0.12);
+}
+.crisis-banner.is-critical {
+  box-shadow: 0 0 0 1px rgba(255, 77, 109, 0.26), 0 0 26px rgba(255, 77, 109, 0.18);
+}
+.crisis-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, var(--nt-scan) 0 1px, transparent 1px 3px),
+    linear-gradient(
+      100deg,
+      transparent 34%,
+      rgba(255, 255, 255, 0.1) 46%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0.1) 54%,
+      transparent 66%
+    );
+  background-size: 100% 100%, 220% 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0, 140% 0;
+  opacity: 0;
+}
+.crisis-banner.is-watch::before,
+.crisis-banner.is-critical::before {
+  opacity: 1;
+  animation: nt-banner-sweep 1250ms var(--ease-out) both;
+}
+.crisis-banner.is-critical::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 30px rgba(255, 77, 109, 0.22);
+  animation: nt-banner-pulse 1.9s ease-in-out infinite;
+}
+
+/* ── 7. Keyframes ──────────────────────────────────────────────────────────── */
+@keyframes nt-toast-in {
+  0% { opacity: 0; transform: translateX(20px) scale(0.97); }
+  55% { opacity: 1; transform: translateX(-3px) scale(1.008); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-toast-in-crit {
+  0% { opacity: 0; transform: translateX(22px) scale(0.96) skewX(-2deg); }
+  30% { opacity: 1; transform: translateX(-8px) scale(1.01) skewX(1deg); }
+  44% { transform: translateX(7px) scale(1.008) skewX(-0.8deg); }
+  58% { transform: translateX(-4px) scale(1.004) skewX(0.4deg); }
+  72% { transform: translateX(2px) scale(1.002); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-toast-breathe {
+  0%, 100% {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 77, 109, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  50% {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 36px rgba(255, 77, 109, 0.46), inset 0 0 18px rgba(255, 77, 109, 0.08);
+  }
+}
+@keyframes nt-toast-out {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(26px) scale(0.96); }
+}
+@keyframes nt-toast-sheen {
+  0% { background-position: 0 0, 135% 0; }
+  100% { background-position: 0 0, -95% 0; }
+}
+@keyframes nt-toast-life {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes nt-icon-in {
+  0% { opacity: 0; transform: scale(0.55) rotate(-10deg); }
+  60% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-medal-in {
+  0% { opacity: 0; transform: translateY(-4px) scale(0.6); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nt-backdrop-scan {
+  from { background-position: 0 -120%; }
+  to { background-position: 0 140%; }
+}
+@keyframes nt-modal-in {
+  0% { opacity: 0; transform: translateY(16px) scale(0.955); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.006); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-modal-in-crit {
+  0% { opacity: 0; transform: translateY(18px) scale(0.95) skewX(-1deg); }
+  28% { opacity: 1; transform: translate(-6px, -1px) scale(1.008) skewX(0.6deg); }
+  44% { transform: translate(5px, 0) scale(1.006) skewX(-0.4deg); }
+  60% { transform: translate(-3px, 0) scale(1.003); }
+  76% { transform: translate(1px, 0) scale(1.001); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-knock-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+  34% { opacity: 1; transform: translateY(-3px) scale(1.008); }
+  48% { transform: translate(-3px, -1px) scale(1.006); }
+  60% { transform: translate(3px, -1px) scale(1.006); }
+  72% { transform: translate(-2px, 0) scale(1.004); }
+  84% { transform: translate(2px, 0) scale(1.002); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-modal-in-victory {
+  0% { opacity: 0; transform: translateY(18px) scale(0.94); }
+  55% { opacity: 1; transform: translateY(-4px) scale(1.014); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes nt-rise {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nt-modal-scan {
+  from { background-position: 0 0, 50% -130%; }
+  to { background-position: 0 0, 50% 140%; }
+}
+@keyframes nt-art-scan {
+  from { background-position: 0 -120%; }
+  to { background-position: 0 140%; }
+}
+@keyframes nt-art-in {
+  from { transform: scale(1.04); }
+  to { transform: none; }
+}
+@keyframes nt-banner-sweep {
+  from { background-position: 0 0, 140% 0; }
+  to { background-position: 0 0, -100% 0; }
+}
+@keyframes nt-banner-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* ── 8. Reduced motion: keep tone styling, stop every effect ───────────────── */
+@media (prefers-reduced-motion: reduce) {
+  #toast-root .toast,
+  #toast-root .toast.is-critical,
+  #toast-root .toast.is-out,
+  #toast-root .toast::before,
+  #toast-root .toast::after,
+  #toast-root .toast > svg,
+  #toast-root .toast .toast-medal,
+  #modal-root .modal-backdrop,
+  #modal-root .modal-backdrop::before,
+  #modal-root .modal-backdrop::after,
+  #modal-root .modal,
+  #modal-root .modal.is-critical,
+  #modal-root .modal.knock-modal,
+  #modal-root .modal.is-victory,
+  #modal-root .modal::before,
+  #modal-root .modal > *,
+  #modal-root .decision-canvas,
+  #modal-root .knock-canvas,
+  #modal-root .ai-report-canvas,
+  #modal-root .decision-canvas-wrap::before,
+  #modal-root .decision-canvas-wrap::after,
+  #modal-root .knock-canvas-wrap::before,
+  #modal-root .knock-canvas-wrap::after,
+  #modal-root .ai-report-canvas-wrap::before,
+  #modal-root .ai-report-canvas-wrap::after,
+  .crisis-banner::before,
+  .crisis-banner.is-watch::before,
+  .crisis-banner.is-critical::before,
+  .crisis-banner.is-critical::after,
+  .decision-kicker-dot,
+  .vision-toast-dot {
+    animation: none !important;
+  }
+  #toast-root .toast.is-out {
+    transition: none !important;
+  }
+}
+html[data-reduce-motion='on'] #toast-root .toast,
+html[data-reduce-motion='on'] #toast-root .toast.is-critical,
+html[data-reduce-motion='on'] #toast-root .toast.is-out,
+html[data-reduce-motion='on'] #toast-root .toast::before,
+html[data-reduce-motion='on'] #toast-root .toast::after,
+html[data-reduce-motion='on'] #toast-root .toast > svg,
+html[data-reduce-motion='on'] #toast-root .toast .toast-medal,
+html[data-reduce-motion='on'] #modal-root .modal-backdrop,
+html[data-reduce-motion='on'] #modal-root .modal-backdrop::before,
+html[data-reduce-motion='on'] #modal-root .modal-backdrop::after,
+html[data-reduce-motion='on'] #modal-root .modal,
+html[data-reduce-motion='on'] #modal-root .modal.is-critical,
+html[data-reduce-motion='on'] #modal-root .modal.knock-modal,
+html[data-reduce-motion='on'] #modal-root .modal.is-victory,
+html[data-reduce-motion='on'] #modal-root .modal::before,
+html[data-reduce-motion='on'] #modal-root .modal > *,
+html[data-reduce-motion='on'] #modal-root .decision-canvas,
+html[data-reduce-motion='on'] #modal-root .knock-canvas,
+html[data-reduce-motion='on'] #modal-root .ai-report-canvas,
+html[data-reduce-motion='on'] #modal-root .decision-canvas-wrap::before,
+html[data-reduce-motion='on'] #modal-root .decision-canvas-wrap::after,
+html[data-reduce-motion='on'] #modal-root .knock-canvas-wrap::before,
+html[data-reduce-motion='on'] #modal-root .knock-canvas-wrap::after,
+html[data-reduce-motion='on'] #modal-root .ai-report-canvas-wrap::before,
+html[data-reduce-motion='on'] #modal-root .ai-report-canvas-wrap::after,
+html[data-reduce-motion='on'] .crisis-banner::before,
+html[data-reduce-motion='on'] .crisis-banner.is-watch::before,
+html[data-reduce-motion='on'] .crisis-banner.is-critical::before,
+html[data-reduce-motion='on'] .crisis-banner.is-critical::after,
+html[data-reduce-motion='on'] .decision-kicker-dot,
+html[data-reduce-motion='on'] .vision-toast-dot {
+  animation: none !important;
+}
+html[data-reduce-motion='on'] #toast-root .toast.is-out {
+  transition: none !important;
+}

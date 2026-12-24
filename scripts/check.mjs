@@ -1676,6 +1676,30 @@ console.log('\n[45] auto lights');
   ok(i18n44.includes("'life.settings.autoLights'") && i18n44.includes("'toast.auto_lights_on'") && existsSync(join(ROOT, 'tests/autoLights.test.mjs')), 'TH/EN copy for the auto-lights toggle + tests/autoLights.test.mjs exist');
 }
 
+// ── [46] S25 NOTIFICATION EFFECTS ─────────────────────────────────────────────
+console.log('\n[46] notification effects (toast / modal / backdrop / banner)');
+{
+  const nCssPath = 'styles/notify.css';
+  const nCss = read(nCssPath);
+  const nHtml = read('index.html');
+  const nSw = read('sw.js');
+  const nShell = read('src/ui/shell.js');
+  const nDec = read('src/ui/decisionPopup.js');
+  const nTests = read('tests/notifyFx.test.mjs');
+  const nQa = read('scripts/qa/run-notify-fx.mjs');
+  const nPkg = JSON.parse(read('package.json'));
+  ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/notify\.css"\s*\/>/.test(nHtml) && nHtml.indexOf('styles/prologue.css') < nHtml.indexOf('styles/notify.css'), 'index.html links ./styles/notify.css last (after prologue.css)');
+  ok(nSw.includes("'./styles/notify.css'"), 'sw.js PRECACHE lists ./styles/notify.css');
+  ok(nCss.includes('@keyframes nt-toast-in') && nCss.includes('@keyframes nt-toast-in-crit') && nCss.includes('@keyframes nt-toast-life') && nCss.includes('@keyframes nt-toast-out') && nCss.includes('@keyframes nt-backdrop-scan') && nCss.includes('@keyframes nt-modal-scan') && nCss.includes('@keyframes nt-art-in') && nCss.includes('@keyframes nt-banner-pulse'), 'notify.css defines the toast / backdrop / modal / art / banner effect keyframes');
+  ok(/#toast-root \.toast::after\s*\{[^}]*animation:\s*nt-toast-life var\(--toast-life,/s.test(nCss) && /el\.style\.setProperty\('--toast-life',\s*`\$\{ms\}ms`\)/.test(nShell), 'toast lifetime bar is wired to the same ms as the dismiss timer (--toast-life)');
+  ok(/class="modal-backdrop\$\{tone \? ` is-\$\{esc\(tone\)\}` : ''\}"/.test(nShell) && /class="modal-backdrop decision-backdrop is-\$\{esc\(dec\.severity \|\| 'info'\)\}"/.test(nDec), 'backdrops carry the tone/severity class (modal-backdrop is-*, decision-backdrop is-*)');
+  ok(nCss.includes("--nt-a: var(--crimson)") && nCss.includes("--nt-a: var(--amber)") && nCss.includes("--nt-a: var(--emerald)") && nCss.includes('--nt-glow2: rgba(167, 139, 250, 0.26)'), 'notify.css defines tone tokens for info/warn/critical/victory + AI report');
+  ok(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?#toast-root \.toast[\s\S]*?#modal-root \.modal[\s\S]*?animation:\s*none !important;/.test(nCss) && /html\[data-reduce-motion='on'\] #toast-root \.toast,[\s\S]*?html\[data-reduce-motion='on'\] #modal-root \.modal,[\s\S]*?animation:\s*none !important;/.test(nCss), 'notify.css disables every effect for OS prefers-reduced-motion and html[data-reduce-motion=on]');
+  ok(!/url\(|@import|https?:\/\//i.test(nCss), 'notify.css uses no external assets or imports');
+  ok(existsSync(join(ROOT, 'tests/notifyFx.test.mjs')) && nTests.includes('S25') && nPkg.scripts['qa:notify'] === 'node scripts/qa/run-notify-fx.mjs' && existsSync(join(ROOT, 'scripts/qa/run-notify-fx.mjs')), 'test:notifyFx + qa:notify + scripts/qa/run-notify-fx.mjs are wired');
+  ok(/OUTPOST_DEBUG\.events/.test(nQa) && /modalFx/.test(nQa) && /nt-modal-in-crit/.test(nQa) && /nt-knock-in/.test(nQa) && /prefers-reduced-motion/.test(nQa) && /data-reduce-motion|reduceMotion/.test(nQa) && /profile-notify-fx/.test(nQa), 'qa:notify checks real toasts, about/knock/decision/AI report/victory modals, banner, reduced motion and errors');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

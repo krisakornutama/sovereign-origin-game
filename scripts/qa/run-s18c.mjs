@@ -75,11 +75,12 @@ try {
       errors: Object.keys(a.sampleErrors || {}),
       rainSample: !!(a.rainBed && a.rainBed.sampleSrc),
       windSample: !!(a.windBed && a.windBed.sampleSrc),
+      pianoBgm: a.pianoBgm === null,
       rainDur: dur('rain-bed'), windDur: dur('wind-bed'),
     };
   })()`);
-  check('recorded weather beds decoded and replaced the synth loops (all 12 Ogg samples loaded, rain-bed 27 s / wind-bed 6.6 s loops playing through the bed gains)',
-    rec.loaded === 12 && rec.errors.length === 0 && rec.rainSample && rec.windSample && rec.rainDur > 20 && rec.windDur > 5 && rec.windDur < 10,
+  check('recorded weather beds decoded and replaced the synth loops (all 13 Ogg samples loaded, rain-bed 27 s / wind-bed 6.6 s loops playing through the bed gains; piano BGM off while pianoOn is false)',
+    rec.loaded === 13 && rec.errors.length === 0 && rec.rainSample && rec.windSample && rec.rainDur > 20 && rec.windDur > 5 && rec.windDur < 10 && rec.pianoBgm,
     JSON.stringify(rec));
 
   const setBeds = (wind, rain) => b.eval(`(() => {

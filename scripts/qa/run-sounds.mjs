@@ -1,5 +1,5 @@
 // scripts/qa/run-sounds.mjs — browser QA for the recorded sound samples (thunder / rain / wind /
-// sirens): all 12 Ogg files decode, the recorded weather beds replace the synth loops, every cue
+// sirens + looping piano BGM): all 13 Ogg files decode, the recorded weather beds replace the synth loops, every cue
 // uses its recording, sampled audio feeds the real bus, mute silences it, and when a sample is
 // missing the synthesised fallback still plays. Run with the dev server up (npm run dev):
 //   node scripts/qa/run-sounds.mjs        (QA_URL / QA_PORT override the URL / CDP port)
@@ -29,6 +29,7 @@ const EXPECTED_DUR = {
   siren: [2, 3.5],
   'intrusion-siren': [2, 4],
   'freezer-siren': [1, 2],
+  'piano-bgm': [120, 135],
 };
 
 const b = await launch({ port: PORT, profile: 'profile-sounds' });
@@ -66,7 +67,7 @@ try {
       const a = window.OUTPOST_DEBUG.audio();
       return { keys: Object.keys(a.samples || {}).sort(), errors: Object.keys(a.sampleErrors || {}) };
     })()`);
-    if (loaded.keys.length >= 12 || loaded.keys.length + loaded.errors.length >= 12) break;
+    if (loaded.keys.length >= 13 || loaded.keys.length + loaded.errors.length >= 13) break;
     await sleep(300);
   }
   const info = await b.eval(`(() => {
@@ -90,8 +91,8 @@ try {
     const [lo, hi] = EXPECTED_DUR[k];
     return s.ch === 2 && s.dur >= lo && s.dur <= hi && s.peak >= 0.4 && s.peak <= 1.05 && s.rms >= 0.03;
   };
-  check('all 12 recorded samples decode as stereo buffers with expected durations and real signal (no sampleErrors)',
-    loaded.keys.length === 12 && loaded.errors.length === 0 && keys.every(sampleOk),
+  check('all 13 recorded samples decode as stereo buffers with expected durations and real signal (no sampleErrors)',
+    loaded.keys.length === 13 && loaded.errors.length === 0 && keys.every(sampleOk),
     JSON.stringify({ errors: loaded.errors, info }));
 
   const bedState = await b.eval(`(() => {
@@ -127,6 +128,28 @@ try {
   check('every recorded cue plays its sample (thunder / rain / wind-gust / 3 sirens → expected sample keys)',
     cueMap.every(([cue, key]) => used[cue] === key),
     JSON.stringify(used));
+
+  // Piano background loop: gated by pianoOn (mute / reduce motion), follows the profile gain.
+  const bgm = await b.eval(`(async () => {
+    const a = window.OUTPOST_DEBUG.audio();
+    const base = a.profile;
+    const out = { offWhenPianoOff: a.pianoBgm === null };
+    a.setMix({ ...base, pianoOn: true, pianoBgmGain: 0.12 });
+    const live = a.pianoBgm;
+    out.loop = !!(live && live.src && live.src.loop === true && live.src.buffer === a.samples['piano-bgm']);
+    out.connected = !!(live && live.g);
+    await new Promise((r) => setTimeout(r, 900));
+    out.gainAfterFade = live ? +live.g.gain.value.toFixed(3) : null;
+    a.setMuted(true);
+    out.muteStops = a.pianoBgm === null;
+    a.setMuted(false);
+    a.setMix({ ...base, pianoOn: false });
+    out.offAfter = a.pianoBgm === null;
+    return out;
+  })()`);
+  check('piano background loop: piano-bgm plays as a seamless loop through its own gain (fades toward profile pianoBgmGain 0.12), mute stops it, pianoOn off keeps it stopped',
+    bgm.offWhenPianoOff && bgm.loop && bgm.connected && bgm.gainAfterFade > 0.01 && bgm.gainAfterFade <= 0.12 && bgm.muteStops && bgm.offAfter,
+    JSON.stringify(bgm));
 
   // Audible + wide stereo on the real bus for a recorded storm one-shot and a recorded siren.
   const read = () => b.eval(`(() => {

@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — feat(audio): เพิ่มเสียงพื้นหลังเปียโนเบา ๆ ชิลล์ (piano-bgm loop)
+
+**คิวงานรอบนี้:** (คำขอเจ้าของ: "อยากเพิ่มเสียงพื้นหลัง เป็นเสียงเปียโน เบาสมอง ชิว ๆ หามาใส่ให้เหมาะกับเกม") ตรวจระบบเสียงเดิม → เลือกเพลงเปียโน CC0 → ใส่เป็นเบดเพลงพื้นหลังวนลูปผ่าน sample layer เดิม → คุมด้วย mute/volume/reduce-motion → เทสต์ + QA + เอกสาร
+
+**ทำอะไร:**
+- `assets/audio/piano-bgm.ogg` (ใหม่): "First Light Particles" โดย Yoiyami — OpenGameArt, CC0 1.0 — เปียโน/แอมเบียนต์เบาสมอง ไม่มีจังหวะกลอง; ตัดต่อเป็น seamless loop 126.72 วิ (crossfade 5 วิ หัว-ท้าย), +2.5 dB, Ogg Vorbis q1 44.1 kHz stereo 1.04 MB (−18.2 LUFS, peak −3.9 dBFS); เพิ่มแถวใน `assets/audio/CREDITS.md` (ผู้แต่ง + CC0 + URL)
+- `src/audioSamples.js`: `SAMPLE_URLS['piano-bgm'] = './assets/audio/piano-bgm.ogg'` (รวมใน `SAMPLE_KEYS` เดิม 13 ตัวอย่าง)
+- `src/audio.js`: เบดเพลงพื้นหลัง `_syncPianoBgm()` / `_applyPianoBgmGain()` — `AudioBufferSourceNode(loop=true)` → gain ของตัวเอง → `mixBus` (ผ่าน master/limiter/reverb เดิม), fade เข้า 1.6 วิ; เปิดเมื่อ `unlocked && !muted && profile.pianoOn && samples['piano-bgm']`; หยุด+ปล่อยโหนดเมื่อ mute/pianoOn=false (reduce-motion ตั้ง pianoOn=false อยู่แล้ว); โหลดไม่เสร็จ/ไม่มี sample → เรียก `_loadSample` และใช้ procedural piano เดิมต่อ; `_pianoTick` ลด procedural piano เหลือ 0.35 เท่าเมื่อเพลงเล่น; `mixProfile()` เพิ่ม `pianoBgmGain` = day 0.14 / dawn 0.125 / dusk 0.115 / night 0.10 × (storm 0.6 / heavy rain 0.82 / tense 0.82) และ 0 เมื่อ reduce-motion; เรียก `_syncPianoBgm()` จาก `unlock()`, `setMix()`, `setMuted()`, `_onSampleLoaded('piano-bgm')`
+- `sw.js`: เพิ่ม `./assets/audio/piano-bgm.ogg` ใน PRECACHE (ออฟไลน์เล่นได้)
+- เทสต์/เช็ค: `tests/pianoBgm.test.mjs` ใหม่ (4 tests: manifest, mixProfile gain, looping bed + fade + mute/off stop + no stacking, missing-sample fallback), `tests/audioSamples.test.mjs` (13 ตัวอย่าง, เพดานขนาดเฉพาะ piano-bgm 1.2 MB, CREDITS Yoiyami), `scripts/check.mjs [43]` (need43 13 รายการ, − KB total < 2.4 MB, credits, audio.js BGM check, qa:sounds/s18c labels), `scripts/qa/run-sounds.mjs` (เพิ่ม check piano background loop; 13 samples), `scripts/qa/run-s18c.mjs` (13 samples, BGM ปิดเมื่อ pianoOn=false)
+- เอกสาร: `QUEUE.md`, `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-24 บน dev server localhost:5180):**
+- `npm test` → **403 tests: 403 pass, 0 fail**
+- `npm run check` → **819/819 passed — ALL CHECKS PASSED**
+- `npm run sim` → PASS ตัวเลขเดิมทุกตัว (idle 5.1/90 defeat · steward 89.8/90 victory 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90)
+- `npm run qa:sounds` → **8/8** รวม check ใหม่ piano background loop (loop=true, fade ไปทาง 0.12, mute หยุด, pianoOn=false หยุด; decoded 13 ตัวอย่าง, ไม่มี errors)
+- `npm run qa:s18c` → **15/15** (13 samples, BGM ปิดเมื่อ pianoOn=false, ไม่มี console error)
+- `npm run qa:audio` → **9/9**
+- ตรวจหน้าเกมจริง (1440×900): หลังกดเริ่มที่ dawn → `pianoBgm` วนลูป 126.72 วิ, `pianoBgmGain` 0.103, gain ไต่ถึง 0.05 ภายใน ~2 วิ, bus RMS สูงสุด 0.1325, กด mute → RMS 0 และโหนดหยุด, unmute → กลับมาเล่น, ไม่มี console error
+- `npm run qa:s15b` → 25–26/27 โดย 2 check ที่ fail เป็น overlay fade/animation ของ STUDY/REST (fail คนละข้อในแต่ละรอบ, opacity กำลังไล่ค่า) — ไม่ใช่ check เสียง และ procedural piano check ผ่าน
+
+**ข้อจำกัด:** เอเจนต์ฟังเสียงไม่ได้ — คุณภาพ/ความเพราะของเพลงตรวจด้วยไฟล์ต้นฉบับ (EBU −20.6 LUFS → −18.2 LUFS, peak −3.9 dBFS), waveform และ AnalyserNode เท่านั้น; **เจ้าของควรเปิดฟังยืนยันด้วยหู** (เปิดเกม → กดเริ่ม → ระดับเสียงปกติ เปิด/ปิด mute, เปิด reduce-motion เพื่อปิดเพลง) ถ้าอยากเปลี่ยนเพลง/ความดัง แก้ `pianoBgmGain` ใน `mixProfile()` หรือเปลี่ยนไฟล์ `assets/audio/piano-bgm.ogg` (พร้อม CREDITS)
+
+**ต่อไป:** รอฟีดแบ็กเรื่องทำนอง/ความดังจากเจ้าของ; งานนอกเกมที่รอ: Steamworks App ID/Depot, owner sign-off, trailer
+
 ## 2026-12-24 — fix(test): แก้ CRLF baseline ให้ npm test / check ผ่านครบบน Windows (399/399 · 818/818)
 
 **คิวงานรอบนี้:** (ต่อจาก commit ล่าสุด `35c211b`) เก็บ baseline ที่ค้างบน clone Windows: `tests/s17f.test.mjs` fail (CRLF) และ `scripts/check.mjs` check "auto-open rules" fail เดียวกัน → แก้ให้ผ่านทุก OS + test/check/sim + เอกสาร + push — **นอกขอบเขต:** ไม่แตะ logic เกม/สมดุล/state/save/UI/เสียง

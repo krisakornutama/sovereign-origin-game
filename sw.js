@@ -24,6 +24,7 @@ const PRECACHE = [
   './assets/audio/siren.ogg',
   './assets/audio/intrusion-siren.ogg',
   './assets/audio/freezer-siren.ogg',
+  './assets/audio/piano-bgm.ogg',
   './styles/tokens.css',
   './styles/layout.css',
   './styles/components.css',

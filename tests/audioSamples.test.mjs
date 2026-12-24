@@ -26,9 +26,10 @@ const EXPECTED = {
   siren: [2, 3.5],
   'intrusion-siren': [2, 4],
   'freezer-siren': [1, 2],
+  'piano-bgm': [120, 135],
 };
 
-test('audioSamples: manifest lists the 12 recorded cues and every path is a local Ogg file under assets/audio/', () => {
+test('audioSamples: manifest lists the 13 recorded samples (12 cues + looping piano BGM) and every path is a local Ogg file under assets/audio/', () => {
   assert.deepEqual([...SAMPLE_KEYS].sort(), Object.keys(EXPECTED).sort());
   for (const key of SAMPLE_KEYS) {
     assert.equal(SAMPLE_URLS[key], `./assets/audio/${key}.ogg`);
@@ -45,7 +46,8 @@ test('audioSamples: each Ogg file exists, is a real non-trivial Ogg stream and m
     const file = join(AUDIO_DIR, `${key}.ogg`);
     assert.equal(existsSync(file), true, `${key}.ogg missing`);
     const size = statSync(file).size;
-    assert.ok(size > 8000 && size < 400000, `${key}.ogg size ${size} out of range`);
+    const maxSize = key === 'piano-bgm' ? 1200000 : 400000;
+    assert.ok(size > 8000 && size < maxSize, `${key}.ogg size ${size} out of range`);
     const head = readFileSync(file).subarray(0, 4).toString('latin1');
     assert.equal(head, 'OggS', `${key}.ogg is not an Ogg stream`);
     const buf = readFileSync(file);
@@ -53,7 +55,7 @@ test('audioSamples: each Ogg file exists, is a real non-trivial Ogg stream and m
     assert.ok(buf.length > 8000, `${key}.ogg truncated`);
   }
   const durations = Object.keys(EXPECTED).map((k) => EXPECTED[k]);
-  assert.equal(durations.length, 12);
+  assert.equal(durations.length, 13);
 });
 
 test('audioSamples: CREDITS.md lists every file, author/source and a permissive licence (CC0 or public domain)', () => {
@@ -67,6 +69,7 @@ test('audioSamples: CREDITS.md lists every file, author/source and a permissive 
     assert.match(credits, new RegExp(src));
   }
   assert.ok(credits.includes('Ylmir') && credits.includes('IgnasD') && credits.includes('SketchMan3') && credits.includes('Heggyhomolit'));
+  assert.ok(credits.includes('Yoiyami') && credits.includes('first-light-particles'), 'CREDITS.md lists the piano BGM source (Yoiyami, First Light Particles)');
 });
 
 test('audioSamples: decodeSample fails soft with no ctx, no fetch, bad response or decode error', async () => {
@@ -170,7 +173,7 @@ test('audioSamples: audio.js keeps the synthesised fallbacks behind every record
   assert.match(src, /if \(this\._playSample\('freezer-siren', 0\.12, \{ send: 0\.24 \}\)\) return;[\s\S]{0,600}_playBuffer\(buf, 0, 0\.078, \{ send: 0\.24 \}\);/);
 });
 
-test('audioSamples: sw.js PRECACHE includes the sample module and all 12 recorded Ogg files', () => {
+test('audioSamples: sw.js PRECACHE includes the sample module and all 13 recorded Ogg files', () => {
   const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("'./src/audioSamples.js'"));
   for (const key of SAMPLE_KEYS) assert.ok(sw.includes(`'./assets/audio/${key}.ogg'`), `sw.js missing ${key}.ogg`);

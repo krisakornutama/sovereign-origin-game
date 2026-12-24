@@ -272,6 +272,12 @@ export function mixProfile(opts = {}) {
           ? { auto: true, firstMs: [16000, 26000], gapMs: [34000, 62000] }
           : { auto: false, firstMs: [0, 0], gapMs: [0, 0] };
 
+  // Piano BGM loop: gentle background music; softer at night, ducked in storms / tense moments.
+  const pianoBgmGain = reduceMotion
+    ? 0
+    : (period === 'night' ? 0.1 : period === 'dusk' ? 0.115 : period === 'dawn' ? 0.125 : 0.14) *
+      (storm ? 0.6 : heavyRain ? 0.82 : 1) * (tense ? 0.82 : 1);
+
   return {
     key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
     period,
@@ -280,6 +286,7 @@ export function mixProfile(opts = {}) {
     ambience,
     piano,
     pianoOn: !reduceMotion,
+    pianoBgmGain: Math.round(pianoBgmGain * 1000) / 1000,
     pianoGapMs: v.gap,
     pianoGain: v.gain * (storm ? 0.86 : 1),
     pianoDur: v.dur,
@@ -327,6 +334,7 @@ export class AudioEngine {
     this.muted = false;
     this.volume = 0.7;
     this.unlocked = false;
+    this.pianoBgm = null;
     this.pianoTimer = 0;
     this.pianoStep = 0;
     this.pianoIdx = -1;
@@ -349,6 +357,7 @@ export class AudioEngine {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     this.setAmbience(this.profile.ambience || this.ambienceKind);
     this._syncPiano();
+    this._syncPianoBgm();
     this._preloadSamples();
   }
 
@@ -377,6 +386,7 @@ export class AudioEngine {
       this._applyWindBed(profile.windGain ?? 0);
     }
     this._syncPiano();
+    this._syncPianoBgm();
   }
 
   /**
@@ -423,6 +433,7 @@ export class AudioEngine {
     this.muted = !!muted;
     this._applyGain();
     this._syncPiano();
+    this._syncPianoBgm();
   }
 
   /** Master volume 0..1 (0.7 default in settings). Mute always wins over volume. */
@@ -616,6 +627,7 @@ export class AudioEngine {
   _onSampleLoaded(key) {
     if (key === 'rain-bed' && this.rainBed) this._enableSampleBed('rain-bed', this.rainBed);
     if (key === 'wind-bed' && this.windBed) this._enableSampleBed('wind-bed', this.windBed);
+    if (key === 'piano-bgm') this._syncPianoBgm();
   }
 
   /**
@@ -1087,6 +1099,56 @@ export class AudioEngine {
     }
   }
 
+  /** Piano BGM: start/stop the recorded soft-piano loop according to context / mute / profile. No-op in Node. */
+  _syncPianoBgm() {
+    const ctx = this.ctx;
+    const p = this.profile || {};
+    const allowed = !!(ctx && this.unlocked && !this.muted && p.pianoOn);
+    const buf = this.samples && this.samples['piano-bgm'];
+    if (!allowed) {
+      if (this.pianoBgm) {
+        try { this.pianoBgm.src.stop(); } catch { /* already stopped */ }
+        try { this.pianoBgm.src.disconnect(); } catch { /* optional */ }
+        try { this.pianoBgm.g.disconnect(); } catch { /* optional */ }
+        this.pianoBgm = null;
+      }
+      return;
+    }
+    if (!buf) {
+      this._loadSample('piano-bgm');
+      return;
+    }
+    if (!this.pianoBgm) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(g);
+        g.connect(this.mixBus || this.master);
+        src.start();
+        this.pianoBgm = { src, g };
+      } catch {
+        this.pianoBgm = null;
+        return;
+      }
+    }
+    this._applyPianoBgmGain();
+  }
+
+  /** Fade the piano BGM loop to the current profile level (0 when muted / piano off). */
+  _applyPianoBgmGain() {
+    if (!this.pianoBgm || !this.ctx) return;
+    const p = this.profile || {};
+    const target = this.muted || !p.pianoOn ? 0 : Math.max(0, Number(p.pianoBgmGain) || 0);
+    try {
+      this.pianoBgm.g.gain.setTargetAtTime(target, this.ctx.currentTime, 1.6);
+    } catch {
+      /* optional */
+    }
+  }
+
   /** Start or stop the piano loop according to context / mute / profile. No-op in Node. */
   _syncPiano() {
     const on = !!(this.ctx && this.unlocked && !this.muted && this.profile && this.profile.pianoOn);
@@ -1136,7 +1198,7 @@ export class AudioEngine {
     const freq = v.notes[this.pianoIdx];
     const t = this.ctx.currentTime + 0.03 + r * 0.04;
     const accent = step % 4 === 0 ? 1.06 : 0.88 + r * 0.2;
-    const gain = (p.pianoGain || v.gain) * (p.tense ? 1.02 : 1) * accent;
+    const gain = (p.pianoGain || v.gain) * (p.tense ? 1.02 : 1) * accent * (this.pianoBgm ? 0.35 : 1);
     const dur = p.pianoDur || v.dur;
     if (step % 8 === 0) {
       this._pianoNote(v.notes[0] / 2, t - 0.012, gain * 0.44, dur * 1.28);

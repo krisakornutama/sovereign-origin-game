@@ -14,6 +14,7 @@ export const SAMPLE_URLS = {
   'rain-storm': './assets/audio/rain-storm.ogg',
   'wind-bed': './assets/audio/wind-bed.ogg',
   'wind-gust': './assets/audio/wind-gust.ogg',
+  'piano-bgm': './assets/audio/piano-bgm.ogg',
   siren: './assets/audio/siren.ogg',
   'intrusion-siren': './assets/audio/intrusion-siren.ogg',
   'freezer-siren': './assets/audio/freezer-siren.ogg',

@@ -43,10 +43,13 @@ export function genDayWeather(weatherSeed, day) {
 /**
  * S24: rain runs as one continuous arc across every contiguous rainy 6-hour block
  * (HEAVY_RAIN / STORM). It starts as light rain, builds to heavy at the middle of the
- * spell, then eases back down to light before the sky clears. Pure + deterministic:
- * depends only on the weather schedule and the game clock (no wall clock, no RNG).
+ * spell, then eases back down to light before the sky clears. The arc never drops to
+ * silence while the sky is rainy: its endpoints sit on RAIN_ARC_FLOOR so the very first
+ * minute of a storm (and any pause at a block boundary) is audible light rain.
+ * Pure + deterministic: depends only on the weather schedule and the game clock (no wall clock, no RNG).
  */
 export const RAIN_BLOCK_MIN = 360;
+export const RAIN_ARC_FLOOR = 0.35;
 const RAIN_WEATHERS = { HEAVY_RAIN: true, STORM: true };
 
 function rainWeatherAtBlock(state, absBlock) {
@@ -62,10 +65,11 @@ function rainWeatherAtBlock(state, absBlock) {
   return entry.blocks[bi] || null;
 }
 
-/** Rain intensity 0..1 for spell progress p (0 = first drop, 0.5 = heaviest, 1 = last drop). */
+/** Rain intensity 0.35..1 for spell progress p (0.35 = first/last drop = audible light rain, 1 = heaviest). */
 export function rainArcLevel(p) {
   const x = Math.max(0, Math.min(1, Number(p) || 0));
-  return Math.round(Math.pow(Math.sin(Math.PI * x), 1.15) * 10000) / 10000;
+  const arc = Math.pow(Math.sin(Math.PI * x), 1.15);
+  return Math.round((RAIN_ARC_FLOOR + (1 - RAIN_ARC_FLOOR) * arc) * 10000) / 10000;
 }
 
 /**

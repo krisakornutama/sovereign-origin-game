@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { rainArcLevel, rainSpellAt, rainLevelAt } from '../src/weather.js';
+import { rainArcLevel, rainSpellAt, rainLevelAt, RAIN_ARC_FLOOR } from '../src/weather.js';
 import { AudioEngine, mixProfile } from '../src/audio.js';
 
 const audioSrc = readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8');
@@ -23,18 +23,26 @@ function makeSave(days, clockMin, current) {
 const day = (n, blocks) => ({ day: n, season: 'monsoon', main: blocks[2], blocks, baseTempC: 27 });
 const single = (w) => day(1, ['SUNNY', 'SUNNY', w, 'SUNNY']);
 
-test('rainArc: intensity envelope is deterministic, light at both ends and heaviest in the middle', () => {
-  assert.equal(rainArcLevel(0), 0);
-  assert.equal(rainArcLevel(1), 0);
+test('rainArc: intensity envelope is deterministic, audible light at both ends (never silent) and heaviest in the middle', () => {
+  assert.equal(RAIN_ARC_FLOOR, 0.35);
+  assert.equal(rainArcLevel(0), RAIN_ARC_FLOOR, 'first drop of the spell is already light rain, not silence');
+  assert.equal(rainArcLevel(1), RAIN_ARC_FLOOR, 'last drop eases to light rain, not silence');
   assert.equal(rainArcLevel(0.5), 1);
   const pts = [0.05, 0.15, 0.3, 0.5, 0.7, 0.9, 0.97].map(rainArcLevel);
   for (let i = 1; i < 4; i++) assert.ok(pts[i] > pts[i - 1], 'rising into the middle');
   for (let i = 5; i < pts.length; i++) assert.ok(pts[i] < pts[i - 1], 'easing back down');
-  assert.ok(pts[0] < 0.25 && pts[1] < 0.5, `starts light: ${pts.slice(0, 2)}`);
-  assert.ok(pts[5] < 0.5 && pts[6] < 0.25, `ends light: ${pts.slice(5)}`);
+  assert.ok(pts[0] >= RAIN_ARC_FLOOR && pts[0] < 0.5, `starts light: ${pts.slice(0, 2)}`);
+  assert.ok(pts[5] < 0.7 && pts[6] >= RAIN_ARC_FLOOR && pts[6] < 0.5, `ends light: ${pts.slice(5)}`);
   assert.equal(rainArcLevel(0.25), rainArcLevel(0.75), 'symmetric build and fade');
   assert.equal(rainArcLevel(2), rainArcLevel(1), 'clamped');
   assert.equal(rainArcLevel(-1), rainArcLevel(0), 'clamped');
+  // A storm paused at the very first minute still has a clearly audible bed (mix scales the floor).
+  const startStorm = makeSave([single('STORM')], 12 * 60, 'STORM');
+  const startLevel = rainLevelAt(startStorm, 12 * 60);
+  assert.equal(startLevel, RAIN_ARC_FLOOR);
+  const startMix = mixProfile({ weather: 'STORM', rainLevel: startLevel });
+  assert.ok(startMix.rainGain >= 0.08 && startMix.windGain >= 0.06, `audible onset mix ${JSON.stringify({ r: startMix.rainGain, w: startMix.windGain })}`);
+  assert.ok(startMix.rainGain < mixProfile({ weather: 'STORM', rainLevel: 1 }).rainGain, 'still lighter than the storm peak');
 });
 
 test('rainArc: a single heavy-rain block ramps from light to heavy and back, and is silent outside', () => {
@@ -50,7 +58,7 @@ test('rainArc: a single heavy-rain block ramps from light to heavy and back, and
   assert.equal(atStart.startClock, start);
   assert.equal(atStart.endClock, start + 360);
   assert.equal(atStart.progress, 0);
-  assert.equal(atStart.level, 0);
+  assert.equal(atStart.level, RAIN_ARC_FLOOR);
 
   const heavy = makeSave([single('HEAVY_RAIN')], start + 180, 'HEAVY_RAIN');
   const mid = rainSpellAt(heavy, start + 180);
@@ -58,10 +66,10 @@ test('rainArc: a single heavy-rain block ramps from light to heavy and back, and
   assert.equal(mid.level, 1);
 
   const late = rainSpellAt(makeSave([single('HEAVY_RAIN')], start + 300, 'HEAVY_RAIN'), start + 300);
-  assert.ok(late.level > 0 && late.level < 0.5, `late block eases: ${late.level}`);
+  assert.ok(late.level > RAIN_ARC_FLOOR && late.level < 0.8, `late block eases: ${late.level}`);
 
   const early = rainSpellAt(makeSave([single('HEAVY_RAIN')], start + 60, 'HEAVY_RAIN'), start + 60);
-  assert.ok(early.level > 0 && early.level < mid.level && early.level < late.level + 0.3, `starts light: ${early.level}`);
+  assert.ok(early.level > RAIN_ARC_FLOOR && early.level < mid.level, `starts light: ${early.level}`);
 
   // The pure function never mutates the save.
   const s = makeSave([single('HEAVY_RAIN')], start + 100, 'HEAVY_RAIN');
@@ -100,7 +108,7 @@ test('rainArc: contiguous rainy blocks merge into one spell so monsoon/storm doe
   assert.equal(storm.storm, true);
   assert.equal(storm.rainy, true);
   const tail = at(start + 1080 - 10, 'HEAVY_RAIN');
-  assert.ok(tail.level > 0 && tail.level < 0.2, `fades out at end of spell: ${tail.level}`);
+  assert.ok(tail.level >= RAIN_ARC_FLOOR && tail.level < 0.45, `fades out to light rain at end of spell: ${tail.level}`);
 
   // Clear sky after the spell is dry.
   const dry = rainSpellAt(makeSave(days, start + 1080, 'SUNNY'), start + 1080);
@@ -116,9 +124,11 @@ test('rainArc: a hand-edited/forced rainy current sky (schedule mismatch) plays 
   assert.equal(sp.forced, true);
   assert.equal(sp.level, 1);
   assert.equal(rainLevelAt(forced, 12 * 60), 1);
-  // The normal save (current synced to the schedule) at the very start of rain still starts at 0.
+  // The normal save (current synced to the schedule) at the very start of rain sits on the
+  // audible light-rain floor (the old zero start made a paused storm onset completely silent).
   const synced = makeSave([single('HEAVY_RAIN')], 12 * 60, 'HEAVY_RAIN');
-  assert.equal(rainLevelAt(synced, 12 * 60), 0);
+  assert.equal(rainLevelAt(synced, 12 * 60), RAIN_ARC_FLOOR);
+  assert.ok(rainLevelAt(synced, 12 * 60) > 0);
 });
 
 test('rainArc: rainLevel scales the weather bed gain (and wind) but never crisis-only rain or reduce-motion', () => {

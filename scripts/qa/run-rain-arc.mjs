@@ -42,11 +42,13 @@ try {
   const base = await b.eval(saveExpr);
   const dayStartOf = (clockMin) => clockMin - (((clockMin % 1440) + 1440) % 1440);
 
-  async function loadScenario({ seed, clock, speed }) {
+  async function loadScenario({ seed, clock, speed, current, keepDays }) {
     const next = JSON.parse(JSON.stringify(base));
     next.clockMin = dayStartOf(base.clockMin) + clock;
     next.weather.weatherSeed = seed;
-    next.weather.days = [];
+    // keepDays seeds the schedule explicitly so a speed-0 load still reads the real arc (not forced level 1).
+    next.weather.days = keepDays ? [genDayWeather(seed, 1)] : [];
+    if (current) next.weather.current = current;
     next.weather.lastBlockKey = 'qa:0';
     next.operator.stress = 20;
     next.settings.speed = speed;
@@ -163,8 +165,8 @@ try {
   const mid = aBins.slice(4, 7);
   const late = aBins.slice(8, 11);
   const avgBin = (arr, k) => arr.reduce((s, x) => s + x[k], 0) / arr.length;
-  const buildOk = avgBin(mid, 'rms') > avgBin(early, 'rms') * 1.5 && aBins[4].rms > aBins[1].rms && aBins[5].rms > aBins[2].rms;
-  const fadeOk = avgBin(late, 'rms') < avgBin(mid, 'rms') * 0.75 && aBins[8].rms > aBins[10].rms * 1.3 && aBins[10].rms > 0.001;
+  const buildOk = avgBin(mid, 'rms') > avgBin(early, 'rms') * 1.35 && aBins[4].rms > aBins[1].rms && aBins[5].rms > aBins[2].rms;
+  const fadeOk = avgBin(late, 'rms') < avgBin(mid, 'rms') * 0.8 && aBins[8].rms > aBins[10].rms * 1.1 && aBins[10].rms > 0.001;
   check('A3 gradual arc: rain rises from light (07:00-08:00) to heavy around noon and eases back down toward 17:00-18:00 (measured RMS)',
     buildOk && fadeOk, JSON.stringify({ early: early.map((x) => x.rms), mid: mid.map((x) => x.rms), late: late.map((x) => x.rms) }));
 
@@ -175,8 +177,8 @@ try {
   const cutoffStart = aBins[0].cut;
   const gainMid = avgBin(mid, 'gain');
   const gainStart = aBins[0].gain;
-  check('A4 bed follows the arc: mix rainLevel ~0 at onset -> ~1 around noon -> ~0 at 18:00; bed gain rises >2x and the tone filter opens from ~light/high-cut to ~12 kHz then closes again',
-    levelStart < 0.32 && levelMid > 0.9 && levelEnd < 0.32 && gainMid > Math.max(0.08, gainStart * 2) && cutoffMid > 9500 && cutoffMid > cutoffStart * 2 && aBins[11].cut < cutoffMid * 0.7,
+  check('A4 bed follows the arc: mix rainLevel is light (floor 0.35) at onset -> ~1 around noon -> light (floor) at 18:00; bed gain rises >2x and the tone filter opens from soft to ~12 kHz then closes again',
+    levelStart >= 0.35 && levelStart < 0.55 && levelMid > 0.9 && levelEnd >= 0.35 && levelEnd < 0.55 && gainMid > Math.max(0.08, gainStart * 2) && cutoffMid > 9500 && cutoffMid > cutoffStart * 2 && aBins[11].cut < cutoffMid * 0.7,
     JSON.stringify({ level: [levelStart, levelMid, levelEnd], gain: [gainStart, gainMid, aBins[11].gain], cutoff: [cutoffStart, cutoffMid, aBins[11].cut] }));
 
   check('A5 onset is soft + no burst: history has rainLight at spell start (no rainHeavy / rainStorm burst), and the 12:00 contiguous block boundary does not replay it',
@@ -203,15 +205,33 @@ try {
   const bMid = (bBins[2].rms + bBins[3].rms) / 2;
   const bWindMid = (bBins[2].wind + bBins[3].wind) / 2;
   const bWindBedMid = (bBins[2].wbed + bBins[3].wbed) / 2;
-  check('B1 storm spell: rain + wind beds both build from light to a heavy storm middle (rain RMS mid > early x1.5; windGain mid >= 0.15, wind bed live)',
-    tapB && bBins.every((x) => x.n >= 2) && bMid > bEarly * 1.5 && bBins[2].rms >= 0.006 && bBins[3].rms >= 0.006 && bWindMid >= 0.15 && bWindBedMid >= 0.12,
+  check('B1 storm spell: rain + wind beds both build from audible light to a heavy storm middle (rain RMS mid > early x1.4; windGain mid >= 0.15, wind bed live)',
+    tapB && bBins.every((x) => x.n >= 2) && bMid > bEarly * 1.4 && bMid > 0.018 && bBins[2].rms >= 0.006 && bBins[3].rms >= 0.006 && bWindMid >= 0.15 && bWindBedMid >= 0.12,
     JSON.stringify({ bins: bBins, early: +bEarly.toFixed(5), mid: +bMid.toFixed(5), windMid: bWindMid, windBedMid: bWindBedMid }));
 
-  check('B2 storm cues: soft rainLight start + real thunder roll/clap during the storm; no rainStorm/rainHeavy burst, rainLight once',
-    bLight === 1 && bBursts === 0 && bThunder.length >= 1 && bBins[5].level < 0.35 && bBins[5].rms < bMid,
+  check('B2 storm cues: soft rainLight start + real thunder roll/clap during the storm; no rainStorm/rainHeavy burst, rainLight once, tail eases back to the audible light floor',
+    bLight === 1 && bBursts === 0 && bThunder.length >= 1 && bBins[5].level < 0.55 && bBins[5].level >= 0.35 && bBins[5].rms < bMid,
     JSON.stringify({ rainLight: bLight, bursts: bBursts, thunder: bThunder, hist: bHist.slice(0, 16), lastBin: bBins[5] }));
 
-  // ══ C. console errors ══
+  // ══ C. Storm paused at the block boundary (the player's report): a clock frozen at 06:00 with a
+  // storm sky must still sound like light rain + wind, never silence (mode reports || < 0.02). ══
+  await loadScenario({ seed: seedStorm, clock: 6 * 60, speed: 0, current: 'STORM', keepDays: true });
+  await waitBed();
+  const tapC = await attachTap();
+  await sleep(2400); // let the gain/tone glides settle while the game clock stays frozen at 06:00
+  const cRows = [];
+  for (let i = 0; i < 8; i++) {
+    cRows.push(await sample());
+    await sleep(300);
+  }
+  const cAvg = (k) => cRows.reduce((s, r) => s + (Number(r[k]) || 0), 0) / Math.max(1, cRows.length);
+  const cFirst = cRows[0];
+  const cFrozen = cRows.every((r) => r.hm === '06:00' && r.modal === false && /storm/.test(String(r.key)));
+  check('C1 paused storm onset: clock frozen at 06:00 (storm visuals, no time passing) still plays an audible light rain bed + wind bed — never silent',
+    tapC && cFrozen && cFirst.rainLevel >= 0.35 && cAvg('rms') >= 0.008 && cAvg('bedGain') >= 0.1 && cAvg('windBedGain') >= 0.05 && cAvg('cutoff') >= 2000 && cAvg('cutoff') <= 6000,
+    JSON.stringify({ frozen: cFrozen, hm: cRows.map((r) => r.hm), level: cFirst.rainLevel, rainGain: cFirst.rainGain, windGain: cFirst.windGain, rms: +cAvg('rms').toFixed(5), bedGain: +cAvg('bedGain').toFixed(4), windBed: +cAvg('windBedGain').toFixed(4), cutoff: Math.round(cAvg('cutoff')), key: cFirst.key, sampleLoaded: cFirst.sampleLoaded }));
+
+  // ══ D. console errors ══
   const appErrors = b.errors.filter((e) => !/favicon\.ico/.test(String(e)));
   check('no console errors / uncaught exceptions during both rain-arc runs', appErrors.length === 0, JSON.stringify(appErrors.slice(0, 5)));
 } finally {

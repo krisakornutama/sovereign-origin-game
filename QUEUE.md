@@ -207,6 +207,7 @@
 | R1 | ส่วนโค้งระดับฝนต่อ spell | `src/weather.js`: `rainArcLevel(p)=sin(πp)^1.15`, `rainSpellAt` รวม `HEAVY_RAIN`/`STORM` block ติดกัน (สูงสุด 32 ต่อฝั่ง) เป็น spell เดียว, `rainLevelAt`; forced sky = level 1; non-rain = 0 | ✅ เสร็จ |
 | R2 | Looping bed ไล่ระดับ + one-shot นุ่ม | `src/audio.js`: `mixProfile` รับ `rainLevel` คูณ rain/wind gain, lowpass `700+11500*lv^1.4` Hz, `setBedLevels` glide gain/cutoff (tau 0.35/0.4), one-shot เริ่มฝนนุ่ม (`rainLight` 0.2/0.14 ฯลฯ), `RAIN_BED_TRIM 1.6`; `src/main.js`: `currentMix` ส่ง `rainLevel`, loop เรียก `setBedLevels`, `isNewRainSpell` กันเล่นซ้ำที่รอยต่อ block | ✅ เสร็จ |
 | R3 | Test/QA/เอกสาร | `tests/rainArc.test.mjs` 7 · `tests/audioContinuity.test.mjs` อัปเดต · `qa:rain` 9 · อัปเดต `qa:audio`/`qa:s15b`/`qa:s15f`/`qa:s18c`/`check.mjs`/`package.json` · `DEVLOG.md`/`STATUS.md`/`QUEUE.md` | ✅ เสร็จ |
+| R4 | Hotfix onset เงียบ (feedback เจ้าของ) | `rainArcLevel` เดิม = 0 ที่ต้น spell + clock หยุดที่ต้น block → เบดฝน/ลมเงียบ; เพิ่ม `RAIN_ARC_FLOOR = 0.35` (`0.35 + 0.65*sin(πp)^1.15`), อัปเดต `tests/rainArc.test.mjs`, เพิ่ม `qa:rain` C1 (paused storm onset 06:00) + ปรับ threshold เดิม | ✅ เสร็จ 2026-12-24 |
 
 **ด่านผ่าน (DoD) — ตรวจแล้ว 2026-12-24:**
 - [x] ส่งคิวงานก่อนเริ่ม + เอกสาร (`DEVLOG.md` บนสุด, `STATUS.md`, `QUEUE.md`)
@@ -219,6 +220,7 @@
 
 **บันทึกความคืบหน้า Rain audio arc:**
 - 2026-12-24 — **Rain spell audio arc ✅ เสร็จ** — `fix(audio)`: `src/weather.js`, `src/audio.js`, `src/main.js`, `tests/rainArc.test.mjs`, `tests/audioContinuity.test.mjs`, `scripts/qa/run-rain-arc.mjs`, `scripts/qa/run-audio-continuity.mjs`, `scripts/qa/run-s15b.mjs`, `scripts/qa/run-s15f.mjs`, `scripts/qa/run-s18c.mjs`, `scripts/check.mjs`, `package.json`; หลักฐาน: `qa:rain` 9/9 (12 ชม. ฝนหนัก RMS early 0.0059/0.0117 → mid 0.0244/0.0270/0.0246 → late 0.0199/0.0128/0.0070, level 0.139→0.962→0.096, gain 0.027→0.214→0.026, cutoff 1302→11519→1319 Hz, `rainLight` 1 ครั้ง) · `qa:audio` 9/9 · `qa:s18c` 15/15 · `qa:s15f` 20/20 · `qa:s15b` 27/27 · `npm test` 398 pass/1 fail (`s17f` baseline) · `check` 817/818 · `sim` PASS เลขเดิม
+- 2026-12-24 — **Hotfix R4 ✅ เสร็จ** — `fix(audio)`: feedback เจ้าของ "มีพายุเข้า ฝนตก แต่เสียงเงียบ" → พบ `rainArcLevel(0)=0` ทำให้ `rainGain=0` ที่ต้น block และค้างเงียบถ้าเวลาเกมหยุด (modal) → `src/weather.js` `RAIN_ARC_FLOOR = 0.35` (`rainArcLevel(p)=0.35+0.65*sin(πp)^1.15`), `tests/rainArc.test.mjs`, `scripts/qa/run-rain-arc.mjs` เพิ่ม C1 + ปรับ threshold; หลักฐาน: `qa:rain` **10/10** (C1 paused storm onset 06:00: level 0.35, rainGain 0.084, windGain 0.07, rms 0.01267, bedGain 0.1344, windBed 0.0687, cutoff 3344 Hz, clock frozen) · `qa:audio` 9/9 · `qa:s18c` 15/15 · `qa:s15f` 20/20 · `qa:s15b` 27/27 · `npm test` 399 (398 pass/1 fail `s17f` baseline) · `check` 817/818 · `sim` PASS เลขเดิม
 
 ---
 

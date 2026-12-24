@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(audio): rain arc floor 0.35 — พายุ/ฝนตกแต่เสียงเงียบตอนเริ่ม spell (clock ค้างที่ต้น block)
+
+**คิวงานรอบนี้:** (feedback เจ้าของ: "ตอนนี้มีพายุเข้า ฝนตกด้วย แต่เสียงกลับเงียบอยู่เลย") (1) สืบสวนสาเหตุเสียงเงียบช่วงพายุ+ฝนตก (2) แก้ + เพิ่ม test/QA ครอบเคสจริง (3) รัน regression/เอกสาร/commit+push — **นอกขอบเขต:** ไม่แตะโอกาส/ตารางอากาศ/สมดุล/logic sim/crisis-only rain/reduce-motion/ไฟล์เสียง
+
+**ทำอะไร:**
+- สาเหตุจริงที่วัดได้: `rainArcLevel(p)` เดิมเป็น `sin(πp)^1.15` → ที่ `p=0` (ต้น block ฝน/พายุ) ได้ **0** ทำให้ `mixProfile` คืน `rainGain=0`, `windGain=0`, `rainTone=0` → เบดฝน+ลมเงียบสนิท; ถ้าเวลาเกมค้างที่ 12:00/06:00 (มี modal เปิด เช่น decision/crisis/visitor popup ที่หยุดเวลา) หรือช่วงไม่กี่นาทีแรกของ storm ที่ 1x ระดับจะยังเป็น 0/ใกล้ 0 ขณะที่ภาพพายุ/ฝนยังแสดงอยู่ → "มีพายุเข้า ฝนตก แต่เสียงเงียบ"
+- `src/weather.js`: เพิ่ม `RAIN_ARC_FLOOR = 0.35`, เปลี่ยน `rainArcLevel(p)` เป็น `0.35 + 0.65 * sin(πp)^1.15` (ปลายทั้งสองเป็นฝนปรอย ๆ ที่ได้ยินชัด ไม่เงียบ, กลาง spell ยังเป็น 1) — อากาศไม่ใช่ฝนยังคืน 0 (`rainLevelAt`), forced sky ยังเป็น 1, ไม่แตะ `stepWeather`/`genDayWeather`
+- `tests/rainArc.test.mjs`: อัปเดตค่าคาดหวังตาม floor + เพิ่ม assert ว่า storm ที่ต้น block ให้ `rainGain >= 0.08`, `windGain >= 0.06` และเบากว่าจุดพีค
+- `scripts/qa/run-rain-arc.mjs`: เพิ่ม scenario **C1** (โหลดเซฟเวลาพายุ 06:00, speed 0 ให้ clock ค้างที่ 06:00 จริง, seed schedule ตรง, วัด AnalyserNode 2.4 วิ+เก็บ 8 ตัวอย่าง) + ปรับ threshold A3/A4/B1/B2 ตาม envelope ใหม่; `loadScenario` รับ `current`/`keepDays` เพื่อทดสอบ forced/arc ได้ตรง
+
+**หลักฐาน (รันจริง 2026-12-24, commit ถัดจาก `4484734`):**
+- `npm run qa:rain` → **10/10 passed** (`errors: []`):
+  - C1 paused storm onset: `hm` ทุก sample = 06:00 (clock frozen), level `0.35`, rainGain `0.084`, windGain `0.07`, rain-only RMS `0.01267`, bed gain `0.1344`, wind bed `0.0687`, cutoff `3344 Hz`, key `dawn|storm|storm|storm|low|full|-`, sample loaded true → **ไม่เงียบ**
+  - A3/A4: mid RMS `0.02619/0.02755/0.02569` vs early `0.01339/0.01704`, late `0.02245/0.01495/0.01365`; level `[0.428, 0.974, 0.415]`, gain `[0.0903, 0.2174, 0.096]`, cutoff `[3926, 11728, 4240]` Hz
+  - A5 onset `rainLight` 1 ครั้ง ไม่มี burst; A6 หลัง 18:00 เงียบ (level 0, gain 0.0022, rms 0.00024); B1/B2 storm build + `rainLight` 1 + thunder 4 ครั้ง
+- `npm run qa:audio` **9/9** · `qa:s18c` **15/15** · `qa:s15f` **20/20** · `qa:s15b` **27/27**
+- `node --test tests/rainArc.test.mjs tests/audioContinuity.test.mjs tests/weather.test.mjs` → 15/15
+- `node --test tests/*.test.mjs desktop/test/*.test.cjs` → **399 tests: 398 pass / 1 fail** (baseline `tests/s17f.test.mjs:272` CRLF เดิม) · `npm run check` **817/818** (fail เดียวกัน) · `npm run sim` PASS เลขเดิมทุกตัว
+- repo ไม่มีสคริปต์ `build` (vanilla static ตาม `AGENTS.md`)
+
+**ปัญหาที่พบ:** floor เดิม 0 ทำให้ onset/ช่วงเวลาหยุดเป็นเงียบสนิท; ภาพพายุ/ฝนไม่ผูกกับ clock ที่หยุด จึงเห็นพายุแต่เสียงไม่มี — แก้ด้วย audible floor แทนการเลื่อน arc ให้ขึ้นเร็ว (คงรูป เบา→หนัก→เบา ตามคำขอเดิม)
+
+**ข้อจำกัด:** agent ฟังเสียงด้วยหูไม่ได้ — วัดจาก AnalyserNode RMS/gain/cutoff/`audio.history`; เจ้าของควรเปิดฟังยืนยันในเกมจริง (โดยเฉพาะช่วงพายุเข้าและตอนมี modal เด้ง)
+
+**ต่อไป:** รอเจ้าของยืนยัน; ถ้าอยากให้ฝนปรอย ๆ ดังขึ้น/เบาลง ปรับ `RAIN_ARC_FLOOR` หรือเลขชี้กำลัง 1.15 ได้ที่ `src/weather.js` โดยไม่แตะ sim
+
 ## 2026-12-24 — fix(audio): rain spell arc — soft onset + continuous looping bed ที่ไล่ระดับ เบา → หนัก → เบาลง
 
 **คิวงานรอบนี้:** (feedback เจ้าของ: เสียงฝนต้องดังตลอดช่วงฝน และไล่ระดับจากฝนปรอย ๆ → ฝนหนัก → ค่อย ๆ เบาลง) (1) คำนวณส่วนโค้งระดับฝนต่อ "spell" โดยรวม block ฝนติดกันเป็นช่วงเดียว (2) ผูกความดัง+โทนของ looping rain bed กับส่วนโค้งทุกเฟรม, ทำให้ one-shot เริ่มฝนเบาและไม่เล่นซ้ำที่รอยต่อ block (3) เพิ่ม test/QA/อัปเดต QA เดิม + เอกสาร + commit/push — **นอกขอบเขต:** เปลี่ยนความน่าจะเป็น/ตารางอากาศ/สมดุล/ตรรกะ sim ของฝน, แตะ crisis-only rain (`thermal_spike`/`storm_outage`) หรือ reduce-motion, เพิ่มไฟล์เสียง, เปลี่ยน `SAVE_VERSION`/schema

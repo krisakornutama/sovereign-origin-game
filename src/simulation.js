@@ -20,7 +20,7 @@ import { stepOriginStory, cropDeathCause, spoilageCause } from './originStory.js
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
-import { addOperatorXp, clamp, dayOf, hourOf, minuteOfDay, round } from './util.js';
+import { addOperatorXp, clamp, dayOf, hourOf, isDaylightClock, minuteOfDay, round } from './util.js';
 import { difficultyMods } from './difficulty.js';
 
 const FALLBACK_TIER = { id: '8B', label: 'LOCAL 8B', gamePowerW: 230, gameRamGB: 6.4, gameVramGB: 4.8, gameAccuracy: 0.86 };
@@ -657,6 +657,36 @@ function checkEndConditions(state, seed, events) {
 // Public tick API
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * AUTO LIGHTS: true when the clock is outside the daylight window (18:00-06:00).
+ * Uses the same daylight boundary as the CAM visuals (isDaylightClock: 06:00-18:00).
+ */
+export function autoLightsWantOn(clockMin) {
+  return !isDaylightClock(clockMin);
+}
+
+/**
+ * AUTO LIGHTS: switch the LIGHTS relay to match night/day right now (by 'auto', bypasses the
+ * manual anti-chatter guard). Returns the events array (relay event -> relay click).
+ */
+export function applyAutoLights(state, seed, events = []) {
+  if (!state || !state.settings || !state.settings.autoLights) return events;
+  const relay = state.energy && state.energy.relays && state.energy.relays.LIGHTS;
+  if (!relay) return events;
+  const want = autoLightsWantOn(state.clockMin);
+  if (relay.on === want) return events;
+  const res = setRelay(state, seed, 'LIGHTS', want, 'auto');
+  if (res && Array.isArray(res.events)) for (const e of res.events) events.push(e);
+  return events;
+}
+
+/** AUTO LIGHTS: flip the relay only at the night/day boundary (18:00 on, 06:00 off). */
+function stepAutoLights(state, seed, events) {
+  if (!state || !state.settings || !state.settings.autoLights) return;
+  if (autoLightsWantOn(state.clockMin) === autoLightsWantOn(state.clockMin - 1)) return;
+  applyAutoLights(state, seed, events);
+}
+
 /** Advance the simulation by one game minute. Returns emitted events. */
 export function stepMinute(state, seed) {
   const events = [];
@@ -674,6 +704,7 @@ export function stepMinute(state, seed) {
   stepFood(state, seed, events);
   stepFarm(state, seed, wx, hour, events);
   stepOperator(state, seed, hour, events);
+  stepAutoLights(state, seed, events); // setting-gated: LIGHTS on at 18:00, off at 06:00
   evaluateRules(state, seed, events);
   stepAi(state, seed, events);
   stepOps(state, seed, events);

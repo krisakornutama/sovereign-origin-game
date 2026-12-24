@@ -244,7 +244,7 @@ test('s18c: pure renderers stay isolated — no random clock, no node globals, m
   const storm = mixProfile({ clockMin: 12 * 60, weather: 'STORM' });
   const heavy = mixProfile({ clockMin: 12 * 60, weather: 'HEAVY_RAIN' });
   assert.equal(storm.rainGain, 0.24);
-  assert.equal(storm.windGain, 0.2);
+  assert.equal(storm.windGain, 0.17);
   assert.equal(heavy.rainGain, 0.14);
   assert.equal(heavy.windGain, 0.075);
   assert.deepEqual(storm.thunder, { auto: true, firstMs: [3500, 6000], gapMs: [8000, 18000], nearChance: 0.45, rollChance: 0.35, gain: 1 });

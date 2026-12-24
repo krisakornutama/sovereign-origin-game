@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(audio) + feat(auto): ปรับสมดุลเสียง (เปียโน/ลม/ฟ้าผ่า) + ระบบไฟอัตโนมัติ (เปิด 18:00 ปิด 06:00)
+
+**คิวงานรอบนี้:** (คำขอเจ้าของ: ทดสอบเสียงในเกมจริงว่าขณะฝนตก/ฟ้าผ่าเสียงเล่นไหม ถ้าไม่เล่นให้แก้ + เพิ่มระบบ auto เปิดไฟกลางคืน ปิดไฟตอนเช้า) → วัดเสียงหน้าเกมจริง → ปรับสมดุลเสียงตามผลวัด → ตรวจว่าฝน/ฟ้าผ่าเล่นจริง → เพิ่ม auto lights แบบตั้งค่าได้ (default ปิด) → เทสต์/QA/เอกสาร → commit + push
+
+**ทำอะไร:**
+- วัดหน้าเกมจริง (dev server + headless Chrome, seed ฝน/พายุ, save จำลอง) ก่อนปรับ: SUNNY BGM RMS −40.1 dBFS / bus −23.4 dBFS; HEAVY_RAIN BGM −42.8, rain −32.8, wind −35.4; STORM BGM −44.5, rain −28.3, wind −27.0 (ลมดังกว่าฝน 1.3 dB), windGust RMS −12.0, thunderNear peak −0.6 dBFS
+- `src/audio.js`: `pianoBgmGain` ฐานกลางวัน 0.14→0.21 (night 0.15 / dusk 0.17 / dawn 0.19), storm duck 0.6→0.85, heavy 0.82→0.9, tense 0.82→0.9; storm `windGain` 0.2→0.17 ให้ฝนนำ; `_thunder` gain near 0.66→0.5 / distant 0.42→0.32 / roll 0.56→0.42; `_windGust` แยกตามท้องฟ้า (`storm 0.46 / heavy 0.29 / other 0.36` เดิม 0.64 คงที่)
+- ระบบ auto lights: `src/state.js` `DEFAULT_SETTINGS.autoLights: false` (+hydrate boolean), `src/simulation.js` `autoLightsWantOn(clockMin)` / `applyAutoLights(state, seed, events)` / `stepAutoLights` เรียกใน `stepMinute` ก่อน `evaluateRules` (สลับ LIGHTS relay ผ่าน `setRelay(..., 'auto')` ที่ขอบ 18:00 เปิด / 06:00 ปิด เท่านั้น ไม่ override การกดมือกลางคืน), `src/main.js` `toggleAutoLights` + คงค่าใน `confirmNewGame`/`titleSetupStart`, `src/ui/lifeOps.js` แถวตั้งค่าใน LIFE ▸ SYSTEM SETTINGS (`data-action="toggle-auto-lights"`), `src/i18n.js` TH/EN (`life.settings.autoLights`, `toast.auto_lights_on/off`)
+- เทสต์/QA: `tests/autoLights.test.mjs` ใหม่ 6 tests; อัปเดต `tests/pianoBgm.test.mjs`, `tests/audioContinuity.test.mjs`, `tests/s18c.test.mjs`, `tests/s15f.test.mjs`, `tests/rainArc.test.mjs`; `scripts/check.mjs` อัปเดต guard [43] + section ใหม่ `[45] auto lights`; QA scripts: `run-rain-arc.mjs` (B1/B2 ใช้ level สำหรับ swell เพราะ RMS ของ loop 27 วิแกว่งตาม phase), `run-audio-continuity.mjs` (กัน crisis roll สุ่มระหว่างวัดเบด), `run-s15f.mjs` (windGain 0.17), `run-s15g.mjs` (ฟัง thunderDistant 3.6–4.8 วิ เพราะพีคอยู่ราว 3 วิ; wind bed ตรึง setBedLevels + ใช้ค่า 0.17 ให้ไม่ขึ้นกับอากาศสุ่มของเกมใหม่)
+- เอกสาร: `QUEUE.md`, `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-24, dev server localhost:5180):**
+- วัดหน้าเกมจริงหลังปรับ (seed ฝน/พายุ, ปิด crisis เพื่อวัดเบด): SUNNY BGM RMS −36.7 dBFS (เดิม −40.1), bus RMS −22.6 / peak −6.4 dBFS; HEAVY_RAIN rain −32.8 (ไม่มี bin เงียบ), wind −35.3, BGM −38.5 (เดิม −42.8; ต่ำกว่าฝน 5.7 dB), bus RMS −18.0 / peak −1.1; thunderNear peak −1.1 / RMS −16.0 (+18.8 dB เหนือเบด), gust peak −2.9/−3.5/−3.7, RMS −15.3 (เดิม −12.0); STORM rain −28.2, wind −28.3 (ฝนนำ +0.1 dB; เดิมลมนำ 1.3 dB), BGM −38.0 (เดิม −44.5; ต่ำกว่าฝน 9.8 dB), bus RMS −13.4 / peak −0.9; thunderNear 2 ครั้ง peak −1.3 / −0.9 dBFS (RMS −13.8 / −12.5), thunderDistant peak −1.6 dBFS; gust storm peak −0.9/−1.6; โหลด sample ครบ (`rainSmp/windSmp/bgmOn` = true), `errors: []`
+- เสียงเล่นจริงช่วงฝน/ฟ้าผ่า: cue `rainLight` + `thunderNear`/`thunderDistant`/`thunderRoll` ถูกเรียกจริงใน history ทุก seed; rain/wind bed มี RMS ต่อเนื่องทุก bin ไม่มีช่วงเงียบ (`qa:rain` A2/B1, `qa:audio` 9/9)
+- auto lights หน้าเกมจริง (`.qa/verify-autolights.mjs`): **5/5** — A1 แถว `ไฟอัตโนมัติ · เปิด 18:00 ปิด 06:00` ใน LIFE ▸ SYSTEM SETTINGS กด OFF→ON (aria + setting บันทึก); B1 17:58→18:02 LIGHTS เปิดเอง + relay event (toggles 1); C1 วันที่ 2 05:58→06:02 LIGHTS ปิดเอง + relay event; D1 ค่า default ปิด → LIGHTS ไม่เปลี่ยนถึง 18:00; E1 1440×900 ไม่ล้น, `errors: []`
+- `npm test` → **410 pass / 0 fail** · `npm run check` → **823/823 passed — ALL CHECKS PASSED** · `npm run sim` → PASS เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6 · careless 2.5)
+- `qa:rain` **10/10** · `qa:audio` **9/9** · `qa:sounds` **8/8** · `qa:s18c` **15/15** · `qa:s15f` **20/20** · `qa:s15g` **10/10** (weak/hot ว่าง; thunderDistant −3.8 dBFS, storm wind bed 0.17 → RMS 0.156 / peak 0.362)
+
+**ปัญหาที่พบ:** (1) ลด gain one-shot (thunder/gust) ~2.5 dB แล้ว peak ที่ bus ลดแค่ ~0.3–0.7 dB (storm −0.6 → −0.9 dBFS) เพราะ bus limiter (threshold −6, ratio 12) กดพีคไว้ — ยังไม่ clip; ถ้าต้องการ headroom เพิ่มต้องลด limiter threshold (ยังไม่ทำ รอตัดสินใจ). (2) QA เดิมเปราะ: run-rain-arc B1/B2 ตัดสิน swell จาก RMS ของ loop 27 วิ (แกว่งตาม phase) → ใช้ level; run-audio-continuity ชน crisis roll สุ่มระหว่างวัดเบด → ตั้ง cooldown; run-s15g วัด thunderDistant ไม่ถึงพีค (คลิป 9.5 วิ พีค ~3 วิ) และเช็ก wind bed ขึ้นกับอากาศสุ่มของเกมใหม่ → ขยายเวลาฟัง/ตรึง setBedLevels + ใช้ค่า 0.17
+
+**ข้อจำกัด:** agent ฟังเสียงเองไม่ได้ — ยืนยันด้วย AnalyserNode (RMS/peak/dBFS), cue history, ค่า gain และ sample ที่โหลด; เจ้าของควรฟังยืนยันบน live site (ฝนตก/ฟ้าผ่า + ระดับเปียโน) และลองเปิด auto lights ใน LIFE ▸ SYSTEM SETTINGS
+
+**ต่อไป:** รอฟีดแบ็กเรื่องความสมดุลเสียง (เปียโน/ลม/ฟ้า) และจะเพิ่ม headroom โดยลด limiter threshold หรือไม่
+
 ## 2026-12-24 — fix(audio): ฝนตก/พายุเข้าแต่เสียงมีแค่ตอนเริ่ม — ให้เสียงฝน-ลมดังต่อเนื่องทั้ง spell
 
 **คิวงานรอบนี้:** (feedback เจ้าของ + ภาพ Day 58 11:57 พายุ ฝนตก แต่มีเสียงเฉพาะตอนเริ่ม) ตรวจสอบว่าบั๊กอยู่ที่โค้ดจริงหรือ cache → วัดเสียงจริงในเบราว์เซอร์ → แก้สาเหตุ → เพิ่มเทสต์/QA กันกลับมา → commit + push

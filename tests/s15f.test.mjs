@@ -77,7 +77,7 @@ test('s15f: windGust is a full-strength one-shot (not tilted) and AudioEngine re
 
   // Setting the storm mix keeps the wind gain on the engine profile; reduce-motion zeroes it.
   a.setMix(mixProfile({ weather: 'STORM' }));
-  assert.equal(a.profile.windGain, 0.2);
+  assert.equal(a.profile.windGain, 0.17);
   assert.equal(a.ambienceKind, 'storm');
   a.setMix(mixProfile({ weather: 'STORM', reduceMotion: true }));
   assert.equal(a.profile.windGain, 0);

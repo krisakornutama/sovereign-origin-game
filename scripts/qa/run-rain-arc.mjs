@@ -206,13 +206,18 @@ try {
   const bMid = (bBins[2].rms + bBins[3].rms) / 2;
   const bWindMid = (bBins[2].wind + bBins[3].wind) / 2;
   const bWindBedMid = (bBins[2].wbed + bBins[3].wbed) / 2;
-  check('B1 storm spell: rain + wind beds sound from the first hour to the last (edge RMS >= 0.012, rain RMS mid > early x1.06) and swell at the storm middle (windGain mid >= 0.15, wind bed live)',
-    tapB && bBins.every((x) => x.n >= 2) && bEdgeOk && bMid > bEarly * 1.06 && bMid > 0.018 && bBins[2].rms >= 0.012 && bBins[3].rms >= 0.012 && bWindMid >= 0.15 && bWindBedMid >= 0.12,
-    JSON.stringify({ bins: bBins, early: +bEarly.toFixed(5), mid: +bMid.toFixed(5), windMid: bWindMid, windBedMid: bWindBedMid }));
+  // The 27 s recorded rain loop has loud/quiet sections, so a 1 h (≈4 s) rain-only RMS bin swings with
+  // the loop phase. The swell is asserted on the deterministic arc level + wind gain; RMS only proves
+  // the bed keeps sounding (never collapses after the onset).
+  const bLevelEarly = (bBins[0].level + bBins[1].level) / 2;
+  const bLevelMid = (bBins[2].level + bBins[3].level) / 2;
+  check('B1 storm spell: rain + wind beds sound from the first hour to the last (edge RMS >= 0.012, rain RMS mid >= early x0.9) and swell at the storm middle (mid level > early x1.05, windGain mid >= 0.15, wind bed live)',
+    tapB && bBins.every((x) => x.n >= 2) && bEdgeOk && bLevelMid > bLevelEarly * 1.05 && bMid > bEarly * 0.9 && bMid > 0.018 && bBins[2].rms >= 0.012 && bBins[3].rms >= 0.012 && bWindMid >= 0.15 && bWindBedMid >= 0.12,
+    JSON.stringify({ bins: bBins, early: +bEarly.toFixed(5), mid: +bMid.toFixed(5), levelEarly: bLevelEarly, levelMid: bLevelMid, windMid: bWindMid, windBedMid: bWindBedMid }));
 
-  check('B2 storm cues: soft rainLight start + real thunder roll/clap during the storm; no rainStorm/rainHeavy burst, rainLight once, and the last hour keeps a strong bed (level >= 0.7, RMS >= 0.012)',
-    bLight === 1 && bBursts === 0 && bThunder.length >= 1 && bBins[5].level < 0.88 && bBins[5].level >= 0.7 && bBins[5].rms < bMid && bBins[5].rms >= 0.012,
-    JSON.stringify({ rainLight: bLight, bursts: bBursts, thunder: bThunder, hist: bHist.slice(0, 16), lastBin: bBins[5] }));
+  check('B2 storm cues: soft rainLight start + real thunder roll/clap during the storm; no rainStorm/rainHeavy burst, rainLight once, and the last hour keeps a strong bed (level >= 0.7 and below the mid level, RMS >= 0.012)',
+    bLight === 1 && bBursts === 0 && bThunder.length >= 1 && bBins[5].level < 0.88 && bBins[5].level >= 0.7 && bBins[5].level < bLevelMid && bBins[5].rms >= 0.012,
+    JSON.stringify({ rainLight: bLight, bursts: bBursts, thunder: bThunder, hist: bHist.slice(0, 16), lastBin: bBins[5], levelMid: bLevelMid }));
 
   // ══ C. Storm paused at the block boundary (the player's report): a clock frozen at 06:00 with a
   // storm sky must still sound like light rain + wind, never silence (mode reports || < 0.02). ══

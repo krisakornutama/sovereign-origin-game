@@ -8,6 +8,7 @@ import { setLang, t, hasKey, alertText, cyberEffectText, effectListText, directi
 import {
   stepMinute,
   toggleRelay,
+  applyAutoLights,
   setManualOverride,
   setAiTier,
   harvestPlot,
@@ -1026,6 +1027,7 @@ function confirmNewGame() {
     muted: state.settings.muted,
     volume: state.settings.volume,
     reduceMotion: state.settings.reduceMotion,
+    autoLights: state.settings.autoLights,
   };
   clearSave();
   // Every new run gets a fresh random 32-bit world seed → different weather + event RNG arc.
@@ -1039,6 +1041,7 @@ function confirmNewGame() {
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
   state.settings.reduceMotion = keep.reduceMotion;
+  state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
   setLang(keep.lang);
   audio.setMuted(keep.muted);
@@ -1090,6 +1093,7 @@ function titleSetupStart() {
     muted: state.settings.muted,
     volume: state.settings.volume,
     reduceMotion: state.settings.reduceMotion,
+    autoLights: state.settings.autoLights,
   };
   clearSave();
   state = createInitialState(seed, {
@@ -1102,6 +1106,7 @@ function titleSetupStart() {
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
   state.settings.reduceMotion = keep.reduceMotion;
+  state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
   setLang(keep.lang);
   audio.setMuted(keep.muted);
@@ -1238,6 +1243,17 @@ const actions = {
     state.settings.reduceMotion = !state.settings.reduceMotion;
     applyReduceMotion();
     audio.play('click');
+    dirty = true;
+    saveNow();
+  },
+  /** Auto lights: LIGHTS relay on at 18:00, off at 06:00. Applying it now gives instant feedback. */
+  toggleAutoLights() {
+    state.settings.autoLights = !state.settings.autoLights;
+    const ev = [];
+    applyAutoLights(state, seed, ev);
+    if (ev.length) processEvents(ev);
+    audio.play('click');
+    if (shell) shell.toast(t(state.settings.autoLights ? 'toast.auto_lights_on' : 'toast.auto_lights_off'), 'info', 4200);
     dirty = true;
     saveNow();
   },
@@ -2045,6 +2061,9 @@ function dispatchClick(action, el) {
       break;
     case 'toggle-reduce-motion':
       actions.toggleReduceMotion();
+      break;
+    case 'toggle-auto-lights':
+      actions.toggleAutoLights();
       break;
     case 'test-sound':
       actions.testSound(el.dataset.sound);

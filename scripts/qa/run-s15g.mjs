@@ -67,13 +67,16 @@ try {
     const start = Date.now();
     let lastLoud = start;
     // S15h cues have real swells and tails (gust rises for ~1 s, bells ring ~1.6 s): always listen
-    // for at least 1.4 s, then stop once the cue has clearly decayed (or at 3 s).
-    while (Date.now() - start < 3000) {
+    // for at least 1.4 s, then stop once the cue has clearly decayed (or at 3 s). thunder-distant is
+    // a 9.5 s clip whose main swell peaks ~3 s in, so it gets a longer fixed listen window.
+    const minMs = name === 'thunderDistant' ? 3600 : 1400;
+    const maxMs = name === 'thunderDistant' ? 4800 : 3000;
+    while (Date.now() - start < maxMs) {
       const v = await readPeak();
       if (v.peak > peak) peak = v.peak;
       if (v.rms > rms) rms = v.rms;
       if (v.peak > floor * 0.5) lastLoud = Date.now();
-      if (Date.now() - start > 1400 && Date.now() - lastLoud > 420) break;
+      if (Date.now() - start > minMs && Date.now() - lastLoud > 420) break;
       await sleep(16);
     }
     await sleep(180);
@@ -179,17 +182,21 @@ try {
     !gotoAudit.present || gotoAudit.added.includes('click'), JSON.stringify(gotoAudit));
 
   // ── E. wind bed + mute ──────────────────────────────────────────────────────────────────
+  // main.js calls setBedLevels() every frame with the live mix, which overwrites a manual bed gain
+  // (a fresh game's weather is random, so the check used to pass only when the sky happened to be
+  // storm). Freeze that per-frame glide for the measurement and drive the wind bed with the storm
+  // profile value (0.17) — isolated from rain / hum / piano so the bus level is the wind bed only.
   await b.eval(`(() => {
     const a = window.OUTPOST_DEBUG.audio();
-    a.setMix({ ...a.profile, windGain: 0.2 });
-    a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime);
-    a.windBed.g.gain.setValueAtTime(0.2, a.ctx.currentTime);
+    a.setBedLevels = () => {};
+    a.setMix({ ...a.profile, pianoOn: false, rainGain: 0, humGain: 0, windGain: 0.17 });
   })()`);
   await sleep(3300);
   const windLvl = await measure(620);
-  check('storm wind bed (gain 0.2) measured at the bus: audible howl (RMS ≥ 0.03, never clipping)',
-    windLvl.rms >= 0.03 && windLvl.peak <= 0.985,
-    JSON.stringify({ rms: +windLvl.rms.toFixed(3), rmsDb: db(windLvl.rms), peak: +windLvl.peak.toFixed(3), peakDb: db(windLvl.peak) }));
+  const windState = await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); return { profWind: a.profile.windGain, bedGain: a.windBed && a.windBed.g ? a.windBed.g.gain.value : null, sample: !!(a.windBed && a.windBed.sampleSrc) }; })()`);
+  check('storm wind bed (gain 0.17) measured at the bus: audible howl (RMS ≥ 0.03, never clipping)',
+    Math.abs(windState.profWind - 0.17) < 1e-6 && windState.bedGain > 0.15 && windState.sample && windLvl.rms >= 0.03 && windLvl.peak <= 0.985,
+    JSON.stringify({ rms: +windLvl.rms.toFixed(3), rmsDb: db(windLvl.rms), peak: +windLvl.peak.toFixed(3), peakDb: db(windLvl.peak), state: windState }));
   await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, windGain: 0 }); a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime); a.windBed.g.gain.setValueAtTime(0, a.ctx.currentTime); })()`);
 
   await b.click('[data-action="toggle-mute"]');

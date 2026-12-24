@@ -18,7 +18,7 @@ test('pianoBgm: mixProfile sets a gentle loop gain by period/weather/stress and 
   const storm = mixProfile({ clockMin: 12 * 60, weather: 'STORM', stress: 20 });
   const tense = mixProfile({ clockMin: 12 * 60, weather: 'SUNNY', stress: 85 });
   const rm = mixProfile({ clockMin: 12 * 60, weather: 'SUNNY', stress: 20, reduceMotion: true });
-  assert.ok(day.pianoBgmGain >= 0.1 && day.pianoBgmGain <= 0.18, 'day gain ' + day.pianoBgmGain);
+  assert.ok(day.pianoBgmGain >= 0.18 && day.pianoBgmGain <= 0.24, 'day gain ' + day.pianoBgmGain);
   assert.ok(night.pianoBgmGain < dusk.pianoBgmGain && dusk.pianoBgmGain < day.pianoBgmGain, 'night < dusk < day');
   assert.ok(dawn.pianoBgmGain < day.pianoBgmGain);
   assert.ok(storm.pianoBgmGain < heavy.pianoBgmGain && heavy.pianoBgmGain < day.pianoBgmGain, 'weather ducks the loop');

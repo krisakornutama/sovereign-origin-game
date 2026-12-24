@@ -26,7 +26,7 @@ test('continuity: rainfall audio matches the CAM-01 rain condition (weather + ac
   // storm_outage draws a storm on CAM-01 -> audio storm ambience, rain + wind beds.
   const outage = mixProfile({ clockMin: 12 * 60, weather: 'SUNNY', crisis: true, crisisId: 'storm_outage' });
   assert.equal(outage.rainGain, 0.24);
-  assert.equal(outage.windGain, 0.2);
+  assert.equal(outage.windGain, 0.17);
   assert.equal(outage.sky, 'storm');
   assert.equal(outage.ambience, 'storm');
   assert.equal(outage.piano, 'storm');

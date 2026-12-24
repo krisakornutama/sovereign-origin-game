@@ -8,6 +8,7 @@
 // Usage: start the dev server (`npm run dev`), then `node scripts/qa/run-audio-continuity.mjs`.
 import { launch, sleep } from './cdp.mjs';
 import { genDayWeather } from '../../src/weather.js';
+import { CRISIS_EVENTS } from '../../src/events.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
@@ -57,6 +58,12 @@ try {
 
   async function withSave(mutator) {
     const next = mutator(JSON.parse(JSON.stringify(base)));
+    // Weather-bed checks must not race a random hourly crisis roll (it changes the mix key and floods
+    // the cue history with the repeating siren). Forced crises (withSave mutators that set
+    // crisis.active) still work — cooldowns only stop the automatic hourly roll.
+    if (!next.crisis) next.crisis = {};
+    next.crisis.cooldowns = next.crisis.cooldowns || {};
+    for (const ev of CRISIS_EVENTS) next.crisis.cooldowns[ev.id] = next.clockMin + 100000;
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
     await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
     await b.goto(BASE);

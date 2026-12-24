@@ -179,6 +179,10 @@ export function createLifeOps(container, ctx) {
           <span class="set-label">${t('life.settings.motion')}</span>
           <button class="btn btn-sm set-toggle" data-action="toggle-reduce-motion" data-b="setMotionBtn" aria-pressed="false">–</button>
         </div>
+        <div class="set-row">
+          <span class="set-label">${t('life.settings.autoLights')}</span>
+          <button class="btn btn-sm set-toggle" data-action="toggle-auto-lights" data-b="setAutoLightsBtn" aria-pressed="false">–</button>
+        </div>
         <div class="set-save-row">
           <button class="btn btn-sm btn-cyan" data-action="export-save">${icon('download')}${t('life.settings.export')}</button>
           <button class="btn btn-sm" data-action="import-save">${icon('upload')}${t('life.settings.import')}</button>
@@ -253,6 +257,7 @@ export function createLifeOps(container, ctx) {
     setVol: $('[data-input="volume"]'),
     setVolVal: $('[data-b="setVolVal"]'),
     setMotionBtn: $('[data-b="setMotionBtn"]'),
+    setAutoLightsBtn: $('[data-b="setAutoLightsBtn"]'),
     achSub: $('[data-b="achSub"]'),
   };
   const achRefs = {};
@@ -511,6 +516,10 @@ export function createLifeOps(container, ctx) {
     refs.setMotionBtn.textContent = rm ? t('life.settings.motionOn') : t('life.settings.motionOff');
     refs.setMotionBtn.classList.toggle('is-on', rm);
     refs.setMotionBtn.setAttribute('aria-pressed', rm ? 'true' : 'false');
+    const al = !!state.settings.autoLights;
+    refs.setAutoLightsBtn.textContent = al ? t('life.settings.motionOn') : t('life.settings.motionOff');
+    refs.setAutoLightsBtn.classList.toggle('is-on', al);
+    refs.setAutoLightsBtn.setAttribute('aria-pressed', al ? 'true' : 'false');
 
     // ── achievements (global store across runs) ──
     const ach = (ctx.getAchievements && ctx.getAchievements()) || { unlocked: {} };

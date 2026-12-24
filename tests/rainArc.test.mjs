@@ -205,7 +205,7 @@ test('rainArc: storm sound stays clearly audible at the end of the spell (11:57 
   const tailMix = mixProfile({ weather: 'STORM', rainLevel: tailSpell.level });
   const peakMix = mixProfile({ weather: 'STORM', rainLevel: 1 });
   assert.ok(tailMix.rainGain >= 0.16, 'tail rainGain ' + tailMix.rainGain);
-  assert.ok(tailMix.windGain >= 0.13, 'tail windGain ' + tailMix.windGain);
+  assert.ok(tailMix.windGain >= 0.12, 'tail windGain ' + tailMix.windGain);
   assert.ok(tailMix.rainGain >= peakMix.rainGain * 0.7, 'tail keeps at least 70% of peak rain gain');
   const heavyTail = rainSpellAt(makeSave([single('HEAVY_RAIN')], 17 * 60 + 50, 'HEAVY_RAIN'), 17 * 60 + 50);
   const heavyMix = mixProfile({ weather: 'HEAVY_RAIN', rainLevel: heavyTail.level });

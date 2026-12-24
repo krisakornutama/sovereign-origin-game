@@ -253,7 +253,9 @@ export function mixProfile(opts = {}) {
   // old near-silent wash and carry the rain for the whole rainy spell (not just the start burst).
   const rainGain = reduceMotion ? 0 : (storm ? 0.24 : heavyRain ? 0.14 : 0) * weatherLevel;
   // S15f: the wind bed — a howl in storms, a steady breeze when it rains or clouds over.
-  const windGain = reduceMotion ? 0 : (storm ? 0.2 : heavyRain ? 0.075 : cloudy ? 0.028 : 0) * weatherLevel;
+  // Measured on the real page (2026-12-24): the storm wind bed ran 1.3 dB louder than the rain bed,
+  // so the storm howl is trimmed slightly and the rain stays the lead voice.
+  const windGain = reduceMotion ? 0 : (storm ? 0.17 : heavyRain ? 0.075 : cloudy ? 0.028 : 0) * weatherLevel;
   const thunder = reduceMotion
     ? { auto: false, firstMs: [0, 0], gapMs: [0, 0], nearChance: 0, rollChance: 0, gain: 0 }
     : storm
@@ -273,10 +275,12 @@ export function mixProfile(opts = {}) {
           : { auto: false, firstMs: [0, 0], gapMs: [0, 0] };
 
   // Piano BGM loop: gentle background music; softer at night, ducked in storms / tense moments.
+  // Real-page measurement (2026-12-24): the loop sat ~12 dB under the sunny mix, ~10 dB under
+  // heavy rain and 16-17 dB under a storm (buried). Base raised ~+3.5 dB with lighter ducking.
   const pianoBgmGain = reduceMotion
     ? 0
-    : (period === 'night' ? 0.1 : period === 'dusk' ? 0.115 : period === 'dawn' ? 0.125 : 0.14) *
-      (storm ? 0.6 : heavyRain ? 0.82 : 1) * (tense ? 0.82 : 1);
+    : (period === 'night' ? 0.15 : period === 'dusk' ? 0.17 : period === 'dawn' ? 0.19 : 0.21) *
+      (storm ? 0.85 : heavyRain ? 0.9 : 1) * (tense ? 0.9 : 1);
 
   return {
     key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
@@ -1744,7 +1748,12 @@ export class AudioEngine {
    *  right and dies out. */
   _windGust(vol = 1) {
     if (!this._ctx()) return;
-    const gustGain = 0.64 * Math.max(0, Number(vol) || 0);
+    // Real-page measurement (2026-12-24): the gust ran at RMS -12 dBFS (peak -1.5 dBFS) in heavy
+    // rain — louder than distant thunder and ~7 dB above the heavy-rain mix. Trim per sky: storm
+    // keeps a strong swell, heavy rain drops well under the rain bed, other skies (sound test) moderate.
+    const sky = this.profile && this.profile.sky;
+    const gustBase = sky === 'storm' ? 0.46 : sky === 'heavy' ? 0.29 : 0.36;
+    const gustGain = gustBase * Math.max(0, Number(vol) || 0);
     if (this._playSample('wind-gust', gustGain, { send: 0.22 })) return;
     const spec = renderWindGust({ seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, gustGain, { send: 0.22 });
@@ -1803,7 +1812,8 @@ export class AudioEngine {
   _thunder(kind) {
     if (!this._ctx()) return;
     const k = kind === 'near' || kind === 'distant' || kind === 'roll' ? kind : 'roll';
-    const cfg = k === 'near' ? { gain: 0.66, send: 0.36 } : k === 'distant' ? { gain: 0.42, send: 0.5 } : { gain: 0.56, send: 0.42 };
+    // Headroom (measured 2026-12-24): storm thunder peaks touched -0.6 dBFS on the bus; trimmed ~2.5 dB.
+    const cfg = k === 'near' ? { gain: 0.5, send: 0.36 } : k === 'distant' ? { gain: 0.32, send: 0.5 } : { gain: 0.42, send: 0.42 };
     if (this._playSample(`thunder-${k}`, cfg.gain, { send: cfg.send })) return;
     const spec = renderThunder(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, cfg.gain, { send: cfg.send });

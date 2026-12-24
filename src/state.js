@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   aiReportAuto: true,
   volume: 0.7,
   reduceMotion: false,
+  autoLights: false,
   warView: 'ops',
 });
 
@@ -414,6 +415,7 @@ export function hydrateState(raw, seed) {
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;
+  if (typeof raw.settings.autoLights !== 'boolean') raw.settings.autoLights = false;
   if (raw.settings.warView !== 'cyber' && raw.settings.warView !== 'ops') raw.settings.warView = 'ops';
   // S4 cyber-defense bench: rebuilt field-by-field so older saves hydrate with all defenses on.
   raw.cyber = hydrateCyber(raw.cyber);

@@ -216,7 +216,7 @@ try {
   await sleep(1700);
   const rmOffBed = await mixInfo();
   check('toggling REDUCE MOTION off re-arms the wind: storm howl gain returns (bed > 0.05), auto-gusts fire again, gust/thunder flags back on',
-    gustBack && rmOff.reduce === 'off' && rmOff.windGain === 0.2 && rmOff.gustAuto === true && rmOff.thunderAuto === true && rmOffBed.windBedGain > 0.05,
+    gustBack && rmOff.reduce === 'off' && rmOff.windGain === 0.17 && rmOff.gustAuto === true && rmOff.thunderAuto === true && rmOffBed.windBedGain > 0.05,
     JSON.stringify({ gustBack, windGain: rmOff.windGain, gustAuto: rmOff.gustAuto, thunderAuto: rmOff.thunderAuto, windBedGain: rmOffBed.windBedGain }));
 
   // ── F. sound-test controls in LIFE ▸ SYSTEM SETTINGS (TH, 1440×900) ─────────────────────

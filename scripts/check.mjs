@@ -79,6 +79,7 @@ const REQUIRED = [
   'src/camera.js',
   'src/directives.js',
   'src/homeEvents.js',
+  'src/originStory.js',
   'src/outpostEvents.js',
   'src/visitors.js',
   'src/i18n.js',
@@ -95,6 +96,7 @@ const REQUIRED = [
   'src/ui/warRoom.js',
   'src/ui/ai.js',
   'src/ui/lifeOps.js',
+  'src/ui/prologue.js',
   'data/seed/sovereign-origin.seed.json',
   'data/seed/README.md',
   'scripts/serve.mjs',
@@ -123,6 +125,7 @@ const REQUIRED = [
   'styles/title.css',
   'styles/tutorial.css',
   'styles/mood.css',
+  'styles/prologue.css',
   'src/ui/bootIntro.js',
   'src/ui/title.js',
   'tests/intro.test.mjs',
@@ -1600,6 +1603,61 @@ console.log(`\n[45] Cyber Signal Budget — AI observer, feed-only digest + aler
   ok(/'\.\/src\/cyberSignal\.js'/.test(sw45), 'sw.js PRECACHE lists src/cyberSignal.js');
   ok(pkg45.scripts['qa:s23'] === 'node scripts/qa/run-s23.mjs' && existsSync(join(ROOT, 'tests/s23.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-s23.mjs')), 'package.json qa:s23 + tests/s23.test.mjs + scripts/qa/run-s23.mjs exist');
   ok(/aiSignal/.test(q45) && /alert\.cyber_signal_digest/.test(q45) && /1440, 900/.test(q45) && /1280, 800/.test(q45) && /1920, 1080/.test(q45) && /appErrors/.test(q45) && /profile-s23/.test(q45), 'qa:s23 drives the signal line / bench breach / silent digest / EN + 1280/1440/1920 and errors');
+}
+
+console.log(`\n[46] Scope M — The Origin Will: prologue, predecessor archive, narrative layer + loss causes`);
+{
+  const os46 = read('src/originStory.js');
+  const ospure = os46.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const pr46 = read('src/ui/prologue.js');
+  const p46 = read('src/ui/prologue.js');
+  const mn46 = read('src/main.js');
+  const st46 = read('src/state.js');
+  const sm46 = read('src/simulation.js');
+  const he46 = read('src/homeEvents.js');
+  const vi46 = read('src/visitors.js');
+  const tt46 = read('src/ui/title.js');
+  const ab46 = read('src/ui/about.js');
+  const wr46 = read('src/ui/warRoom.js');
+  const kd46 = read('src/ui/knockDecision.js');
+  const i46 = read('src/i18n.js');
+  const ih46 = read('index.html');
+  const css46 = read('styles/prologue.css');
+  const sw46 = read('sw.js');
+  const pkg46 = JSON.parse(read('package.json'));
+  const q46 = read('scripts/qa/run-origin-story.mjs');
+  ok(/export const PROLOGUE_FRAMES = \[/.test(os46) && /export function defaultOriginState\(\)/.test(os46) && /export function hydrateOrigin\(/.test(os46) && /export const ARCHIVE_BEATS = \[/.test(os46) && /export function stepOriginStory\(/.test(os46) && /export function knockNarrative\(/.test(os46) && /export function visitorNarrative\(/.test(os46) && /export function visitorResultEchoKey\(/.test(os46) && /export const DAY90_EPILOGUE_KEY/.test(os46) && /export function cropDeathCause\(/.test(os46) && /export function spoilageCause\(/.test(os46), 'originStory.js: prologue frames, origin hydrate, archive beats/step, knock/visitor narratives, Day-90 epilogue, crop/spoil causes exported');
+  ok(!/document\.|window\.|Math\.random|Date\.now|performance\.now|setTimeout|localStorage|AudioContext/.test(ospure), 'originStory.js is pure / Node-safe: no DOM, clock, random, timer or storage');
+  ok(/createPrologue/.test(pr46) && /PROLOGUE_REVEAL_MS = 1150/.test(pr46) && /completeLine\(\)/.test(pr46) && /skipAll\(\)/.test(pr46) && /prefers-reduced-motion/.test(pr46) && /e\.key !== 'Tab'/.test(pr46) && /onDone/.test(pr46), 'ui/prologue.js: 4-frame overlay controller with typewriter, complete-then-advance, skip-all, focus trap, reduce-motion instant reveal and onDone');
+  ok(p46 === pr46 && /addEventListener\('click', onRootClick\)/.test(pr46), 'ui/prologue.js click-anywhere advances (buttons handled by delegated actions)');
+  ok(/SAVE_VERSION = 1/.test(st46) && /origin: defaultOriginState\(\)/.test(st46) && /raw\.origin = hydrateOrigin\(raw\.origin/.test(st46), 'state.js: origin defaults + defensive hydrate, SAVE_VERSION stays 1 (old saves keep working)');
+  ok(/stepOriginStory\(state, seed, events\)/.test(sm46) && /titleParams: \{ temp: round\(F\.tempC, 1\), cause: spoilageCause\(state\) \}/.test(sm46) && /titleParams: \{ plot: plot\.id, cause: cropDeathCause\(plot, state\) \}/.test(sm46), 'simulation.js: archive step wired; freezer/crop alerts carry the real in-world cause');
+  ok(/narrative: narr/.test(he46) && /narrative: \{/.test(vi46) && /visitorResultEchoKey\(persona, choice, timeout, chain\)/.test(vi46), 'homeEvents.js + visitors.js: knock/visitor logs store the context narrative + real outcome echo');
+  ok(/set\('titlePrologue', t\('title\.btn\.prologue'\)\)/.test(tt46) && /data-action="open-prologue"/.test(ab46) && /about\.prologue\.btn/.test(ab46), 'title.js + about.js: title PROLOGUE button label + About replay button');
+  ok(/knockNarrative\(state, h\)/.test(wr46) && /visitorNarrative\(state, stay\)/.test(wr46) && /knockNarrative\(state, ev\)/.test(kd46) && /t\(narr\.signalKey\)/.test(kd46) && !/priceKey/.test(kd46), 'warRoom.js + knockDecision.js: live cards render signal → motive → echo (visitor also price); popup never renders a pre-choice price or variant');
+  ok(/!prologue\.isOpen\(\)/.test(mn46) && /prologue\.isOpen\(\)/.test(mn46) && /function enterRunIntro\(freshRun\)/.test(mn46) && /PROLOGUE_BYPASS/.test(mn46) && /key\.startsWith\('ARCHIVE:'\)/.test(mn46) && /shell\.toast\(alertText\(ev\.alert, state\), 'info', 6000\)/.test(mn46) && /t\(DAY90_EPILOGUE_KEY\)/.test(mn46) && /case 'open-prologue':/.test(mn46) && /case 'prologue-advance':/.test(mn46) && /case 'prologue-skip':/.test(mn46), 'main.js: single-layer guards, fresh-run auto-show/replay, quiet ARCHIVE info toast, victory epilogue, delegated actions');
+  ok(/modalPaused = [^\n]*prologue\.isOpen\(\)/.test(mn46) && /if \(prologue\.isOpen\(\)\) \{[\s\S]{0,500}prologue\.skipAll\(\)/.test(mn46) && /prologue\.skipAll\(\)[\s\S]{0,200}prologue\.advance\(\)/.test(mn46) && /case 'confirm': \{[\s\S]{0,300}prologueOpen/.test(mn46), 'main.js: loop pauses while prologue is open; Esc/gamepad back+skip; Space/Enter/A advance');
+  ok(/id="prologue"/.test(ih46) && /styles\/prologue\.css/.test(ih46) && /data-action="open-prologue" data-b="titlePrologue"/.test(ih46) && /data-action="prologue-skip"/.test(ih46) && /data-action="prologue-advance"/.test(ih46), 'index.html: prologue overlay markup, stylesheet link and title PROLOGUE button');
+  ok(/\.prologue \{[\s\S]*z-index: 165/.test(css46) && /\.prologue\.hidden \{ display: none !important; \}/.test(css46) && /prefers-reduced-motion: reduce/.test(css46) && /data-reduce-motion='on'/.test(css46) && !/url\(/.test(css46), 'prologue.css: z 165 overlay layer (above title, below modals), hidden rule, reduce-motion kill switch, no url()');
+  const keys46 = [
+    'prologue.kicker', 'prologue.aria', 'prologue.step', 'prologue.skipHint', 'prologue.skip', 'prologue.next', 'prologue.begin',
+    'prologue.f0.tag', 'prologue.f0.title', 'prologue.f0.body', 'prologue.f1.tag', 'prologue.f1.title', 'prologue.f1.body',
+    'prologue.f2.tag', 'prologue.f2.title', 'prologue.f2.body', 'prologue.f3.tag', 'prologue.f3.title', 'prologue.f3.body',
+    'title.btn.prologue', 'about.prologue.btn', 'modal.victory.epilogue',
+  ];
+  for (const id of ['day1', 'day7', 'day30', 'day60', 'after_crisis', 'day90']) keys46.push(`alert.archive.${id}`);
+  for (const part of ['signal.lightsOn', 'signal.lightsOnRain', 'signal.dark', 'signal.darkRain', 'signal.blackout', 'motive.lightsOn', 'motive.dark', 'price.openLightsOn', 'price.openDark', 'price.talk', 'price.ignore', 'echo.lightsOn', 'echo.dark']) keys46.push(`home.knock.narr.${part}`);
+  for (const part of ['signal.normal', 'signal.rain', 'signal.storm', 'signal.blackout', 'signal.rare', 'signal.return', 'mae.signal.rain', 'mae.signal.blackout', 'mae.signal.return', 'mae.signal.normal', 'motive.mae', 'motive.somsak', 'motive.tao', 'motive.fah', 'motive.kosin', 'motive.hood', 'motive.courier', 'price.kind', 'price.needy', 'price.unknown', 'echo.kind', 'echo.needy', 'echo.unknown', 'result.greetKind', 'result.greetKindChain', 'result.greetHostile', 'result.turnKind', 'result.turnHostile', 'result.ignore']) keys46.push(`visitor.narr.${part}`);
+  for (const id of ['drought', 'waterlogged', 'blight', 'nutrient', 'ready_rot', 'ready_dry', 'weak']) keys46.push(`alert.crop_died.cause.${id}`);
+  for (const id of ['blackout', 'relay_off', 'thermal', 'heat', 'warm']) keys46.push(`alert.spoil.cause.${id}`);
+  const miss46 = keys46.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i46));
+  ok(miss46.length === 0, `i18n: Scope M keys have TH + EN${miss46.length ? ` (missing: ${miss46.join(', ')})` : ''}`);
+  ok(/if \(key === 'alert\.freezer_warn' \|\| key === 'alert\.freezer_critical'\)/.test(i46) && /if \(key === 'alert\.crop_died' \|\| key === 'alert\.crop_rot'\)/.test(i46) && /alert\.spoil\.cause\./.test(i46) && /alert\.crop_died\.cause\./.test(i46), 'i18n: alertText resolves the in-world spoilage/crop causes');
+  ok(/\.dm-narr \{/.test(css46) && /\.dm-narr-line\.is-signal/.test(css46) && /\.knock-narr \{/.test(css46), 'prologue.css: narrative block styles for the decision cards / knock popup');
+  ok(/'\.\/styles\/prologue\.css'/.test(sw46) && /'\.\/src\/originStory\.js'/.test(sw46) && /'\.\/src\/ui\/prologue\.js'/.test(sw46), 'sw.js PRECACHE lists styles/prologue.css, src/originStory.js, src/ui/prologue.js');
+  ok(pkg46.scripts['qa:origin'] === 'node scripts/qa/run-origin-story.mjs' && existsSync(join(ROOT, 'tests/originStory.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-origin-story.mjs')), 'package.json qa:origin + tests/originStory.test.mjs + scripts/qa/run-origin-story.mjs exist');
+  ok(/prologue/.test(q46) && /titleSetupStart|title-setup-start/.test(q46) && /archive/.test(q46) && /reduceMotion/.test(q46) && /knockNarrative|data-b="knockNarr"|dmNarr/.test(q46) && /appErrors/.test(q46) && /profile-origin/.test(q46), 'qa:origin drives prologue auto-show/replay/skip, archive alert, knock/visitor narrative, reduce motion and errors');
+  ok(!/originStory|prologue|Origin Will/.test(read('scripts/balance-sim.mjs')) && !/originStory|prologue|Origin Will/.test(read('scripts/balance-s16.mjs')), 'Scope M leaves the canonical sim + S16 probe untouched (narrative only, no balance changes)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

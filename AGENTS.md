@@ -22,7 +22,7 @@
 - **ห้ามใช้ภาพ PNG/JPG ภายนอกเป็นกราฟิกเกมหรือเป็นกราฟปลอม** — ทุกกราฟ/แผนผัง/หน้าจอกล้องต้องวาดด้วย SVG / Canvas 2D / DOM และผูกกับค่าจริงใน `state`
 - ตัวเลข telemetry ใช้ฟอนต์ monospace, ข้อความบรรยายใช้ sans-serif ที่อ่านง่าย
 - ธีมสี (Holographic Command — S12, ดู `styles/tokens.css`): deep-space navy glass `#05070F` / panel `#081124`, เส้นขอบ `#1F3560`, สีสถานะนีออน Emerald `#19E3A0`, Cyan `#22D3EE`, Amber `#FFB020`, Crimson `#FF4D6D`, Violet `#A78BFA`, radius 10/6px + glow tokens; ชื่อ token เดิม (`--obsidian`, `--panel`, `--emerald`, `--cyan`, `--amber`, `--crimson`, `--cam-*`, `--cyber-*`, `--m-*`) ต้องคงไว้
-- โครง Shell ถาวร 4 ส่วน: Top Status Bar / Left Sidebar Rail 6 แท็บ / Center Bento Stage / Bottom Container Strip — **ไม่เปิดป๊อปอัปซ้อนหลายชั้น** (ยกเว้นแบนเนอร์วิกฤตใน `WAR-ROOM`, modal จบเกม/ยืนยัน New Game, **AI REPORT modal** และ **KNOCK DECISION popup** (เหตุการณ์คนเคาะประตู — ชั้นเดียว ไม่ซ้อน, หยุดเวลา, ปิดแล้วเดินต่อที่ความเร็วเดิม) และ **DECISION MATRIX popup** (สถานการณ์ปัจจุบัน + ทางเลือกตอบโต้ — ชั้นเดียว ไม่ซ้อน, หยุดเวลา, ปิดแล้วเดินต่อที่ความเร็วเดิม))
+- โครง Shell ถาวร 4 ส่วน: Top Status Bar / Left Sidebar Rail 6 แท็บ / Center Bento Stage / Bottom Container Strip — **ไม่เปิดป๊อปอัปซ้อนหลายชั้น** (ยกเว้นแบนเนอร์วิกฤตใน `WAR-ROOM`, modal จบเกม/ยืนยัน New Game, **AI REPORT modal** และ **KNOCK DECISION popup** (เหตุการณ์คนเคาะประตู — ชั้นเดียว ไม่ซ้อน, หยุดเวลา, ปิดแล้วเดินต่อที่ความเร็วเดิม) และ **DECISION MATRIX popup** (สถานการณ์ปัจจุบัน + ทางเลือกตอบโต้ — ชั้นเดียว ไม่ซ้อน, หยุดเวลา, ปิดแล้วเดินต่อที่ความเร็วเดิม) และ **The Origin Will prologue overlay** (`#prologue` z-165 — ปฐมบทครั้งแรกต่อเซฟ/เล่นซ้ำ, ชั้นเดียว ไม่ซ้อน, หยุดเวลา))
 - ต้องพอดีจอ **1440×900 โดยไม่เลื่อนแนวตั้ง** (แนวตั้งเลื่อนได้เฉพาะในการ์ด feed/คิว); รองรับ 1280 และ 1920×1080
 - ข้อความผู้ใช้ทุกข้อความผ่าน `t('key')` ใน `src/i18n.js` (TH ค่าเริ่มต้น, EN สลับได้) — ห้าม hardcode ข้อความไทย/อังกฤษในไฟล์ UI ยกเว้นชื่อเฉพาะ/สูตร
 - ข้อมูลจริงจาก `sovereign-origin` ต้องไม่ถูกบิดเบือน: ฟิลด์ที่มาจาก DB จริงให้คงชื่อตาม seed; ฟิลด์/สูตรที่เป็นของเกมใช้ prefix `game*` หรือคอมเมนต์ `SIM LAYER:` กำกับ
@@ -52,6 +52,7 @@ styles/cyber.css      HUD เฉพาะมุมมอง CYBER DEFENSE (ก�
 styles/fx.css         เลเยอร์ depth เดิม (S7) — backdrop grid, glass chrome, card light
 styles/holo.css       Holographic Command (S12) — paint-only layer โหลดหลัง fx.css (aurora/deck grid/CRT, glass, neon accents, HUD cards, boot, ปิด animation เมื่อ reduce-motion)
 styles/title.css      Cinematic Boot + Title Screen (S13) — paint-only layer โหลดหลัง holo.css (boot emblem/log/bar, #title overlay z-150, silhouette draw, ปิด animation เมื่อ reduce-motion)
+styles/prologue.css   The Origin Will prologue overlay (Scope M) — paint-only layer, #prologue z-165 (เหนือ title, ใต้ toast/modal), reduce-motion kill switch + narrative blocks
 src/main.js           Boot, RAF/timer loop, keybindings, autosave, ผูก event จาก simulation → UI/audio
 src/state.js          SAVE key/version, createInitialState(seed), serialize/hydrate, helpers (format)
 src/simulation.js     ฟิสิกส์หลัก: tick 1 นาทีเกม → stepMinute(state, seed) → events[]
@@ -61,6 +62,7 @@ src/food.js           คลังอาหาร: consume, spoilage, runway (�
 src/events.js         (P1 stub) นิยาม Crisis Event Deck 8 เหตุการณ์ + โครง scheduler (P2 เติม logic)
 src/ops.js            (P1 stub) container/watchdog/backup — P2 เติม; P1 แค่คำนวณ sysHealth/uptime ประกอบ UI
 src/audio.js          Web Audio API synth: click, info/warn/critical, siren, rain/thunder, arpeggio, ambience + Mute
+src/originStory.js    The Origin Will (Scope M) — prologue frames, archive beats, knock/visitor narrative, loss causes (pure, Node-safe)
 src/i18n.js           พจนานุกรม TH/EN + t(), setLang, interpolate {x}
 src/store.js          localStorage load/save/clear (injectable storage สำหรับเทสต์)
 src/ui/dom.js         helper ย่อย: el(), html escape, format numbers
@@ -74,6 +76,7 @@ src/ui/ai.js          แท็บ AI (P1: โครง + เลือก tier �
 src/ui/lifeOps.js     แท็บ LIFE & OPS (P1: โครง + gauges/ปุ่มพื้นฐานที่มีผลจริงระดับหนึ่ง)
 src/ui/bootIntro.js   Cinematic boot sequence (S13) — planBootSteps (pure) + playBootIntro (skip ได้, reduce-motion ข้าม, hard cap)
 src/ui/title.js       Title screen gate (S13) — show/hide/renderTitle/syncTitle; รอบใหม่เปิด gate, ?title=0/1 บังคับ, sim หยุดขณะเปิด
+src/ui/prologue.js    The Origin Will prologue overlay controller (Scope M) — typewriter, complete-then-advance, skip-all, focus trap, reduce-motion, gamepad
 tests/                node --test
 scripts/              serve.mjs · balance-sim.mjs · check.mjs
 data/seed/            snapshot ข้อมูลจาก sovereign-origin (ดู README ในโฟลเดอร์)

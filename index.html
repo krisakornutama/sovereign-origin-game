@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="./styles/title.css" />
     <link rel="stylesheet" href="./styles/tutorial.css" />
     <link rel="stylesheet" href="./styles/mood.css" />
+    <link rel="stylesheet" href="./styles/prologue.css" />
   </head>
   <body>
     <div id="app">
@@ -116,6 +117,7 @@
           <button class="btn btn-primary title-btn" data-action="title-start" data-b="titleNew"></button>
           <button class="btn btn-ghost title-btn" data-action="title-continue" data-b="titleContinue"></button>
           <button class="btn btn-ghost title-btn" data-action="title-settings" data-b="titleSettings"></button>
+          <button class="btn btn-ghost title-btn title-btn-prologue" data-action="open-prologue" data-b="titlePrologue"></button>
         </div>
         <div class="title-setup hidden" data-b="titleSetup">
           <div class="setup-label" data-b="setupDiffLabel"></div>
@@ -150,6 +152,28 @@
         </div>
         <div class="title-hint" data-b="titleHint"></div>
         <div class="title-esc" data-b="titleEsc"></div>
+      </div>
+    </div>
+
+    <!-- Scope M: "The Origin Will" prologue overlay (z 165: above #title 150, below modals 220) -->
+    <div id="prologue" class="prologue hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Prologue">
+      <div class="prologue-shade" aria-hidden="true"></div>
+      <div class="prologue-panel" data-b="prologuePanel" role="document" tabindex="-1">
+        <div class="prologue-head">
+          <span class="prologue-kicker" data-b="prologueKicker"></span>
+          <span class="prologue-step" data-b="prologueStep"></span>
+        </div>
+        <div class="prologue-tag" data-b="prologueTag"></div>
+        <div class="prologue-title" data-b="prologueTitle"></div>
+        <div class="prologue-body" data-b="prologueBody" aria-live="polite"></div>
+        <div class="prologue-bar" aria-hidden="true"><i data-b="prologueBar"></i></div>
+        <div class="prologue-actions">
+          <span class="prologue-hint" data-b="prologueHint"></span>
+          <span class="prologue-btns">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="prologue-skip" data-b="prologueSkip"></button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="prologue-advance" data-b="prologueNext"></button>
+          </span>
+        </div>
       </div>
     </div>
 

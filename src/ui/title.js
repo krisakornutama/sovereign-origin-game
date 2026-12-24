@@ -36,6 +36,7 @@ export function renderTitle() {
   set('titleNew', t('title.btn.new'));
   set('titleContinue', t('title.btn.continue'));
   set('titleSettings', t('title.btn.settings'));
+  set('titlePrologue', t('title.btn.prologue'));
   set('titleSetLang', t('title.settings.lang'));
   set('titleSetAudio', t('title.settings.audio'));
   set('titleSetMotion', t('title.settings.motion'));

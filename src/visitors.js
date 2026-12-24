@@ -25,6 +25,7 @@
 import { camSchedule, cameraLive } from './camera.js';
 import { pushAlert } from './alerts.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
+import { visitorNarrative, visitorResultEchoKey } from './originStory.js'; // Scope M: context narrative snapshot
 
 export const MAX_VISITOR_LOG = 16;
 export const VISITOR_DEADLINE_MIN = 60; // how long a visitor waits at the gate before leaving
@@ -558,6 +559,12 @@ function finishVisitor(state, ev, choice, opts, events) {
     resolvedClock: clock,
     timeout,
     effects,
+    // Scope M: context narrative (signal → motive → price → echo) + the echo that matches
+    // the outcome that actually happened (for the visit log / future UI).
+    narrative: {
+      ...visitorNarrative(state, ev),
+      resultKey: visitorResultEchoKey(persona, choice, timeout, chain),
+    },
   };
   V.log.unshift(entry);
   if (V.log.length > MAX_VISITOR_LOG) V.log.length = MAX_VISITOR_LOG;

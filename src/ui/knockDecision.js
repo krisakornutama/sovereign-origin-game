@@ -11,6 +11,7 @@
 import { t } from '../i18n.js';
 import { fmtHM, clamp } from '../util.js';
 import { homePorchLightsOn } from '../homeEvents.js';
+import { knockNarrative } from '../originStory.js';
 import { icon, esc } from './dom.js';
 import { getCanvasTheme } from './charts.js';
 
@@ -476,6 +477,13 @@ export function createKnockDecision(modalRoot) {
     if (!modalRoot || !ev || ev.kind !== 'knock' || ev.step !== 'decide') return false;
     const rem = Math.max(0, Math.ceil(ev.deadlineClock - state.clockMin));
     const lightsOn = homePorchLightsOn(state);
+    // Scope M: signal → motive → echo from the real porch light / weather; never the hidden variant or price.
+    const narr = knockNarrative(state, ev);
+    const narrHtml = `<div class="dm-narr knock-narr" data-b="knockNarr">
+            <p class="dm-narr-line is-signal">${esc(t(narr.signalKey))}</p>
+            <p class="dm-narr-line is-motive">${esc(t(narr.motiveKey))}</p>
+            <p class="dm-narr-line is-echo">${esc(t(narr.echoKey))}</p>
+          </div>`;
     const choices = CHOICES.map((ch) => {
       const label = t(`home.choice.${ch.id}`);
       const sub = t(choiceSubKey(ch.id));
@@ -496,6 +504,7 @@ export function createKnockDecision(modalRoot) {
           </div>
           <div class="knock-canvas-wrap"><canvas class="knock-canvas" role="img" aria-label="${esc(t('home.knock.canvasLabel'))}"></canvas></div>
           <div class="knock-desc">${esc(t('home.knock.decide.desc', { m: rem }))}</div>
+          ${narrHtml}
           <div class="knock-sensor ${lightsOn ? 'is-on' : 'is-off'}">${icon(lightsOn ? 'sun' : 'lock')}<div><b>${esc(t(lightsOn ? 'home.knock.sensorOn' : 'home.knock.sensorOff'))}</b><span>${esc(t('home.knock.sensorNote'))}</span></div></div>
           <div class="knock-choices">${choices}</div>
           <div class="modal-actions knock-actions">

@@ -23,6 +23,7 @@
 
 import { pushAlert } from './alerts.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
+import { knockNarrative } from './originStory.js'; // Scope M: context narrative snapshot for the log
 
 export const MAX_HOME_LOG = 16;
 export const HOME_START_DAY = 3; // grace: the first two days stay quiet while the player learns the loop
@@ -332,6 +333,8 @@ function finishHome(state, choice, opts, events) {
   };
   if (ev.kind === 'leak' && ev.leakL >= 1) add({ k: 'waterL', v: -Math.round(ev.leakL) });
   for (const e of ev.accFx || []) add(e);
+  // Scope M: keep the context narrative (signal → motive → price → echo) with the log entry.
+  const narr = ev.kind === 'knock' ? knockNarrative(state, ev, choice) : null;
   const entry = {
     id: ev.id,
     kind: ev.kind,
@@ -342,6 +345,9 @@ function finishHome(state, choice, opts, events) {
     resolvedClock: clock,
     timeout: !!opts.timeout,
     effects: merged,
+    narrative: narr
+      ? { signalKey: narr.signalKey, motiveKey: narr.motiveKey, priceKey: narr.priceKey, echoKey: narr.echoKey, lightsOn: narr.lightsOn }
+      : null,
   };
   H.log.unshift(entry);
   if (H.log.length > MAX_HOME_LOG) H.log.length = MAX_HOME_LOG;

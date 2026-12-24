@@ -14,6 +14,7 @@ import { hitTestVision } from '../cameraVision.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
 import { outpostChoices } from '../outpostEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
+import { knockNarrative, visitorNarrative } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo)
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
@@ -607,6 +608,18 @@ export function createWarRoom(container, ctx) {
     refs.dmChip.textContent = h.step === 'working' ? t('home.leak.workingChip', { m: rem }) : t('war.crisis.timeLeft', { m: rem });
     refs.dmChip.className = `chip is-${h.kind === 'knock' ? 'crimson' : 'amber'} is-pulse`;
     const stepLabel = t(`home.step.${h.step === 'working' ? h.task || 'patch' : h.step}`);
+    // Scope M: a knock at the door explains itself from the real porch light / weather (never the hidden variant).
+    const narrHtml =
+      h.kind === 'knock' && h.step === 'decide'
+        ? (() => {
+            const narr = knockNarrative(state, h);
+            return `<div class="dm-narr" data-b="dmNarr">
+              <p class="dm-narr-line is-signal">${esc(t(narr.signalKey))}</p>
+              <p class="dm-narr-line is-motive">${esc(t(narr.motiveKey))}</p>
+              <p class="dm-narr-line is-echo">${esc(t(narr.echoKey))}</p>
+            </div>`;
+          })()
+        : '';
     let body = '';
     if (h.step === 'working') {
       body = `<div class="dm-idle home-working">${icon('clock')}<span>${esc(t('home.leak.working', { step: stepLabel, m: rem }))}</span></div>`;
@@ -628,6 +641,7 @@ export function createWarRoom(container, ctx) {
       <div class="dm-event">
         <div class="dm-event-name">${esc(t(`home.${h.kind}.name`))} <span class="dm-event-step">· ${esc(stepLabel)}</span></div>
         <div class="dm-event-desc">${esc(homeDesc(state, h))}</div>
+        ${narrHtml}
       </div>
       ${body}`;
   }
@@ -682,6 +696,14 @@ export function createWarRoom(container, ctx) {
           .join('')}</div>`
       : `<div class="dm-clue-hint" data-b="dmClueHint">${esc(t(camOn ? 'visitor.card.unseen' : 'visitor.card.camOff'))}</div>`;
     const clipLabel = visitorPlaying ? t('visitor.clip.stop') : stay.viewed ? t('visitor.clip.again') : t('visitor.clip.btn');
+    // Scope M: signal → motive → price → echo, all from the visible trait / real weather / light state.
+    const vnarr = visitorNarrative(state, stay);
+    const vnarrHtml = `<div class="dm-narr" data-b="dmNarr">
+        <p class="dm-narr-line is-signal">${esc(t(vnarr.signalKey, { name }))}</p>
+        <p class="dm-narr-line is-motive">${esc(t(vnarr.motiveKey))}</p>
+        <p class="dm-narr-line is-price">${esc(t(vnarr.priceKey))}</p>
+        <p class="dm-narr-line is-echo">${esc(t(vnarr.echoKey))}</p>
+      </div>`;
     const clipBtn = `<button type="button" class="dm-btn dm-clip-btn${visitorPlaying ? ' is-playing' : ''}${camOn ? '' : ' is-disabled'}" data-action="visitor-clip" data-b="dmClipBtn" ${camOn ? '' : 'disabled'} title="${esc(t(camOn ? 'visitor.clip.title' : 'visitor.clip.camOff'))}">
         <span class="dm-ico">${icon(visitorPlaying ? 'play' : 'warroom')}</span>
         <span class="dm-text"><span class="dm-t">${esc(clipLabel)}</span><span class="dm-s">${esc(t(camOn ? 'visitor.clip.sub' : 'visitor.clip.camOff'))}</span></span>
@@ -698,6 +720,7 @@ export function createWarRoom(container, ctx) {
       <div class="dm-event dm-visitor" data-visitor="${esc(stay.visitorId)}" data-trait="${esc(stay.trait)}" data-viewed="${stay.viewed ? '1' : '0'}" data-return="${stay.return ? '1' : '0'}" data-rare="${stay.rare ? '1' : '0'}">
         <div class="dm-event-name">${esc(name)} <span class="dm-event-step">· ${esc(trait)}${flags.map((f) => ` · ${esc(f)}`).join('')}</span></div>
         <div class="dm-event-desc">${esc(t('visitor.card.desc', { m: rem }))}</div>
+        ${vnarrHtml}
         ${cluesHtml}
       </div>
       <div class="dm-actions">${clipBtn}</div>

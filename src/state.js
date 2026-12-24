@@ -16,6 +16,7 @@ import { defaultDirectivesState, hydrateDirectives } from './directives.js';
 import { defaultHomeState, hydrateHome } from './homeEvents.js';
 import { defaultVisitorState, hydrateVisitors } from './visitors.js';
 import { defaultOutpostState, hydrateOutpost } from './outpostEvents.js';
+import { defaultOriginState, hydrateOrigin } from './originStory.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -308,6 +309,8 @@ export function createInitialState(seed, opts = {}) {
     visitors: defaultVisitorState(),
     // S20: outpost side events (gate dog, parcel, tarp, inverter fan, radio call) — idle at boot.
     outpost: defaultOutpostState(),
+    // Scope M: The Origin Will — prologue seen flag + predecessor archive beats read so far.
+    origin: defaultOriginState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -424,6 +427,14 @@ export function hydrateState(raw, seed) {
   raw.visitors = hydrateVisitors(raw.visitors);
   // S20: outpost side events (legacy saves get an idle outpost state).
   raw.outpost = hydrateOutpost(raw.outpost);
+  // Scope M: The Origin Will — legacy saves (no origin field) never auto-show the prologue
+  // and every archive beat whose time already passed is marked read, so an old save never
+  // bursts six logs at once. Fresh saves keep prologueSeen = false.
+  raw.origin = hydrateOrigin(raw.origin, {
+    legacy: !(raw.origin && typeof raw.origin === 'object'),
+    clockMin: raw.clockMin,
+    crises: raw.stats && raw.stats.crises,
+  });
   return raw;
 }
 

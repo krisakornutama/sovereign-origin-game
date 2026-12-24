@@ -551,12 +551,12 @@ const DICT = {
   'home.knock.canvasLightOff': ['ไฟหน้าบ้าน · ปิด', 'PORCH LIGHT · OFF'],
   'home.knock.canvasKnocks': ['เสียงเคาะ 4 ครั้ง', '4 KNOCKS'],
   'home.knock.canvasClock': ['วันที่ {day} · {hm}', 'DAY {day} · {hm}'],
-  'home.knock.sensorOn': ['เซนเซอร์หน้าบ้าน: ไฟหน้าบ้านเปิดอยู่ — เห็นเงาคนชัดขึ้น และถ้าเป็นขโมย มันจะเผ่นหนี', 'Front-door sensor: the porch light is ON — the figure is clearer, and a thief will run'],
-  'home.knock.sensorOff': ['เซนเซอร์หน้าบ้าน: ไฟหน้าบ้านปิดอยู่ — เห็นแค่เงา ถ้าเปิดประตูออกไปอาจเจอเรื่องไม่ดี', 'Front-door sensor: the porch light is OFF — you only see a silhouette; opening the door could go badly'],
+  'home.knock.sensorOn': ['เซนเซอร์หน้าบ้าน: ไฟหน้าบ้านเปิดอยู่ — เห็นเงาคนชัดขึ้น ถ้าเป็นขโมย มันจะไม่บุกเข้าบ้าน และจะเผ่นหนีทันทีที่คุณเปิดประตู', 'Front-door sensor: the porch light is ON — the figure is clearer. A thief will not push inside and will bolt the moment you open the door'],
+  'home.knock.sensorOff': ['เซนเซอร์หน้าบ้าน: ไฟหน้าบ้านปิดอยู่ — เห็นแค่เงาในความมืด ถ้าเป็นขโมยและคุณเปิดประตูออกไป อาจเจ็บหนักและของหาย', 'Front-door sensor: the porch light is OFF — only a silhouette in the dark. If it is a thief and you open the door, you could be badly hurt and robbed'],
   'home.knock.sensorNote': ['ภาพนี้ไม่บอกว่าเป็นใคร — ตัดสินใจจากเบาะแสที่มี', 'This view does not identify anyone — decide from the clues you have'],
-  'home.knock.openSub': ['ถ้าเป็นคนรู้จักอาจได้ของตอบแทน — ถ้าไม่ใช่ อาจเจ็บตัวหรือของหาย', 'A friend may bring a gift — anyone else may hurt you or steal'],
-  'home.knock.talkSub': ['ปลอดภัยกว่า ไม่เปิดประตู — บางคนอาจยอมให้ของตอบแทน', 'Safer, door stays shut — some visitors still share'],
-  'home.knock.ignoreSub': ['ไม่เผชิญหน้า — แต่ถ้าเป็นขโมย มันจะงัดโรงเก็บของ', 'No face-to-face risk — but a thief will pry the shed'],
+  'home.knock.openSub': ['คนรู้จักอาจให้ของตอบแทน — ถ้าเป็นขโมย: ไฟติด = เผ่นหนีหลังผลักคุณครั้งเดียว · ไฟดับ = เจ็บหนักของหาย', 'A friend may bring a gift — if a thief: lights on = shoves you once and bolts · lights off = badly hurt and robbed'],
+  'home.knock.talkSub': ['ปลอดภัยกว่า ไม่เปิดประตู — ขโมยจะล่าถอยเมื่อรู้ว่ามีคนตื่น คนรู้จักอาจยอมแบ่งของ', 'Safer, door stays shut — a thief backs off knowing you are awake; a friend may still share'],
+  'home.knock.ignoreSub': ['ไม่เผชิญหน้า — ถ้าเป็นขโมย มันจะเสี่ยงงัดโรงเก็บของอยู่ดี', 'No face-to-face risk — but a thief will still pry the shed'],
   'home.knock.later': ['ไว้ตัดสินใจทีหลัง (ไปที่การ์ด WAR-ROOM)', 'Decide later (use the WAR-ROOM card)'],
   // S22: DECISION MATRIX popup — scenario captions painted on the Canvas 2D scene + shell strings
   'decision.kicker': ['สถานการณ์ปัจจุบัน · ทางเลือกตอบโต้', 'CURRENT SITUATION · RESPONSE OPTIONS'],
@@ -1047,8 +1047,8 @@ const DICT = {
   'alert.batt_low': ['แบตเตอรี่ต่ำ {soc}% — ควรตัดโหลดที่ไม่จำเป็น', 'Battery low {soc}% — consider shedding non-critical loads'],
   'alert.batt_critical': ['แบตวิกฤต {soc}% — ไฟดับในไม่ช้า', 'Battery critical {soc}% — blackout imminent'],
   'alert.batt_hot': ['แบตเตอรี่ร้อน {temp}°C — เกิน 45°C เสี่ยงเสื่อมสภาพ', 'Battery hot {temp}°C — above 45°C accelerates wear'],
-  'alert.freezer_warn': ['ตู้แช่อุ่น {temp}°C — อาหารสดเสี่ยงเน่า (เกิน 8°C)', 'Freezer warming {temp}°C — fresh food at risk (> 8°C)'],
-  'alert.freezer_critical': ['ตู้แช่วิกฤต {temp}°C — อาหารสดกำลังเน่าเสีย', 'Freezer critical {temp}°C — fresh stores are spoiling'],
+  'alert.freezer_warn': ['ตู้แช่อุ่น {temp}°C — {cause} · อาหารสดเสี่ยงเน่า', 'Freezer warming {temp}°C — {cause} · fresh food at risk'],
+  'alert.freezer_critical': ['ตู้แช่วิกฤต {temp}°C — {cause} · อาหารสดกำลังเน่าเสีย', 'Freezer critical {temp}°C — {cause} · fresh stores are spoiling'],
   'alert.food_low': ['อาหารเหลือน้อย — RUNWAY {days} วัน', 'Food running low — RUNWAY {days} days'],
   'alert.food_critical': ['อาหารวิกฤต — RUNWAY {days} วัน', 'Food critical — RUNWAY {days} days'],
   'alert.starvation': ['อาหารหมด! ขาดแคลอรี — ต้องหาแหล่งอาหารทันที', 'STARVATION — zero calories, find food now'],
@@ -1056,7 +1056,7 @@ const DICT = {
   'alert.tank_empty': ['ถังน้ำหมด — ปั๊มน้ำทำงานโดยไม่มีน้ำ', 'Water tank empty — pump is running dry'],
   'alert.feed_empty': ['อาหารไก่หมด — ไข่จะหยุดออก', 'Chicken feed empty — egg production will stop'],
   'alert.crop_ready': ['พืชพร้อมเก็บเกี่ยว: {plot}', 'Crop ready to harvest: {plot}'],
-  'alert.crop_died': ['พืชตายแล้ว: {plot}', 'Crop died: {plot}'],
+  'alert.crop_died': ['พืชตายแล้ว: {plot} — {cause}', 'Crop died: {plot} — {cause}'],
   'alert.compost_ready': ['ปุ๋ยหมักพร้อมใช้ — ใส่ให้แปลงได้เลย', 'Compost batch ready — apply it to a bed'],
   'alert.backup_ok': ['สำรองข้อมูลประจำวันสำเร็จ — Day {day} 03:00', 'Nightly backup OK — Day {day} 03:00'],
   'alert.backup_failed': ['สำรองข้อมูลล้มเหลว — Day {day} (ไฟดับหรือ DB มีปัญหา)', 'Backup FAILED — Day {day} (blackout or DB issue)'],
@@ -1537,6 +1537,104 @@ const DICT = {
   'vision.msg.aiOff': ['โมเดล AI ปิดอยู่ — วิเคราะห์ไม่ได้', 'AI model is offline — analysis unavailable'],
   'vision.msg.armFirst': ['กดแถบ ANALYZE ก่อน แล้วคลิกเป้าในภาพ', 'Press the ANALYZE bar first, then click a target in the frame'],
   'vision.msg.locked': ['แท็บนี้ยังถูกล็อกโดยบทช่วยสอน — ไปก่อนไม่ได้', 'That tab is still locked by the tutorial — cannot open it yet'],
+
+  // ── Scope M: The Origin Will — prologue ─────────────────────────────────────
+  'prologue.kicker': ['เจตจำนงต้นกำเนิด', 'THE ORIGIN WILL'],
+  'prologue.aria': ['บทปฐมบท — เจตจำนงต้นกำเนิด', 'Prologue — The Origin Will'],
+  'prologue.step': ['บันทึก {i} / {n}', 'LOG {i} / {n}'],
+  'prologue.skipHint': ['คลิก / Space / Enter — ไปต่อ · Esc — ข้ามทั้งหมด', 'Click / Space / Enter — next · Esc — skip all'],
+  'prologue.f0.tag': ['DAY 0 · 03:17', 'DAY 0 · 03:17'],
+  'prologue.f0.title': ['คืนแรกที่ฐานยังมืด', 'The first night, still dark'],
+  'prologue.f0.body': ['คุณมาถึง Outpost 90 คนเดียวในความมืด ไฟยังไม่ติด ตู้แช่เงียบ แปลงปลูกว่างเปล่า ในสมุดผู้ควบคุมคุณเขียนบรรทัดแรก: “ถ้าไฟดวงนี้จะยังติดในอีก 90 วัน ต้องพิสูจน์ว่าที่นี่อยู่ได้ด้วยตัวเอง”', 'You reach Outpost 90 alone, in the dark. The lights are off, the freezer is silent, the beds are empty. In the operator log you write your first line: “If this light is still on in 90 days, it will be because this place can stand on its own.”'],
+  'prologue.f1.tag': ['ARCHIVE · คลังข้อมูล', 'ARCHIVE'],
+  'prologue.f1.title': ['สมุดของผู้ดูแลคนก่อน', 'The previous keeper’s log'],
+  'prologue.f1.body': ['ในคลังมีสมุดเล่มหนึ่งของคนที่อยู่ก่อนคุณ เขาจดไว้หกหน้า — วิธีอยู่รอดคืนแรก ความเงียบที่กินใจ และข้อตักเตือนสองข้อ: อย่าประหยัดจนอดตาย และอย่าเผาตัวเองเพื่อไฟทั้งบ้าน หน้าสุดท้ายว่างเปล่า เหลือแค่เส้นปากกาที่ค้างคา', 'In the storage bay sits a notebook from whoever kept this place before you. Six written pages — how to survive the first night, the silence that gnaws, and two warnings: never ration yourself to starvation, never burn yourself out to keep the lights on. The last page is blank, a pen line hanging unfinished.'],
+  'prologue.f2.tag': ['MISSION · 90 วัน', 'MISSION · 90 DAYS'],
+  'prologue.f2.title': ['เป้าหมายไม่ใช่การรอคอย', 'The goal is not waiting'],
+  'prologue.f2.body': ['DAY 90 คือวันที่ถนนจะเปิด ตอนนั้นคุณจะเลือกได้ว่าจะเดินกลับเข้าเมืองในฐานะผู้ขอ หรือยืนอยู่ตรงนี้ในฐานะผู้ที่ยืนได้ด้วยตัวเอง ภารกิจของคุณคือพิสูจน์ข้อหลัง — ไม่มีใครกำลังจะมาช่วย และคุณก็ไม่ต้องการ', 'DAY 90 is when the road opens. Then you choose: walk back to town as a supplicant, or stand here as someone who stands on their own. Your mission is the second one — no one is coming to save you, and you will not need them to.'],
+  'prologue.f3.tag': ['SYSTEM READY', 'SYSTEM READY'],
+  'prologue.f3.title': ['ระบบพร้อม เริ่มได้', 'Systems ready. Begin.'],
+  'prologue.f3.body': ['ประตูจะเปิดเมื่อครบ 90 วัน ระหว่างนี้ทุกการตัดสินใจมีราคา — ตรวจแบต เปิดรีเลย์ หว่านเมล็ด แล้วจดบันทึกทุกคืน เจตจำนงต้นกำเนิดจะเก็บสิ่งที่คุณทำไว้ให้เอง', 'The gate opens when the 90 days are up. Until then every decision has a price — check the battery, switch the relays, sow the beds, and write the log each night. The Origin Will keeps the record for you.'],
+  'title.btn.prologue': ['ปฐมบท', 'PROLOGUE'],
+  'about.prologue.btn': ['เล่นปฐมบทอีกครั้ง', 'Replay the prologue'],
+  'about.prologue.h': ['ปฐมบท — เจตจำนงต้นกำเนิด', 'Prologue — The Origin Will'],
+  'about.prologue.p': ['ดูบทปฐมบทสี่หน้าอีกครั้ง — คืนแรกที่ฐานยังมืด สมุดของผู้ดูแลคนก่อน เป้าหมาย 90 วัน และวันที่ถนนจะเปิด', 'Watch the four-frame prologue again — the first dark night, the previous keeper’s log, the 90-day mission and the day the road opens.'],
+  'prologue.skip': ['ข้ามทั้งหมด', 'SKIP ALL'],
+  'prologue.next': ['ถัดไป', 'NEXT'],
+  'prologue.begin': ['เริ่มเลย', 'BEGIN'],
+  'prologue.focus': ['อ่านต่อ', 'Continue'],
+
+  // ── Scope M: predecessor archive (quiet info beats, feed-only) ──────────────
+  'alert.archive.day1': ['ARCHIVE · Day 1 — “คืนแรกผมใช้แสงเทียนไม่เกินสองชั่วโมง ปิดไฟทุกอย่างที่ไม่จำเป็น ตู้แช่คือหัวใจ ถ้าตู้อุ่น ข้าวหมดในสามวัน”', 'ARCHIVE · Day 1 — “The first night I allowed myself two hours of candle light. Everything unnecessary stays off. The freezer is the heart — if it warms, the food is gone in three days.”'],
+  'alert.archive.day7': ['ARCHIVE · Day 7 — “หนึ่งอาทิตย์แล้วที่ไม่มีเสียงคน เสียงปุ๋ยหมักฟองเบา ๆ กลางคืนกลับดังผิดปกติ อย่าปล่อยให้ความเงียบกินใจ จดบันทึกให้เป็นงานประจำวัน”', 'ARCHIVE · Day 7 — “A week without a human voice. The compost bubbling at night sounds louder than it should. Do not let the silence get to you — keep writing the log every day.”'],
+  'alert.archive.day30': ['ARCHIVE · Day 30 — “ข้อผิดพลาดที่แพงที่สุดคือการประหยัดจนอดตาย และการเผาตัวเองเพื่อไฟทั้งบ้าน กินให้พอ นอนให้พอ ฐานต้องการคุณมากกว่าไฟดวงนั้น”', 'ARCHIVE · Day 30 — “The most expensive mistakes: rationing yourself to starvation, and burning yourself out to keep every light on. Eat enough, sleep enough — this place needs you more than it needs that lamp.”'],
+  'alert.archive.day60': ['ARCHIVE · Day 60 — “คนข้างนอกเริ่มขยับ พวกเขานับไฟที่ยังสว่าง ไฟหน้าบ้านเปิดคืนเดียวก็มีคนเคาะประตู ตัดสินใจให้ชัดว่าจะให้ใครเห็นว่าบ้านนี้มีคนอยู่”', 'ARCHIVE · Day 60 — “People out there have started to move. They count the lights that still burn; one night with the porch light on was all it took for a knock at the door. Decide deliberately who is allowed to see that someone lives here.”'],
+  'alert.archive.after_crisis': ['ARCHIVE · หลังวิกฤตแรก — “พังไปสักอย่างไม่เป็นไร แค่คุณอย่าพัง ซ่อมทีละจุด แล้วจดไว้ว่าอะไรหัก หักเพราะอะไร”', 'ARCHIVE · after the first crisis — “Something breaking is fine. You breaking is not. Repair one thing at a time, and write down what snapped and why.”'],
+  'alert.archive.day90': ['ARCHIVE · Day 90 — “พรุ่งนี้ประตูจะเปิด ผมไม่รู้ว่าคุณจะเลือกอะไร แต่ถ้าคุณอ่านถึงหน้านี้ แปลว่าคุณพิสูจน์แล้วว่าไม่ต้องรอใครมาช่วย”', 'ARCHIVE · Day 90 — “Tomorrow the gate opens. I do not know what you will choose, but if you are reading this page, you have already proven you never needed anyone to come save you.”'],
+
+  // ── Scope M: Day-90 framing (victory epilogue) ─────────────────────────────
+  'modal.victory.epilogue': ['DAY 90 — ถนนจะเปิด: คุณเลือกได้ว่าจะกลับไปในฐานะ “ผู้ขอ” หรือยืนอยู่ตรงนี้ในฐานะ “ผู้ที่ยืนได้ด้วยตัวเอง”', 'DAY 90 — the road opens: choose to return as a supplicant, or to stand here as someone who stands on their own.'],
+
+  // ── Scope M: knock narrative (signal → motive → price → echo) ──────────────
+  'home.knock.narr.signal.lightsOn': ['สัญญาณก่อนมา: ไฟหน้าบ้านยังสว่าง — คนข้างนอกอ่านได้ว่าข้างในมีคนอยู่', 'Before the knock: the porch light is still on — anyone outside can read that someone is home'],
+  'home.knock.narr.signal.lightsOnRain': ['สัญญาณก่อนมา: ฝนเพิ่งซาและไฟหน้าบ้านยังสว่าง — รองเท้าเปื้อนโคลนเดินตรงมาที่ประตู', 'Before the knock: the rain has just stopped and the porch light is still on — muddy footsteps walked straight to your door'],
+  'home.knock.narr.signal.dark': ['สัญญาณก่อนมา: บ้านมืดสนิท ไฟหน้าบ้านไม่ติด — จากข้างนอกบ้านหลังนี้ดูเหมือนว่างเปล่า', 'Before the knock: the house is pitch dark, porch light off — from outside this place looks empty'],
+  'home.knock.narr.signal.darkRain': ['สัญญาณก่อนมา: ฝนหนักและบ้านมืดสนิท — คนที่ยืนอยู่หน้าประตูเปียกฝนมาเป็นระยะ', 'Before the knock: heavy rain and a house in darkness — whoever stands at the door has been out in it a while'],
+  'home.knock.narr.signal.blackout': ['สัญญาณก่อนมา: ไฟดับทั้งบ้าน — ไม่มีอะไรเปิดเผยว่าข้างในยังมีคนตื่นอยู่', 'Before the knock: the whole house is in blackout — nothing reveals that anyone inside is still awake'],
+  'home.knock.narr.motive.lightsOn': ['เหตุจูงใจวันนี้: คนที่มาเคาะรู้ว่าข้างในมีคน — ถ้าเป็นขโมย มันจะไม่กล้าบุกเข้าบ้าน แค่ลองบิดลูกบิดแล้วหนี', 'Why tonight: whoever knocks knows someone is home — if it is a thief, they will not push inside, just try the knob and bolt before leaving'],
+  'home.knock.narr.motive.dark': ['เหตุจูงใจวันนี้: ความมืดทำให้บ้านดูว่าง — ถ้าเป็นขโมย มันคิดว่าไม่มีใครตื่นและกล้างัดของได้ทันที', 'Why tonight: the dark makes the house look empty — if it is a thief, they believe no one is awake and will dare to pry right away'],
+  'home.knock.narr.price.openLightsOn': ['ราคาของการเปิดประตู: ไฟช่วยให้คุณเห็นก่อนโดน — ถ้าเป็นขโมย มันจะผลักคุณหนึ่งครั้งแล้วเผ่นหนี (เจ็บเล็กน้อย แต่เสียของไม่มาก)', 'The price of opening: the light lets you see first — if it is a thief, they shove you once and bolt (a small knock, nothing stolen)'],
+  'home.knock.narr.price.openDark': ['ราคาของการเปิดประตูทั้งที่มืด: ถ้าเป็นขโมย คุณจะเจ็บหนักและของหายก่อนจะเห็นหน้ามัน', 'The price of opening in the dark: if it is a thief, you take a heavy beating and lose supplies before you see their face'],
+  'home.knock.narr.price.talk': ['ราคาของการตอบจากในบ้าน: ไม่เผชิญหน้า ไม่เสียของ — ขโมยจะล่าถอยเมื่อรู้ว่ามีคนตื่น แต่ความเครียดจะขึ้น', 'The price of answering from inside: no confrontation, nothing stolen — if it is a thief, they back off knowing you are awake, but your stress climbs'],
+  'home.knock.narr.price.ignore': ['ราคาของความเงียบ: ถ้าเป็นขโมย มันจะถือว่าบ้านไม่มีใครสนใจ แล้วงัดโรงเก็บของเอาข้าวแห้งกับอะไหล่ไป', 'The price of silence: if it is a thief, they decide nobody here cares, pry open the shed and take dry rice and parts'],
+  'home.knock.narr.echo.lightsOn': ['ผลสะท้อนวันหน้า: ไฟที่เปิดไว้กลายเป็นข่าวว่าบ้านนี้ยังมีคน — ขโมยจะระวังตัวขึ้น แต่คนข้างบ้านก็จะกล้าเคาะมาหา', 'Echo tomorrow: the light you left on becomes news that someone lives here — thieves grow careful, but neighbours grow brave enough to knock'],
+  'home.knock.narr.echo.dark': ['ผลสะท้อนวันหน้า: ถ้าปล่อยให้บ้านมืดต่อ คนข้างนอกจะจำว่าที่นี่ง่าย — รอบหน้าอาจมีคนมาลองอีก', 'Echo tomorrow: keep the house dark and outsiders will remember it as easy — next time someone may come to try again'],
+
+  // ── Scope M: visitor narrative (signal → motive → price → echo → result) ───
+  'visitor.narr.signal.normal': ['สัญญาณก่อนมา: {name} เดินมาถึงหน้าประตูฟาร์มตอนเที่ยงวันตามเวลาที่เคยมา', 'Before they came: {name} walks up to the farm gate at midday, right on their usual hour'],
+  'visitor.narr.signal.rain': ['สัญญาณก่อนมา: {name} มาถึงหลังฝนเพิ่งซา — รองเท้าเปื้อนโคลนและเสื้อผ้ายังเปียก', 'Before they came: {name} arrives just after the rain — shoes caked in mud, clothes still damp'],
+  'visitor.narr.signal.storm': ['สัญญาณก่อนมา: {name} มาถึงท่ามกลางพายุ — ตัวสั่นเพราะลม แต่ยังยืนรออยู่หน้าประตู', 'Before they came: {name} arrives in the middle of a storm — shivering in the wind, yet still waiting at the gate'],
+  'visitor.narr.signal.blackout': ['สัญญาณก่อนมา: {name} เดินมาถึงตอนไฟดับ — เห็นแค่เงามืด ๆ ยืนอยู่หน้ารั้ว', 'Before they came: {name} walks up during the blackout — only a dark shape standing at the fence'],
+  'visitor.narr.signal.rare': ['สัญญาณก่อนมา: {name} มาผิดเวลาแต่เช้า — ไม่มีใครเห็นว่าเขาออกมาจากทางไหน', 'Before they came: {name} shows up unusually early — nobody saw which way they came from'],
+  'visitor.narr.signal.return': ['สัญญาณก่อนมา: {name} กลับมาอีกครั้ง — คราวนี้เดินตรงเข้ามาไม่ลังเลเหมือนครั้งแรก', 'Before they came: {name} comes back again — this time walking straight in without the first-visit hesitation'],
+  'visitor.narr.mae.signal.rain': ['สัญญาณก่อนมา: ป้านวลลุยดินโคลนจากบ้านข้าง ๆ หลังฝนเพิ่งซา มือถือหม้อข้าวเหนียวร้อน ๆ มาแบ่ง', 'Before she came: Auntie Nuan splashes over from next door through the mud after the rain, carrying a hot pot of sticky rice to share'],
+  'visitor.narr.mae.signal.blackout': ['สัญญาณก่อนมา: ป้านวลเคาะรั้วตอนไฟดับ มาถามว่าบ้านเรายังมีไฟใช้ไหม และพลอยพกร่มมาให้ด้วย', 'Before she came: Auntie Nuan taps the fence during the blackout, asking whether you still have power — and, as it happens, brought an umbrella along'],
+  'visitor.narr.mae.signal.return': ['สัญญาณก่อนมา: ป้านวลกลับมาอีกครั้งพร้อมรอยยิ้ม — ครั้งนี้เธอไว้ใจบ้านนี้มากขึ้นกว่าเดิม', 'Before she came: Auntie Nuan returns with a smile — this time she trusts this place a little more'],
+  'visitor.narr.mae.signal.normal': ['สัญญาณก่อนมา: ป้านวลแวะมาตอนเที่ยงเหมือนเคย ยืนรออยู่หน้าประตูฟาร์มพร้อมตะกร้าผ้า', 'Before she came: Auntie Nuan stops by at midday as usual, waiting at the farm gate with a cloth basket'],
+  'visitor.narr.motive.mae': ['เหตุจูงใจวันนี้: มาแบ่งของอุ่น ๆ แลกกับการได้คุยกับคน — ถ้าต้อนรับจะได้ของกินและคลายเครียด', 'Why today: to share something warm for a bit of company — greet her and you gain food and a calmer mind'],
+  'visitor.narr.motive.somsak': ['เหตุจูงใจวันนี้: แวะมาแลกอาหารแห้งกับเรื่องเล่าจากถนนสายเก่า', 'Why today: to trade dry rations for a chat and news from the old road'],
+  'visitor.narr.motive.tao': ['เหตุจูงใจวันนี้: พกกล่องเครื่องมือมาขอรับงานช่าง แลกกับอะไหล่หรือข้าวหนึ่งมื้อ', 'Why today: toolbox in hand, looking for repair work to trade for parts or a meal'],
+  'visitor.narr.motive.fah': ['เหตุจูงใจวันนี้: บอกว่าต้องการความช่วยเหลือ แต่สะพายถุงผ้าใบใหญ่และมองของในบ้านนานกว่าจะมองหน้าคุณ', 'Why today: claims to need help, but the big canvas sack hangs heavy and their eyes linger on your stores longer than on you'],
+  'visitor.narr.motive.kosin': ['เหตุจูงใจวันนี้: เดินป่าหาของป่าผ่านมา แวะเอาผลไม้ป่ามาแบ่งก่อนขึ้นเนิน', 'Why today: foraging through the woods, stopping to share wild fruit before heading up the ridge'],
+  'visitor.narr.motive.hood': ['เหตุจูงใจวันนี้: สวมฮู้ดปิดหน้าและไม่พูดอะไร มือแตะรั้วเบา ๆ เหมือนกำลังวัดว่าประตูแน่นแค่ไหน', 'Why today: hood up, saying nothing, one hand resting on the latch as if measuring how solid the gate is'],
+  'visitor.narr.motive.courier': ['เหตุจูงใจวันนี้: คนส่งของหลงทางหลังดินโคลนถล่มปิดถนน ต้องการน้ำและเส้นทางกลับ แลกกับของจากกล่องที่ติดรถ', 'Why today: a courier cut off by a mudslide, needing water and directions — willing to trade from the crate strapped to their bike'],
+  'visitor.narr.price.kind': ['ราคาของทางเลือก: ต้อนรับเสี่ยงน้อยเพราะท่าทีดูเป็นมิตร — แต่ภาพที่เห็นอาจหลอกได้เสมอ', 'The price: greeting is low-risk with such a friendly manner — but what you see can always deceive'],
+  'visitor.narr.price.needy': ['ราคาของทางเลือก: คนขอความช่วยเหลืออาจขัดสนจริง หรือเป็นคนหวังร้ายที่แกล้งทำ — ดูเบาะแสให้ครบก่อนเปิดรั้ว', 'The price: someone asking for help may truly be in need, or a bad actor putting on an act — read every clue before opening the gate'],
+  'visitor.narr.price.unknown': ['ราคาของทางเลือก: ยังอ่านไม่ออกว่าเป็นมิตรหรือหวังร้าย — การต้อนรับคือการเดิมพัน การให้กลับไปคือความปลอดภัย', 'The price: no way yet to read friend or foe — greeting is a gamble, turning them away is the safe bet'],
+  'visitor.narr.echo.kind': ['ผลสะท้อนวันหน้า: ถ้าต้อนรับ ความไว้ใจจะอุ่นขึ้นและเขาจะกลับมาพร้อมของตอบแทนที่มากขึ้น — ถ้าให้กลับไป ความสัมพันธ์จะจางลง', 'Echo tomorrow: greet them and trust warms, their next gift grows; turn them away and the friendship cools'],
+  'visitor.narr.echo.needy': ['ผลสะท้อนวันหน้า: ถ้าต้อนรับและเขาจริงใจ จะได้อะไหล่กับของตอบแทน — แต่ถ้าเป็นคนหวังร้าย ของจะหายและมันจะกล้ามากขึ้น', 'Echo tomorrow: greet a genuine soul and parts and gifts follow; greet a bad actor and supplies vanish — and they grow bolder'],
+  'visitor.narr.echo.unknown': ['ผลสะท้อนวันหน้า: ถ้าต้อนรับแล้วเป็นมิตรจะได้ของตอบแทน — ถ้าเป็นศัตรูจะเสียของและเขาจะจำทางได้', 'Echo tomorrow: greet a friend and gifts follow; greet a foe and you lose supplies while they learn the way in'],
+  'visitor.narr.result.greetKind': ['ผลวันนี้: ความไว้ใจเพิ่มขึ้น — รอบหน้าเขาจะกลับมาพร้อมของตอบแทนที่มากขึ้น', 'Outcome: trust grew — next visit they return with a bigger gift'],
+  'visitor.narr.result.greetKindChain': ['ผลวันนี้: มิตรภาพสานต่อ — เขาจดจำบ้านนี้ไว้และจะกลับมาอุ่นใจขึ้นกว่าเดิม', 'Outcome: the bond deepens — they remember this place and return warmer than before'],
+  'visitor.narr.result.greetHostile': ['ผลวันนี้: ของหายไปพร้อมคนร้าย — ถ้ากลับมาอีก มันจะกล้ามากขึ้น', 'Outcome: supplies gone with the thief — if they return, they will be bolder'],
+  'visitor.narr.result.turnKind': ['ผลวันนี้: ไม่มีใครเสียอะไร แต่ความไว้ใจเย็นลงหนึ่งขั้น — เขาอาจไม่แวะมาอีก', 'Outcome: nobody lost anything, but trust cooled a step — they may not come back'],
+  'visitor.narr.result.turnHostile': ['ผลวันนี้: ปลอดภัย — คนร้ายเสียเวลาจับตาดู และความกล้าลดลงหนึ่งขั้น', 'Outcome: safe — the thief wasted their casing time and their nerve drops a step'],
+  'visitor.narr.result.ignore': ['ผลวันนี้: ไม่มีใครตอบ เขาเดินจากไปเปล่า ๆ — ไม่มีใครเสียหาย แต่ก็ไม่มีใครได้อะไร', 'Outcome: no answer, they simply walked away — nobody lost anything, nobody gained anything'],
+
+  // ── Scope M: short causes for non-person losses ─────────────────────────────
+  'alert.crop_rot': ['ผลผลิตที่รอเก็บเสียเปล่า: {plot} — {cause}', 'Ready crop lost: {plot} — {cause}'],
+  'alert.crop_died.cause.drought': ['แห้งจนรากฝืด ไม่ได้รดน้ำหลายวัน', 'dried out — days without watering'],
+  'alert.crop_died.cause.waterlogged': ['แฉะเกินไปจนรากเน่า', 'waterlogged until the roots rotted'],
+  'alert.crop_died.cause.blight': ['เชื้อราใบไหม้ลุกลามทั้งต้น', 'blight spread through the plant'],
+  'alert.crop_died.cause.nutrient': ['ดินอ่อนจนขาดธาตุอาหาร', 'exhausted soil, starved of nutrients'],
+  'alert.crop_died.cause.ready_rot': ['ค้างต้นทั้งที่ชื้นจนเน่า', 'left on the plant until it rotted in the damp'],
+  'alert.crop_died.cause.ready_dry': ['ค้างต้นจนแห้งเหี่ยว', 'left on the plant until it withered dry'],
+  'alert.crop_died.cause.weak': ['อ่อนแอจนฟื้นไม่ไหว', 'too weak to recover'],
+  'alert.spoil.cause.blackout': ['ไฟดับตอนดึก ตู้แช่เลิกทำงาน', 'a night blackout took the freezer down'],
+  'alert.spoil.cause.relay_off': ['รีเลย์ FREEZER ถูกปิดอยู่', 'the FREEZER relay is switched off'],
+  'alert.spoil.cause.thermal': ['คลื่นความร้อนจากวิกฤตดันอุณหภูมิขึ้น', 'a crisis heat spike pushed the temperature up'],
+  'alert.spoil.cause.heat': ['แดดจัดทั้งวัน อากาศรอบฐานร้อน', 'a full day of sun left the air around the base hot'],
+  'alert.spoil.cause.warm': ['ตู้แช่อุ่นเกิน 8°C ต่อเนื่อง', 'the freezer has been above 8°C for a while'],
 };
 
 export function hasKey(key) {
@@ -1684,6 +1782,16 @@ export function alertText(alert, state) {
   }
   if (p.job && hasKey(`ai.queue.${p.job}`)) {
     return t(key, { ...p, job: t(`ai.queue.${p.job}`) });
+  }
+  // Scope M: freezer alerts carry a short in-world spoilage cause.
+  if (key === 'alert.freezer_warn' || key === 'alert.freezer_critical') {
+    const cause = p.cause && hasKey(`alert.spoil.cause.${p.cause}`) ? t(`alert.spoil.cause.${p.cause}`) : '';
+    return t(key, { ...p, cause });
+  }
+  // Scope M: crop death / rot alerts carry a short in-world cause.
+  if (key === 'alert.crop_died' || key === 'alert.crop_rot') {
+    const cause = p.cause && hasKey(`alert.crop_died.cause.${p.cause}`) ? t(`alert.crop_died.cause.${p.cause}`) : '';
+    return t(key, { ...p, plot: plotName(p.plot, state), cause });
   }
   if (p.plot) {
     return t(key, { ...p, plot: plotName(p.plot, state), kcal: fmtNum(p.kcal), kg: fmtNum(p.kg) });

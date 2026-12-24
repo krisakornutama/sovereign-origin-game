@@ -85,6 +85,8 @@ import { hideTutorialPanel, positionTutorial, renderTutorial, tutorialPanelVisib
 import { normalizeDifficulty } from './difficulty.js';
 import { advanceTutorial, currentTutorialStep, endTutorial, isTutorialTabLocked, startTutorial, tutorialActive, tutorialAllowedTabs, tutorialStepDone } from './tutorial.js';
 import { esc } from './ui/dom.js';
+import { createPrologue } from './ui/prologue.js';
+import { DAY90_EPILOGUE_KEY } from './originStory.js';
 
 const TAB_FACTORIES = {
   command: createCommand,
@@ -114,6 +116,9 @@ let realMsPerMin = 280;
 const QA_PARAMS = new URLSearchParams(window.location.search);
 const INCIDENT_ZERO_ON = QA_PARAMS.get('incident') !== '0';
 const TITLE_PARAM = QA_PARAMS.get('title');
+// Scope M: bypass the auto-shown Origin Will prologue for QA / screenshot runs. Explicit
+// ?prologue=0, or the older run-intro bypass flags ?incident=0 / ?title=0 (fresh QA boots).
+const PROLOGUE_BYPASS = QA_PARAMS.get('prologue') === '0' || QA_PARAMS.get('incident') === '0' || TITLE_PARAM === '0';
 // Sprint S13b: ?tutorial=0 skips the basic tutorial (QA / screenshots), ?tutorial=1 forces it
 // on direct boots; normal fresh runs via the title setup start it automatically.
 const TUTORIAL_PARAM = QA_PARAMS.get('tutorial');
@@ -150,6 +155,9 @@ const aiReport = createAiReport(typeof document !== 'undefined' ? document.getEl
 // S18a: single-layer KNOCK DECISION popup (pauses time while the player looks at the scene)
 const knockDecision = createKnockDecision(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 const decisionPopup = createDecisionPopup(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+// Scope M: "The Origin Will" prologue overlay (pauses time while open).
+const prologue = createPrologue(typeof document !== 'undefined' ? document.getElementById('prologue') : null);
+let pendingPrologueIncident = false; // defer the Incident Zero opening toast until the prologue closes
 let dismissedDecisionKey = null; // S22: signature of the situation the player closed with "decide later"
 let pendingAiReport = null;
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
@@ -202,7 +210,8 @@ function canAutoOpenAiReport() {
     document.visibilityState === 'visible' &&
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
-    !titleVisible()
+    !titleVisible() &&
+    !prologue.isOpen()
   );
 }
 
@@ -238,6 +247,7 @@ function canAutoOpenKnock() {
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
     !titleVisible() &&
+    !prologue.isOpen() &&
     !tutorialActive(state)
   );
 }
@@ -263,6 +273,7 @@ function canAutoOpenDecision() {
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
     !titleVisible() &&
+    !prologue.isOpen() &&
     !tutorialActive(state)
   );
 }
@@ -294,6 +305,44 @@ function closeDecisionIfOpen() {
 function saveNow() {
   if (!state) return;
   saveState(state);
+}
+
+// ── Scope M: "The Origin Will" prologue ────────────────────
+function originPrologueDue() {
+  return !!(state && state.origin && state.origin.prologueSeen !== true && !PROLOGUE_BYPASS);
+}
+
+/** Open the overlay (the loop pauses via prologue.isOpen()); onDone marks this save as seen. */
+function openPrologueNow() {
+  if (!prologue || prologue.isOpen()) return false;
+  return prologue.open({
+    reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
+    onDone: (info) => {
+      if (state && state.origin) {
+        state.origin.prologueSeen = true;
+        dirty = true;
+        saveNow();
+      }
+      if (info && !info.skipped && audio) audio.play('info');
+      // A fresh run defers the Incident Zero opening toast until the prologue closes.
+      if (pendingPrologueIncident) {
+        pendingPrologueIncident = false;
+        announceIncidentZero(true);
+      }
+      if (shell) refresh();
+    },
+  });
+}
+
+/** Fresh-run entry: auto-show the prologue once per save (never over the title or a modal). */
+function enterRunIntro(freshRun) {
+  const blocked = titleVisible() || modalKind || (shell && shell.isModalOpen());
+  if (freshRun && originPrologueDue() && !prologue.isOpen() && !blocked) {
+    pendingPrologueIncident = true;
+    if (openPrologueNow()) return;
+    pendingPrologueIncident = false;
+  }
+  announceIncidentZero(freshRun);
 }
 
 // ── UI build / refresh ─────────────────────────────────────────────────────────
@@ -610,7 +659,7 @@ function showEndModal() {
     shell.openModal({
       kicker: t('modal.victory.kicker'),
       title: t('modal.victory.title'),
-      desc: t('modal.victory.desc'),
+      desc: hasKey(DAY90_EPILOGUE_KEY) ? `${t('modal.victory.desc')} ${t(DAY90_EPILOGUE_KEY)}` : t('modal.victory.desc'),
       tone: 'victory',
       stats,
       actions: [
@@ -693,6 +742,10 @@ function processEvents(events) {
         else if (key.startsWith('CYBER_SIGNAL_')) {
           // S23: AI SIGNAL alerts (daily digest / near-miss exposure) are feed-only —
           // the player reads them in the alert feed, they never beep or toast.
+        } else if (key.startsWith('ARCHIVE:')) {
+          // Scope M: predecessor archive beats are quiet info entries — never siren/warn.
+          audio.play('info');
+          if (shell) shell.toast(alertText(ev.alert, state), 'info', 6000);
         } else if (sev === 'critical') {
           const now = performance.now();
           if (now - lastCritSound > 1500) {
@@ -789,10 +842,18 @@ function processEvents(events) {
 
 // ── gamepad navigation (standard mapping, polled once per frame) ─────────────
 function gamepadFocusables() {
+  // Scope M: the prologue overlay captures gamepad focus while it is open.
+  const prologueRoot = document.getElementById('prologue');
   const modalRoot = document.getElementById('modal-root');
   const modalOpen = !!(modalRoot && modalRoot.firstElementChild);
   // The S13 title gate captures gamepad focus while it is open.
-  const scope = titleVisible() ? document.getElementById('title') : modalOpen ? modalRoot : document.querySelector('.tab.is-active');
+  const scope = prologue.isOpen()
+    ? prologueRoot
+    : titleVisible()
+      ? document.getElementById('title')
+      : modalOpen
+        ? modalRoot
+        : document.querySelector('.tab.is-active');
   if (!scope) return [];
   const nodes = Array.from(scope.querySelectorAll('button, [role="button"], a[href]'));
   return nodes.filter((el) => {
@@ -868,8 +929,16 @@ function handleGamepadAction(act) {
   if (!booted || !state || !shell) return;
   const modalOpen = shell.isModalOpen();
   const titleOpen = titleVisible();
+  const prologueOpen = prologue.isOpen();
   switch (act) {
     case 'confirm': {
+      if (prologueOpen) {
+        // Prologue: A / confirm advances (or activates the focused SKIP button).
+        if (gamepadFocusEl && gamepadFocusEl.dataset && gamepadFocusEl.dataset.action === 'prologue-skip') prologue.skipAll();
+        else prologue.advance();
+        audio.play('click');
+        return;
+      }
       const items = gamepadFocusables();
       if (!items.length) return;
       const target = gamepadFocusEl && items.includes(gamepadFocusEl) ? gamepadFocusEl : null;
@@ -883,18 +952,20 @@ function handleGamepadAction(act) {
       break;
     }
     case 'back':
-      if (titleOpen) actions.titleContinue();
+      if (prologueOpen) prologue.skipAll();
+      else if (titleOpen) actions.titleContinue();
       else if (modalOpen) actions.closeModal();
       else setGamepadFocus(null);
       break;
     case 'pause':
-      if (titleOpen) actions.titleContinue();
+      if (prologueOpen) prologue.skipAll();
+      else if (titleOpen) actions.titleContinue();
       else if (modalOpen) actions.closeModal();
       else actions.togglePause();
       break;
     case 'tabPrev':
     case 'tabNext': {
-      if (modalOpen || titleOpen) return;
+      if (modalOpen || titleOpen || prologueOpen) return;
       const ids = TABS.map((tb) => tb.id);
       const i = ids.indexOf(activeTab);
       const next = ids[(i + (act === 'tabNext' ? 1 : ids.length - 1)) % ids.length];
@@ -961,10 +1032,8 @@ function confirmNewGame() {
   renderTitle();
   saveNow();
   audio.play('click');
-  if (state.incident && state.incident.status === 'active') {
-    if (shell) shell.toast(t('toast.incident_zero_start'), 'warn');
-    audio.play('critical');
-  }
+  // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
+  enterRunIntro(true);
 }
 
 // ── S13 title gate ──────────────────────────────────────────────────────────────
@@ -1024,7 +1093,8 @@ function titleSetupStart() {
   renderTitle();
   saveNow();
   audio.play('boot');
-  announceIncidentZero(true);
+  // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
+  enterRunIntro(true);
   dirty = true;
 }
 
@@ -1033,7 +1103,7 @@ function titleContinue() {
   if (!booted || !state) return;
   hideTitle();
   audio.play('click');
-  announceIncidentZero(bootFreshRun);
+  enterRunIntro(bootFreshRun);
   dirty = true;
 }
 
@@ -1215,6 +1285,18 @@ const actions = {
       extraHtml: aboutHtml({ version: APP_VERSION, platform: platformName() }),
       actions: [{ label: t('about.close'), action: 'close-modal', kind: 'btn-primary' }],
     });
+  },
+  /** Scope M: replay the Origin Will prologue from the title gate or the About modal. */
+  openPrologue() {
+    if (!prologue || prologue.isOpen()) return;
+    // Single UI layer: replay closes the About modal first; never stack over live decisions.
+    if (shell && shell.isModalOpen()) {
+      if (modalKind !== 'about') return;
+      shell.closeModal();
+      modalKind = null;
+    }
+    audio.play('click');
+    openPrologueNow();
   },
   setLang(lang) {
     if (!['th', 'en'].includes(lang) || state.settings.lang === lang) return;
@@ -2088,6 +2170,15 @@ function dispatchClick(action, el) {
     case 'open-about':
       actions.openAbout();
       break;
+    case 'open-prologue':
+      actions.openPrologue();
+      break;
+    case 'prologue-advance':
+      if (prologue.isOpen()) prologue.advance();
+      break;
+    case 'prologue-skip':
+      if (prologue.isOpen()) prologue.skipAll();
+      break;
     case 'open-title':
       actions.openTitle();
       break;
@@ -2246,6 +2337,24 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
 
+  // Scope M: the Origin Will prologue owns the keyboard while open.
+  // Esc = skip all; Space / Enter = complete the current line then advance (or finish).
+  if (prologue.isOpen()) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      prologue.skipAll();
+      return;
+    }
+    if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter' || e.code === 'Space') {
+      const onBtn = target && target.closest && target.closest('#prologue button');
+      if (onBtn) return; // let the focused prologue button activate itself
+      e.preventDefault();
+      prologue.advance();
+    }
+    return;
+  }
+
   if (e.key === 'Escape') {
     if (titleVisible()) {
       actions.titleContinue();
@@ -2318,7 +2427,7 @@ function loop(now) {
   // Any open modal (confirm dialogs included) or the S13 title gate pauses the
   // simulation so timers/countdowns cannot run out.
   // S13b: the basic tutorial freezes game time while it is open (player reads / acts).
-  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible() || tutorialActive(state);
+  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible() || tutorialActive(state) || prologue.isOpen();
   if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
     acc += dt * state.settings.speed;
     let steps = 0;
@@ -2558,7 +2667,8 @@ async function boot() {
       showTitle({ freshRun });
       syncTitle(state);
     } else {
-      announceIncidentZero(freshRun);
+      // Scope M: fresh non-title boots show the prologue first (Incident Zero toast waits).
+      enterRunIntro(freshRun);
     }
     lastAutosave = performance.now();
     requestAnimationFrame(loop);

@@ -111,6 +111,10 @@ try {
   await b.click('[data-action="title-start"]');
   await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
   await b.click('[data-action="title-setup-start"]');
+  // Scope M: the fresh run shows the Origin Will prologue first; skip it so the tutorial + Incident Zero toast follow.
+  await b.waitFor(`(() => { const p = document.getElementById('prologue'); return !!p && !p.classList.contains('hidden'); })()`, 5000, 'prologue auto-show');
+  await b.click('[data-b="prologueSkip"]');
+  await b.waitFor(`document.getElementById('prologue')?.classList.contains('hidden') === true`, 5000, 'prologue skipped');
   // S13b: the basic tutorial auto-starts with the run; end it here so later sections run free.
   await b.waitFor(`!document.getElementById('tutorial')?.classList.contains('hidden')`, 5000, 'tutorial auto-start');
   await b.click('[data-action="tutorial-end"]');

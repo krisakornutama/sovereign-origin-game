@@ -16,6 +16,7 @@ import { stepDirectives } from './directives.js';
 import { stepHomeEvents } from './homeEvents.js';
 import { stepVisitors } from './visitors.js';
 import { stepOutpostEvents } from './outpostEvents.js';
+import { stepOriginStory, cropDeathCause, spoilageCause } from './originStory.js'; // Scope M: archive beats + loss causes
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { stepWeather } from './weather.js';
@@ -261,7 +262,7 @@ function stepFreezer(state, seed, wx, events) {
       severity: 'critical',
       channel: 'TELEGRAM',
       titleKey: 'alert.freezer_critical',
-      titleParams: { temp: round(F.tempC, 1) },
+      titleParams: { temp: round(F.tempC, 1), cause: spoilageCause(state) },
       cooldownMin: 60,
     });
   } else if (F.tempC > C.freezer.spoilC) {
@@ -270,7 +271,7 @@ function stepFreezer(state, seed, wx, events) {
       severity: 'warn',
       channel: 'LINE',
       titleKey: 'alert.freezer_warn',
-      titleParams: { temp: round(F.tempC, 1) },
+      titleParams: { temp: round(F.tempC, 1), cause: spoilageCause(state) },
       cooldownMin: 90,
     });
   }
@@ -501,7 +502,7 @@ function stepFarm(state, seed, wx, hour, events) {
           severity: 'critical',
           channel: 'TELEGRAM',
           titleKey: 'alert.crop_died',
-          titleParams: { plot: plot.id },
+          titleParams: { plot: plot.id, cause: cropDeathCause(plot, state) },
           cooldownMin: 0,
         });
       } else if (plot.growth >= 100) {
@@ -523,6 +524,15 @@ function stepFarm(state, seed, wx, hour, events) {
         plot.status = 'fallow';
         plot.growth = 0;
         state.stats.cropsLost += 1;
+        // Scope M: a ready crop dying used to be silent — give it the same short in-world reason.
+        pushAlert(state, events, {
+          key: `CROP_ROTTED:${plot.id}:${Math.floor(state.clockMin / 1440)}`,
+          severity: 'critical',
+          channel: 'TELEGRAM',
+          titleKey: 'alert.crop_rot',
+          titleParams: { plot: plot.id, cause: cropDeathCause(plot, state) },
+          cooldownMin: 0,
+        });
       }
     }
   }
@@ -676,6 +686,7 @@ export function stepMinute(state, seed) {
   stepOutpostEvents(state, seed, events); // S20: outpost side events (pure; timeout is neutral, so headless sims stay unchanged)
   stepCyberAi(state, seed, events); // S15e: Cyber AI monitor — no-op in MANUAL (default)
   stepCyberSignal(state, seed, events); // S23: AI SIGNAL budget — daily digest + near-miss warning (feed-only)
+  stepOriginStory(state, seed, events); // Scope M: The Origin Will — predecessor archive beats (feed-only, one per tick)
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);
   checkEndConditions(state, seed, events);

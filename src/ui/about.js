@@ -19,6 +19,11 @@ export function aboutHtml({ version = '', platform = 'web' } = {}) {
         <p>${esc(t('about.controls.p'))}</p>
       </section>
       <section class="about-sec">
+        <h3>${t('about.prologue.h')}</h3>
+        <p>${esc(t('about.prologue.p'))}</p>
+        <p><button type="button" class="btn btn-ghost btn-sm" data-action="open-prologue">${esc(t('about.prologue.btn'))}</button></p>
+      </section>
+      <section class="about-sec">
         <h3>${t('about.privacy.h')}</h3>
         <p>${esc(t('about.privacy.p'))}</p>
         <p class="about-links">${link(PRIVACY_URL, t('about.privacy.link'))}</p>

@@ -53,6 +53,13 @@
 //   - the rain and wind beds are looped 24 kHz stereo PCM beds (~10 s with a circular crossfade),
 //     so there is no seam and each side is decorrelated. Engine handles (g/src/srcR/bp1) stay the
 //     same for QA: `bp1` is a transparent peaking filter with Q 7 kept in the wind path.
+// S26 background + weather audibility (audio-only — same cue names, API, profile shape):
+//   - background music (piano-bgm loop) is trimmed up (PIANO_BGM_TRIM 1.7) and routed through a
+//     mid-forward EQ (HPF 140 Hz, +6 dB peaking 900 Hz, +5 dB shelf 2.8 kHz), with harder storm /
+//     heavy-rain ducking. Live measurement (2026-12-24) showed the old loop at ~-30 dBFS RMS with
+//     almost no energy above 1 kHz, so it vanished on phone / laptop speakers while SFX stayed clear.
+//   - cloudy wind bed raised from 0.028 to 0.06 so a cloudy day carries an audible breeze, not
+//     only a storm howl that needs a big speaker.
 import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
 import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 
@@ -62,6 +69,9 @@ const BASE_GAIN = 2.4;
 // S24: the rain bed is the weather's main voice; trim it up under the master chain so the
 // slowly rising arc reads clearly against the piano/hum while the start accent stays soft.
 const RAIN_BED_TRIM = 1.6;
+// S26: BGM audibility on phone / laptop speakers — applied by the engine on top of the profile
+// value so mixProfile() numbers keep their tested shape.
+export const PIANO_BGM_TRIM = 1.7;
 const HISTORY_MAX = 64;
 // S15h reverb: one shared stereo hall generated from noise (no audio files). Decay 1.8 → RT60 ≈ 3.8 s;
 // each channel's impulse is normalised to wetScale² energy, so the wet gain is predictable.
@@ -255,7 +265,9 @@ export function mixProfile(opts = {}) {
   // S15f: the wind bed — a howl in storms, a steady breeze when it rains or clouds over.
   // Measured on the real page (2026-12-24): the storm wind bed ran 1.3 dB louder than the rain bed,
   // so the storm howl is trimmed slightly and the rain stays the lead voice.
-  const windGain = reduceMotion ? 0 : (storm ? 0.17 : heavyRain ? 0.075 : cloudy ? 0.028 : 0) * weatherLevel;
+  // S26: cloudy breeze 0.028 -> 0.06; measured on a phone-band analyser, 0.028 sat at ~-36 dBFS
+  // and was inaudible on small speakers. Ordering (sunny 0 < cloudy < heavy < storm) is unchanged.
+  const windGain = reduceMotion ? 0 : (storm ? 0.17 : heavyRain ? 0.075 : cloudy ? 0.06 : 0) * weatherLevel;
   const thunder = reduceMotion
     ? { auto: false, firstMs: [0, 0], gapMs: [0, 0], nearChance: 0, rollChance: 0, gain: 0 }
     : storm
@@ -277,10 +289,13 @@ export function mixProfile(opts = {}) {
   // Piano BGM loop: gentle background music; softer at night, ducked in storms / tense moments.
   // Real-page measurement (2026-12-24): the loop sat ~12 dB under the sunny mix, ~10 dB under
   // heavy rain and 16-17 dB under a storm (buried). Base raised ~+3.5 dB with lighter ducking.
+  // S26: AudioEngine applies PIANO_BGM_TRIM + the piano EQ because the loop still measured
+  // ~-30 dBFS RMS at default volume and was inaudible on phones; storms/heavy rain/tense duck
+  // harder (0.6 / 0.75 / 0.85) so the boosted loop never fights the rain bed for the lead.
   const pianoBgmGain = reduceMotion
     ? 0
     : (period === 'night' ? 0.15 : period === 'dusk' ? 0.17 : period === 'dawn' ? 0.19 : 0.21) *
-      (storm ? 0.85 : heavyRain ? 0.9 : 1) * (tense ? 0.9 : 1);
+      (storm ? 0.6 : heavyRain ? 0.75 : 1) * (tense ? 0.85 : 1);
 
   return {
     key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
@@ -1128,6 +1143,7 @@ export class AudioEngine {
         try { this.pianoBgm.src.stop(); } catch { /* already stopped */ }
         try { this.pianoBgm.src.disconnect(); } catch { /* optional */ }
         try { this.pianoBgm.g.disconnect(); } catch { /* optional */ }
+        try { if (this.pianoBgm.out && this.pianoBgm.out !== this.pianoBgm.g) this.pianoBgm.out.disconnect(); } catch { /* optional */ }
         this.pianoBgm = null;
       }
       return;
@@ -1144,9 +1160,9 @@ export class AudioEngine {
         const g = ctx.createGain();
         g.gain.value = 0;
         src.connect(g);
-        g.connect(this.mixBus || this.master);
+        const out = this._connectPianoBgm(ctx, g);
         src.start();
-        this.pianoBgm = { src, g };
+        this.pianoBgm = { src, g, out };
       } catch {
         this.pianoBgm = null;
         return;
@@ -1155,11 +1171,47 @@ export class AudioEngine {
     this._applyPianoBgmGain();
   }
 
+  /**
+   * S26: route the recorded BGM loop through a mid-forward EQ before the mix bus — HPF 140 Hz
+   * (frees sub headroom), +6 dB peaking at 900 Hz and +5 dB high shelf at 2.8 kHz, so the soft
+   * piano reads on phone / laptop speakers. Returns the tail node (analyser tap / disconnect).
+   * Falls back to a direct connection when the context has no biquad filters (unit-test mocks).
+   */
+  _connectPianoBgm(ctx, g) {
+    const bus = this.mixBus || this.master;
+    try {
+      if (typeof ctx.createBiquadFilter === 'function') {
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 140;
+        hp.Q.value = 0.7;
+        const body = ctx.createBiquadFilter();
+        body.type = 'peaking';
+        body.frequency.value = 900;
+        body.Q.value = 0.6;
+        body.gain.value = 6;
+        const air = ctx.createBiquadFilter();
+        air.type = 'highshelf';
+        air.frequency.value = 2800;
+        air.gain.value = 5;
+        g.connect(hp);
+        hp.connect(body);
+        body.connect(air);
+        air.connect(bus);
+        return air;
+      }
+    } catch {
+      /* fall through to a direct connection */
+    }
+    g.connect(bus);
+    return g;
+  }
+
   /** Fade the piano BGM loop to the current profile level (0 when muted / piano off). */
   _applyPianoBgmGain() {
     if (!this.pianoBgm || !this.ctx) return;
     const p = this.profile || {};
-    const target = this.muted || !p.pianoOn ? 0 : Math.max(0, Number(p.pianoBgmGain) || 0);
+    const target = this.muted || !p.pianoOn ? 0 : Math.max(0, Number(p.pianoBgmGain) || 0) * PIANO_BGM_TRIM;
     try {
       this.pianoBgm.g.gain.setTargetAtTime(target, this.ctx.currentTime, 1.6);
     } catch {

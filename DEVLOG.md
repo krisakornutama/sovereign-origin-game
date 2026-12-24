@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(audio): เสียงพื้นหลัง (BGM) และเสียงอากาศเบา ๆ ดังชัดบนลำโพงมือถือ/โน้ตบุ๊ก
+
+**คิวงานรอบนี้:** เจ้าของเล่นเว็บจริงแล้วแจ้งว่า "เสียงเอฟเฟ็กต์การกระทำมีแล้ว แต่เสียงพื้นหลังไม่มีเลย สภาพอากาศด้วย" — ตรวจเว็บ live `https://krisakornutama.github.io/sovereign-origin-game/` (commit `5c72193`) ใน headless Edge แบบ real autoplay policy + real mouse input: AudioContext `running`, โหลด .ogg ครบ 13 ไฟล์, ไม่มี error, pianoBgm/rainBed/windBed ทำงานครบ และ storm ได้ยินชัด (bus RMS 0.21 / peak 0.74) → **ไม่ใช่บั๊กโค้ดที่เสียงไม่เล่น แต่เป็นระดับ/สเปกตรัม**: วัดช่วงอากาศแจ่มใส (dawn/day SUNNY) ได้ background รวม (เปียโน BGM + hum) RMS ~0.072 / peak 0.19 ที่ bus แต่ **95% ของพลังงานอยู่ต่ำกว่า 200 Hz** (hum เป็น sine 54 Hz ล้วน — ลำโพง telefon/โน้ตบุ๊กเล่นไม่ได้) ส่วนเปียโนตัวอย่างเดี่ยว ๆ ก่อน master มี RMS 0.019 / peak 0.047 (~-30 dBFS ที่ bus = เบามาก) และ cloudy breeze `windGain` 0.028 ให้ wind-only RMS 0.0077 / peak 0.018 (~-36 dBFS) แทบไม่ได้ยิน; weather ใน sunny/cloudy จึงเงียบสนิทกับหูบนมือถือ
+
+**ทำอะไร:**
+- `src/audio.js`:
+  - export `PIANO_BGM_TRIM = 1.7` — `_applyPianoBgmGain()` คูณ gain ของ piano-bgm loop ด้วยค่านี้ (ค่าใน `mixProfile` เดิมไม่เปลี่ยนรูป) และเพิ่ม `_connectPianoBgm(ctx, g)` ต่อ EQ กลางเด่นก่อนเข้า mixBus: highpass 140 Hz (ตัด hum/sub ที่ลำโพงเล็กเล่นไม่ได้) → peaking 900 Hz +6 dB Q 0.6 → highshelf 2.8 kHz +5 dB; เก็บ tail node ไว้ที่ `this.pianoBgm.out` ให้ QA วัด/ตัดได้; ถ้า ctx ไม่มี BiquadFilter (mock ใน unit test) ต่อตรงเหมือนเดิม
+  - `mixProfile`: cloudy `windGain` 0.028 → **0.06** (sunny 0 < cloudy 0.06 < heavy 0.075 < storm 0.17 คงเดิม); duck เปียโนใน storm/heavy/tense = 0.6 / 0.75 / 0.85 (เดิม 0.85 / 0.9 / 0.9) ให้ loop ที่ดังขึ้นไม่แย่งฝนเป็นเสียงนำ
+  - คอมเมนต์หัวไฟล์/AST อัปเดตเป็น S26
+- เทสต์: `tests/pianoBgm.test.mjs` ปรับค่าที่คาดใน gain fade เป็น `profile × PIANO_BGM_TRIM` + เพิ่ม test S26 (trim 1.5–2.5, EQ 3 ตัวค่า HPF 140 / peaking 900 +6 dB / shelf 2800 +5 dB, tail handle, gain ที่ใช้จริง = 0.21 × trim); `tests/s15f.test.mjs` เพิ่ม assert cloudy breeze ≥ 0.05; `scripts/check.mjs` อัปเดต regex ตัวเลข windGain และ source guard ของ `pianoBgm = { src, g, out }` / `_connectPianoBgm` / `PIANO_BGM_TRIM`
+- QA ใหม่: `scripts/qa/run-mix-audible.mjs` (`npm run qa:mix`, self-contained server port 5191 + Edge CDP 9398, viewport 390×844, real autoplay policy + real CDP mouse click, วัดผ่าน AnalyserNode ที่ bus limiter และ tap หลัง EQ) 8 ข้อ; `package.json` เพิ่ม `qa:mix`
+- เอกสาร: `DEVLOG.md`, `QUEUE.md`, `STATUS.md`
+
+**หลักฐาน (รันจริง 2026-12-24 บน worktree `origin/main` `5c72193`):**
+- `npm test` → **426 tests, 426 pass, 0 fail** (baseline 425 + 1 test ใหม่ S26)
+- `npm run check` → **834/834 passed** (ALL CHECKS PASSED)
+- `npm run qa:mix` → **8/8 passed**: clear day pianoBgm gain settled 0.30 (= 0.19 × 1.7), มี EQ tail, piano หลัง EQ RMS 0.064 / peak 0.156, ≥60% พลังงานเกิน 300 Hz (วัดได้ 70%), ที่ bus เทียบเท่า RMS 0.107 / peak 0.261 (เดิม ~0.032 / 0.08); cloudy windBed gain 0.058–0.060, wind-only RMS 0.0155 / peak 0.05, >300 Hz 90% (เดิม 0.0077 / 0.018); storm ยังดัง: rainBed gain 0.38, rain-only RMS 0.034, windBed gain 0.15; errors []
+- regression `npm run qa:unlock` → **8/8 passed**; `QA_URL=http://127.0.0.1:5190/ QA_PORT=9390 node scripts/qa/run-s15f.mjs` → **20/20 passed**
+- ตรวจ live ก่อนแก้ (headless Edge, default autoplay, real click ที่ live URL): samples 13 ตัวโหลดครบ errors {}, ctx running, pianoBgm gain 0.19, rain/wind bed gain 0 ตอน SUNNY, bus RMS 0.072 / peak 0.19 โดย 95% < 200 Hz; scenario STORM (forced save) ได้ rainGain 0.136 / windGain 0.073, rail bed 0.218, bus RMS 0.209 / peak 0.737 (ยืนยันว่าฝน/พายุเสียงดังจริง)
+
+**ปัญหาที่พบ / ข้อจำกัด:** agent ฟังเสียงด้วยหูและทดสอบบนมือถือ/Safari จริงไม่ได้ — ตัวเลขทั้งหมดวัดด้วย AnalyserNode/dBFS ใน headless Edge; Safari/iOS ที่ถอดรหัส Ogg ไม่ได้ (< iOS 18.4) จะใช้ fallback: procedural piano (วัดได้ RMS ~0.077 / peak 0.22 ที่ bus) + weatherAudio PCM synthesis ซึ่งยังดังอยู่แล้ว; **หมายเหตุถึงเจ้าของ:** ถ้าเปิด "ลดการเคลื่อนไหว (REDUCE MOTION)" อยู่ใน LIFE ▸ SYSTEM SETTINGS หรือหน้า Title เกมจะปิด looping beds ทั้งหมด (เปียโน/ฝน/ลม/hum) โดยตั้งใจ — ให้ปิดก่อนถ้าต้องการฟังเสียงพื้นหลัง; ไฟล์ dirty ของ agent อื่นใน checkout หลักไม่ได้แตะ (ทำงานใน worktree แยกแล้วลบ)
+
+**ต่อไป:** รอ GitHub Pages deploy แล้วยืนยันไฟล์ live ตรง commit ใหม่ + วัดสัญญาณ background/cloudy/storm บน live ซ้ำ; ให้เจ้าของ refresh/ปิดแท็บเปิดใหม่แล้วลองฟังบนเครื่องเดิม (ถ้ายังเงียบ ให้เช็ก REDUCE MOTION และ mute ของแท็บ/เครื่อง)
+
 ## 2026-12-24 — fix(audio): ปลดล็อกเสียงทุก gesture (มือถือ/Safari/WebView) + ป้ายสถานะเสียงจริง
 
 **คิวงานรอบนี้:** เจ้าของเล่นเกมจริงที่ GitHub Pages ของ repo นี้ (`sovereign-origin-game`) แล้วเปิดเสียงแต่ไม่ได้ยินเสียงเลยมาหลายรอบ — ตรวจแล้วเว็บ live ตรงกับ `origin/main` `c73ff69` และโค้ดเสียงสร้างคลื่นจริงใน headless Edge แต่พบช่องโหว่จริง: `src/main.js` ปลดล็อก AudioContext เฉพาะ `pointerdown`/`keydown` (iOS Safari ต้องการ `touchend`/`click`, WebView เก่าต้องการ `mousedown`) และ `unlock()` ตั้ง `unlocked=true` ทันทีแม้ `ctx.resume()` ยังไม่สำเร็จ ทำให้เกมคิดว่าเสียงเปิดแล้วแต่ AudioContext ยัง `suspended` ตลอด

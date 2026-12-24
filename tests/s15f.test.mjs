@@ -13,6 +13,7 @@ test('s15f: wind bed follows the sky — sunny silent, cloudy breeze, heavy rain
 
   assert.equal(sunny.windGain, 0);
   assert.ok(cloudy.windGain > 0 && cloudy.windGain < heavy.windGain, `cloudy ${cloudy.windGain} < heavy ${heavy.windGain}`);
+  assert.ok(cloudy.windGain >= 0.05, `cloudy breeze is audible on small speakers (${cloudy.windGain})`);
   assert.ok(heavy.windGain < storm.windGain, `heavy ${heavy.windGain} < storm ${storm.windGain}`);
   assert.ok(storm.windGain >= 0.15, `storm wind is a full howl (${storm.windGain})`);
   assert.equal(storm.sky, 'storm');

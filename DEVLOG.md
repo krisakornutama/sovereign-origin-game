@@ -2,6 +2,24 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-24 — fix(test): แก้ CRLF baseline ให้ npm test / check ผ่านครบบน Windows (399/399 · 818/818)
+
+**คิวงานรอบนี้:** (ต่อจาก commit ล่าสุด `35c211b`) เก็บ baseline ที่ค้างบน clone Windows: `tests/s17f.test.mjs` fail (CRLF) และ `scripts/check.mjs` check "auto-open rules" fail เดียวกัน → แก้ให้ผ่านทุก OS + test/check/sim + เอกสาร + push — **นอกขอบเขต:** ไม่แตะ logic เกม/สมดุล/state/save/UI/เสียง
+
+**ทำอะไร:**
+- `tests/s17f.test.mjs`: อ่าน `src/ai.js` แล้ว normalize CRLF → LF ก่อน assert regex (`AI_BUFFS_ENABLED` guard) — ตรรกะเทสต์เดิม ไม่ผ่อน assertion
+- `scripts/check.mjs`: `read()` helper normalize CRLF → LF ทำให้ regex ที่คาด `\n` (check "auto-open rules: toggle + playing + ...") ผ่านบน checkout Windows
+- อัปเดต `QUEUE.md` (บันทึกการส่งมอบ), `STATUS.md`, `DEVLOG.md`
+
+**หลักฐาน (รันจริง 2026-12-24):**
+- `npm test` → **399 tests: 399 pass, 0 fail**
+- `npm run check` → **818/818 passed — ALL CHECKS PASSED**
+- `npm run sim` → PASS ตัวเลขเดิมทุกตัว (idle 5.1/90 defeat · steward 89.8/90 victory 56.1d · farmer 75.6/90 108,099 kcal · careless 2.5/90)
+
+**ปัญหาที่พบ:** บน clone Windows (`core.autocrlf=true`) ไฟล์เป็น CRLF แต่ regex ของ test/check คาด LF ทำให้ `npm test` / `npm run check` (และ workflow Pages) fail แม้โค้ดไม่ผิด — baseline เดิมบันทึกว่า fail 1 ข้อนี้ทุกครั้ง
+
+**ต่อไป:** baseline เขียวแล้ว — งานนอกเกมที่รอเจ้าของ: Steamworks App ID/Depot, owner sign-off, trailer (S3b/M4–M5)
+
 ## 2026-12-24 — fix(audio): rain arc floor 0.35 — พายุ/ฝนตกแต่เสียงเงียบตอนเริ่ม spell (clock ค้างที่ต้น block)
 
 **คิวงานรอบนี้:** (feedback เจ้าของ: "ตอนนี้มีพายุเข้า ฝนตกด้วย แต่เสียงกลับเงียบอยู่เลย") (1) สืบสวนสาเหตุเสียงเงียบช่วงพายุ+ฝนตก (2) แก้ + เพิ่ม test/QA ครอบเคสจริง (3) รัน regression/เอกสาร/commit+push — **นอกขอบเขต:** ไม่แตะโอกาส/ตารางอากาศ/สมดุล/logic sim/crisis-only rain/reduce-motion/ไฟล์เสียง

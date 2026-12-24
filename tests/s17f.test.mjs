@@ -271,7 +271,7 @@ test('s17f: tier gate — pestScan + gateDigest need 8B+; powerPlan + ration run
 
 test('s17f: buffs are locked off — flag is false, completing a job changes no buffed field, and completeJob is guarded by the flag', () => {
   assert.equal(AI_BUFFS_ENABLED, false);
-  const src = readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/ai.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(src, /export const AI_BUFFS_ENABLED = false;/);
   assert.match(src, /if \(AI_BUFFS_ENABLED === true\) \{\n    const buffed = applyAiJobBuff\(state, job\);/);
   assert.match(src, /completeJob[\s\S]*AI_BUFFS_ENABLED === true/);

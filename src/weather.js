@@ -40,6 +40,96 @@ export function genDayWeather(weatherSeed, day) {
   return { day, season: season.id, main, blocks, baseTempC: season.baseTempC };
 }
 
+/**
+ * S24: rain runs as one continuous arc across every contiguous rainy 6-hour block
+ * (HEAVY_RAIN / STORM). It starts as light rain, builds to heavy at the middle of the
+ * spell, then eases back down to light before the sky clears. Pure + deterministic:
+ * depends only on the weather schedule and the game clock (no wall clock, no RNG).
+ */
+export const RAIN_BLOCK_MIN = 360;
+const RAIN_WEATHERS = { HEAVY_RAIN: true, STORM: true };
+
+function rainWeatherAtBlock(state, absBlock) {
+  if (absBlock < 0) return null;
+  const days = state && state.weather && Array.isArray(state.weather.days) ? state.weather.days : null;
+  if (!days) return null;
+  const clock = absBlock * RAIN_BLOCK_MIN;
+  const day = dayOf(clock);
+  const entry = days.find((d) => d.day === day);
+  if (!entry || !Array.isArray(entry.blocks)) return null;
+  const hour = hourOf(clock);
+  const bi = Math.min(3, Math.max(0, Math.floor(hour / 6)));
+  return entry.blocks[bi] || null;
+}
+
+/** Rain intensity 0..1 for spell progress p (0 = first drop, 0.5 = heaviest, 1 = last drop). */
+export function rainArcLevel(p) {
+  const x = Math.max(0, Math.min(1, Number(p) || 0));
+  return Math.round(Math.pow(Math.sin(Math.PI * x), 1.15) * 10000) / 10000;
+}
+
+/**
+ * The rainy spell containing clockMin: full spell span, progress through it, intensity
+ * envelope and whether the current block is a storm. Neighbouring rainy blocks are merged
+ * so a multi-block monsoon does not restart at every 6-hour boundary.
+ */
+export function rainSpellAt(state, clockMin) {
+  const clock = Number.isFinite(clockMin) ? clockMin : state && Number.isFinite(state.clockMin) ? state.clockMin : 0;
+  const block = Math.floor(clock / RAIN_BLOCK_MIN);
+  const scheduled = rainWeatherAtBlock(state, block);
+  const current = state && state.weather && state.weather.current ? state.weather.current : scheduled;
+  const weather = current || 'SUNNY';
+  const storm = weather === 'STORM';
+  if (!RAIN_WEATHERS[weather]) {
+    return { rainy: false, storm: false, weather, level: 0, progress: 0, startClock: 0, endClock: 0, blocks: 0 };
+  }
+  // The save's live weather is authoritative for the current block; neighbours come from the
+  // generated schedule. If they disagree (hand-edited/QA save, or the schedule is unavailable)
+  // there is no spell arc to read, so treat the forced weather as a full-strength block.
+  let startBlock = block;
+  let endBlock = block;
+  if (scheduled !== weather) {
+    return {
+      rainy: true,
+      storm,
+      weather,
+      forced: true,
+      level: 1,
+      progress: 0.5,
+      startClock: block * RAIN_BLOCK_MIN,
+      endClock: (block + 1) * RAIN_BLOCK_MIN,
+      blocks: 1,
+    };
+  }
+  for (let i = 0; i < 32; i++) {
+    if (!RAIN_WEATHERS[rainWeatherAtBlock(state, startBlock - 1)]) break;
+    startBlock -= 1;
+  }
+  for (let i = 0; i < 32; i++) {
+    if (!RAIN_WEATHERS[rainWeatherAtBlock(state, endBlock + 1)]) break;
+    endBlock += 1;
+  }
+  const startClock = startBlock * RAIN_BLOCK_MIN;
+  const endClock = (endBlock + 1) * RAIN_BLOCK_MIN;
+  const progress = Math.max(0, Math.min(1, (clock - startClock) / Math.max(1, endClock - startClock)));
+  return {
+    rainy: true,
+    storm,
+    weather,
+    level: rainArcLevel(progress),
+    progress: Math.round(progress * 10000) / 10000,
+    startClock,
+    endClock,
+    blocks: endBlock - startBlock + 1,
+  };
+}
+
+/** Shorthand: current rain intensity 0..1 for the audible weather bed (0 when not raining). */
+export function rainLevelAt(state, clockMin) {
+  const spell = rainSpellAt(state, clockMin);
+  return spell.rainy ? spell.level : 0;
+}
+
 /** Grow state.weather.days so that it covers today + `aheadDays`. */
 export function ensureWeather(state, seed, aheadDays = 5) {
   const days = state.weather.days;

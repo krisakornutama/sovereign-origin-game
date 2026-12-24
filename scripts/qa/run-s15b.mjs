@@ -176,7 +176,7 @@ try {
     stressA.period === 'day' && stressA.piano === 'tense' && stressA.profilePiano === 'tense' && stressA.dataPiano === 'tense' && stressA.sfx.freqScale > dayA.sfx.freqScale && stressA.sfx.gainScale > dayA.sfx.gainScale && stressA.key !== dayA.key,
     JSON.stringify({ piano: stressA.piano, sfx: stressA.sfx, daySfx: dayA.sfx, key: stressA.key }));
 
-  await withSave((s) => { s.clockMin = 12 * 60; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; return s; });
+  await withSave((s) => { s.clockMin = 12 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; return s; });
   const stormA = await mixInfo();
   let stormThunder = [];
   try {
@@ -188,7 +188,7 @@ try {
     stormA.period === 'day' && stormA.ambience === 'storm' && stormA.piano === 'storm' && stormA.profileAmbience === 'storm' && stormA.engineAmbience === 'storm' && stormA.humGain === 0.05 && stormA.rainGain >= 0.07 && stormA.thunderAuto === true && stormB.rainBed === true && stormB.rainBedGain > 0.02 && stormThunder.length >= 1,
     JSON.stringify({ ambience: stormA.ambience, piano: stormA.piano, rainGain: stormA.rainGain, first: stormA.thunderFirst, thunder: stormThunder, rainBed: stormB.rainBed, bedGain: stormB.rainBedGain && stormB.rainBedGain.toFixed(3) }));
 
-  await withSave((s) => { s.clockMin = 12 * 60; s.weather.current = 'HEAVY_RAIN'; s.operator.stress = 20; s.settings.speed = 0; return s; });
+  await withSave((s) => { s.clockMin = 12 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = 'HEAVY_RAIN'; s.operator.stress = 20; s.settings.speed = 0; return s; });
   const heavyA = await mixInfo();
   check('12:00 heavy rain: day ambience + day piano, lighter rain bed (0.04), occasional auto-thunder (first ≥ 18 s, not immediate)',
     heavyA.period === 'day' && heavyA.ambience === 'day' && heavyA.piano === 'day' && heavyA.rainGain > 0 && heavyA.rainGain < stormA.rainGain && heavyA.profileRainGain === heavyA.rainGain && heavyA.thunderAuto === true && heavyA.thunderFirst && heavyA.thunderFirst[0] >= 18000,
@@ -211,8 +211,8 @@ try {
     ]);
     return a.history.slice(before).map((h) => h.name);
   })()`);
-  check('event → audio: RAIN_START → rainHeavy; STORM_START → rainStorm + thunderNear; CRISIS:perimeter_breach → intrusionSiren; other CRISIS critical → siren',
-    JSON.stringify(seq) === JSON.stringify(['rainHeavy', 'rainStorm', 'thunderNear', 'intrusionSiren', 'siren']),
+  check('event → audio: RAIN_START → rainLight; STORM_START → rainLight + thunderNear (S24 soft onset, no heavy burst); CRISIS:perimeter_breach → intrusionSiren; other CRISIS critical → siren',
+    JSON.stringify(seq) === JSON.stringify(['rainLight', 'rainLight', 'thunderNear', 'intrusionSiren', 'siren']),
     JSON.stringify(seq));
 
   // ── E. REST / MEDITATE dim overlay + SFX (TH, 1440×900) ──────────────────────
@@ -300,6 +300,7 @@ try {
   // ── H. reduce motion: static short dim, no loops, one-shots still fire ───────
   await withSave((s) => {
     Object.assign(s, JSON.parse(JSON.stringify(base)));
+    s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
     s.clockMin = 12 * 60; s.weather.current = 'STORM'; s.settings.speed = 0; s.settings.lang = 'th'; s.settings.reduceMotion = true; s.operator.stress = 20;
     return s;
   });

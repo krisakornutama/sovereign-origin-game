@@ -54,6 +54,7 @@ import { applyBenchBreach } from './cyberImpact.js';
 import { setCyberAiMode, overrideCyberAi } from './cyberAi.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
 import { randomSeedInt, formatSeedInt } from './util.js';
+import { rainLevelAt, rainSpellAt } from './weather.js';
 import { AudioEngine, mixProfile, dawnCue, pickThunder, incidentAlarm } from './audio.js';
 import { camEventAt, cameraLive } from './camera.js';
 import {
@@ -382,6 +383,8 @@ function currentMix() {
     crisis: !!active,
     crisisId: active ? active.id : null,
     reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
+    // S24: soft -> heavy -> soft rain arc across the whole rainy spell (0 when not raining).
+    rainLevel: state ? rainLevelAt(state, state.clockMin) : 1,
   });
 }
 
@@ -688,6 +691,24 @@ function cyberLayerNames(ids) {
 }
 
 // ── simulation events → audio / toasts / modals ────────────────────────────────
+/**
+ * S24: true when a RAIN_START / STORM_START alert opens a NEW rainy spell. Real schedule
+ * alerts carry the canonical `${day}:${block}` key; when the same rainy spell already started
+ * in an earlier block (e.g. HEAVY_RAIN -> STORM -> HEAVY_RAIN) the arc simply keeps building,
+ * so the soft first-drop cue must not replay. Synthesized/QA alerts without the canonical key
+ * always count as a new spell.
+ */
+function isNewRainSpell(key) {
+  const clock = state ? state.clockMin : 0;
+  const block = Math.floor(clock / 360);
+  const blockStart = block * 360;
+  const blockKey = `${Math.floor(block / 4) + 1}:${block % 4}`;
+  const suffix = String(key || '').split(':').slice(1).join(':');
+  if (suffix !== blockKey) return true;
+  const sp = rainSpellAt(state, clock);
+  return !(sp.rainy && sp.startClock < blockStart);
+}
+
 function processEvents(events) {
   if (!events || !events.length) return;
   dirty = true;
@@ -721,10 +742,13 @@ function processEvents(events) {
           audio.play(sev === 'warn' ? 'warn' : 'info');
           if (shell) shell.toast(alertText(ev.alert, state), 'info', 5600);
         } else if (key.startsWith('STORM_START')) {
-          // S15b: storm front = heavy rain sheet + first close thunder crack.
-          audio.play('rainStorm');
+          // S24: storm front = near thunder crack; only a NEW rainy spell gets the soft first-drop
+          // swell (a storm block inside an ongoing rainy spell just keeps building the same arc).
+          if (isNewRainSpell(key)) audio.play('rainLight');
           audio.play('thunderNear');
-        } else if (key.startsWith('RAIN_START')) audio.play('rainHeavy');
+        } else if (key.startsWith('RAIN_START')) {
+          if (isNewRainSpell(key)) audio.play('rainLight');
+        }
         else if (key.startsWith('BACKUP_OK')) audio.play('backupArpeggio');
         else if (key.startsWith('CRISIS:perimeter_breach')) audio.play('intrusionSiren'); // S15b: someone at the fence
         else if (key.startsWith('CRISIS:')) audio.play(sev === 'critical' ? 'siren' : 'warn');
@@ -2498,6 +2522,9 @@ function loop(now) {
       document.documentElement.dataset.mood = mix.period;
       document.documentElement.dataset.moodPiano = mix.piano;
     }
+    // S24: rain / wind beds glide with the spell arc every frame (no-op when the mix key changed,
+    // because setMix just applied the same values).
+    if (typeof audio.setBedLevels === 'function') audio.setBedLevels(mix.rainGain, mix.windGain, mix.rainTone ?? 1);
     if (state.status === 'playing' && !modalPaused) {
       // S15f: once sound is actually enabled in-game, say so once and point at the sound tests.
       if (!audioHintShown && audio.unlocked && !titleVisible()) {

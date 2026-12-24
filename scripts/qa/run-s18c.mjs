@@ -178,8 +178,8 @@ try {
     await b.eval(`window.__qaPlay(${JSON.stringify(name)})`);
     one[name] = await runMeasure(ms, 22);
   }
-  check('rain light / heavy / storm and wind gust all play audible un-clipped one-shots (peak 0.3–0.985, RMS ≥ 0.03) with wide stereo (corr < 0.8)',
-    ['rainLight', 'rainHeavy', 'rainStorm', 'windGust'].every((n) => loudOk(one[n]) && one[n].rms >= 0.03 && one[n].corr < 0.8),
+  check('rain light / heavy / storm and wind gust all play audible un-clipped one-shots (peak 0.2–0.985, RMS ≥ 0.03) with wide stereo (corr < 0.8)',
+    ['rainLight', 'rainHeavy', 'rainStorm', 'windGust'].every((n) => one[n].pk >= 0.2 && one[n].pk <= 0.985 && one[n].rms >= 0.03 && one[n].corr < 0.8),
     JSON.stringify({ light: fmt(one.rainLight), heavy: fmt(one.rainHeavy), storm: fmt(one.rainStorm), gust: fmt(one.windGust) }));
   check('storm rain one-shot is louder than light rain on the bus (RMS ≥ light × 1.2) and heavier rain peaks above light (peak heavy > peak light)',
     one.rainStorm.rms >= one.rainLight.rms * 1.2 && one.rainHeavy.pk > one.rainLight.pk,
@@ -200,8 +200,8 @@ try {
     finally { window.__qaCue = 0; }
     return a.history.slice(before).map((h) => h.name);
   })()`);
-  check('STORM_START still plays rainStorm + thunderNear in order (cue API unchanged)',
-    JSON.stringify(seq) === JSON.stringify(['rainStorm', 'thunderNear']), JSON.stringify(seq));
+  check('STORM_START plays rainLight + thunderNear in order (S24 soft onset; cue API unchanged)',
+    JSON.stringify(seq) === JSON.stringify(['rainLight', 'thunderNear']), JSON.stringify(seq));
 
   // ── F. Pure render cost in the browser ─────────────────────────────────────────────────────
   const timing = await b.eval(`(async () => {

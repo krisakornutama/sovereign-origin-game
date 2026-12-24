@@ -18,16 +18,25 @@ function check(name, cond, detail = '') {
   console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${text ? ` — ${text.slice(0, 300)}` : ''}`);
 }
 
-function weatherSeedFor(wanted) {
+const dry = (w) => w !== 'HEAVY_RAIN' && w !== 'STORM';
+function weatherSeedForBlock(wanted, wantNext = null) {
   for (let ws = 1; ws < 4000; ws++) {
     const d = genDayWeather(ws, 1);
-    if (d.blocks[1] === wanted) return ws;
+    if (d.blocks[1] === wanted && (wantNext == null || d.blocks[2] === wantNext)) return ws;
   }
   return null;
 }
-const seedHeavy = weatherSeedFor('HEAVY_RAIN');
-const seedStorm = weatherSeedFor('STORM');
-const seedSunny = weatherSeedFor('SUNNY');
+// S24: 06:00-18:00 is two contiguous HEAVY_RAIN blocks (one 12 h spell, peak at 12:00).
+const seedHeavy = weatherSeedForBlock('HEAVY_RAIN', 'HEAVY_RAIN');
+// Single STORM block 06:00-12:00 (peak at 09:00), dry on both sides so it is a NEW spell at 06:00.
+const seedStorm = (() => {
+  for (let ws = 1; ws < 4000; ws++) {
+    const b = genDayWeather(ws, 1).blocks;
+    if (dry(b[0]) && b[1] === 'STORM' && dry(b[2])) return ws;
+  }
+  return null;
+})();
+const seedSunny = weatherSeedForBlock('SUNNY', 'SUNNY');
 
 const b = await launch({ port: 9396, profile: 'profile-audio-continuity' });
 try {
@@ -71,6 +80,8 @@ try {
       rainSampleLoop: !!(rb && rb.sampleSrc && rb.sampleSrc.loop), windSampleLoop: !!(wb && wb.sampleSrc && wb.sampleSrc.loop),
       rainSample: !!(rb && rb.sampleSrc && a.samples && rb.sampleSrc.buffer === a.samples['rain-bed']),
       windSample: !!(wb && wb.sampleSrc && a.samples && wb.sampleSrc.buffer === a.samples['wind-bed']),
+      rainLevel: m && m.rainLevel, rainTone: m && m.rainTone,
+      cutoff: rb && rb.filter ? rb.filter.frequency.value : null,
       ctx: a.ctx && a.ctx.state, unlocked: a.unlocked,
     };
   })()`);
@@ -134,7 +145,7 @@ try {
 
   // ── A. HEAVY_RAIN: continuous bed after the start one-shot ends ───────────────
   await withSave((s) => {
-    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.clockMin = dayStartOf(base.clockMin) + 11 * 60 + 58;
     s.weather.weatherSeed = seedHeavy; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
     s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
     s.crisis.active = null; s.crisis.queue = [];
@@ -142,24 +153,26 @@ try {
     return s;
   });
   await prepMeasure(true);
-  await sleep(7500); // rainHeavy start one-shot (5–7 s) is over by now
+  await sleep(7500); // the soft rainLight onset (a few s) is over by now; clock ~12:30 (spell peak)
   const heavyStart = await stateInfo();
   const heavyEarly = await measureRms(2200);
   await sleep(1800);
   const heavyLate = await measureRms(2200);
   const heavyEnd = await stateInfo();
   const heavyHist = await hist();
-  check('HEAVY_RAIN: start cue fires once, then the looping rain bed stays on for the whole block (state + two measured windows after the one-shot)',
-    heavyHist.some((h) => h.name === 'rainHeavy') &&
+  check('HEAVY_RAIN: soft onset (no heavy/storm burst; rainLight once) and the looping rain bed carries the spell at its peak with two measured windows after the one-shot',
+    !heavyHist.some((h) => h.name === 'rainHeavy' || h.name === 'rainStorm') &&
+      heavyHist.filter((h) => h.name === 'rainLight').length <= 1 &&
       String(heavyStart.key).includes('|heavy|') && heavyEnd.key === heavyStart.key &&
-      heavyStart.rainGain === 0.14 && heavyStart.profileRain === 0.14 && heavyStart.rainSampleLoop && heavyStart.rainSample &&
-      heavyEnd.rainBedGain > 0.11 &&
-      heavyEarly.rms >= 0.02 && heavyLate.rms >= 0.02 && heavyLate.rms >= heavyEarly.rms * 0.6,
-    JSON.stringify({ hist: heavyHist.map((h) => h.name).filter((n) => n === 'rainHeavy').length, key: heavyEnd.key, gain: heavyEnd.rainBedGain, early: heavyEarly, late: heavyLate }));
+      heavyStart.rainGain > 0.125 && heavyStart.rainGain <= 0.14 && Math.abs(heavyStart.profileRain - heavyStart.rainGain) < 0.02 &&
+      heavyStart.rainTone > 0.9 && heavyStart.cutoff > 9000 && heavyStart.rainSampleLoop && heavyStart.rainSample &&
+      heavyEnd.rainBedGain > 0.18 &&
+      heavyEarly.rms >= 0.016 && heavyLate.rms >= 0.016 && heavyLate.rms >= heavyEarly.rms * 0.6,
+    JSON.stringify({ hist: heavyHist.map((h) => h.name).filter((n) => n === 'rainLight' || n === 'rainHeavy' || n === 'rainStorm').join(','), key: heavyEnd.key, rainGain: heavyEnd.rainGain, tone: heavyEnd.rainTone, cutoff: Math.round(heavyEnd.cutoff), gain: heavyEnd.rainBedGain, early: heavyEarly, late: heavyLate }));
 
   // ── B. STORM: rain + wind beds stay audible for the whole block ───────────────
   await withSave((s) => {
-    s.clockMin = dayStartOf(base.clockMin) + 12 * 60;
+    s.clockMin = dayStartOf(base.clockMin) + 8 * 60 + 58;
     s.weather.weatherSeed = seedStorm; s.weather.days = []; s.weather.lastBlockKey = 'qa:0';
     s.operator.stress = 20; s.settings.speed = 1; s.settings.reduceMotion = false; s.settings.muted = false;
     s.crisis.active = null; s.crisis.queue = [];
@@ -167,21 +180,22 @@ try {
     return s;
   });
   await prepMeasure(false);
-  await sleep(10200); // rainStorm start one-shot (6–9 s) + initial thunder are over
+  await sleep(10200); // the soft storm onset + first thunder are over; clock ~09:40 (near spell peak)
   const stormStart = await stateInfo();
   const stormEarly = await measureRms(2200);
   await sleep(1800);
   const stormLate = await measureRms(2200);
   const stormEnd = await stateInfo();
   const stormHist = await hist();
-  check('STORM: STORM_START cue (rainStorm + thunderNear) still fires, then rain + wind beds keep sounding through the block',
-    stormHist.some((h) => h.name === 'rainStorm') && stormHist.some((h) => h.name === 'thunderNear') &&
+  check('STORM: STORM_START fires the soft rainLight + thunderNear (no old rainStorm burst), then rain + wind beds keep sounding through the storm block',
+    stormHist.some((h) => h.name === 'rainLight') && stormHist.some((h) => h.name === 'thunderNear') &&
+      !stormHist.some((h) => h.name === 'rainStorm' || h.name === 'rainHeavy') &&
       String(stormStart.key).includes('|storm|') && stormEnd.key === stormStart.key &&
-      stormStart.rainGain === 0.24 && stormStart.profileWind === 0.2 &&
+      stormStart.rainGain > 0.2 && stormStart.rainGain <= 0.24 && stormStart.profileWind > 0.16 && stormStart.profileWind <= 0.2 &&
       stormStart.rainSampleLoop && stormStart.windSampleLoop && stormStart.rainSample && stormStart.windSample &&
-      stormEnd.rainBedGain > 0.18 && stormEnd.windBedGain > 0.15 &&
-      stormEarly.rms >= 0.055 && stormLate.rms >= 0.055 && stormLate.rms >= stormEarly.rms * 0.6,
-    JSON.stringify({ hist: stormHist.map((h) => h.name).filter((n) => n === 'rainStorm' || n === 'thunderNear').length, key: stormEnd.key, rainGain: stormEnd.rainBedGain, windGain: stormEnd.windBedGain, early: stormEarly, late: stormLate }));
+      stormEnd.rainBedGain > 0.28 && stormEnd.windBedGain > 0.14 &&
+      stormEarly.rms >= 0.03 && stormLate.rms >= 0.03 && stormLate.rms >= stormEarly.rms * 0.6,
+    JSON.stringify({ hist: stormHist.map((h) => h.name).filter((n) => n === 'rainLight' || n === 'thunderNear' || n === 'rainStorm' || n === 'rainHeavy'), key: stormEnd.key, rainGain: stormEnd.rainGain, windGain: stormEnd.profileWind, rainBed: stormEnd.rainBedGain, windBed: stormEnd.windBedGain, early: stormEarly, late: stormLate }));
 
   // ── C. Crisis-driven rain (thermal_spike under a sunny sky) + repeating siren ──
   await withSave((s) => {

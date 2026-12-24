@@ -59,6 +59,9 @@ import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 /** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the studio chain. */
 // S15g: 0.9 -> 2.4 (the old level measured -20..-24 dBFS and was inaudible on laptop speakers).
 const BASE_GAIN = 2.4;
+// S24: the rain bed is the weather's main voice; trim it up under the master chain so the
+// slowly rising arc reads clearly against the piano/hum while the start accent stays soft.
+const RAIN_BED_TRIM = 1.6;
 const HISTORY_MAX = 64;
 // S15h reverb: one shared stereo hall generated from noise (no audio files). Decay 1.8 → RT60 ≈ 3.8 s;
 // each channel's impulse is normalised to wetScale² energy, so the wet gain is predictable.
@@ -215,6 +218,10 @@ export function incidentAlarm(state, opts = {}) {
  */
 export function mixProfile(opts = {}) {
   const { clockMin = 360, weather = 'SUNNY', stress = 0, crisis = false, crisisId = null, reduceMotion = false } = opts;
+  // S24: the rain bed follows a slow intensity arc over the whole rainy spell (light -> heavy ->
+  // light). Callers pass the game-clock derived level; crisis-only rain stays at full level.
+  const rawLevel = Number(opts.rainLevel);
+  const rainLevel = Number.isFinite(rawLevel) ? Math.max(0, Math.min(1, rawLevel)) : 1;
   const period = periodOf(clockMin);
   const crisisOn = !!crisis || !!crisisId;
   // Match the CAM-01 visuals: storm_outage is a storm on screen, thermal_spike draws rain.
@@ -240,11 +247,13 @@ export function mixProfile(opts = {}) {
 
   const humGain = reduceMotion ? 0 : ambience === 'storm' ? 0.05 : ambience === 'night' ? 0.015 : 0.022;
   const humBase = ambience === 'storm' ? 44 : ambience === 'night' ? 48 : 54;
+  const rainCloud = weather === 'HEAVY_RAIN' || weather === 'STORM';
+  const weatherLevel = rainCloud ? rainLevel : 1;
   // Audio continuity: the looping beds are the main weather voice, so they sit clearly above the
-  // old near-silent wash and carry the rain for the whole weather block (not just the start burst).
-  const rainGain = reduceMotion ? 0 : storm ? 0.24 : heavyRain ? 0.14 : 0;
+  // old near-silent wash and carry the rain for the whole rainy spell (not just the start burst).
+  const rainGain = reduceMotion ? 0 : (storm ? 0.24 : heavyRain ? 0.14 : 0) * weatherLevel;
   // S15f: the wind bed — a howl in storms, a steady breeze when it rains or clouds over.
-  const windGain = reduceMotion ? 0 : storm ? 0.2 : heavyRain ? 0.075 : cloudy ? 0.028 : 0;
+  const windGain = reduceMotion ? 0 : (storm ? 0.2 : heavyRain ? 0.075 : cloudy ? 0.028 : 0) * weatherLevel;
   const thunder = reduceMotion
     ? { auto: false, firstMs: [0, 0], gapMs: [0, 0], nearChance: 0, rollChance: 0, gain: 0 }
     : storm
@@ -280,6 +289,8 @@ export function mixProfile(opts = {}) {
     humBase,
     rainGain,
     windGain,
+    rainLevel: rainCloud ? rainLevel : 0,
+    rainTone: weatherLevel,
     sky,
     gust,
     sfx: { freqScale: Math.round(freqScale * 1000) / 1000, gainScale: Math.round(gainScale * 1000) / 1000 },
@@ -361,10 +372,33 @@ export class AudioEngine {
         }
       }
       // Weather beds follow the profile even if the optional hum ambience failed to start.
-      this._applyRainBed(profile.rainGain ?? 0);
+      this._beds = null;
+      this._applyRainBed(profile.rainGain ?? 0, profile.rainTone ?? 1);
       this._applyWindBed(profile.windGain ?? 0);
     }
     this._syncPiano();
+  }
+
+  /**
+   * S24: per-frame weather bed levels (cheap no-op unless the gain/level really moved).
+   * The rain arc changes every frame while a rainy spell builds and eases, so the bed has to
+   * follow the live mix without waiting for a mix-key change.
+   */
+  setBedLevels(rainGain, windGain, rainLevel = 1) {
+    if (!this.ctx) return;
+    const r = Math.max(0, Number(rainGain) || 0);
+    const w = Math.max(0, Number(windGain) || 0);
+    const lv = Math.max(0, Math.min(1, Number.isFinite(Number(rainLevel)) ? Number(rainLevel) : 1));
+    const last = this._beds || (this._beds = { r: -1, w: -1, lv: -1 });
+    if (Math.abs(r - last.r) > 0.0006 || Math.abs(lv - last.lv) > 0.003) {
+      last.r = r;
+      last.lv = lv;
+      this._applyRainBed(r, lv);
+    }
+    if (Math.abs(w - last.w) > 0.0006) {
+      last.w = w;
+      this._applyWindBed(w);
+    }
   }
 
   /** Legacy ambience setter: day / night / storm (kept for play('ambienceX') + tests). */
@@ -616,14 +650,16 @@ export class AudioEngine {
       src.loop = true;
       // The wind bed recording is compressed and quiet after the master high-pass; trim it up here
       // so the same bed gain values as the synth loop still give the signed-off wind level.
+      // S24: route the rain recording through the bed's tone filter too so light rain sounds soft.
       const trim = key === 'wind-bed' ? 1.6 : 1;
+      const dest = bed.filter || bed.g;
       if (trim !== 1) {
         const tg = ctx.createGain();
         tg.gain.value = trim;
         src.connect(tg);
-        tg.connect(bed.g);
+        tg.connect(dest);
       } else {
-        src.connect(bed.g);
+        src.connect(dest);
       }
       src.start();
       try { if (bed.src) bed.src.stop(); } catch { /* synth source may not have started */ }
@@ -969,27 +1005,40 @@ export class AudioEngine {
       const spec = renderRainBed();
       const L = this._weatherLoopSource(ctx, spec.channels[0], spec.sampleRate, -0.9);
       const R = this._weatherLoopSource(ctx, spec.channels[1], spec.sampleRate, 0.9);
+      // S24: one shared tone filter per bed — closed/low for light rain, open/bright for heavy rain.
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 760;
+      lp.Q.value = 0.4;
       const g = ctx.createGain();
       g.gain.value = 0;
-      L.tail.connect(g);
-      R.tail.connect(g);
+      L.tail.connect(lp);
+      R.tail.connect(lp);
+      lp.connect(g);
       g.connect(this.mixBus || this.master);
       L.src.start();
       R.src.start();
-      this.rainBed = { g, src: L.src, srcR: R.src };
+      this.rainBed = { g, src: L.src, srcR: R.src, filter: lp };
       this.rainBed.spec = spec;
-      this._applyRainBed(this.muted ? 0 : this.profile.rainGain || 0);
+      this._applyRainBed(this.muted ? 0 : this.profile.rainGain || 0, this.profile.rainTone ?? 1);
       this._enableSampleBed('rain-bed', this.rainBed);
     } catch {
       this.rainBed = null;
     }
   }
 
-  _applyRainBed(gain) {
+  /** S24: rain bed gain follows the arc; the tone filter opens as the rain builds and closes as it eases. */
+  _applyRainBed(gain, level = 1) {
     if (!this.rainBed || !this.ctx) return;
     try {
-      // Quicker fade-in so the continuous rain arrives with the first drops, not seconds later.
-      this.rainBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 0.8);
+      const now = this.ctx.currentTime;
+      const g = Math.max(0, gain || 0) * RAIN_BED_TRIM;
+      const lv = Math.max(0, Math.min(1, Number.isFinite(Number(level)) ? Number(level) : 1));
+      // Smooth follow (game clock can also be fast-forwarded) so the arc never zippers or clicks.
+      this.rainBed.g.gain.setTargetAtTime(g, now, 0.35);
+      if (this.rainBed.filter) {
+        this.rainBed.filter.frequency.setTargetAtTime(700 + 11500 * Math.pow(lv, 1.4), now, 0.4);
+      }
     } catch {
       /* optional */
     }
@@ -1032,7 +1081,7 @@ export class AudioEngine {
   _applyWindBed(gain) {
     if (!this.windBed || !this.ctx) return;
     try {
-      this.windBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 1.6);
+      this.windBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 0.9);
     } catch {
       /* optional */
     }
@@ -1711,9 +1760,9 @@ export class AudioEngine {
   _rain(kind) {
     if (!this._ctx()) return;
     const k = kind === 'light' || kind === 'storm' ? kind : 'heavy';
-    // Softer start swells so the start cue blends into the continuous rain bed instead of
-    // drowning it out for a few seconds and then leaving only near-silence.
-    const cfg = k === 'light' ? { gain: 0.3, send: 0.14 } : k === 'storm' ? { gain: 0.46, send: 0.16 } : { gain: 0.4, send: 0.14 };
+    // S24: short onset accent only — the rain bed's slow ramp (light -> heavy) carries the rain,
+    // so the start swell must not drown the first seconds and leave the bed feeling silent after.
+    const cfg = k === 'light' ? { gain: 0.2, send: 0.14 } : k === 'storm' ? { gain: 0.28, send: 0.16 } : { gain: 0.24, send: 0.14 };
     if (this._playSample(`rain-${k}`, cfg.gain, { send: cfg.send })) return;
     const spec = renderRainOneShot(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
     this._playWeather(spec, cfg.gain, { send: cfg.send });

@@ -148,7 +148,7 @@ try {
   ];
   const skyInfo = {};
   for (const [weather, minBed, minRain, label] of skyCases) {
-    await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.current = weather; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.lang = 'th'; s.settings.reduceMotion = false; return s; });
+    await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = weather; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.lang = 'th'; s.settings.reduceMotion = false; return s; });
     await sleep(2900);
     const m = await mixInfo();
     skyInfo[weather] = m;
@@ -166,7 +166,7 @@ try {
     JSON.stringify({ wind: [sunS.windGain, cloS.windGain, heaS.windGain, stoS.windGain], rain: [sunS.rainGain, heaS.rainGain, stoS.rainGain] }));
 
   // ── C. storm: auto gusts + auto thunder really fire ─────────────────────────────────────
-  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.reduceMotion = false; return s; });
+  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.reduceMotion = false; return s; });
   const stormWait = await mixInfo();
   let gustSeen = false;
   let thunderSeen = false;
@@ -192,11 +192,11 @@ try {
     ]);
     return a.history.slice(before).map((h) => h.name);
   })()`);
-  check('event → audio: STORM_START plays the storm rain sheet (rainStorm) + near thunder crack; perimeter breach still wails the intrusion siren',
-    JSON.stringify(seq) === JSON.stringify(['rainStorm', 'thunderNear', 'intrusionSiren']), JSON.stringify(seq));
+  check('event → audio: STORM_START plays the soft light-rain onset (rainLight) + near thunder crack; perimeter breach still wails the intrusion siren',
+    JSON.stringify(seq) === JSON.stringify(['rainLight', 'thunderNear', 'intrusionSiren']), JSON.stringify(seq));
 
   // ── E. reduce motion: no wind bed, no gusts, no thunder; toggle restores ────────────────
-  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.reduceMotion = true; return s; });
+  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = 'STORM'; s.operator.stress = 20; s.settings.speed = 0; s.settings.muted = false; s.settings.reduceMotion = true; return s; });
   await sleep(2400);
   const rmA = await mixInfo();
   const rmH = await hist();

@@ -54,20 +54,22 @@ test('continuity: rainfall audio matches the CAM-01 rain condition (weather + ac
   assert.equal(rm.windGain, 0);
 });
 
-test('continuity: rain beds are raised and start one-shots softened so rain carries the whole block', () => {
+test('continuity: rain beds are raised and the onset accent is soft so the arc carries the whole spell', () => {
   const storm = mixProfile({ weather: 'STORM' });
   const heavy = mixProfile({ weather: 'HEAVY_RAIN' });
   assert.ok(heavy.rainGain >= 0.12, `heavy rain bed ${heavy.rainGain}`);
   assert.ok(storm.rainGain >= 0.2, `storm rain bed ${storm.rainGain}`);
   assert.ok(storm.rainGain > heavy.rainGain);
 
-  // Source-level contract: looping beds ramp faster and start swells are lower than the old bursts.
-  assert.ok(/setTargetAtTime\(Math\.max\(0, gain \|\| 0\), this\.ctx\.currentTime, 0\.8\)/.test(audioSrc));
-  assert.ok(/k === 'storm' \? \{ gain: 0\.46, send: 0\.16 \} : \{ gain: 0\.4, send: 0\.14 \}/.test(audioSrc));
+  // S24: the bed gain glides (0.35 s) through a tone filter; the onset accent is now much
+  // softer than the old burst so the slowly rising bed is the rain, not a start pop.
+  assert.ok(/this\.rainBed\.g\.gain\.setTargetAtTime\(g, now, 0\.35\)/.test(audioSrc));
+  assert.ok(/k === 'storm' \? \{ gain: 0\.28, send: 0\.16 \} : \{ gain: 0\.24, send: 0\.14 \}/.test(audioSrc));
+  assert.ok(/k === 'light' \? \{ gain: 0\.2, send: 0\.14 \}/.test(audioSrc));
   assert.ok(!/k === 'storm' \? \{ gain: 0\.68/.test(audioSrc), 'old loud storm rain burst removed');
   // setMix applies the beds even when the optional hum ambience node failed to start.
   const setMixBody = audioSrc.slice(audioSrc.indexOf('setMix(profile) {'), audioSrc.indexOf('/** Legacy ambience setter'));
-  assert.ok(/if \(this\.ctx\) \{/.test(setMixBody) && /this\._applyRainBed\(profile\.rainGain \?\? 0\);/.test(setMixBody) && /this\._applyWindBed\(profile\.windGain \?\? 0\);/.test(setMixBody));
+  assert.ok(/if \(this\.ctx\) \{/.test(setMixBody) && /this\._applyRainBed\(profile\.rainGain \?\? 0, profile\.rainTone \?\? 1\);/.test(setMixBody) && /this\._applyWindBed\(profile\.windGain \?\? 0\);/.test(setMixBody));
 });
 
 test('continuity: incidentAlarm maps each active incident to a looping cue and cadence', () => {

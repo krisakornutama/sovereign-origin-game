@@ -197,6 +197,31 @@
 
 ---
 
+## คิวงานfix — Rain spell audio arc (2026-12-24 · feedback เจ้าของ · ✅ เสร็จ)
+
+> **ที่มา/คำขอเจ้าของ:** "เสียงฝนควรดังตลอดช่วงฝน และไล่ระดับจากฝนที่ค่อย ๆ ตก → ตกหนัก → แล้วค่อย ๆ เบาลงเรื่อย ๆ"
+> **ล็อกขอบเขต (2026-12-24):** ไม่เปลี่ยนโอกาส/ตารางอากาศ/สมดุล/ตรรกะ sim ของฝน/`SAVE_VERSION`/ไฟล์เสียง; crisis-only rain (`thermal_spike`/`storm_outage`) และ reduce-motion คงเดิม; แก้เฉพาะ audio/UI wiring + test/QA/เอกสาร
+
+| # | งาน | รายละเอียด | สถานะ |
+|---|---|---|---|
+| R1 | ส่วนโค้งระดับฝนต่อ spell | `src/weather.js`: `rainArcLevel(p)=sin(πp)^1.15`, `rainSpellAt` รวม `HEAVY_RAIN`/`STORM` block ติดกัน (สูงสุด 32 ต่อฝั่ง) เป็น spell เดียว, `rainLevelAt`; forced sky = level 1; non-rain = 0 | ✅ เสร็จ |
+| R2 | Looping bed ไล่ระดับ + one-shot นุ่ม | `src/audio.js`: `mixProfile` รับ `rainLevel` คูณ rain/wind gain, lowpass `700+11500*lv^1.4` Hz, `setBedLevels` glide gain/cutoff (tau 0.35/0.4), one-shot เริ่มฝนนุ่ม (`rainLight` 0.2/0.14 ฯลฯ), `RAIN_BED_TRIM 1.6`; `src/main.js`: `currentMix` ส่ง `rainLevel`, loop เรียก `setBedLevels`, `isNewRainSpell` กันเล่นซ้ำที่รอยต่อ block | ✅ เสร็จ |
+| R3 | Test/QA/เอกสาร | `tests/rainArc.test.mjs` 7 · `tests/audioContinuity.test.mjs` อัปเดต · `qa:rain` 9 · อัปเดต `qa:audio`/`qa:s15b`/`qa:s15f`/`qa:s18c`/`check.mjs`/`package.json` · `DEVLOG.md`/`STATUS.md`/`QUEUE.md` | ✅ เสร็จ |
+
+**ด่านผ่าน (DoD) — ตรวจแล้ว 2026-12-24:**
+- [x] ส่งคิวงานก่อนเริ่ม + เอกสาร (`DEVLOG.md` บนสุด, `STATUS.md`, `QUEUE.md`)
+- [x] ฝนดังต่อเนื่องทุก bin และระดับเป็นรูปกระดิ่ง เบา → หนัก → เบาลง (`qa:rain` 9/9, `errors: []`)
+- [x] `qa:audio` 9/9 · regression `qa:s18c` 15/15 · `qa:s15f` 20/20 · `qa:s15b` 27/27
+- [x] `npm run sim` PASS เลขเดิมทุกตัว (idle 5.1 · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5)
+- [x] `npm test` 399 (398 pass / 1 fail = `tests/s17f.test.mjs:272` CRLF baseline เดิม) · `check` 817/818 (baseline เดียวกัน)
+- [x] ไม่มี secret/ไฟล์ output หลุด (`.qa/` gitignored)
+- [ ] รอเจ้าของเปิดฟังยืนยันด้วยหู (agent วัดด้วย AnalyserNode/gain/cutoff/`audio.history` เท่านั้น; repo ไม่มีสคริปต์ `build`)
+
+**บันทึกความคืบหน้า Rain audio arc:**
+- 2026-12-24 — **Rain spell audio arc ✅ เสร็จ** — `fix(audio)`: `src/weather.js`, `src/audio.js`, `src/main.js`, `tests/rainArc.test.mjs`, `tests/audioContinuity.test.mjs`, `scripts/qa/run-rain-arc.mjs`, `scripts/qa/run-audio-continuity.mjs`, `scripts/qa/run-s15b.mjs`, `scripts/qa/run-s15f.mjs`, `scripts/qa/run-s18c.mjs`, `scripts/check.mjs`, `package.json`; หลักฐาน: `qa:rain` 9/9 (12 ชม. ฝนหนัก RMS early 0.0059/0.0117 → mid 0.0244/0.0270/0.0246 → late 0.0199/0.0128/0.0070, level 0.139→0.962→0.096, gain 0.027→0.214→0.026, cutoff 1302→11519→1319 Hz, `rainLight` 1 ครั้ง) · `qa:audio` 9/9 · `qa:s18c` 15/15 · `qa:s15f` 20/20 · `qa:s15b` 27/27 · `npm test` 398 pass/1 fail (`s17f` baseline) · `check` 817/818 · `sim` PASS เลขเดิม
+
+---
+
 ## งานด่วน — Next up สำหรับ agent คนถัดไป
 
 > อ่าน `AGENTS.md` → `STATUS.md` → ไฟล์นี้ → `docs/steam/STEAM_PLAN.md` → `git log --oneline -15` แล้วเริ่มจากหัวข้อแรกที่ยัง `[ ]` ในส่วนที่ยังไม่ ✅

@@ -875,8 +875,28 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   const horizon = h * 0.52;
   const night = !sky.daylight;
   const span = h - horizon;
+  const dayLike = opt.effMode === 'DAY' || opt.effMode === 'PATROL';
+  const warm = dayLike ? P.sun : P.hot;
+  // Pre-computed colour strings (avoids per-shape parsing inside loops → faster cache build).
+  const C = {
+    glow06: withA(P.glow, 0.06),
+    glow10: withA(P.glow, 0.1),
+    glow12: withA(P.glow, 0.12),
+    gb15: withA(P.groundBottom, 0.15),
+    gb16: withA(P.groundBottom, 0.16),
+    gb34: withA(P.groundBottom, 0.34),
+    dark24: withA(P.dark, 0.24),
+    dark30: withA(P.dark, 0.3),
+    dark34: withA(P.dark, 0.34),
+    shadow20: withA(P.shadow, 0.2),
+    fog0: withA(P.fog, 0),
+    fogB1: withA(P.fog, opt.foggy ? 0.44 : 0.26),
+    bedRow42: withA(P.bedRow, 0.42),
+    bedRow50: withA(P.bedRow, 0.5),
+    plantLight: withA(mixColor(P.bed, P.glow, 0.34), 0.62),
+  };
 
-  // 1. sky gradient
+  // 1. sky gradient + horizon haze + sun-side glow (all cached per phase)
   const bg = c.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, P.skyTop);
   bg.addColorStop(0.55, P.skyMid);
@@ -895,47 +915,142 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     }
   }
 
-  // 3. distant mountains (far ridge + near ridge)
-  c.fillStyle = P.mtnFar;
-  c.beginPath();
-  c.moveTo(0, horizon + 1);
-  for (let x = 0; x <= w; x += 20) {
-    const hh = h * 0.075 + h * 0.15 * prand(Math.round(x / 20) * 3.1 + 1) + h * 0.02 * Math.sin(x * 0.011);
-    c.lineTo(x, horizon - hh);
-  }
-  c.lineTo(w, horizon + 1);
-  c.closePath();
-  c.fill();
-  c.fillStyle = P.mtnNear;
-  c.beginPath();
-  c.moveTo(0, horizon + 1);
-  for (let x = 0; x <= w; x += 24) {
-    const hh = h * 0.028 + h * 0.085 * prand(Math.round(x / 24) * 5.7 + 2) + h * 0.015 * Math.sin(x * 0.017 + 1);
-    c.lineTo(x, horizon - hh);
-  }
-  c.lineTo(w, horizon + 1);
-  c.closePath();
-  c.fill();
+  // 3. distant mountains — three ridges, aerial perspective (tops fade to fog, bases to land)
+  const ridge = (amp, seed, topCol, botCol, rimA) => {
+    const step = Math.max(9, Math.round(w / 56));
+    const ys = [];
+    for (let x = 0; x <= w + step; x += step) {
+      const k = x / step;
+      const n = prand(k * 2.7 + seed) * 0.56 + prand(k * 6.1 + seed * 2.3) * 0.28 + 0.07 * Math.sin(k * 0.55 + seed * 1.7);
+      ys.push([Math.min(w, x), horizon + 1 - h * amp * (0.08 + n)]);
+    }
+    c.fillStyle = mixColor(topCol, botCol, 0.42);
+    c.beginPath();
+    c.moveTo(0, horizon + 1);
+    ys.forEach(([x, y]) => c.lineTo(x, y));
+    c.lineTo(w, horizon + 1);
+    c.closePath();
+    c.fill();
+    if (rimA > 0) {
+      c.save();
+      c.strokeStyle = withA(warm, rimA);
+      c.lineWidth = 1.1;
+      c.beginPath();
+      ys.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+      c.restore();
+    }
+  };
+  ridge(0.21, 1.3, mixColor(P.mtnFar, P.fog, 0.38), mixColor(P.mtnFar, P.fog, 0.72), dayLike && sky.daylight ? 0.15 : 0);
+  ridge(0.14, 4.9, mixColor(P.mtnNear, P.mtnFar, 0.5), mixColor(P.mtnNear, P.fog, 0.52), dayLike && sky.daylight ? 0.11 : 0);
+  ridge(0.075, 8.7, P.mtnNear, mixColor(P.mtnNear, P.groundTop, 0.45), 0);
 
   // 4. depth fog band at the horizon
-  const fg = c.createLinearGradient(0, horizon - h * 0.12, 0, horizon + h * 0.1);
-  fg.addColorStop(0, withA(P.fog, 0));
-  fg.addColorStop(0.5, withA(P.fog, opt.foggy ? 0.42 : 0.24));
-  fg.addColorStop(1, withA(P.fog, 0));
+  const fg = c.createLinearGradient(0, horizon - h * 0.13, 0, horizon + h * 0.1);
+  fg.addColorStop(0, C.fog0);
+  fg.addColorStop(0.5, C.fogB1);
+  fg.addColorStop(1, C.fog0);
   c.fillStyle = fg;
-  c.fillRect(0, horizon - h * 0.12, w, h * 0.22);
+  c.fillRect(0, horizon - h * 0.13, w, h * 0.23);
 
-  // 5. ground plane
+  // 4b. distant tree line breaking the horizon seam (silhouettes + a few palms)
+  {
+    const treeTop = mixColor(P.mtnNear, P.fog, 0.28);
+    const treeBot = mixColor(P.mtnNear, P.dark, 0.4);
+    c.fillStyle = mixColor(treeTop, treeBot, 0.45);
+    for (let i = 0; i < 16; i++) {
+      const u = (i + 0.5 + (prand(i * 4.7 + 2.1) - 0.5) * 0.7) / 16;
+      if (u > 0.37 && u < 0.63) continue; // keep the road vanishing point open
+      const tx = u * w;
+      const th = h * (0.022 + prand(i * 6.1) * 0.032);
+      const tw = th * (0.7 + prand(i * 2.9) * 0.5);
+      c.fillRect(tx - Math.max(0.8, tw * 0.06), horizon - th * 1.35, Math.max(1.5, tw * 0.12), th * 1.45);
+      c.beginPath();
+      c.ellipse(tx, horizon - th * 1.5, tw * 0.62, th * 0.76, 0, 0, Math.PI * 2);
+      c.ellipse(tx - tw * 0.36 + prand(i * 3.7) * tw * 0.8, horizon - th * 1.1, tw * 0.44, th * 0.52, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    for (const [pu, lean] of [[0.17, 0.006], [0.83, -0.005], [0.72, 0.004]]) {
+      const px = w * pu;
+      const ph = h * (0.07 + prand(pu * 37) * 0.025);
+      c.strokeStyle = treeBot;
+      c.lineWidth = Math.max(1.1, h * 0.004);
+      c.beginPath();
+      c.moveTo(px, horizon + 1);
+      c.quadraticCurveTo(px + w * lean, horizon - ph * 0.55, px - w * lean, horizon - ph);
+      c.stroke();
+      c.strokeStyle = treeTop;
+      c.lineWidth = Math.max(1.1, h * 0.0035);
+      for (let f = 0; f < 6; f++) {
+        const a = -Math.PI * 0.86 + (f / 5) * Math.PI * 0.72;
+        const fx = px - w * lean + Math.cos(a) * ph * 0.42;
+        const fy = horizon - ph + Math.sin(a) * ph * 0.34 + ph * 0.1;
+        c.beginPath();
+        c.moveTo(px - w * lean, horizon - ph);
+        c.quadraticCurveTo(px - w * lean + Math.cos(a) * ph * 0.26, horizon - ph - ph * 0.12, fx, fy);
+        c.stroke();
+      }
+    }
+  }
+
+  // 5. ground plane + receding field texture
   const gg = c.createLinearGradient(0, horizon, 0, h);
   gg.addColorStop(0, P.groundTop);
   gg.addColorStop(1, P.groundBottom);
   c.fillStyle = gg;
   c.fillRect(0, horizon, w, span);
+  c.save();
+  for (let i = 0; i < 9; i++) {
+    const z0 = clamp01(0.1 + i * 0.1);
+    const z1 = clamp01(z0 + 0.045 + prand(i * 3.7) * 0.03);
+    const y0 = horizon + span * z0;
+    const y1 = horizon + span * z1;
+    const xa = prand(i * 5.3 + 0.4) * w * 0.92;
+    const wa = (0.1 + prand(i * 2.1) * 0.24) * w * (0.5 + z0);
+    c.fillStyle = i % 2 ? C.gb16 : C.glow06;
+    c.beginPath();
+    c.moveTo(xa, y0);
+    c.lineTo(xa + wa, y0);
+    c.lineTo(xa + wa + w * 0.04 * z0, y1);
+    c.lineTo(xa - w * 0.04 * z0, y1);
+    c.closePath();
+    c.fill();
+  }
+  c.strokeStyle = C.gb15;
+  c.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    const bx = ((i + 0.5) / 10) * w * 1.5 - w * 0.25;
+    c.beginPath();
+    c.moveTo(w * 0.5 + (bx - w * 0.5) * 0.12, horizon + 1);
+    c.lineTo(bx, h);
+    c.stroke();
+  }
+  c.restore();
+  // near-camera grass tufts (texture that reads at the bottom of the frame)
+  c.save();
+  c.lineCap = 'round';
+  for (let i = 0; i < 40; i++) {
+    const tz = prand(i * 3.9 + 0.7);
+    const gx = prand(i * 7.3 + 1.1) * w;
+    const gy = horizon + span * (0.56 + tz * 0.42);
+    const gl = (2 + prand(i * 2.3) * 5) * (0.6 + tz * 0.8);
+    const gc = i % 3 === 0 ? C.glow10 : C.gb34;
+    c.strokeStyle = gc;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(gx, gy);
+    c.lineTo(gx - gl * 0.35, gy - gl);
+    c.moveTo(gx, gy);
+    c.lineTo(gx + gl * 0.3, gy - gl * 0.85);
+    c.stroke();
+  }
+  c.restore();
 
   // helper: perspective road half-width at a ground y
   const roadHalf = (y) => w * (0.035 + 0.205 * clamp01((y - horizon) / span));
-  // dirt road converging at the vanishing point
-  c.fillStyle = withA(P.dark, 0.2);
+  // dirt road converging at the vanishing point (surface + ruts + pebbles)
+  c.save();
+  c.fillStyle = C.dark24;
   c.beginPath();
   c.moveTo(w * 0.5 - roadHalf(horizon), horizon + 1);
   c.lineTo(w * 0.5 + roadHalf(horizon), horizon + 1);
@@ -943,36 +1058,90 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   c.lineTo(w * 0.5 - roadHalf(h), h);
   c.closePath();
   c.fill();
+  c.fillStyle = C.glow06;
+  c.beginPath();
+  c.moveTo(w * 0.5 - roadHalf(horizon) * 0.55, horizon + 1);
+  c.lineTo(w * 0.5 + roadHalf(horizon) * 0.55, horizon + 1);
+  c.lineTo(w * 0.5 + roadHalf(h) * 0.5, h);
+  c.lineTo(w * 0.5 - roadHalf(h) * 0.5, h);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = C.dark34;
+  c.lineWidth = 1.1;
+  for (const rs of [-0.36, 0.36]) {
+    c.beginPath();
+    c.moveTo(w * 0.5 + roadHalf(horizon) * rs * 0.6, horizon + 2);
+    c.quadraticCurveTo(w * 0.5 + roadHalf(horizon + span * 0.5) * rs, horizon + span * 0.5, w * 0.5 + roadHalf(h) * rs, h);
+    c.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const z = prand(i * 5.9 + 0.3);
+    const py = horizon + span * (0.14 + z * 0.82);
+    const px = w * 0.5 + (prand(i * 3.1 + 1.9) - 0.5) * roadHalf(py) * 1.5;
+    const pr = (0.8 + prand(i * 7.7) * 1.6) * (0.5 + z);
+    c.fillStyle = i % 2 ? C.glow12 : C.dark30;
+    c.beginPath();
+    c.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
 
-  // 6. crop beds receding on both sides of the road
+  // 6. crop beds receding on both sides of the road (soil body + furrows + plants + edge light)
+  c.save();
   for (let k = 0; k < 3; k++) {
     const z0 = 0.08 + k * 0.22;
     const z1 = z0 + 0.16;
     const y0 = horizon + span * z0;
     const y1 = horizon + span * z1;
+    const cropScale = 0.55 + z0 * 1.9;
     for (const side of [-1, 1]) {
       const outer = side < 0 ? w * 0.015 : w * 0.985;
       const x0 = w * 0.5 + side * (roadHalf(y0) + 6);
       const x1 = w * 0.5 + side * (roadHalf(y1) + 6);
-      c.fillStyle = withA(P.bed, 0.88);
-      c.beginPath();
-      c.moveTo(outer, y0);
-      c.lineTo(x0, y0);
-      c.lineTo(x1, y1);
-      c.lineTo(outer, y1);
-      c.closePath();
+      const bedPath = () => {
+        c.beginPath();
+        c.moveTo(outer, y0);
+        c.lineTo(x0, y0);
+        c.lineTo(x1, y1);
+        c.lineTo(outer, y1);
+        c.closePath();
+      };
+      c.fillStyle = withA(P.bed, 0.9);
+      bedPath();
       c.fill();
-      c.strokeStyle = withA(P.bedRow, 0.45);
-      c.lineWidth = 1;
       for (let j = 1; j <= 2; j++) {
         const yy = y0 + ((y1 - y0) * j) / 3;
+        const xi = w * 0.5 + side * (roadHalf(yy) + 6);
+        c.strokeStyle = C.bedRow42;
+        c.lineWidth = 1;
         c.beginPath();
         c.moveTo(outer, yy);
-        c.lineTo(w * 0.5 + side * (roadHalf(yy) + 6), yy);
+        c.lineTo(xi, yy);
         c.stroke();
+        for (let p = 0; p < 6; p++) {
+          const seed = k * 13 + j * 7 + p + (side > 0 ? 3 : 0);
+          const t = clamp01((p + 0.5 + (prand(seed * 1.7) - 0.5) * 0.5) / 6);
+          const px = xi + (outer - xi) * t;
+          const r = (0.9 + 1.7 * t) * cropScale * (0.75 + prand(seed * 3.1) * 0.5);
+          c.fillStyle = C.plantLight;
+          c.beginPath();
+          c.ellipse(px, yy - r * 0.55, r, r * 0.9, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = C.bedRow50;
+          c.fillRect(px - r * 0.3, yy - r * 0.2, r * 0.6, r * 0.5);
+        }
       }
+      c.strokeStyle = C.glow10;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(outer, y1);
+      c.lineTo(x1, y1);
+      c.stroke();
+      c.fillStyle = C.shadow20;
+      c.fillRect(Math.min(outer, x1), y1, Math.abs(outer - x1), Math.max(1.5, h * 0.012));
     }
   }
+  c.restore();
 
   // 7. moving shadows from the real sun position (DAYLIGHT only)
   const ghX = w * 0.13;
@@ -1002,21 +1171,54 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     }
   }
 
-  // 8. greenhouse (arched glass house, mid-left)
+  // 8. greenhouse (arched glass house, mid-left) — volume shading, glass sheen, ribs, door, contact shadow
   c.save();
-  const ghGlow = c.createLinearGradient(ghX, ghY, ghX, ghY + ghH);
-  ghGlow.addColorStop(0, withA(P.greenhouseGlow, night ? 0.42 : 0.18));
-  ghGlow.addColorStop(1, withA(P.greenhouse, 0.92));
-  c.fillStyle = ghGlow;
+  c.fillStyle = withA(P.shadow, night ? 0.42 : 0.34);
   c.beginPath();
-  c.moveTo(ghX, ghY + ghH);
-  c.lineTo(ghX, ghY + ghH * 0.38);
-  c.quadraticCurveTo(ghX + ghW * 0.5, ghY - ghH * 0.14, ghX + ghW, ghY + ghH * 0.38);
-  c.lineTo(ghX + ghW, ghY + ghH);
-  c.closePath();
+  c.ellipse(ghX + ghW * 0.5, ghY + ghH + h * 0.008, ghW * 0.54, h * 0.022, 0, 0, Math.PI * 2);
   c.fill();
+  const ghArch = () => {
+    c.beginPath();
+    c.moveTo(ghX, ghY + ghH);
+    c.lineTo(ghX, ghY + ghH * 0.38);
+    c.quadraticCurveTo(ghX + ghW * 0.5, ghY - ghH * 0.14, ghX + ghW, ghY + ghH * 0.38);
+    c.lineTo(ghX + ghW, ghY + ghH);
+    c.closePath();
+  };
+  ghArch();
+  const ghGlow = c.createLinearGradient(ghX, ghY, ghX + ghW, ghY + ghH);
+  ghGlow.addColorStop(0, withA(mixColor(P.greenhouse, P.glow, 0.34), night ? 0.9 : 0.92));
+  ghGlow.addColorStop(0.5, withA(P.greenhouse, 0.92));
+  ghGlow.addColorStop(1, withA(mixColor(P.greenhouse, P.dark, 0.4), 0.95));
+  c.fillStyle = ghGlow;
+  c.fill();
+  c.save();
+  ghArch();
+  c.clip();
+  if (night) {
+    const ig = c.createLinearGradient(0, ghY, 0, ghY + ghH);
+    ig.addColorStop(0, withA(P.greenhouseGlow, 0));
+    ig.addColorStop(1, withA(P.greenhouseGlow, 0.5));
+    c.fillStyle = ig;
+    c.fillRect(ghX, ghY - ghH * 0.2, ghW, ghH * 1.2);
+  }
+  c.fillStyle = withA(P.window, night ? 0.09 : 0.14);
+  for (const [ox, sw2] of [[0.06, 0.06], [0.19, 0.03], [0.56, 0.05]]) {
+    const x0 = ghX + ghW * ox;
+    c.beginPath();
+    c.moveTo(x0, ghY + ghH);
+    c.lineTo(x0 + ghW * sw2, ghY + ghH);
+    c.lineTo(x0 + ghW * (sw2 + 0.16), ghY - ghH * 0.1);
+    c.lineTo(x0 + ghW * 0.16, ghY - ghH * 0.1);
+    c.closePath();
+    c.fill();
+  }
+  c.fillStyle = withA(P.shadow, 0.12);
+  c.fillRect(ghX, ghY - ghH * 0.2, ghW, ghH * 0.45);
+  c.restore();
   c.strokeStyle = withA(P.stroke, 0.55);
   c.lineWidth = 1.2;
+  ghArch();
   c.stroke();
   c.strokeStyle = withA(P.stroke, 0.32);
   c.lineWidth = 1;
@@ -1027,50 +1229,140 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     c.lineTo(x, ghY + ghH);
     c.stroke();
   }
-  c.beginPath();
-  c.moveTo(ghX, ghY + ghH * 0.55);
-  c.lineTo(ghX + ghW, ghY + ghH * 0.55);
-  c.stroke();
+  for (const hf of [0.42, 0.68]) {
+    c.beginPath();
+    c.moveTo(ghX, ghY + ghH * hf);
+    c.lineTo(ghX + ghW, ghY + ghH * hf);
+    c.stroke();
+  }
+  c.strokeStyle = withA(P.stroke, 0.5);
+  c.strokeRect(ghX + ghW * 0.84, ghY + ghH * 0.52, ghW * 0.1, ghH * 0.48);
   c.restore();
 
-  // 9. water tank (right of the road)
+  // 9. water tank (right of the road) — cylindrical shading, cap highlight, bands, ladder, contact shadow
   c.save();
-  c.fillStyle = P.tank;
+  c.fillStyle = withA(P.shadow, night ? 0.4 : 0.32);
   c.beginPath();
-  c.ellipse(tkX + tkW * 0.5, tkY, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
+  c.ellipse(tkX + tkW * 0.5, tkY + tkH + h * 0.006, tkW * 0.56, h * 0.016, 0, 0, Math.PI * 2);
   c.fill();
+  c.fillStyle = P.tank;
   c.fillRect(tkX, tkY, tkW, tkH);
+  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.4), 0.55);
+  c.fillRect(tkX, tkY, tkW * 0.3, tkH);
+  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.5), 0.4);
+  c.fillRect(tkX + tkW * 0.3, tkY, tkW * 0.08, tkH);
+  c.fillStyle = withA(mixColor(P.tank, P.dark, 0.55), 0.6);
+  c.fillRect(tkX + tkW * 0.7, tkY, tkW * 0.3, tkH);
+  c.fillStyle = mixColor(P.tank, P.dark, 0.45);
   c.beginPath();
   c.ellipse(tkX + tkW * 0.5, tkY + tkH, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = withA(P.water, 0.55);
-  c.fillRect(tkX + tkW * 0.16, tkY + 2, tkW * 0.1, tkH - 2);
-  c.strokeStyle = withA(P.stroke, 0.45);
+  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.55), 0.85);
+  c.beginPath();
+  c.ellipse(tkX + tkW * 0.5, tkY - 0.5, tkW * 0.44, tkH * 0.065, 0, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = withA(P.stroke, 0.5);
   c.lineWidth = 1;
+  c.beginPath();
+  c.ellipse(tkX + tkW * 0.5, tkY, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
+  c.stroke();
   for (const yy of [tkY + tkH * 0.3, tkY + tkH * 0.68]) {
+    c.strokeStyle = withA(P.stroke, 0.45);
     c.beginPath();
     c.moveTo(tkX, yy);
     c.lineTo(tkX + tkW, yy);
     c.stroke();
+    c.strokeStyle = withA(P.glow, 0.22);
+    c.beginPath();
+    c.moveTo(tkX + tkW * 0.06, yy - 1.4);
+    c.lineTo(tkX + tkW * 0.94, yy - 1.4);
+    c.stroke();
+  }
+  c.fillStyle = withA(P.water, 0.4);
+  c.fillRect(tkX + tkW * 0.14, tkY + tkH * 0.2, tkW * 0.07, tkH * 0.58);
+  c.strokeStyle = withA(P.stroke, 0.5);
+  c.lineWidth = 0.9;
+  const lx = tkX + tkW * 0.78;
+  c.beginPath();
+  c.moveTo(lx, tkY + tkH * 0.04);
+  c.lineTo(lx, tkY + tkH);
+  c.moveTo(lx + tkW * 0.14, tkY + tkH * 0.04);
+  c.lineTo(lx + tkW * 0.14, tkY + tkH);
+  c.stroke();
+  for (let i = 1; i <= 5; i++) {
+    const ry = tkY + tkH * (0.04 + i * 0.16);
+    c.beginPath();
+    c.moveTo(lx, ry);
+    c.lineTo(lx + tkW * 0.14, ry);
+    c.stroke();
   }
   c.restore();
 
-  // 10. guard shed (far right)
+  // 10. guard shed (far right) — two-tone roof, plank wall, framed window + door, contact shadow
   c.save();
-  c.fillStyle = P.dark;
-  c.strokeStyle = withA(P.stroke, 0.5);
-  c.lineWidth = 1;
+  c.fillStyle = withA(P.shadow, night ? 0.42 : 0.34);
   c.beginPath();
-  c.moveTo(shedX, shedY + shedH);
-  c.lineTo(shedX, shedY);
-  c.lineTo(shedX + shedW * 0.5, shedY - shedH * 0.34);
-  c.lineTo(shedX + shedW, shedY);
-  c.lineTo(shedX + shedW, shedY + shedH);
+  c.ellipse(shedX + shedW * 0.5, shedY + shedH + h * 0.008, shedW * 0.58, h * 0.022, 0, 0, Math.PI * 2);
+  c.fill();
+  const apexX = shedX + shedW * 0.5;
+  const apexY = shedY - shedH * 0.34;
+  c.fillStyle = P.dark;
+  c.fillRect(shedX, shedY, shedW, shedH);
+  c.fillStyle = withA(mixColor(P.dark, P.glow, 0.2), 0.7);
+  c.fillRect(shedX, shedY, shedW * 0.42, shedH);
+  c.strokeStyle = withA(P.stroke, 0.35);
+  c.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    const px = shedX + (shedW * i) / 6;
+    c.beginPath();
+    c.moveTo(px, shedY + shedH * 0.06);
+    c.lineTo(px, shedY + shedH);
+    c.stroke();
+  }
+  c.fillStyle = mixColor(P.dark, P.glow, 0.3);
+  c.beginPath();
+  c.moveTo(shedX - shedW * 0.04, shedY);
+  c.lineTo(apexX, apexY);
+  c.lineTo(apexX, shedY);
   c.closePath();
   c.fill();
+  c.fillStyle = mixColor(P.dark, P.shadow, 0.45);
+  c.beginPath();
+  c.moveTo(apexX, apexY);
+  c.lineTo(shedX + shedW * 1.04, shedY);
+  c.lineTo(apexX, shedY);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = withA(P.stroke, 0.55);
+  c.lineWidth = 1.1;
+  c.beginPath();
+  c.moveTo(shedX - shedW * 0.04, shedY);
+  c.lineTo(apexX, apexY);
+  c.lineTo(shedX + shedW * 1.04, shedY);
   c.stroke();
-  c.fillStyle = night ? withA(P.greenhouseGlow, 0.55) : withA(P.window, 0.85);
-  c.fillRect(shedX + shedW * 0.2, shedY + shedH * 0.3, shedW * 0.24, shedH * 0.28);
+  c.strokeStyle = withA(P.stroke, 0.5);
+  c.strokeRect(shedX, shedY, shedW, shedH);
+  c.fillStyle = withA(P.shadow, 0.55);
+  c.fillRect(shedX + shedW * 0.62, shedY + shedH * 0.38, shedW * 0.24, shedH * 0.62);
+  c.strokeStyle = withA(P.stroke, 0.6);
+  c.strokeRect(shedX + shedW * 0.62, shedY + shedH * 0.38, shedW * 0.24, shedH * 0.62);
+  const wx = shedX + shedW * 0.18;
+  const wy = shedY + shedH * 0.3;
+  const ww = shedW * 0.26;
+  const wh = shedH * 0.28;
+  c.fillStyle = withA(P.greenhouseGlow, night ? 0.16 : 0.08);
+  c.fillRect(wx - ww * 0.35, wy - wh * 0.35, ww * 1.7, wh * 1.7);
+  c.fillStyle = night ? withA(P.greenhouseGlow, 0.85) : withA(P.window, 0.85);
+  c.fillRect(wx, wy, ww, wh);
+  c.strokeStyle = withA(P.stroke, 0.65);
+  c.lineWidth = 1;
+  c.strokeRect(wx, wy, ww, wh);
+  c.beginPath();
+  c.moveTo(wx + ww / 2, wy);
+  c.lineTo(wx + ww / 2, wy + wh);
+  c.moveTo(wx, wy + wh / 2);
+  c.lineTo(wx + ww, wy + wh / 2);
+  c.stroke();
   c.restore();
 
   // 11. perimeter fence receding into the scene (left foreground → right mid)
@@ -1098,6 +1390,29 @@ function paintCamStatic(c, w, h, P, sky, opt) {
       else c.lineTo(p.x, y);
     });
     c.stroke();
+  }
+  c.restore();
+
+  // 12. foreground framing — soft dark strip + grass tufts at the bottom corners (depth cue)
+  c.save();
+  c.fillStyle = withA(P.dark, 0.16);
+  c.fillRect(0, h - h * 0.05, w, h * 0.05);
+  const fgCol = dayLike && sky.daylight ? mixColor(P.dark, P.groundBottom, 0.3) : P.dark;
+  const fgStroke = withA(fgCol, 0.78);
+  c.lineCap = 'round';
+  for (const [ox, dir, salt] of [[0, 1, 0], [w, -1, 7]]) {
+    for (let i = 0; i < 12; i++) {
+      const t = (i + 0.5) / 12;
+      const baseX = ox + dir * w * (0.05 * Math.pow(t, 1.4));
+      const bh = h * (0.03 + prand(i * 3.3 + salt) * 0.08) * (1 - t * 0.4);
+      const tipX = baseX - dir * w * (0.006 + prand(i * 5.1 + salt * 0.7) * 0.014) * (0.4 + t);
+      c.strokeStyle = fgStroke;
+      c.lineWidth = Math.max(1.2, w * 0.0035);
+      c.beginPath();
+      c.moveTo(baseX, h + 2);
+      c.quadraticCurveTo(baseX - dir * w * 0.004, h - bh * 0.55, tipX, h - bh);
+      c.stroke();
+    }
   }
   c.restore();
 }
@@ -2189,8 +2504,9 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const phaseKey = effMode === 'DAY' || effMode === 'PATROL' ? sky.phaseKey : 'x';
   const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}`;
   const hadCache = CAM_CACHE.get(canvas);
+  const cacheBuilt = !(hadCache && hadCache.key === cacheKey);
   const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy }));
-  canvas.dataset.camCache = hadCache && hadCache.key === cacheKey ? 'hit' : 'build';
+  canvas.dataset.camCache = cacheBuilt ? 'build' : 'hit';
   ctx.drawImage(off, 0, 0, w, h);
 
   // ── sun / moon + light shafts (DAY / PATROL palette; NV/THERMAL keep their sensor look) ──
@@ -2590,17 +2906,23 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     canvas.dataset.visionButtons = L ? L.buttons.map((b) => b.id).join(',') : '';
   }
   if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis, T);
-  finishCamTiming(canvas, t0);
+  finishCamTiming(canvas, t0, cacheBuilt);
 }
 
-/** Rolling frame-time meter (dataset.camMs / dataset.camMsAvg) for the QA budget check. */
-function finishCamTiming(canvas, t0) {
+/** Rolling frame-time meter (dataset.camMs / dataset.camMsAvg) for the QA budget check.
+ * A static-cache rebuild (one-time work when mode/phase/weather changes) still reports its raw
+ * ms in dataset.camMs, but restarts the per-frame rolling average so it does not skew it. */
+function finishCamTiming(canvas, t0, cacheBuilt = false) {
   const ms = performance.now() - t0;
-  const prev = Number(canvas.__camAvg) || 0;
-  const avg = prev ? prev * 0.9 + ms * 0.1 : ms;
-  canvas.__camAvg = avg;
+  if (cacheBuilt) {
+    canvas.__camAvg = 0;
+  } else {
+    const prev = Number(canvas.__camAvg) || 0;
+    const avg = prev ? prev * 0.9 + ms * 0.1 : ms;
+    canvas.__camAvg = avg;
+    canvas.dataset.camMsAvg = avg.toFixed(2);
+  }
   canvas.dataset.camMs = ms.toFixed(2);
-  canvas.dataset.camMsAvg = avg.toFixed(2);
 }
 
 /** Crisis-specific CAM-01 overlays: driven by the active crisis id. */

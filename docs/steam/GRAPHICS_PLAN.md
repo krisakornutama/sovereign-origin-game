@@ -38,6 +38,8 @@ OUTPOST 90 (ผ่านหน้าจอ Sovereign Origin OS) เป็นเ�
 - **DoD:** 30fps step คงที่, frame time < ~6ms ที่ 1440×900 (วัดใน QA), 3 โหมดถ่าย screenshot ได้, QA `qa:cam` ตรวจว่าเวลา/อากาศ/วิกฤตเปลี่ยนภาพจริง, `qa:layout` ไม่ล้น, reduce-motion = ฉากนิ่ง
 - **ความเสี่ยง:** กลาง–สูง (งานวาดเยอะ) → แยก cache + วาดเฉพาะเมื่อ visible; ถ้าเกินเวลา ตัดโหมด THERMAL ไป S10b
 
+- **สถานะ S10 ✅ + S45 (2026-12-25):** ส่งมอบ S10 (`qa:cam` 13/13) และต่อยอด S45 — `paintCamStatic` ใน `src/ui/charts.js`: ภูเขา 3 ชั้นผสมหมอก, แถวต้นไม้/ต้นตาล, พื้นดิน+แปลงผักมีต้นพืช, ถนนร่องล้อ, เรือนกระจก/ถังน้ำ/โรงยามมีปริมาตรและเงา, กรอบหน้าฉากหญ้าดำ; Canvas 2D ล้วน (ไม่มี WebGL/raster), frame avg 1.36–2.34 ms / max 1.52–2.65 ms, `qa:layout` 18/18, ภาพ `.qa/s45/*`
+
 ### S11 — Data-viz Depth (กราฟ/เกจ/แผนภาพการไหล) ✅ (2026-12-19, `feat(s11)`)
 - **ทำอะไร:** (1) กราฟ 24 ชม.: พื้นที่ไล่สีใต้เส้น, เส้นเรืองแสง, จุดหัวเส้น pulsing, crosshair ตามเมาส์แสดงค่าจริง, แถบเหตุการณ์ (crisis/blackout) เป็น marker บนแกนเวลา (2) **Power-flow diagram** แท็บ ENERGY: solar → charge controller → battery → loads → grid เป็นแผนภาพโหนด/เส้นที่ animated particles วิ่งตามค่ากำลัง Watt จริง (ทิศทาง/ความเร็ว/สีตามสถานะ) (3) เกจแบบวงโค้ง (arc gauge) สำหรับ SOC/RUNWAY/STRESS ในหน้า COMMAND/LIFE — วาดด้วย Canvas2D/SVG, ตัวเลขtabular
 - **เทคนิค:** Canvas2D + SVG, ค่าทั้งหมดจาก state

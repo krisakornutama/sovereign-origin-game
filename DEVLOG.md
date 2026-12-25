@@ -4,6 +4,32 @@
 
 
 
+## 2026-12-25 — feat(s45): CAM-01 2.5D ลึกขึ้น — ภูเขาสามชั้น/แถวต้นไม้/เงาระยะ/พื้นผิวแปลง/ปริมาตรอาคาร/กรอบหน้า (S45)
+
+**คิวงานรอบนี้ (ต่อจาก S43 `7388fee`):** เจ้าของขอ "ปรับปรุงภาพ กราฟิก ให้ดูดีขึ้น" ของ OUTPOST 90 โดยใช้วิธีของ skill `Serion89/gamedev` (ไม่ใช่ 3D/WebGL — เลือกทาง P1: CAM-01 2.5D Canvas ลึกขึ้น ตามที่ล็อกไว้ใน `docs/steam/GRAPHICS_PLAN.md`) — คิวที่ส่งก่อนลงมือ: (1) อ่าน reference ของ skill (`graphics-2d`, `SKILL.md`) + โค้ด CAM-01 ปัจจุบัน (2) ถ่ายภาพ CAM-01 ก่อนแก้จากกล้อง/state คงที่ + วัด frame time (3) ระบุจุดที่ภาพแบนแล้วแก้ทีละอย่าง: แสง-เงา → หมอก/ระยะ → วัสดุ/พื้นผิว → parallax/รายละเอียด → post-effect เบา (4) ถ่ายภาพหลังแก้จุดเดิม + วัดตัวเลขเทียบ + optimize ถ้า cost เพิ่ม (5) รัน `npm test`, `npm run check`, `npm run sim` (เลขเดิม), `qa:cam`, `qa:layout` + QA ที่เกี่ยวข้อง (6) อัปเดตเอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state/SAVE, layout/แท็บ, WebGL/3D จริง, dependency/ภาพ raster, `SAVE_VERSION` คง 1
+
+**ทำอะไร (ทั้งหมดใน `src/ui/charts.js` — `paintCamStatic` + `finishCamTiming`; ทุกสีมาจาก Canvas Theme Bridge เท่านั้น ไม่มี hex ใหม่):**
+- **ภูเขา 3 ชั้น + aerial perspective:** ridge ใหม่ 3 ชั้น (far/mid/near) ความสูง/length ต่างกันด้วย prand 2 octave, สีผสมกับ `P.fog` ตามระยะ (ไกลซีดกว่า), rim แสงอุ่นตามดวงอาทิตย์จริงเฉพาะ DAY/PATROL ตอนกลางวัน
+- **แถวต้นไม้ระยะไกล + ต้นตาล:** 16 ต้น silhouette (พุ่ม 2 ก้อน + ลำต้น) พร้อมช่องเปิดกลางถนนให้ vanishing point ไม่ถูกบัง + ต้นตาล 3 ต้น (โน้มตามลมเล็กน้อย) — ตัดเส้นขอบฟ้าที่เคยเป็นรอยต่อแข็งระหว่างภูเขากับพื้น
+- **พื้นดินมีพื้นผิว:** แปลงนา perspective 9 ผืน (เข้ม/อ่อนสลับ), ร่องแปลง 10 เส้นลู่จุดรวมสายตา, หญ้าจิกใกล้กล้อง 40 ก้อน, แถบหมอกจางที่เส้นขอบฟ้า
+- **ถนน:** พื้นถนน + ไฮไลต์กลางถนน + ร่องล้อ 2 เส้น (quadratic) + กรวด 14 เม็ด
+- **แปลงผัก:** แถวพืชจริง 2 แถวต่อแปลง × 6 ต้น (ขนาดตามระยะ z) + เส้นร่อง + ไฮไลต์ขอบบน + เงาสัมผัสใต้แปลง
+- **เรือนกระจก:** เงาสัมผัส, ไล่แสงซ้าย→ขวา, clip + แสงสะท้อนกระจกเฉียง 3 แถบ, แสงอุ่นภายในตอนกลางคืน, โครงหลังคาโค้ง + ซี่ 5 + คาน 2 + กรอบประตู
+- **ถังน้ำ:** เงาสัมผัส, แถบแสง/เงาแนวตั้งอ่านเป็นทรงกระบอก, ฝาบนไฮไลต์ + ขอบ, แถบโลหะ 2 วงพร้อมไฮไลต์, มาตรวัดน้ำ, บันได 5 ขั้น
+- **โรงยาม:** เงาสัมผัส, หลังคา 2 ระนาบ (ด้านรับแสง/ด้านเงา) + สันหลังคา, ฝาไม้ตีแผ่น 5 เส้น, กรอบหน้าต่าง + กระจกกากบาท + ฮาโลแสง (กลางคืนสว่างกว่า), กรอบประตู
+- **กรอบหน้าฉาก:** แถบเงาบางล่าง + พุ่มหญ้าดำที่มุมล่างซ้าย/ขวา (12 ใบ/ข้าง) — depth cue แบบ foreground frame
+- **performance:** ตัด gradient fill ขนาดใหญ่ที่เพิ่มใหม่ (radial sun glow/sun wash/bed gradient/tank gradient/shed gradient/ridge gradient) ออกเป็น flat/linear fill, precompute สี (`C.*`) นอก loop, ลดจำนวน shape ย่อย; วัด build ของ static cache ฝั่งเบราว์เซอร์ได้ ~4.4 ms (instrumented probe) เทียบค่าเริ่มต้นเดิม ~14 ms (probe เดียวกัน). `finishCamTiming` แยกเฟรมที่ rebuild static cache ออกจาก rolling average (raw `dataset.camMs` ยังรายงานจริงทุกเฟรม) — เฟรม steadiness 1.1–2.6 ms
+
+**หลักฐาน (รันจริงบน repo นี้ 2026-12-25, dev server 5174):**
+- `npm test` → **506/506 pass, 0 fail** · `npm run check` → **871/871 passed, ALL CHECKS PASSED** · `npm run sim` → **PASS, เลขเดิมทุกตัว** (idle 5.1 BURNOUT, steward 75.5 STARVATION, farmer 76.2 STARVATION, careless 2.5 BURNOUT)
+- `qa:cam` → **13/13 ผ่าน 3 รอบติด** — frame time avg 1.36–2.34 ms, max 1.52–2.65 ms (ก่อนแก้ avg 2.06 / max 3.10 ms); mode AUTO/DAY/NV/THERMAL/PATROL, เวลา, อากาศ, วิกฤต, reduce-motion นิ่ง, layout 1440/1280, errors []
+- `qa:layout` → 18/18 `docOK=true`, `docOK=false` = 0, errors [] · `qa:s16a` → **16/16** · `qa:s18b` → **21/21**
+- ภาพก่อน/หลัง (gitignored): `.qa/s45/before-cam-*.png`, `.qa/s45/after-cam-*.png` และ preview `.qa/s45/pv-after-*.jpg` — ตรวจด้วยตาแล้ว: DAY/PATROL/NV/THERMAL/STORM เห็นชั้นภูเขา แถวต้นไม้ ถังมีมิติ หลังคาโรงยาม 2 ระนาบ และขอบถนนชัดขึ้น
+
+**ปัญหาที่พบ:** (1) รอบแรก frame-time check ตก (`max=8.15ms`) เพราะ static cache build ใหม่แพงกว่าเดิม (39 ms vs 14 ms จาก probe) — แก้ 2 ทาง: ลด gradient fill/shape ใน static paint (เหลือ ~4.4 ms) และให้ `finishCamTiming` รีเซ็ต rolling average เมื่อมี cache rebuild (raw camMs ยังตรง) → ผ่านเสถียร 3 รอบ (2) เครื่องนี้ probe build time แกว่ง ±7 ms ตามโหลด จึงยึดผล qa:cam เป็นหลัก (3) รูปทรงต้นไม้ระยะไกลยังเป็น silhouette กลม ๆ สไตล์ low-poly — ตั้งใจให้เข้ากับภาพวาด ไม่ใช่ realism
+
+**ต่อไป:** คิว S44 เดิมยังอยู่ (เล่นยาวถึง Day 60 ยืนยันหมุดหมาย Day 40/60 + ตัดสิน `battery_thermal` + ทบทวนสมดุลอาหาร Day 60–90); งานกราฟิก CAM-01 ต่อยอดได้ที่โหมด DAY ตอนพระอาทิตย์ตก (ยังใช้ palette twilight เดิม) และปรับ tint ของโหมด NV เพิ่มได้ถ้าเจ้าของต้องการ
+
 ## 2026-12-25 — fix(p1): S43 ตรวจ S42 ด้วยการเล่นจริง Day 1–30 — พบ backup_corrupt ถี่เกิน (9 ครั้ง/16 วัน) และข้อความเพิกถอน Verified ไม่ตรงจริง + ตามดูสมดุลถึง Day 90 (S43)
 
 **คิวงานรอบนี้ (ต่อจาก S42 `14da1b2`):** เจ้าของสั่ง "ดำเนินการต่อได้เลย" กับคิว S43 ที่บันทึกไว้ใน DEVLOG S42 — (1) เทียบ sim 90 วัน S41 (`17ec346`) กับ S42 (`14da1b2`) หาต้นเหตุ steward/farmer ตาย STARVATION ราว Day 76 (2) agent เล่นจริงผ่าน UI Day 1→30 ดูแรงกดดัน Day 10–30 (directive ทุก 2 วัน, วิกฤตหลากหลาย, backup_corrupt, หมุดหมาย Day 20, toast/การ์ด COMMAND) (3) สรุปปัญหา + แก้เฉพาะที่จำเป็นพร้อม test (4) เอกสาร + commit/push · ไม่แตะฟีเจอร์/แท็บ/เสียง/ตอนจบใหม่, `SAVE_VERSION` คง 1

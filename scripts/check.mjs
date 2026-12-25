@@ -1767,6 +1767,14 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(existsSync(join(ROOT, 'tests/polish.test.mjs')) && pPkg.scripts.test.includes('tests/*.test.mjs'), 'S29 tests/polish.test.mjs is picked up by npm test');
 }
 
+// ── S30: LIFE ▸ SYSTEM SETTINGS card fits its grid row (all controls + hint visible) ──
+{
+  const lc30 = read('src/ui/lifeOps.js'), c30 = read('styles/components.css'), p30 = read('styles/polish.css');
+  ok((lc30.match(/card life-card life-settings-card/g) || []).length === 1 && c30.includes('.life-card.life-settings-card .card-head { padding: 4px 12px 3px; }') && c30.includes('.life-card.life-settings-card .card-body { gap: 3px; padding: 7px 12px 5px; overflow-y: auto; overflow-x: hidden; }'), 'S30 markup + css: SYSTEM SETTINGS card is scoped with .life-settings-card and compacted inside its fixed LIFE row (scroll fallback for short windows)');
+  ok(c30.includes('.life-card.life-settings-card .set-toggle { height: 23px; }') && c30.includes('.life-card.life-settings-card .set-save-row .btn { height: 23px; }') && c30.includes('.life-card.life-settings-card .set-sound-grid .btn { height: 20px; }') && c30.includes('.life-card.life-settings-card .set-audio .set-range { height: 14px; }') && c30.includes('.life-card.life-settings-card .life-hint { line-height: 1.45; }') && p30.includes(".life-card .life-hint {\n  font-size: 10px;\n  line-height: 1.5;\n}"), 'S30 css: sliders, sound-test buttons, toggles, save buttons and full hint fit; S29 hint typography kept');
+  ok(existsSync(join(ROOT, 'tests/s30.test.mjs')), 'S30 tests/s30.test.mjs is picked up by npm test');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

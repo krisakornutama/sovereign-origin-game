@@ -3,6 +3,34 @@
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
 
+
+## 2026-12-25 — fix(ui): การ์ด LIFE ▸ SYSTEM SETTINGS แสดงปุ่มและ hint ครบในกรอบ (1280×800 / 1440×900)
+
+**คิวงานรอบนี้:** เจ้าของแจ้งว่าการ์ด LIFE ▸ SYSTEM SETTINGS ถูกตัดเนื้อหาด้านล่างที่ 1280×800 และเล็กน้อยที่ 1440×900 ขอให้แก้ layout ให้ hint และปุ่มทั้งหมดแสดงครบโดยหน้าจออื่นไม่เสีย layout แล้วทดสอบด้วย qa:layout + ภาพหน้าจอ
+
+**ทำอะไร:**
+- `src/ui/lifeOps.js`: เพิ่ม class `life-settings-card` ให้ section การ์ด SYSTEM SETTINGS เท่านั้น (ไม่แตะ markup/ข้อความอื่น)
+- `styles/components.css`: บล็อก S30 `.life-card.life-settings-card …` ปรับจังหวะแนวตั้งเฉพาะการ์ดนี้ — card-head padding 7/6 → 4/3px (body ได้พื้นที่ +6px), card-body padding 7px 12px 5px + gap 8 → 3px, life-kv padding 5 → 1px และ line-height 1.3, แถวสไลเดอร์เสียง padding 1px + range 15 → 14px + label/val line-height 1.2, ปุ่มทดสอบเสียง 22 → 20px (gap 3px), ปุ่ม toggle 25 → 23px, ปุ่มบันทึก 25 → 23px, hint line-height 1.45 (ยัง 10px ตาม S29); เพิ่ม `overflow-y: auto; overflow-x: hidden` เป็น fallback ให้เลื่อนได้เมื่อหน้าต่างเตี้ยกว่า 800px แทนการถูกตัด
+- ไม่แตะ `styles/layout.css` (grid LIFE ยัง 3×2 แถวเท่ากัน), ไม่แตะ default ของ `.card-head`/`.set-row`/`.btn-sm` ที่ใช้ทั้งเกม — ทุก rule ใหม่ผูกกับ `.life-card.life-settings-card` เท่านั้น
+- เทสต์: `tests/s30.test.mjs` ใหม่ 5 tests (scope class + ค่า compact + scroll fallback + default/แท็บอื่นไม่ถูกแก้ + hint typography คงเดิม)
+- `scripts/check.mjs`: เพิ่ม guard S30 3 ข้อ (markup+css, ค่า height/range/hint, tests)
+- เอกสาร: `DEVLOG.md`, `QUEUE.md`, `STATUS.md`
+
+**หลักฐาน (รันจริง 2026-12-25 บน main checkout ที่ `ef042f5`):**
+- วัดในเบราว์เซอร์ก่อนแก้: การ์ด SYSTEM SETTINGS ต้องการ 377px แต่ body มี 292px ที่ 1280×800 (ขาด 85px, ถูกตัด) และ 340px ที่ 1440×900 (ขาด 37px); การ์ดอื่นในแถวเดียวกันไม่ล้น
+- หลังแก้: `body.scrollHeight === body.clientHeight` และไม่มี scrollbar — 1280×800 body 298px / ใช้ 290px (เหลือ 8px), 1440×900 body 346px / ใช้ 290px (เหลือ 56px), 1920×1080 body 431px / ใช้ 290px (hint 3 บรรทัด) — children ทุกตัว (life-kv, set-audio 3 แถว, ปุ่มทดสอบเสียง 6 ปุ่ม, toggle 2 ปุ่ม, ปุ่ม EXPORT/IMPORT/TUTORIAL, hint 4 บรรทัด) อยู่ในกรอบทั้งหมด
+- หน้าต่างเตี้ยกว่า: 1366×768 body 280 / ใช้ 290 → เลื่อนได้ 10px; 1280×720 body 258 / ใช้ 290 → เลื่อนได้ 32px ไม่มี horizontal overflow (fallback ทำงาน)
+- `qa:layout` (1440×900 / 1920×1080 / 1280×800, 6 แท็บ): docOK=true 18/18, errors: [] — **ไม่มีบรรทัด `clipped` แล้ว** (ก่อนแก้มี `clipped: div.card-body sh=377 ch=340` ที่ 1440 life และ `sh=377 ch=292` ที่ 1280 life); รายการที่ยังเหลือเป็นของเดิมจาก baseline S29 (out-of-viewport `.why-body` ใน <details> ที่ปิดอยู่, `.thermo-tick` และ SVG text overflow ในแท็บ ENERGY) ไม่เกี่ยวกับ LIFE
+- ภาพหน้าจอตรวจด้วยตา: `life1x-1280.png`, `settings-1280-crop.png` (2x), `settings-1440-crop.png`, `life-1440.png`, `life1x-1920.png` — ปุ่มและ hint ครบทุกตัว การ์ดอื่นในแท็บ LIFE และแท็บอื่นเหมือนเดิม
+- `npm test` → **463 tests, 463 pass, 0 fail** (458 เดิม + 5 ใหม่)
+- `npm run check` → **870/870 passed** (ALL CHECKS PASSED; 867 เดิม + 3 guard S30)
+- regression `qa:s15f` → **20/20** (ปุ่มทดสอบเสียงใน SETTINGS), `qa:mixer` → **10/10** (สไลเดอร์เสียง 3 ตัว)
+- ไม่แตะ logic/state/i18n/สมดุล — `npm run sim` จึงไม่เกี่ยวข้อง (ไม่ได้แก้ส่วน sim)
+
+**ปัญหาที่พบ:** การ์ด SETTINGS หนาแน่นที่สุดใน LIFE (SETTINGS ถูกเพิ่มสไลเดอร์เสียง S27 + hint ยาว) แต่แชร์พื้นที่กับแถวล่างที่แบ่งความสูงเท่ากัน — แก้โดยบีบระยะเฉพาะการ์ดนี้ ไม่ต้องเปลี่ยน grid ของแท็บ
+
+**ต่อไป:** push ขึ้น `origin/main` รอ GitHub Pages deploy แล้วตรวจ hash ไฟล์ live (components.css, lifeOps.js, check.mjs) + ภาพหน้าจอ live
+
 ## 2026-12-25 — style(ui): ฟอนต์ไทยอ่านง่ายขึ้น + คอนทราสต์ + เอฟเฟ็กต์พื้นหลังและ micro-interaction ระดับมืออาชีพ (S29)
 
 **คิวงานรอบนี้:** เจ้าของขอ "เกมควรพัฒนาตรงไหน ฟอนต์ให้ดูง่ายขึ้น เอฟเฟ็กต์ที่ควรปรับให้ดีขึ้น เอาแบบมืออาชีพ" — ตรวจด้วยภาพหน้าจอจริงทั้ง 6 แท็บ (1440×900) + font audit ในเบราว์เซอร์: ข้อความไทยเล็ก 7.5–10.5px และ letter-spacing กว้าง (0.05–0.18em) ทำให้สระ/วรรณยุกต์แตก, สี faint hardcode (#7f9fc9/#86a5cc) จมบนพื้นเข้ม, text-shadow เรืองแสงบนตัวอักษรเล็กซ้ำเติมความเบลอ, ชั้น scanline (1px ทุก 3px, opacity .55) + perspective grid ทับทั้งจอทำตัวหนังสือไม่คม

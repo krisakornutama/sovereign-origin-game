@@ -152,7 +152,7 @@ export function createLifeOps(container, ctx) {
       </div>
     </section>
 
-    <section class="card life-card">
+    <section class="card life-card life-settings-card">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('life.settings.title')}</div>

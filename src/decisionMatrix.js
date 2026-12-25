@@ -26,6 +26,7 @@ export const DECISION_CUES = Object.freeze({
   'crisis:supply_freeze': 'freezerSiren',
   'crisis:blight_outbreak': 'blightAlert',
   'crisis:battery_thermal': 'critical',
+  'crisis:backup_corrupt': 'backupArpeggio',
   'home:leak': 'drip',
   'outpost:gate_dog': 'dogBark',
   'outpost:parcel_drop': 'parcelThud',
@@ -45,6 +46,7 @@ export const DECISION_ART_KEYS = Object.freeze({
   'crisis:supply_freeze': 'decision.art.supply_freeze',
   'crisis:blight_outbreak': 'decision.art.blight_outbreak',
   'crisis:battery_thermal': 'decision.art.battery_thermal',
+  'crisis:backup_corrupt': 'decision.art.backup_corrupt',
   'home:leak': 'decision.art.leak',
   'outpost:gate_dog': 'decision.art.gate_dog',
   'outpost:parcel_drop': 'decision.art.parcel_drop',
@@ -66,6 +68,7 @@ const SITUATION_ICONS = Object.freeze({
   supply_freeze: 'snow',
   blight_outbreak: 'farm',
   battery_thermal: 'battery',
+  backup_corrupt: 'db',
   leak: 'drop',
   gate_dog: 'home',
   parcel_drop: 'inbox',
@@ -89,6 +92,8 @@ const CHOICE_ICONS = Object.freeze({
   cool: 'snow', vent: 'activity', accept: 'warn', restart: 'rotate', rollback: 'db', manual: 'wrench',
   recalibrate: 'sliders', ration: 'scale', trade: 'layers', forage: 'search', isolate: 'lock',
   compost: 'layers', burn: 'warn', shade: 'sun',
+  // backup_corrupt (S42)
+  rebuild: 'db', wipe: 'layers',
   // visitor
   greet: 'user', turn_away: 'x',
 });

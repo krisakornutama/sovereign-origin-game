@@ -28,14 +28,14 @@ const seed = await loadSeed();
 const mkState = (seedInt = 0x515d01) => createInitialState(seed, { seedInt });
 const dayClock = (day, minOfDay = 0) => (day - 1) * 1440 + minOfDay;
 
-test('s15d: offer cadence — starts Day 10 every 3 days, tightens to every 2 days after Day 20', () => {
+test('s15d: offer cadence — starts Day 10, then every 2 days (S42)', () => {
   assert.equal(DIRECTIVE_START_DAY, 10);
   assert.equal(DIRECTIVE_FAST_DAY, 20);
   assert.equal(nextOfferDayFor(1), 10);
   assert.equal(nextOfferDayFor(9), 10);
-  assert.equal(nextOfferDayFor(10), 13);
-  assert.equal(nextOfferDayFor(13), 16);
-  assert.equal(nextOfferDayFor(16), 19);
+  assert.equal(nextOfferDayFor(10), 12);
+  assert.equal(nextOfferDayFor(12), 14);
+  assert.equal(nextOfferDayFor(16), 18);
   assert.equal(nextOfferDayFor(19), 21);
   assert.equal(nextOfferDayFor(20), 22);
   assert.equal(nextOfferDayFor(21), 23);
@@ -75,7 +75,7 @@ test('s15d: no offer before Day 10 08:00; offer appears on schedule, expires aft
   assert.equal(offer.offeredDay, 10);
   assert.equal(offer.id, `dir:10:${offer.defId}`);
   assert.equal(offer.expiresClock, state.clockMin + 1440);
-  assert.equal(state.directives.nextOfferDay, 13);
+  assert.equal(state.directives.nextOfferDay, 12);
   assert.ok(events.some((e) => e.type === 'directive' && e.kind === 'offer' && e.id === offer.id));
   // Sim-neutral while ignored: no alerts, no stats changes, only directives bookkeeping moves.
   const before = JSON.stringify({ alerts: state.alerts.length, stats: state.stats, food: state.food, op: state.operator, energy: state.energy, farm: state.farm });
@@ -84,10 +84,10 @@ test('s15d: no offer before Day 10 08:00; offer appears on schedule, expires aft
   assert.equal(state.directives.offer, null, 'offer expires after its TTL');
   assert.equal(state.directives.expired, 1);
   assert.equal(state.directives.history[0].result, 'expired');
-  assert.equal(state.directives.nextOfferDay, 13, 'next slot stays on schedule');
+  assert.equal(state.directives.nextOfferDay, 12, 'next slot stays on schedule');
   const after = JSON.stringify({ alerts: state.alerts.length, stats: state.stats, food: state.food, op: state.operator, energy: state.energy, farm: state.farm });
   assert.equal(after, before, 'expiry is silent: no alert, no stat, no food/operator/energy/farm change');
-  // Next offer lands on Day 13 08:00, then Day 16, 19, 21 (after Day 20 → every 2 days).
+  // S42: next offers land every 2 days (Day 12, 14, 16 …).
   const days = [];
   for (let d = 11; d <= 24; d++) {
     state.clockMin = dayClock(d, 8 * 60);
@@ -100,7 +100,7 @@ test('s15d: no offer before Day 10 08:00; offer appears on schedule, expires aft
       stepDirectives(state, seed, []);
     }
   }
-  assert.deepEqual(days, [13, 16, 19, 21, 23], 'offer days follow the 3-day → 2-day cadence');
+  assert.deepEqual(days, [12, 14, 16, 18, 20, 22, 24], 'offer days follow the 2-day cadence');
 });
 
 test('s15d: accept turns the offer into a timed contract with a baseline; decline records history and costs nothing', () => {
@@ -167,7 +167,7 @@ test('s15d: completing a contract pays its real reward; failing applies its real
     assert.deepEqual(h.gains, directiveEffects(def, true));
     assert.ok(evs.some((e) => e.type === 'directive' && e.kind === 'completed'));
     assert.ok(state.alerts.some((a) => a.titleKey === 'alert.directive_done'));
-    assert.ok(state.directives.nextOfferDay >= 17, 'next slot leaves a gap after resolution');
+    assert.ok(state.directives.nextOfferDay >= 14, 'next slot starts the day after resolution (Day 13 → 14)');
   }
   // ── stockpile: failure takes dry stores + adds stress ──
   {

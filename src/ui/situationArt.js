@@ -1691,6 +1691,81 @@ function sceneVisitor(ctx, state, u, c, labels) {
   frame(ctx, labels, c.amber);
 }
 
+// ── 9. crisis: backup_corrupt — corrupted backup cartridge, container down (S42) ──
+function sceneBackupCorrupt(ctx, state, u, c, labels) {
+  bg(ctx, '#050b18', '#0b1326', '#040912');
+  ground(ctx, 178, '#0c1830', '#050b16');
+  // server tower (down) on the right
+  ctx.fillStyle = '#1a1220';
+  ctx.fillRect(430, 72, 128, 104);
+  ctx.strokeStyle = 'rgba(255,77,109,0.65)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(430.5, 72.5, 127, 103);
+  for (let i = 0; i < 4; i++) {
+    ctx.strokeStyle = 'rgba(100,140,200,0.18)';
+    ctx.beginPath();
+    ctx.moveTo(442, 90 + i * 20);
+    ctx.lineTo(546, 90 + i * 20);
+    ctx.stroke();
+  }
+  txt(ctx, 'CORE', 442, 162, { size: 8.5, weight: 700, color: c.crimson });
+  const blink = u ? 0.3 + 0.7 * Math.abs(Math.sin(u / 190)) : 0.85;
+  ctx.fillStyle = 'rgba(255,77,109,' + blink + ')';
+  ctx.beginPath();
+  ctx.arc(544, 84, 3, 0, Math.PI * 2);
+  ctx.fill();
+  // backup cartridge with corrupted blocks
+  ctx.fillStyle = '#0b1e3a';
+  ctx.fillRect(152, 108, 210, 82);
+  ctx.strokeStyle = 'rgba(56,212,255,0.5)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(152.5, 108.5, 209, 81);
+  txt(ctx, 'BACKUP-01', 164, 124, { size: 8.5, weight: 700, color: c.cyan });
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 7; i++) {
+      const bad = (r * 3 + i * 5) % 4 === 0;
+      const glitch = bad && u ? Math.sin(u / 160 + r + i) * 2 : 0;
+      ctx.fillStyle = bad
+        ? 'rgba(255,77,109,' + (u ? 0.45 + 0.4 * Math.abs(Math.sin(u / 130 + i)) : 0.75) + ')'
+        : 'rgba(46,230,166,0.7)';
+      ctx.fillRect(166 + i * 24, 138 + r * 15 + glitch, 16, 9);
+    }
+  }
+  // crack through the cartridge
+  ctx.strokeStyle = c.crimson;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(240, 110);
+  ctx.lineTo(252, 132);
+  ctx.lineTo(236, 146);
+  ctx.lineTo(258, 164);
+  ctx.lineTo(244, 188);
+  ctx.stroke();
+  // warning triangle
+  glow(ctx, 258, 74, 60, '255,77,109', u ? 0.16 + 0.16 * Math.abs(Math.sin(u / 190)) : 0.24);
+  ctx.fillStyle = c.crimson;
+  ctx.beginPath();
+  ctx.moveTo(258, 50);
+  ctx.lineTo(272, 74);
+  ctx.lineTo(244, 74);
+  ctx.closePath();
+  ctx.fill();
+  txt(ctx, '!', 256, 71, { size: 12, weight: 700, color: '#12060c' });
+  // broken cable to the tower
+  ctx.strokeStyle = 'rgba(120,150,190,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(362, 150);
+  ctx.lineTo(396, 150);
+  ctx.lineTo(406, 140);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(416, 140);
+  ctx.lineTo(430, 150);
+  ctx.stroke();
+  frame(ctx, labels, c.crimson);
+}
+
 const SCENES = {
   storm_outage: sceneStormOutage,
   perimeter_breach: scenePerimeterBreach,
@@ -1700,6 +1775,7 @@ const SCENES = {
   supply_freeze: sceneSupplyFreeze,
   blight_outbreak: sceneBlightOutbreak,
   battery_thermal: sceneBatteryThermal,
+  backup_corrupt: sceneBackupCorrupt,
   leak: sceneLeak,
   gate_dog: sceneGateDog,
   parcel_drop: sceneParcelDrop,

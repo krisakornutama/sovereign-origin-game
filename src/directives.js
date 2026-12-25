@@ -32,38 +32,55 @@ export const MAX_DIRECTIVE_HISTORY = 12;
 export const DIRECTIVE_DEFS = Object.freeze([
   {
     id: 'stockpile',
-    days: 4,
+    days: 3,
     goal: { kind: 'food_delta', target: 5000 },
     reward: { xp: 120, kcalFresh: 2000 },
     penalty: { stress: 10, kcalDry: 2500 },
   },
   {
     id: 'blackout_free',
-    days: 4,
+    days: 3,
     goal: { kind: 'no_blackout', target: 0 },
     reward: { xp: 140, kcalDry: 5000 },
     penalty: { kcalDry: 3000, stress: 8 },
   },
   {
     id: 'steady_hands',
-    days: 4,
+    days: 3,
     goal: { kind: 'stress_cap', target: 40 },
     reward: { xp: 100, batterySoc: 8 },
     penalty: { stress: 10 },
   },
   {
     id: 'cyber_shield',
-    days: 4,
+    days: 3,
     goal: { kind: 'no_breach', target: 0 },
     reward: { xp: 160, kcalDry: 4000 },
     penalty: { kcalDry: 3500, stress: 8 },
   },
   {
     id: 'field_drill',
-    days: 4,
+    days: 3,
     goal: { kind: 'drill', target: 1 },
     reward: { xp: 110, feedKg: 6 },
     penalty: { kcalDry: 2000 },
+  },
+  // S42: mid-game contracts join the deck once the run is long enough to make them fair.
+  {
+    id: 'harvest_push',
+    days: 3,
+    minDay: 18,
+    goal: { kind: 'harvest', target: 3 },
+    reward: { xp: 150, kcalDry: 4000 },
+    penalty: { kcalDry: 3500, stress: 10 },
+  },
+  {
+    id: 'crisis_ready',
+    days: 3,
+    minDay: 24,
+    goal: { kind: 'crisis_handled', target: 2 },
+    reward: { xp: 180, feedKg: 8 },
+    penalty: { kcalDry: 4500, stress: 12 },
   },
 ]);
 
@@ -115,17 +132,18 @@ function hash3(seed, day, salt) {
 export function nextOfferDayFor(day) {
   const d = Math.max(1, Math.floor(Number(day) || 1));
   if (d < DIRECTIVE_START_DAY) return DIRECTIVE_START_DAY;
-  // 10 → 13 → 16 → 19 (every 3 days) then 21 → 23 → 25 … (every 2 days from Day 21).
-  if (d + 3 <= DIRECTIVE_FAST_DAY) return d + 3;
+  // S42: every 2 days from Day 10 (10 → 12 → 14 → 16 …) so mid-game pressure stays steady.
   return d + 2;
 }
 
 /** Deterministic contract for a given (worldSeed, day); never repeats the last contract twice in a row. */
 export function directiveDefFor(worldSeed, day, lastDefId = null) {
-  const n = DIRECTIVE_DEFS.length;
+  // S42: the deck grows at mid-game — contracts with minDay join once the run reaches that day.
+  const pool = DIRECTIVE_DEFS.filter((d) => !d.minDay || day >= d.minDay);
+  const n = pool.length;
   let idx = Math.floor(hash3(worldSeed, day, 5.3) * n) % n;
-  if (lastDefId && DIRECTIVE_DEFS[idx].id === lastDefId) idx = (idx + 1) % n;
-  return DIRECTIVE_DEFS[idx];
+  if (lastDefId && pool[idx].id === lastDefId) idx = (idx + 1) % n;
+  return pool[idx];
 }
 
 /** Effect list from a reward/penalty record → [{ k, v }] with positive magnitudes. */
@@ -136,7 +154,7 @@ export function directiveEffects(def, ok) {
     .map((k) => ({ k, v: rec[k] }));
 }
 
-function applyOne(state, k, signed, events) {
+export function applyEffect(state, k, signed, events) {
   if (k === 'xp') {
     if (signed > 0) addOperatorXp(state, signed, events);
     return;
@@ -183,6 +201,14 @@ export function directiveProgress(state, active) {
     const current = (st.drills || 0) - (b.drills || 0);
     return { ok: current >= g.target, current, target: g.target, frac: clamp(current / g.target, 0, 1), breached: false };
   }
+  if (g.kind === 'harvest') {
+    const current = (st.harvests || 0) - (b.harvests || 0);
+    return { ok: current >= g.target, current, target: g.target, frac: clamp(current / g.target, 0, 1), breached: false };
+  }
+  if (g.kind === 'crisis_handled') {
+    const current = (st.crisesHandled || 0) - (b.crisesHandled || 0);
+    return { ok: current >= g.target, current, target: g.target, frac: clamp(current / g.target, 0, 1), breached: false };
+  }
   return { ok: false, current: 0, target: 0, frac: 0, breached: false };
 }
 
@@ -193,6 +219,8 @@ function baselineFor(state) {
     blackouts: st.blackouts || 0,
     cyberBreaches: st.cyberBreaches || 0,
     drills: st.drills || 0,
+    harvests: st.harvests || 0,
+    crisesHandled: st.crisesHandled || 0,
     acceptedClock: state.clockMin,
   };
 }
@@ -280,10 +308,10 @@ export function finishDirective(state, seed, events, forced = null) {
   // Losses are stored signed for display: stock/battery go down (−), stress goes up (+).
   const signed = ok ? effects : effects.map((e) => ({ k: e.k, v: e.k === 'stress' ? e.v : -e.v }));
   if (ok) {
-    for (const e of effects) applyOne(state, e.k, e.v, events);
+    for (const e of effects) applyEffect(state, e.k, e.v, events);
     d.completed += 1;
   } else {
-    for (const e of effects) applyOne(state, e.k, e.k === 'stress' ? e.v : -e.v, events);
+    for (const e of effects) applyEffect(state, e.k, e.k === 'stress' ? e.v : -e.v, events);
     d.failed += 1;
   }
   const entry = {
@@ -298,8 +326,8 @@ export function finishDirective(state, seed, events, forced = null) {
   d.history.unshift(entry);
   if (d.history.length > MAX_DIRECTIVE_HISTORY) d.history.length = MAX_DIRECTIVE_HISTORY;
   d.active = null;
-  // Keep a gap after the contract ends: the next slot is counted from the resolution day.
-  d.nextOfferDay = Math.max(d.nextOfferDay, nextOfferDayFor(dayOf(clock)));
+  // S42: a new offer may arrive the day after a contract closes (contract 3 days + 1 day gap).
+  d.nextOfferDay = Math.max(d.nextOfferDay, dayOf(clock) + 1);
   pushAlert(state, events, {
     key: `DIRECTIVE_${ok ? 'DONE' : 'FAILED'}:${active.id}`,
     severity: ok ? 'info' : 'warn',

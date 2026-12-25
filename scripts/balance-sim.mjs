@@ -31,6 +31,8 @@ import {
   studySkill,
 } from '../src/simulation.js';
 import { resolveCrisis } from '../src/events.js';
+import { acceptDirective } from '../src/directives.js';
+import { visitorChoose } from '../src/visitors.js';
 import { runRestoreDrill } from '../src/ops.js';
 import { dayOf, fmtHM, hourOf } from '../src/util.js';
 
@@ -117,6 +119,7 @@ function stewardCrisisChoice(state, active) {
   if (active.id === 'storm_outage') return 'shed';
   if (active.id === 'thermal_spike') return 'cool';
   if (active.id === 'service_crash') return state.ops.restoreDrill.verified ? 'rollback' : 'restart';
+  if (active.id === 'backup_corrupt') return 'rebuild'; // S42: rollback is not an option here
   if (active.id === 'battery_thermal') return 'shade';
   if (active.id === 'perimeter_breach') return 'lights';
   if (active.id === 'sensor_drift') return 'recalibrate';
@@ -138,6 +141,10 @@ function stewardPolicy(state, seed, acc, advanced = true) {
     const pick = stewardCrisisChoice(state, state.crisis.active);
     if (pick) resolveCrisis(state, seed, pick);
   }
+
+  // 0b) S42: automated mid-game loop — accept any directive offer and greet visitors.
+  if (state.directives && state.directives.offer) acceptDirective(state, seed);
+  if (state.visitors && state.visitors.event) visitorChoose(state, seed, 'greet');
 
   // 1) Harvest ready beds and immediately replant; recover dead beds
   for (const p of state.farm.plots) {
@@ -290,6 +297,16 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
     alerts: state.stats.alertsSent,
     ruleFires: state.stats.ruleFires,
     crises: state.stats.crises || 0,
+    crisesHandled: state.stats.crisesHandled || 0,
+    crisesByType: (state.crisis && Array.isArray(state.crisis.log) ? state.crisis.log : []).reduce((m, e) => {
+      const k = `${e.event}${e.timeout ? ':timeout' : ''}`;
+      m[k] = (m[k] || 0) + 1;
+      return m;
+    }, {}),
+    directivesCompleted: (state.directives && state.directives.completed) || 0,
+    directivesFailed: (state.directives && state.directives.failed) || 0,
+    milestonesDone: (state.milestones && state.milestones.done) || 0,
+    milestonesMissed: (state.milestones && state.milestones.missed) || 0,
     crisisLog: (state.crisis && state.crisis.log ? state.crisis.log.length : 0),
     hp: Math.round(state.operator.hp),
     stress: Math.round(state.operator.stress),
@@ -315,6 +332,8 @@ function fmtRow(r) {
     String(r.alerts).padStart(5),
     String(r.ruleFires).padStart(5),
     String(r.crises).padStart(5),
+    `${r.directivesCompleted}/${r.directivesFailed}`.padEnd(5),
+    `${r.milestonesDone}/${r.milestonesMissed}`.padEnd(4),
     String(r.hp).padStart(4),
     r.error ? 'ERROR' : r.nan.length ? `NaN(${r.nan.length})` : 'ok',
   ];

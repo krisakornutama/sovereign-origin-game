@@ -7,6 +7,7 @@ import { computeRunway } from '../simulation.js';
 import { alertFeedAlerts } from '../alerts.js';
 import { forecastCardRows } from '../weather.js';
 import { getDirectiveDef, directiveProgress, directiveEffects } from '../directives.js';
+import { nextMilestone, milestoneRewardEffects } from '../milestones.js';
 import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 import { animateNumber } from './motion.js';
@@ -341,11 +342,21 @@ export function createCommand(container, ctx) {
     const prog = activeDef ? directiveProgress(state, d.active) : null;
     const last = d.history && d.history[0];
     const kind = activeDef ? 'active' : offerDef ? 'offer' : 'idle';
-    const sig = kind === 'active'
+    // S42: the card also shows the next mid-game milestone so the 90-day run has shorter goals.
+    const nextMs = nextMilestone(state);
+    const msReward = nextMs ? effectListText(milestoneRewardEffects(nextMs)) : '';
+    let msHtml;
+    if (nextMs) {
+      const tip = msReward ? `${t('directive.reward')}: ${msReward}` : '';
+      msHtml = '<div class="dir-ms" data-b="dirMilestone" title="' + esc(tip) + '"><b>' + esc(t('milestone.next', { day: nextMs.day })) + '</b> ' + esc(t(`milestone.${nextMs.id}.name`)) + ' — ' + esc(t(`milestone.${nextMs.id}.goal`)) + '</div>';
+    } else {
+      msHtml = `<div class="dir-ms is-done" data-b="dirMilestone">${esc(t('milestone.allDone'))}</div>`;
+    }
+    const sig = (kind === 'active'
       ? `active|${d.active.id}|${lang()}|${prog ? `${prog.current}|${prog.breached}|${prog.frac}` : ''}`
       : kind === 'offer'
         ? `offer|${d.offer.id}|${lang()}`
-        : `idle|${lang()}|${d.nextOfferDay}|${last ? `${last.id}:${last.result}` : ''}`;
+        : `idle|${lang()}|${d.nextOfferDay}|${last ? `${last.id}:${last.result}` : ''}`) + `|ms:${nextMs ? nextMs.id : 'none'}`;
     if (sig === lastDirSig) {
       const el = refs.dirBody.querySelector('[data-b="dirTime"]');
       if (el) {
@@ -369,7 +380,7 @@ export function createCommand(container, ctx) {
         <div class="dir-actions">
           <button type="button" class="dir-btn is-accept" data-action="directive-accept" data-b="dirAccept">${esc(t('directive.accept'))}</button>
           <button type="button" class="dir-btn" data-action="directive-decline" data-b="dirDecline">${esc(t('directive.decline'))}</button>
-        </div>`;
+        </div>${msHtml}`;
     } else if (kind === 'active') {
       const pct = Math.round(clamp01(prog ? prog.frac : 0) * 100);
       const bad = !!(prog && prog.breached);
@@ -383,7 +394,7 @@ export function createCommand(container, ctx) {
         <div class="dir-meta">
           <span class="dir-fx is-good"><em>${esc(t('directive.reward'))}</em> ${esc(dirFxText(activeDef, true))}</span>
           <span class="dir-fx is-bad"><em>${esc(t('directive.penalty'))}</em> ${esc(dirFxText(activeDef, false))}</span>
-        </div>`;
+        </div>${msHtml}`;
     } else {
       const nextDay = Math.max(10, Number(d.nextOfferDay) || 10);
       refs.dirChip.textContent = t('directive.chip.idle');
@@ -392,7 +403,7 @@ export function createCommand(container, ctx) {
         ? t('directive.lastResult', { name: directiveName(last.defId), result: t(`directive.result.${last.result}`) })
         : '';
       const tone = last && last.result === 'completed' ? ' is-good' : last && last.result === 'failed' ? ' is-bad' : '';
-      refs.dirBody.innerHTML = `<div class="dir-idle">${esc(t('directive.idle', { day: nextDay }))}</div>${lastTxt ? `<div class="dir-last${tone}">${esc(lastTxt)}</div>` : ''}`;
+      refs.dirBody.innerHTML = `<div class="dir-idle">${esc(t('directive.idle', { day: nextDay }))}</div>${lastTxt ? `<div class="dir-last${tone}">${esc(lastTxt)}</div>` : ''}${msHtml}`;
     }
     const el = refs.dirBody.querySelector('[data-b="dirTime"]');
     if (el) el.textContent = dirTimeText(state, d);

@@ -128,7 +128,7 @@ test('S22 resolver: no pending decision on a fresh, clear state', () => {
 });
 
 test('S22 resolver: every crisis event yields the real choices, keys, cue and caption', () => {
-  assert.equal(CRISIS_EVENTS.length, 8);
+  assert.equal(CRISIS_EVENTS.length, 9);
   for (const def of CRISIS_EVENTS) {
     const st = mkState();
     clearBoard(st);
@@ -381,9 +381,9 @@ test('S22 resolver: priority is crisis > home leak > visitor > outpost', () => {
   assert.equal(pendingDecision(st), null);
 });
 
-test('S22 resolver: 15 situations each have a distinct cue and painted-scene caption', () => {
-  assert.equal(DECISION_SITUATIONS.length, 15);
-  assert.equal(SITUATION_ART_KEYS.length, 15);
+test('S22 resolver: 16 situations each have a distinct cue and painted-scene caption', () => {
+  assert.equal(DECISION_SITUATIONS.length, 16);
+  assert.equal(SITUATION_ART_KEYS.length, 16);
   assert.deepEqual([...SITUATION_ART_KEYS].sort(), [...DECISION_SITUATIONS.map((s) => s.split(':')[1])].sort());
   const artKeys = new Set();
   for (const sit of DECISION_SITUATIONS) {
@@ -427,7 +427,7 @@ test('S22 i18n: popup shell keys exist in TH + EN and are not the raw key', () =
 test('S22 audio: every situation cue maps to a real synth method + play() switch case', () => {
   const src = read('src/audio.js');
   const cues = new Set(Object.values(DECISION_CUES));
-  assert.equal(cues.size, 15, '15 distinct sound cues');
+  assert.equal(cues.size, 16, '16 distinct sound cues');
   for (const name of cues) {
     const idx = src.indexOf(`case '${name}':`);
     assert.ok(idx >= 0, `play() switch handles ${name}`);

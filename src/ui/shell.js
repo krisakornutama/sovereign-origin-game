@@ -313,11 +313,16 @@ export function createShell({ actions }) {
         return;
       }
     }
+    // S42: keep toasts (directive offer / milestone) are never evicted by routine info feedback;
+    // a keep toast may still evict ordinary ones, and a full row of keep toasts evicts the oldest keep.
+    const keep = !!(opts && opts.keep);
     while (toastRoot.children.length >= MAX_TOASTS) {
       // S37: warnings/critical outrank info toasts when the stack is full, so an important
       // notice is not evicted by routine feedback.
       const kids = Array.from(toastRoot.children);
-      const victim = kids.find((c) => c.dataset.severity !== 'warn' && c.dataset.severity !== 'critical') || kids[0];
+      const pool = keep ? kids : kids.filter((c) => c.dataset.keep !== '1');
+      if (!pool.length) break;
+      const victim = pool.find((c) => c.dataset.severity !== 'warn' && c.dataset.severity !== 'critical') || pool[0];
       const fm = toastMeta.get(victim);
       if (fm) {
         clearTimeout(fm.timer);
@@ -325,12 +330,14 @@ export function createShell({ actions }) {
       }
       toastRoot.removeChild(victim);
     }
+    if (toastRoot.children.length >= MAX_TOASTS) return; // S42: 2 keep toasts already on screen
     const el = document.createElement('div');
     const tier = badge ? (['bronze', 'silver', 'gold'].includes(badge.tier) ? badge.tier : 'bronze') : '';
     const stars = badge ? Math.max(1, Math.min(3, Number(badge.stars) || 1)) : 0;
     el.className = `toast is-${severity}${badge ? ` has-medal is-medal-${tier}` : ''}`;
     el.dataset.text = text;
     el.dataset.severity = severity;
+    if (keep) el.dataset.keep = '1';
     // S25: the accent lifetime bar in styles/notify.css follows the same ms as the dismiss timer.
     el.style.setProperty('--toast-life', `${ms}ms`);
     const badgeHtml = badge

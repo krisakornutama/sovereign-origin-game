@@ -13,6 +13,7 @@ import { dayOf, levelForXp, mix32, round } from './util.js';
 import { DEFAULT_DIFFICULTY, dailyBurnFor, difficultyMods, normalizeDifficulty, startingFoodKcal } from './difficulty.js';
 import { defaultTutorial, hydrateTutorial, startTutorial } from './tutorial.js';
 import { defaultDirectivesState, hydrateDirectives } from './directives.js';
+import { defaultMilestonesState, hydrateMilestones } from './milestones.js';
 import { defaultHomeState, hydrateHome } from './homeEvents.js';
 import { defaultVisitorState, hydrateVisitors } from './visitors.js';
 import { defaultOutpostState, hydrateOutpost } from './outpostEvents.js';
@@ -292,6 +293,7 @@ export function createInitialState(seed, opts = {}) {
       daysCompleted: 0,
       readyPlots: 0,
       crises: 0,
+      crisesHandled: 0,
       aiJobs: 0,
       victories: 0,
       cyberBlocked: 0,
@@ -308,6 +310,8 @@ export function createInitialState(seed, opts = {}) {
     tutorial: defaultTutorial(),
     // S15d: base directives (opt-in contracts) — empty & idle until the player accepts one.
     directives: defaultDirectivesState(),
+    // S42: mid-game milestones (Day 20 / 40 / 60) — nothing evaluated at boot.
+    milestones: defaultMilestonesState(),
     // S16b: home events (knock at the door / water leak) — idle, 2 spare parts, no log.
     home: defaultHomeState(),
     // S16c: visitors with intent (traits, hidden intent, clue clips, trust / heat) — idle at boot.
@@ -376,6 +380,7 @@ export function hydrateState(raw, seed) {
   if (raw.ai.results.pestScan === undefined) raw.ai.results.pestScan = null;
   if (raw.ai.results.gateDigest === undefined) raw.ai.results.gateDigest = null;
   if (!raw.stats) raw.stats = {};
+  if (!Number.isFinite(raw.stats.crisesHandled)) raw.stats.crisesHandled = 0;
   if (!Array.isArray(raw.activityLog)) raw.activityLog = [];
   if (!Number.isFinite(raw.operator.studyCooldownUntil)) raw.operator.studyCooldownUntil = 0;
   if (!Number.isFinite(raw.energy.curtailedW)) raw.energy.curtailedW = 0;
@@ -435,6 +440,11 @@ export function hydrateState(raw, seed) {
   raw.incident = hydrateIncident(raw.incident);
   // S15d: base directives (legacy saves get the idle schedule starting Day 10).
   raw.directives = hydrateDirectives(raw.directives);
+  // S42: mid-game milestones — legacy saves skip milestones whose day already passed quietly.
+  raw.milestones = hydrateMilestones(raw.milestones, {
+    legacy: !(raw.milestones && typeof raw.milestones === 'object'),
+    clockMin: raw.clockMin,
+  });
   // S16b: home events (legacy saves get idle home state with 2 spare parts).
   raw.home = hydrateHome(raw.home);
   // S16c: visitors (legacy saves get an idle visitor state with empty trust maps).

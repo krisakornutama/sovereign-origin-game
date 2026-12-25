@@ -13,6 +13,7 @@ import { stepCyberAi } from './cyberAi.js';
 import { stepCyberSignal } from './cyberSignal.js';
 import { stepIncidentZero } from './incidentZero.js';
 import { stepDirectives } from './directives.js';
+import { stepMilestones } from './milestones.js';
 import { stepHomeEvents } from './homeEvents.js';
 import { stepVisitors } from './visitors.js';
 import { stepOutpostEvents } from './outpostEvents.js';
@@ -747,6 +748,7 @@ export function stepMinute(state, seed) {
   stepIncidentZero(state, seed, events);
   stepCyberThreat(state, seed, events);
   stepDirectives(state, seed, events); // S15d: opt-in contracts — no-op unless the player accepted one
+  stepMilestones(state, seed, events); // S42: mid-game milestones (Day 20 / 40 / 60)
   stepHomeEvents(state, seed, events); // S16b: knock at the door + water leak (pure, deterministic; tam-stop while a crisis is active)
   stepVisitors(state, seed, events); // S16c: visitors with intent + clues + trust (pure; timeout is a no-op, so headless sims stay neutral)
   stepOutpostEvents(state, seed, events); // S20: outpost side events (pure; timeout is neutral, so headless sims stay unchanged)

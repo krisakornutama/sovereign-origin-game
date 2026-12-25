@@ -504,6 +504,10 @@ const DICT = {
   'directive.cyber_shield.goal': ['ห้ามมีไซเบอร์ทะลุเลยตลอด {days} วัน', 'Zero cyber breaches for {days} days'],
   'directive.field_drill.name': ['ซ้อมกู้คืนระบบ', 'FIELD DRILL'],
   'directive.field_drill.goal': ['ซ้อมกู้คืนระบบ (Restore Drill) {target} ครั้งภายใน {days} วัน', 'Run {target} restore drill(s) within {days} days'],
+  'directive.harvest_push.name': ['เก็บเกี่ยวให้ครบ', 'HARVEST PUSH'],
+  'directive.harvest_push.goal': ['เก็บเกี่ยวผลผลิต {target} ครั้งภายใน {days} วัน', 'Harvest {target} crops within {days} days'],
+  'directive.crisis_ready.name': ['พร้อมรับวิกฤต', 'CRISIS READY'],
+  'directive.crisis_ready.goal': ['รับมือวิกฤตด้วยการตัดสินใจ {target} ครั้งภายใน {days} วัน', 'Resolve {target} crises with a real choice within {days} days'],
   'directive.prog.food_delta': ['{cur} / {target} kcal', '{cur} / {target} kcal'],
   'directive.prog.stress_cap': ['เครียด {cur} / ไม่เกิน {target}', 'Stress {cur} / ≤ {target}'],
   'directive.prog.count': ['{cur} / {target}', '{cur} / {target}'],
@@ -517,6 +521,29 @@ const DICT = {
   'toast.directive_none': ['ไม่มีข้อเสนอสัญญาให้ตอบรับตอนนี้', 'No directive offer to respond to right now'],
   'toast.directive_done': ['ทำสัญญาสำเร็จ: {directive} — {gains}', 'Directive complete: {directive} — {gains}'],
   'toast.directive_failed': ['สัญญาล้มเหลว: {directive} — {losses}', 'Directive failed: {directive} — {losses}'],
+  'toast.directive_offer_named': ['ข้อเสนอสัญญา: {name} — รางวัล {reward} · โทษ {penalty} · เปิด COMMAND เพื่อรับหรือปฏิเสธ', 'Directive offer: {name} — reward {reward} · penalty {penalty} · open COMMAND to accept or decline'],
+  'toast.milestone_done': ['ถึงหมุดหมาย {name} — รับ {gains}', 'Milestone {name} reached — earned {gains}'],
+  'toast.milestone_missed': ['เลยหมุดหมาย {name} ไปแล้ว — ยังไม่ครบเงื่อนไข (ไม่ได้รางวัล)', 'Milestone {name} passed — conditions not met (no reward)'],
+  'milestone.next': ['DAY {day} · เป้าหมายถัดไป', 'DAY {day} · NEXT GOAL'],
+  'milestone.allDone': ['ผ่านหมุดหมายกลางเกมครบแล้ว — เหลือเป้าหมาย DAY 90', 'All mid-game milestones cleared — DAY 90 is the last goal'],
+  'milestone.day20_routine.name': ['คืนปกติ', 'ROUTINE ESTABLISHED'],
+  'milestone.day20_routine.goal': ['เก็บเกี่ยว 5 ครั้ง หมักปุ๋ย 1 ชุด เครียด ≤ 60', '5 harvests, 1 compost batch, stress ≤ 60'],
+  'milestone.day40_steady.name': ['ฐานมั่นคง', 'STEADY BASE'],
+  'milestone.day40_steady.goal': ['รับมือวิกฤต 4 ครั้ง HP ≥ 60 อาหารพอกิน 10 วัน', '4 crises handled, HP ≥ 60, 10-day food runway'],
+  'milestone.day60_stronghold.name': ['ป้อมปราการ', 'STRONGHOLD'],
+  'milestone.day60_stronghold.goal': ['สัญญาสำเร็จ 2 ฉบับ drill 10 ครั้ง ต้อนรับ 3 ครั้ง backup OK', '2 directives done, 10 drills, 3 greeted, backup OK'],
+  'milestone.cond.harvests': ['เก็บเกี่ยว', 'harvests'],
+  'milestone.cond.compost': ['หมักปุ๋ย', 'compost'],
+  'milestone.cond.stress': ['ความเครียด', 'stress'],
+  'milestone.cond.crises': ['วิกฤตที่รับมือ', 'crises handled'],
+  'milestone.cond.hp': ['พลังชีวิต (HP)', 'HP'],
+  'milestone.cond.runway': ['อาหารพอกิน (วัน)', 'runway (days)'],
+  'milestone.cond.directives': ['สัญญาสำเร็จ', 'directives done'],
+  'milestone.cond.drills': ['drill', 'drills'],
+  'milestone.cond.greeted': ['ต้อนรับผู้มาเยือน', 'greeted visitors'],
+  'milestone.cond.backup': ['backup ล่าสุด', 'latest backup'],
+  'alert.milestone_done': ['ถึงหมุดหมาย Day {day}: {milestone} — รับ {gains}', 'Milestone Day {day}: {milestone} — earned {gains}'],
+  'alert.milestone_missed': ['เลยหมุดหมาย Day {day}: {milestone} — ยังไม่ครบ: {missed}', 'Milestone Day {day}: {milestone} — still missing: {missed}'],
   'toast.crisis_effects': ['ผลลัพธ์: {effects}', 'Effects: {effects}'],
   // S15d: numeric effect labels (crisis choices + directive rewards/penalties)
   'fx.parts': ['อะไหล่ {v} ชิ้น', 'spare parts {v}'],
@@ -724,6 +751,8 @@ const DICT = {
   'fx.container_ok': ['{name} กลับมาปกติทันที', '{name} restored immediately'],
   'fx.container_restore': ['{name} ฟื้นใน {min} นาที', '{name} recovers in {min}m'],
   'fx.container_restore_slow': ['{name} ฟื้นใน {min} นาที (ช้าเพราะร่างกายไม่พร้อม)', '{name} recovers in {min}m (slowed by impairment)'],
+  'fx.backup_revoked': ['backup ที่ยืนยันแล้วถูกเพิกถอน — ต้องรัน Restore Drill ใหม่', 'verified backup revoked — run a new Restore Drill'],
+  'fx.history_lost': ['ข้อมูลย้อนหลังหาย 2,000 kcal', '2,000 kcal of history lost'],
   'fx.charge_throttle': ['จำกัดการชาร์จ {min} นาที', 'Charge throttled {min}m'],
   'fx.relay_on': ['เปิด {key} {min} นาที', '{key} on for {min}m'],
   'fx.sensor_fixed': ['สอบเทียบเซนเซอร์ใหม่ทันที', 'Sensors recalibrated immediately'],
@@ -756,6 +785,12 @@ const DICT = {
   'crisis.service_crash.choice.restart': ['รีสตาร์ตคอนเทนเนอร์ (~45 นาที)', 'Restart the container (~45 min)'],
   'crisis.service_crash.choice.rollback': ['ย้อนกลับจาก backup (ต้องมี Verified)', 'Restore from backup (needs Verified)'],
   'crisis.service_crash.choice.manual': ['ซ่อมมือ (~90 นาที ไม่ต้องมี Verified)', 'Manual repair (~90 min, no Verified needed)'],
+  'crisis.backup_corrupt.name': ['ไฟล์สำรองเสียหาย', 'BACKUP CORRUPTED'],
+  'crisis.backup_corrupt.desc': ['ไฟล์ backup ล่าสุดของ {container} เขียนเสียหาย — ย้อนกลับจาก backup ไม่ได้ ต้องเลือกว่าจะซ่อมหรือล้างแล้วเริ่มใหม่', 'The latest backup for {container} is corrupted — rollback is impossible; choose how to repair or reseed'],
+  'crisis.backup_corrupt.choice.rebuild': ['สร้าง backup ใหม่ + ซ่อมมือ (~60 นาที)', 'Rebuild backup + manual repair (~60 min)'],
+  'crisis.backup_corrupt.choice.wipe': ['ล้างคอนเทนเนอร์แล้วกู้จาก seed (เร็ว แต่เสียข้อมูล)', 'Wipe container and reseed (fast, loses data)'],
+  'crisis.backup_corrupt.choice.ignore': ['ปล่อยไว้ก่อน (คอนเทนเนอร์ล่มนานขึ้น)', 'Leave it for now (container stays down longer)'],
+  'decision.art.backup_corrupt': ['เมทริกซ์การตัดสินใจ · ไฟล์สำรองเสียหาย', 'DECISION MATRIX · BACKUP CORRUPTED'],
   'crisis.battery_thermal.name': ['แบตเตอรี่ร้อนเกิน', 'BATTERY THERMAL ALERT'],
   'crisis.battery_thermal.desc': ['อุณหภูมิแบตเกิน 42°C — ลดกระแสไฟหรือลดการชาร์จกลางแดด', 'Battery temperature above 42°C — cut current or throttle midday charging'],
   'crisis.battery_thermal.choice.shed': ['ตัดโหลดเพื่อลดกระแสไฟ', 'Shed load to cut current'],
@@ -1852,6 +1887,14 @@ export function alertText(alert, state) {
     const dir = directiveName(p.directive);
     return t(key, { ...p, directive: dir, gains: effectListText(p.gains) || '—', losses: effectListText(p.losses) || '—' });
   }
+  // S42: mid-game milestones — resolve the milestone name and the missing condition names.
+  if (typeof key === 'string' && key.startsWith('alert.milestone_')) {
+    const name = hasKey(`milestone.${p.milestone}.name`) ? t(`milestone.${p.milestone}.name`) : String(p.milestone || '');
+    const missed = Array.isArray(p.missed)
+      ? p.missed.map((k) => (hasKey(`milestone.cond.${k}`) ? t(`milestone.cond.${k}`) : String(k))).join(', ')
+      : '—';
+    return t(key, { ...p, milestone: name, gains: effectListText(p.gains) || '—', missed });
+  }
   if (p.job && hasKey(`ai.queue.${p.job}`)) {
     return t(key, { ...p, job: t(`ai.queue.${p.job}`) });
   }
@@ -1904,6 +1947,7 @@ const EFFECT_KEYS = new Set(['xp', 'hp', 'stress', 'stamina', 'focus', 'kcalDry'
 const EFFECT_CODES = new Set([
   'relays_off', 'override_on', 'cool_boost', 'container_ok', 'container_restore', 'charge_throttle',
   'relay_on', 'sensor_fixed', 'diet', 'plot_isolated', 'compost_used', 'plot_burned',
+  'backup_revoked', 'history_lost',
 ]);
 
 /**

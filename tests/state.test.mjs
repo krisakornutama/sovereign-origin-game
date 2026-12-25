@@ -184,7 +184,7 @@ test('hydrateState: repairs optional fields and invalid settings', () => {
   assert.ok(fixed);
   assert.deepEqual(fixed.alerts, []);
   assert.deepEqual(fixed.alertState, {});
-  assert.deepEqual(fixed.stats, {});
+  assert.deepEqual(fixed.stats, { crisesHandled: 0 }); // S42: hydrateState fills the new stat
   assert.deepEqual(fixed.ai.queue, []);
   assert.equal(fixed.settings.speed, 1);
   assert.equal(fixed.settings.lang, 'th');

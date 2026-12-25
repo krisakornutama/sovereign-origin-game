@@ -35,7 +35,7 @@ export const CRISIS_EVENTS = [
     severity: 'warn',
     durationMin: 60,
     defaultChoice: 'ignore',
-    trigger: { kind: 'night', hourFrom: 0, hourTo: 5, chancePerHour: 0.05 },
+    trigger: { kind: 'night', hourFrom: 0, hourTo: 5, minDay: 12, chancePerHour: 0.09 },
     choices: [
       { id: 'lights', label: { th: 'เปิดไฟ floodlight ทั้งคืน', en: 'Floodlights on all night (+80W)' } },
       { id: 'cameras', label: { th: 'ส่องกล้อง + AI ตรวจ', en: 'Sweep cameras + AI vision (+45W)' } },
@@ -49,7 +49,7 @@ export const CRISIS_EVENTS = [
     severity: 'critical',
     durationMin: 90,
     defaultChoice: 'accept',
-    trigger: { kind: 'day', hourFrom: 11, hourTo: 16, tempAboveC: 36, chancePerHour: 0.2 },
+    trigger: { kind: 'day', hourFrom: 11, hourTo: 16, tempAboveC: 34, minDay: 3, chancePerHour: 0.24 },
     choices: [
       { id: 'cool', label: { th: 'เพิ่มรอบทำความเย็น (120W นาน 3 ชม.)', en: 'Overdrive cooling (120W for 3h)' } },
       { id: 'vent', label: { th: 'ระบายอากาศด้วยมือ', en: 'Ventilate manually' } },
@@ -63,7 +63,7 @@ export const CRISIS_EVENTS = [
     severity: 'warn',
     durationMin: 60,
     defaultChoice: 'ignore',
-    trigger: { kind: 'random', chancePerHour: 0.04 },
+    trigger: { kind: 'random', minDay: 2, chancePerHour: 0.05 },
     choices: [
       { id: 'recalibrate', label: { th: 'สอบเทียบใหม่ (ใช้เวลา 45 นาที)', en: 'Recalibrate (takes 45 min)' } },
       { id: 'ignore', label: { th: 'อ่านค่าดิบต่อ', en: 'Keep raw readings' } },
@@ -76,7 +76,7 @@ export const CRISIS_EVENTS = [
     severity: 'critical',
     durationMin: 75,
     defaultChoice: 'manual',
-    trigger: { kind: 'random', chancePerHour: 0.03 },
+    trigger: { kind: 'random', chancePerHour: 0.025 },
     choices: [
       { id: 'restart', label: { th: 'รีสตาร์ตคอนเทนเนอร์', en: 'Restart the container' } },
       { id: 'rollback', label: { th: 'ย้อนกลับจาก backup (ต้องมี Verified)', en: 'Restore from backup (needs Verified)' } },
@@ -90,7 +90,7 @@ export const CRISIS_EVENTS = [
     severity: 'warn',
     durationMin: 90,
     defaultChoice: 'ration',
-    trigger: { kind: 'random', chancePerHour: 0.03 },
+    trigger: { kind: 'random', minDay: 6, chancePerHour: 0.06 },
     choices: [
       { id: 'ration', label: { th: 'ลดปันส่วนอาหาร 7 วัน', en: 'Ration food for 7 days' } },
       { id: 'trade', label: { th: 'แลกอาหารแห้งกับอาหารไก่', en: 'Trade dry stores for feed' } },
@@ -104,7 +104,7 @@ export const CRISIS_EVENTS = [
     severity: 'warn',
     durationMin: 75,
     defaultChoice: 'isolate',
-    trigger: { kind: 'farm', humidityHigh: true, chancePerHour: 0.035 },
+    trigger: { kind: 'farm', humidityHigh: true, minDay: 5, chancePerHour: 0.08 },
     choices: [
       { id: 'isolate', label: { th: 'กักแปลงที่ติดเชื้อ', en: 'Isolate the infected bed' } },
       { id: 'compost', label: { th: 'ใช้ปุ๋ยหมักเร่งฟื้นฟู', en: 'Apply compost to boost health' } },
@@ -118,16 +118,32 @@ export const CRISIS_EVENTS = [
     severity: 'critical',
     durationMin: 90,
     defaultChoice: 'ignore',
-    trigger: { kind: 'state', batteryTempAboveC: 42, chancePerHour: 0.25 },
+    trigger: { kind: 'state', batteryTempAboveC: 40, minDay: 4, chancePerHour: 0.28 },
     choices: [
       { id: 'shed', label: { th: 'ตัดโหลดเพื่อลดกระแสไฟ', en: 'Shed load to cut current' } },
       { id: 'shade', label: { th: 'ลดการชาร์จกลางแดด', en: 'Throttle midday charging' } },
       { id: 'ignore', label: { th: 'เฝ้าดูต่อ', en: 'Keep monitoring' } },
     ],
   },
+  // S42: a backup that cannot be trusted — rollback is not offered; every path revokes the
+  // verified restore drill, so the next service crash can no longer be rolled back either.
+  {
+    id: 'backup_corrupt',
+    name: { th: 'ไฟล์สำรองเสียหาย', en: 'Backup Corrupted' },
+    season: ['any'],
+    severity: 'critical',
+    durationMin: 75,
+    defaultChoice: 'rebuild',
+    trigger: { kind: 'random', minDay: 14, chancePerHour: 0.05 },
+    choices: [
+      { id: 'rebuild', label: { th: 'สร้าง backup ใหม่ + ซ่อมมือ (~60 นาที)', en: 'Rebuild backup + manual repair (~60 min)' } },
+      { id: 'wipe', label: { th: 'ล้างคอนเทนเนอร์แล้วกู้จาก seed (เร็ว แต่เสียข้อมูล)', en: 'Wipe container and reseed (fast, loses data)' } },
+      { id: 'ignore', label: { th: 'ปล่อยไว้ก่อน (คอนเทนเนอร์ล่มนานขึ้น)', en: 'Leave it for now (container stays down longer)' } },
+    ],
+  },
 ];
 
-/** All eight crisis events are wired end-to-end as of Phase 2 completion. */
+/** All crisis events wired end-to-end (S42 adds backup_corrupt as the 9th). */
 export const IMPLEMENTED_EVENTS = new Set([
   'storm_outage',
   'perimeter_breach',
@@ -137,6 +153,7 @@ export const IMPLEMENTED_EVENTS = new Set([
   'supply_freeze',
   'blight_outbreak',
   'battery_thermal',
+  'backup_corrupt',
 ]);
 
 /** Fresh crisis state (also used by hydrateState for old saves). */
@@ -168,33 +185,34 @@ export function isOperationallyImpaired(state) {
   return o.stress > 70 || o.sleepDebtH > 4;
 }
 
-function triggerConditionMet(state, ev, clock) {
+export function triggerConditionMet(state, ev, clock) {
   const hour = hourOf(clock);
+  const day = dayOf(clock);
+  const minDay = ev.trigger && ev.trigger.minDay;
+  if (minDay && day < minDay) return false;
+  const season = seasonForDay(day).id;
   switch (ev.id) {
     case 'storm_outage':
       return state.weather.current === 'STORM';
     case 'thermal_spike':
-      return hour >= 11 && hour <= 16 && state.weather.tempC >= 36;
+      return hour >= 11 && hour <= 16 && state.weather.tempC >= 34;
     case 'service_crash':
       return true;
     case 'battery_thermal':
-      return state.energy.battery.tempC >= 42;
-    case 'perimeter_breach': {
-      const season = seasonForDay(dayOf(clock)).id;
+      return state.energy.battery.tempC >= 40;
+    case 'perimeter_breach':
       return hour >= 0 && hour < 5 && ['dry_heat', 'heat_wave', 'late_monsoon'].includes(season);
-    }
-    case 'sensor_drift': {
-      const season = seasonForDay(dayOf(clock)).id;
+    case 'sensor_drift':
       return ['monsoon', 'early_dry'].includes(season);
-    }
-    case 'supply_freeze': {
-      const season = seasonForDay(dayOf(clock)).id;
-      return ['storm_season', 'late_monsoon'].includes(season);
-    }
+    case 'supply_freeze':
+      return ['storm_season', 'late_monsoon', 'monsoon'].includes(season);
     case 'blight_outbreak': {
-      const season = seasonForDay(dayOf(clock)).id;
-      if (!['monsoon', 'late_monsoon'].includes(season)) return false;
+      if (!['monsoon', 'late_monsoon', 'storm_season'].includes(season)) return false;
       return state.farm.plots.some((p) => !p.dead && p.status === 'growing');
+    }
+    case 'backup_corrupt': {
+      const b = state.ops && state.ops.lastBackup;
+      return !!(b && b.status === 'OK');
     }
     default:
       return false;
@@ -231,7 +249,7 @@ export function startCrisis(state, seed, id, events, queued) {
   if (!ev || !IMPLEMENTED_EVENTS.has(id)) return null;
   const clock = state.clockMin;
   const meta = queued?.meta || {};
-  if (id === 'service_crash' && !meta.container) meta.container = pickCrashContainer(state, clock);
+  if ((id === 'service_crash' || id === 'backup_corrupt') && !meta.container) meta.container = pickCrashContainer(state, clock);
   if (id === 'blight_outbreak' && !meta.plotId) meta.plotId = pickBlightPlot(state, clock);
   if (id === 'sensor_drift') C.effects.sensorDriftUntil = Math.max(C.effects.sensorDriftUntil || 0, clock + 180);
   const durationMin = queued?.durationMin || ev.durationMin || 60;
@@ -244,7 +262,7 @@ export function startCrisis(state, seed, id, events, queued) {
     meta,
   };
   C.cooldowns[id] = clock + CRISIS_COOLDOWN_MIN;
-  if (id === 'service_crash' && meta.container) {
+  if ((id === 'service_crash' || id === 'backup_corrupt') && meta.container) {
     const c = state.ops.containers[meta.container];
     if (c && c.status !== 'DOWN') {
       meta.prevStatus = c.status;
@@ -271,7 +289,7 @@ function enqueueCrisis(state, seed, id, events) {
   if (C.active) {
     if (C.queue.length >= MAX_CRISIS_QUEUE) return false;
     const entry = { id, meta: {} };
-    if (id === 'service_crash') entry.meta.container = pickCrashContainer(state, state.clockMin);
+    if (id === 'service_crash' || id === 'backup_corrupt') entry.meta.container = pickCrashContainer(state, state.clockMin);
     if (id === 'blight_outbreak') entry.meta.plotId = pickBlightPlot(state, state.clockMin);
     C.queue.push(entry);
     return true;
@@ -308,6 +326,7 @@ function scheduleContainerRestore(state, name, durationMin) {
 /** Whether a choice can be picked right now (used by the UI and resolveCrisis). */
 export function choiceAvailability(state, active, choiceId) {
   if (!active) return { ok: false, reason: 'none' };
+  if (active.id === 'backup_corrupt' && choiceId === 'rollback') return { ok: false, reason: 'no_rollback' };
   if (active.id === 'service_crash' && choiceId === 'rollback') {
     const verified = !!(state.ops.restoreDrill && state.ops.restoreDrill.verified);
     if (!verified) return { ok: false, reason: 'not_verified' };
@@ -399,7 +418,8 @@ function applyChoice(state, seed, ev, active, choice, events, notes = []) {
       const c = state.ops.containers[name];
       if (c) c.status = 'OK';
       C.effects.containerRestore = C.effects.containerRestore.filter((e) => e.name !== name);
-      addOperatorXp(state, 10, events);
+      // S42: rollback is fast but no longer free — it costs stress and gives no XP.
+      state.operator.stress = clamp(state.operator.stress + 4, 0, 100);
       notes.push({ code: 'container_ok', name });
       return;
     }
@@ -414,6 +434,33 @@ function applyChoice(state, seed, ev, active, choice, events, notes = []) {
       state.operator.stress = clamp(state.operator.stress + 6, 0, 100);
       state.operator.focus = clamp(state.operator.focus - 2, 5, 100);
     }
+    return;
+  }
+
+  // S42: backup corruption cannot be rolled back. Every path revokes the verified restore drill.
+  if (ev.id === 'backup_corrupt') {
+    const name = active.meta.container;
+    const revoke = () => {
+      if (state.ops && state.ops.restoreDrill) state.ops.restoreDrill.verified = false;
+      notes.push({ code: 'backup_revoked' });
+    };
+    if (choice === 'wipe') {
+      const c = state.ops.containers[name];
+      if (c) c.status = 'OK';
+      C.effects.containerRestore = C.effects.containerRestore.filter((e) => e.name !== name);
+      state.food.kcalDry = Math.max(0, state.food.kcalDry - 2000);
+      state.operator.stress = clamp(state.operator.stress + 8, 0, 100);
+      revoke();
+      notes.push({ code: 'container_ok', name });
+      notes.push({ code: 'history_lost' });
+      return;
+    }
+    const mins = Math.round((choice === 'ignore' ? 180 : 60) * mul);
+    scheduleContainerRestore(state, name, mins);
+    state.operator.stress = clamp(state.operator.stress + (choice === 'ignore' ? 10 : 4), 0, 100);
+    state.operator.stamina = clamp(state.operator.stamina - 6, 0, 100);
+    revoke();
+    notes.push({ code: 'container_restore', name, min: mins, slow: mul > 1 });
     return;
   }
 
@@ -519,6 +566,8 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     C.active = null;
     return { ok: false, reason: 'unknown', choice: null, events };
   }
+  // S42: backup_corrupt has no rollback path — reject the attempt instead of falling back.
+  if (active.id === 'backup_corrupt' && choiceId === 'rollback') return { ok: false, reason: 'no_rollback', choice: null, events };
   const valid = (ev.choices || []).map((c) => c.id);
   let choice = valid.includes(choiceId) ? choiceId : active.defaultChoice;
   const avail = choiceAvailability(state, active, choice);
@@ -555,6 +604,7 @@ export function resolveCrisis(state, seed, choiceId, opts = {}) {
     cooldownMin: 0,
   });
   state.stats.crises = (state.stats.crises || 0) + 1;
+  if (!opts.timeout) state.stats.crisesHandled = (state.stats.crisesHandled || 0) + 1; // S42 (milestone/contracts)
   return { ok: true, choice, events };
 }
 

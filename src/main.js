@@ -32,7 +32,7 @@ import { createDecisionPopup } from './ui/decisionPopup.js';
 import { createIntruderAlert } from './ui/intruderAlert.js';
 import { pendingDecision } from './decisionMatrix.js';
 import { resolveCrisis } from './events.js';
-import { acceptDirective, declineDirective } from './directives.js';
+import { acceptDirective, declineDirective, getDirectiveDef, directiveEffects } from './directives.js';
 import { homeChoose } from './homeEvents.js';
 import { outpostChoose } from './outpostEvents.js';
 import { visitorChoose, markVisitorClipViewed, activeVisitor } from './visitors.js';
@@ -887,6 +887,18 @@ function processEvents(events) {
         }
         break;
       }
+      // S42: mid-game milestones — done pays a real reward, missed costs nothing but the reward.
+      case 'milestone': {
+        const name = t(`milestone.${ev.id}.name`);
+        if (ev.kind === 'done') {
+          audio.play('fanfare');
+          if (shell) shell.toast(t('toast.milestone_done', { name, gains: effectListText(ev.gains) || '—' }), 'info', 6500, { keep: true });
+        } else {
+          audio.play('warn');
+          if (shell) shell.toast(t('toast.milestone_missed', { name }), 'warn', 5600, { keep: true });
+        }
+        break;
+      }
       case 'relay':
         audio.play('relay');
         break;
@@ -894,7 +906,16 @@ function processEvents(events) {
       case 'directive': {
         if (ev.kind === 'offer') {
           audio.play('info');
-          if (shell) shell.toast(t('toast.directive_offer'), 'info', 5200);
+          if (shell) {
+            const def = getDirectiveDef(ev.defId);
+            if (def) {
+              // S42: name the contract and show the real reward / penalty numbers right in the toast.
+              const fx = (ok) => effectListText(directiveEffects(def, ok).map((e) => ({ k: e.k, v: !ok && e.k !== 'stress' ? -e.v : e.v })));
+              shell.toast(t('toast.directive_offer_named', { name: directiveName(ev.defId), reward: fx(true), penalty: fx(false) }), 'info', 6500, { keep: true });
+            } else {
+              shell.toast(t('toast.directive_offer'), 'info', 5200);
+            }
+          }
         } else if (ev.kind === 'completed') {
           audio.play('fanfare');
           if (shell) shell.toast(t('toast.directive_done', { directive: directiveName(ev.defId), gains: effectListText(ev.gains) || '—' }), 'info', 5200);

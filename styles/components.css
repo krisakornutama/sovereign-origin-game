@@ -896,18 +896,33 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 .st-DOWN, .st-FAILED { color: var(--crimson-2); }
 
 /* ── Toasts ─────────────────────────────────────────────────────── */
+/* S37: bottom-left, above the bottom bar — keeps the right-column cards readable; max 2 toasts. */
 #toast-root {
   position: fixed;
-  top: calc(var(--top-h) + 10px);
-  right: 14px;
+  top: auto;
+  bottom: calc(var(--bottom-h) + 12px);
+  left: calc(var(--rail-w) + 14px);
+  right: auto;
   z-index: 220;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 6px;
-  width: min(430px, 86vw);
+  width: min(430px, calc(100vw - var(--rail-w) - 28px));
   pointer-events: none;
 }
+.toast-count {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--cyan-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.toast-count[hidden] { display: none; }
 .toast {
   pointer-events: auto;
   display: flex;
@@ -1640,3 +1655,34 @@ body.has-decision-modal { overflow: hidden; }
   .vision-toast, .vision-toast-dot, .card.is-vision-focus { animation: none; }
 }
 
+
+
+/* S38–S39: INCIDENT ZERO guide banner (COMMAND), backup hint, farm water legend, cyber "enable all". */
+.tab[data-tab='command'] { position: relative; }
+.incident-guide {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  z-index: 24;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 99, 125, 0.55);
+  border-radius: 8px;
+  background: rgba(30, 8, 16, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.incident-guide.hidden { display: none; }
+.incident-guide .card-head { padding: 0; border: 0; background: none; flex: 1 1 300px; min-width: 0; }
+.incident-guide .card-body { padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.incident-guide-waves { font-size: 10.5px; color: var(--text-dim); }
+.incident-guide-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.incident-guide-actions .btn { flex: 0 0 auto; }
+.farm-water-legend { padding: 7px 12px 9px; font-size: 11px; line-height: 1.5; color: var(--text-dim); border-top: 1px solid var(--line); }
+.farm-water-legend:empty { display: none; }
+.posture-actions { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
+.posture-actions .btn { flex: 0 0 auto; }
+.rule-editor-actions { flex-wrap: wrap; }

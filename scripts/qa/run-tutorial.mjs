@@ -144,6 +144,10 @@ try {
   );
   await b.click('[data-action="title-setup-start"]');
   await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
+  // S37: the prologue pauses the run and blocks saves until dismissed; skip it like a player.
+  await b.waitFor(`(() => { const p = document.getElementById('prologue'); return !!p && !p.classList.contains('hidden'); })()`, 5000, 'prologue auto-show');
+  await b.click('[data-b="prologueSkip"]');
+  await b.waitFor(`document.getElementById('prologue')?.classList.contains('hidden') === true`, 5000, 'prologue skipped');
   await b.waitFor(`!document.getElementById('tutorial')?.classList.contains('hidden')`, 5000, 'tutorial auto-start');
   await b.waitFor(`(() => { const s = ${saveExpr}; return !!(s && s.tutorial && s.tutorial.mode === 'basic' && s.tutorial.active === true && s.tutorial.step === 0); })()`, 5000, 'basic tutorial in save');
   const sB = await getSave();

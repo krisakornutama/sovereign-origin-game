@@ -4,6 +4,21 @@
 
 
 
+## 2026-12-25 — fix(p1): กัน save ทับหน้า title, toast stack 2 ใบ, INCIDENT ZERO guide + backup reason + rule editor/farm/audio polish (S37–S39)
+
+**คิวงานรอบนี้:** เจ้าของสั่งทำคิว S37 → S39 ต่อจาก `origin/main` `63970c7` — S37 กัน save ก่อนเริ่ม run จริง + toast stack, S38 INCIDENT ZERO guided prompt/เปิดแนวป้องกันง่าย + backup FAILED บอกเหตุผล/ปุ่ม restore อธิบายได้ + ข้อความไทย, S39 RULE EDITOR ปิดด้วยปุ่ม/Esc + toast เปิดเสียงครั้งเดียวต่อโปรไฟล์ + FARM legend ปุ่มรดน้ำ disabled/feedback ซื้ออาหารไก่ + copy AI VISION/STUDY; ไม่แตะสมดุล/โอกาสอากาศ/`SAVE_VERSION`/เนื้อหา Day 10–90/Steam
+
+**ทำอะไร:**
+- **S37 save guard (`src/main.js`, `src/store.js`):** `runStarted` ระดับโมดูล (ตั้ง true ที่ `confirmNewGame`/`titleSetupStart`/`titleContinue` และ boot เมื่อไม่ใช่ fresh title) + `saveNow()` return ก่อนเขียนเมื่อ `titleVisible() && titleGateFresh() && !runStarted` หรือ `prologue.isOpen()`; `enterRunIntro()` เปิด prologue ทุกครั้งที่ `originPrologueDue()` (ไม่ผูกกับ `freshRun`) → reload ระหว่าง prologue ไม่ข้าม intro; เซฟเก่าโหลดต่อได้ตามเดิม (ไม่มี flag ใหม่ใน save)
+- **S37 toast (`src/ui/shell.js`, `styles/components.css`):** จำกัด 2 ใบ (`MAX_TOASTS`), toast ซ้ำข้อความ/severity เดียวกันรวมเป็นป้าย `×N` + รีเซ็ตเวลา, เมื่อเต็มให้ warning/critical อยู่ก่อน info; ย้าย `#toast-root` ไปมุมซ้ายล่างเหนือ bottom bar (`bottom: calc(var(--bottom-h) + 12px); left: calc(var(--rail-w) + 14px); right:auto; width: min(430px, ...)`)
+- **S38 INCIDENT ZERO (`src/ui/command.js`, `src/ui/cyber.js`, `src/main.js`):** แบนเนอร์ guide ใน COMMAND (`data-b="incidentGuide"`) บอกจำนวนแนวป้องกัน 0/5 + preview wave + ปุ่ม "เปิดแนวป้องกันทั้งหมด" (`cyber-enable-all` → `cyberEnableAll()` เรียก `setDefense` ทีละชั้นที่ขาด + toast) และปุ่มไป WAR-ROOM/CYBER; การ์ด posture ใน CYBER DEFENSE มีปุ่มเปิดทั้งหมด (`enableAllBtn`) แสดง "เปิดครบแล้ว ✓" เมื่อครบ
+- **S38 backup (`src/ops.js`, `src/ui/lifeOps.js`):** `lastBackup.reason` (`blackout`/`db`), LIFE & OPS แสดงเหตุผลที่ล้มเหลว + สำรองถัดไป Day .. 03:00 (`backupHint`) และ `drillHint` อธิบายว่าต้องมี backup สถานะ OK; กด restore drill ตอนไม่มี backup → toast บอกเหตุผล + วันสำรองถัดไป; เซฟเก่าที่ไม่มี `reason` ใช้ fallback unknown
+- **S39 (`src/ui/energy.js`, `src/main.js`, `src/ui/farm.js`, `src/simulation.js`, `src/i18n.js`):** ปุ่มปิด RULE EDITOR (`close-rule-editor`) + Esc ปิดได้แม้โฟกัสในช่อง input; flag `sovereign-origin-os.audio-hint.v1` (`loadFlag`/`saveFlag`) ให้ toast เปิดเสียงเด้งครั้งเดียวต่อโปรไฟล์; FARM legend อธิบายเงื่อนไขรดน้ำ (ความชื้น < 80% + น้ำ ≥ 6 L) + toast `feed_bought` เมื่อซื้ออาหารไก่; แก้ copy `vision.toast.off`/`vision.msg.aiOff` ให้ตรงกับเงื่อนไข AI_NODE/CAMERAS และ `life.act.studyCooldown` เป็น "STUDY 45m · รออีก {m} นาที"
+- **tests/QA:** เพิ่ม `tests/s37.test.mjs` (6 tests) + `scripts/qa/run-s37.mjs` (`qa:s37`); อัปเดต `run-tutorial.mjs`/`run-incident-zero.mjs` ให้ข้าม prologue เหมือนผู้เล่นจริงก่อนทดสอบ gameplay (S37 guard หยุด save ระหว่าง prologue ตามที่ตั้งใจ; เดิมBaseline `qa:incident` fail 1 ข้อเพราะไม่ได้ข้าม prologue)
+
+**หลักฐาน:** `npm test` **475/475** · `npm run check` **870/870 ALL CHECKS PASSED** · `npm run sim` PASS เลขเดิม (idle 5.1 · steward 89.8/56.1d · farmer 75.6 · careless 2.5) · `qa:s37` **27/27** (รันซ้ำ 2 รอบผ่าน) · `qa:title` 23/23 · `qa:tutorial` 33/33 · `qa:incident` 19/19 · `qa:cyber` 130/130 · `qa:origin` 22/22 · `qa:s15f` 20/20 · `qa:s18b` 21/21 · `qa:layout` ผ่าน (errors []) · `SAVE_VERSION` คง 1 · agent ฟังเสียงจริงไม่ได้ (ตรวจจาก flag/ข้อความ toast เท่านั้น)
+
+
 ## 2026-12-25 — docs(scan): ตรวจเว็บ deploy จริง + สแกน repo และ roadmap งานพัฒนาต่อ (หลัง S36)
 
 **คิวงานรอบนี้:** เจ้าของถาม "https://krisakornutama.github.io/sovereign-origin-game/ คุณสามารถพัฒนาโปรเจ็กนี้ต่อได้ยังไงบ้าง สแกนมาสิ" — ตรวจอย่างเดียว ไม่แก้โค้ดเกม

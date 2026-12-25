@@ -57,3 +57,26 @@ export function clearSave(storage = defaultStorage()) {
     /* ignore */
   }
 }
+
+// S39: small per-profile flags (survive New Game, never part of the run save).
+export const AUDIO_HINT_KEY = 'sovereign-origin-os.audio-hint.v1';
+
+export function loadFlag(key, storage = defaultStorage()) {
+  if (!storage || !key) return false;
+  try {
+    const raw = storage.getItem(key);
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveFlag(key, value = true, storage = defaultStorage()) {
+  if (!storage || !key) return false;
+  try {
+    storage.setItem(key, value ? '1' : '0');
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1077,6 +1077,8 @@ export function buyFeed(state, seed) {
   if (state.food.kcalDry < cost) return [{ type: 'toast', code: 'no_food_to_trade' }];
   state.food.kcalDry -= cost;
   L.feedKg = Math.min(L.feedMaxKg, L.feedKg + 10);
+  // S39: visible feedback for a successful purchase (the coop number alone was easy to miss).
+  events.push({ type: 'toast', code: 'feed_bought', params: { kg: 10 }, tone: 'info' });
   pushAlert(state, events, {
     key: `FEED_BOUGHT:${state.clockMin}`,
     severity: 'info',

@@ -11,6 +11,8 @@ import { chartStats, drawSocLoadChart } from './charts.js';
 import { icon, weatherIcon, esc, fmtKcalShort } from './dom.js';
 import { animateNumber } from './motion.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
+import { CYBER_DEFENSES } from '../cyber.js';
+import { incidentWavePreview } from '../incidentZero.js';
 
 const RELAY_KEYS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
 
@@ -19,6 +21,22 @@ export function createCommand(container, ctx) {
 
   container.innerHTML = `
     <div class="cmd-left">
+      <section class="card incident-guide hidden" data-b="incidentGuide" role="status" aria-live="polite">
+        <div class="card-head">
+          <div class="card-head-main">
+            <div class="card-title">${t('incident.guide.title')}</div>
+            <div class="card-sub" data-b="incidentGuideText">–</div>
+          </div>
+          <div class="card-tools"><span class="chip is-crimson is-pulse" data-b="incidentGuideClock">–</span></div>
+        </div>
+        <div class="card-body incident-guide-body">
+          <div class="incident-guide-waves mono" data-b="incidentGuideWaves">–</div>
+          <div class="incident-guide-actions">
+            <button class="btn btn-primary btn-sm" data-action="cyber-enable-all" data-b="incidentGuideFix">${t('incident.guide.fixAll')}</button>
+            <button class="btn btn-ghost btn-sm" data-action="incident-guide" data-b="incidentGuideGo">${t('incident.guide.go')}</button>
+          </div>
+        </div>
+      </section>
       <div class="cmd-kpis">
         <div class="kpi has-arc" data-b="kpiRunway">
           <div class="kpi-label"><span>${t('cmd.kpi.runway')}</span>${icon('target')}</div>
@@ -181,6 +199,11 @@ export function createCommand(container, ctx) {
     dirCard: $('[data-b="dirCard"]'),
     dirChip: $('[data-b="dirChip"]'),
     dirBody: $('[data-b="dirBody"]'),
+    incidentGuide: $('[data-b="incidentGuide"]'),
+    incidentGuideText: $('[data-b="incidentGuideText"]'),
+    incidentGuideClock: $('[data-b="incidentGuideClock"]'),
+    incidentGuideWaves: $('[data-b="incidentGuideWaves"]'),
+    incidentGuideFix: $('[data-b="incidentGuideFix"]'),
   };
   const ovRefs = {};
   for (const key of RELAY_KEYS) {
@@ -199,6 +222,7 @@ export function createCommand(container, ctx) {
   let lastKnowIdx = -1;
   let lastKnowLang = '';
   let lastDirSig = '';
+  let lastIncidentSig = '';
   const knowledge = (seed && seed.knowledge) || [];
 
   function setKpiClass(el, cls) {
@@ -390,6 +414,30 @@ export function createCommand(container, ctx) {
     const inv = E.inverter;
     const F = state.freezer;
     const ops = state.ops;
+
+    // ── S38: INCIDENT ZERO guided prompt (visible while the opening attack is active) ──
+    const inc = state.incident || { status: 'idle' };
+    const guideOn = inc.status === 'active';
+    const def = (state.cyber && state.cyber.defenses) || {};
+    const defOn = CYBER_DEFENSES.filter((id) => !!def[id]).length;
+    const incLeft = guideOn ? Math.max(0, Math.ceil((inc.deadlineClock || 0) - state.clockMin)) : 0;
+    const waveList = guideOn
+      ? incidentWavePreview(def)
+          .map((w) => `${t(`cyber.preset.${w.attackId}`)} ${w.stopped ? '✓' : '✗'}`)
+          .join(' · ')
+      : '';
+    const guideSig = `${guideOn}|${defOn}|${incLeft}|${waveList}|${lang()}`;
+    if (guideSig !== lastIncidentSig) {
+      lastIncidentSig = guideSig;
+      if (refs.incidentGuide) refs.incidentGuide.classList.toggle('hidden', !guideOn);
+      if (guideOn && refs.incidentGuide) {
+        refs.incidentGuideText.textContent = t('incident.guide.body', { on: defOn, total: CYBER_DEFENSES.length });
+        refs.incidentGuideClock.textContent = t('incident.guide.left', { m: incLeft });
+        refs.incidentGuideWaves.textContent = waveList;
+        refs.incidentGuideFix.disabled = defOn >= CYBER_DEFENSES.length;
+        refs.incidentGuideFix.classList.toggle('is-disabled', defOn >= CYBER_DEFENSES.length);
+      }
+    }
 
     // ── KPI: runway ──
     const runway = computeRunway(state);

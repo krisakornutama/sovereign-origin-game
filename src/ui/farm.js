@@ -35,6 +35,7 @@ export function createFarm(container, ctx) {
             <span style="text-align:right">${t('farm.col.action')}</span>
           </div>
           <div data-b="plotList"></div>
+          <div class="farm-water-legend" data-b="waterLegend"></div>
         </div>
       </section>
 
@@ -178,6 +179,7 @@ export function createFarm(container, ctx) {
     plotsSub: $('[data-b="plotsSub"]'),
     plotsChip: $('[data-b="plotsChip"]'),
     plotList: $('[data-b="plotList"]'),
+    waterLegend: $('[data-b="waterLegend"]'),
     rgArc: $('[data-b="rgArc"]'),
     rgValue: $('[data-b="rgValue"]'),
     rsDry: $('[data-b="rsDry"]'),
@@ -313,6 +315,17 @@ export function createFarm(container, ctx) {
 
     // ── plots ──
     renderPlots(state);
+    // S39: in-line explanation for disabled WATER buttons (wet beds / low tank).
+    const growing = state.farm.plots.filter((p) => p.status === 'growing' && !p.dead);
+    const tankOk = state.farm.water.tankL >= 6;
+    let legendText = t('farm.water.legend');
+    if (growing.length) {
+      const ready = growing.filter((p) => p.moisture < 80 && tankOk).length;
+      if (!tankOk) legendText = t('farm.water.legendNoWater', { l: Math.round(state.farm.water.tankL) });
+      else if (ready === 0) legendText = t('farm.water.legendWet', { min: Math.round(Math.min(...growing.map((p) => p.moisture))) });
+      else legendText = `${t('farm.water.legend')} · ${t('farm.water.legendReady', { n: ready })}`;
+    }
+    if (refs.waterLegend && refs.waterLegend.textContent !== legendText) refs.waterLegend.textContent = legendText;
 
     // ── runway ──
     const runway = computeRunway(state);

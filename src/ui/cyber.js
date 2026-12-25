@@ -298,6 +298,9 @@ export function createCyber(container, ctx) {
             </div>
           </div>
           <div class="posture-list">${defRows}</div>
+          <div class="posture-actions">
+            <button type="button" class="btn btn-cyan btn-xs" data-action="cyber-enable-all" data-b="enableAllBtn">${esc(t('cyber.defense.enableAll'))}</button>
+          </div>
           <div class="impact-line mono" data-b="impactLine">–</div>
         </div>
       </section>
@@ -459,6 +462,7 @@ export function createCyber(container, ctx) {
     activeChip: $('[data-b="activeChip"]'),
     breachChip: $('[data-b="breachChip"]'),
     impactLine: $('[data-b="impactLine"]'),
+    enableAllBtn: $('[data-b="enableAllBtn"]'),
     incidentStrip: $('[data-b="incidentStrip"]'),
     incidentText: $('[data-b="incidentText"]'),
     incidentClock: $('[data-b="incidentClock"]'),
@@ -721,6 +725,12 @@ export function createCyber(container, ctx) {
         r.toggle.setAttribute('aria-checked', on ? 'true' : 'false');
         r.state.textContent = t(on ? 'cyber.state.on' : 'cyber.state.off');
         r.state.className = `defense-state mono ${on ? 'is-on' : 'is-off'}`;
+      }
+      if (refs.enableAllBtn) {
+        const allOn = posture.active >= posture.total;
+        refs.enableAllBtn.disabled = allOn;
+        refs.enableAllBtn.classList.toggle('is-disabled', allOn);
+        refs.enableAllBtn.textContent = t(allOn ? 'cyber.defense.allOn' : 'cyber.defense.enableAll');
       }
     });
 

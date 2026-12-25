@@ -83,7 +83,9 @@ export function stepOps(state, seed, events) {
   // 03:00 auto-backup
   if (minute === C.backupHour * 60) {
     const ok = !blackout && ops.containers.DB.status === 'OK';
-    ops.lastBackup = { day, clock, status: ok ? 'OK' : 'FAILED' };
+    // S38: keep why the backup failed so the LIFE card can explain it instead of a bare FAILED.
+    const reason = ok ? null : blackout ? 'blackout' : 'db';
+    ops.lastBackup = { day, clock, status: ok ? 'OK' : 'FAILED', reason };
     if (ok) {
       pushAlert(state, events, {
         key: `BACKUP_OK:${day}`,
@@ -132,6 +134,11 @@ export function runRestoreDrill(state, seed) {
     return events;
   }
   if (ops.lastBackup.status !== 'OK') {
+    // S38: explain the block on screen too (before this only an alert fired, easy to miss).
+    const C = seed && seed.constants ? seed.constants : {};
+    const backupHour = C.backupHour != null ? C.backupHour : 3;
+    const nextDay = state.clockMin % 1440 < backupHour * 60 ? day : day + 1;
+    events.push({ type: 'toast', code: 'drill_no_backup', params: { day: nextDay }, tone: 'warn' });
     pushAlert(state, events, {
       key: `DRILL_FAIL:${day}`,
       severity: 'warn',

@@ -215,6 +215,7 @@ export function createEnergy(container, ctx) {
             <div class="rule-editor-actions">
               <button class="btn btn-ghost btn-sm" data-action="preview-rule">${t('rule.editor.preview')}</button>
               <button class="btn btn-primary btn-sm" data-action="create-rule">${t('rule.editor.create')}</button>
+              <button class="btn btn-ghost btn-sm" data-action="close-rule-editor" data-b="ruleEditorClose">${t('rule.editor.close')}</button>
             </div>
             <div class="rule-preview" data-b="rulePreview"></div>
           </div>

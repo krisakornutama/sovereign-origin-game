@@ -89,6 +89,7 @@ export function createLifeOps(container, ctx) {
           <div>
             <div class="life-kv"><span>${t('life.ops.watchdog')}</span><b data-b="opsWatchdog">–</b></div>
             <div class="life-kv"><span>${t('life.ops.backup')}</span><b data-b="opsBackup">–</b></div>
+            <div class="life-hint" data-b="backupHint"></div>
           </div>
         </div>
         <div class="life-kv"><span>${t('life.ops.drill')}</span><b data-b="opsDrill">–</b></div>
@@ -256,6 +257,7 @@ export function createLifeOps(container, ctx) {
     opsDrill: $('[data-b="opsDrill"]'),
     drillBtn: $('[data-b="drillBtn"]'),
     drillHint: $('[data-b="drillHint"]'),
+    backupHint: $('[data-b="backupHint"]'),
     whyBackup: $('[data-b="whyBackup"]'),
     skillsSub: $('[data-b="skillsSub"]'),
     opXp: $('[data-b="opXp"]'),
@@ -488,8 +490,30 @@ export function createLifeOps(container, ctx) {
     refs.opsDrill.className = drill.verified ? 'c-emerald' : 'c-amber';
     const today = dayOf(state.clockMin);
     const drilledToday = drill.lastDrillDay === today;
+    // S38: explain a failed backup and show when the next 03:00 attempt is due; the drill hint
+    // says exactly why it is blocked instead of a generic "needs a successful backup".
+    const bkHour = seed && seed.constants && seed.constants.backupHour != null ? seed.constants.backupHour : 3;
+    const nextBkDay = state.clockMin % 1440 < bkHour * 60 ? today : today + 1;
+    const backupOk = !!(bk && bk.status === 'OK');
+    if (refs.backupHint) {
+      if (bk && bk.status === 'FAILED') {
+        refs.backupHint.textContent = t('life.ops.backupFail', {
+          why: t(`life.ops.backupReason.${bk.reason || 'unknown'}`),
+          day: bk.day,
+          day2: nextBkDay,
+        });
+        refs.backupHint.className = 'life-hint c-crimson';
+      } else {
+        refs.backupHint.textContent = t('life.ops.backupNext', { day: nextBkDay });
+        refs.backupHint.className = 'life-hint';
+      }
+    }
     refs.drillBtn.classList.toggle('is-disabled', drilledToday);
-    refs.drillHint.textContent = drilledToday ? t('life.ops.drillDone', { day: today }) : t('life.ops.drillHint');
+    refs.drillHint.textContent = drilledToday
+      ? t('life.ops.drillDone', { day: today })
+      : !backupOk
+        ? t('life.ops.drillNeedsBackup', { day: nextBkDay })
+        : t('life.ops.drillHint');
     renderWhy(refs.whyBackup, 'backup', state, seed);
 
     // ── skills ──

@@ -2,7 +2,7 @@
 // autosave, and the bridge from simulation events → UI toasts/audio/modals.
 
 import { loadSeed } from './seed.js';
-import { loadRaw, saveState, clearSave } from './store.js';
+import { loadRaw, saveState, clearSave, loadFlag, saveFlag, AUDIO_HINT_KEY } from './store.js';
 import { createInitialState, hydrateState, summarizeRun } from './state.js';
 import { setLang, t, hasKey, alertText, cyberEffectText, effectListText, directiveName } from './i18n.js';
 import {
@@ -142,6 +142,7 @@ let gustAutoOn = false;
 // S16b audio state: water-leak drip timer (ms, real time).
 let nextDripAt = 0;
 let audioHintShown = false;
+let runStarted = false; // S37: true once a real run started (title gate / prologue must not be skipped by a save)
 let audioBlockedHintShown = false;
 let audioBlockedSince = 0;
 const SOUND_TESTS = {
@@ -350,6 +351,10 @@ function closeDecisionIfOpen() {
 // ── persistence ────────────────────────────────────────────────────────────────
 function saveNow() {
   if (!state) return;
+  // S37: a fresh run staged behind the title gate is not a real run yet, and an open prologue is
+  // not finished — saving there let beforeunload/autosave overwrite the save and skip the intro.
+  if (titleVisible() && titleGateFresh() && !runStarted) return;
+  if (prologue.isOpen()) return;
   saveState(state);
 }
 
@@ -383,8 +388,10 @@ function openPrologueNow() {
 /** Fresh-run entry: auto-show the prologue once per save (never over the title or a modal). */
 function enterRunIntro(freshRun) {
   const blocked = titleVisible() || modalKind || (shell && shell.isModalOpen());
-  if (freshRun && originPrologueDue() && !prologue.isOpen() && !blocked) {
-    pendingPrologueIncident = true;
+  // S37: show the prologue whenever this save has not seen it yet (also after a reload that
+  // happened while the prologue was open), so an early save can never skip the intro.
+  if (originPrologueDue() && !prologue.isOpen() && !blocked) {
+    pendingPrologueIncident = !!freshRun;
     if (openPrologueNow()) return;
     pendingPrologueIncident = false;
   }
@@ -1151,6 +1158,7 @@ function confirmNewGame() {
   if (shell) shell.closeModal();
   buildUI();
   renderTitle();
+  runStarted = true;
   saveNow();
   audio.play('click');
   // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
@@ -1224,6 +1232,7 @@ function titleSetupStart() {
   incidentToastShown = false;
   buildUI();
   renderTitle();
+  runStarted = true;
   saveNow();
   audio.play('boot');
   // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
@@ -1234,6 +1243,7 @@ function titleSetupStart() {
 /** Title ▸ CONTINUE (or Esc): resume the staged run. */
 function titleContinue() {
   if (!booted || !state) return;
+  runStarted = true;
   hideTitle();
   audio.play('click');
   enterRunIntro(bootFreshRun);
@@ -1591,6 +1601,13 @@ const actions = {
     audio.play('click');
     dirty = true;
   },
+  closeRuleEditor() {
+    if (!state || !state.settings.ruleEditorOpen) return;
+    state.settings.ruleEditorOpen = false;
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
   togglePresets() {
     state.settings.presetsOpen = !state.settings.presetsOpen;
     audio.play('click');
@@ -1941,6 +1958,34 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  // S38: one-click "enable all defenses" for new players (also used by the COMMAND incident guide).
+  cyberEnableAll() {
+    if (!state || !state.cyber || !state.cyber.defenses) return;
+    let changed = 0;
+    for (const id of CYBER_DEFENSES) {
+      if (!state.cyber.defenses[id]) {
+        setDefense(state.cyber, id, true);
+        changed += 1;
+      }
+    }
+    audio.play(changed ? 'relay' : 'click');
+    if (shell) shell.toast(t(changed ? 'toast.cyber_enable_all' : 'toast.cyber_all_on', { n: changed }), 'info', 4600);
+    dirty = true;
+    saveNow();
+  },
+  incidentGuide() {
+    if (!state) return;
+    if (state.settings.warView !== 'cyber') state.settings.warView = 'cyber';
+    if (activeTab === 'warroom') {
+      const mod = modules.warroom;
+      if (mod && mod.update) mod.update(state);
+    } else {
+      setTab('warroom');
+    }
+    audio.play('click');
+    dirty = true;
+    saveNow();
+  },
   // S15e: Cyber AI monitor — MANUAL / AUTO mode + player override.
   cyberAiMode(mode) {
     if (!state || !state.cyber) return;
@@ -2254,6 +2299,9 @@ function dispatchClick(action, el) {
     case 'toggle-rule-editor':
       actions.toggleRuleEditor();
       break;
+    case 'close-rule-editor':
+      actions.closeRuleEditor();
+      break;
     case 'toggle-presets':
       actions.togglePresets();
       break;
@@ -2432,6 +2480,12 @@ function dispatchClick(action, el) {
     case 'cyber-toggle':
       actions.cyberToggleDefense(el.dataset.id);
       break;
+    case 'cyber-enable-all':
+      actions.cyberEnableAll();
+      break;
+    case 'incident-guide':
+      actions.incidentGuide();
+      break;
     case 'cyber-ai-mode':
       actions.cyberAiMode(el.dataset.mode);
       break;
@@ -2549,6 +2603,22 @@ document.addEventListener('keydown', (e) => {
   // Leave browser/OS shortcuts (Ctrl+R, Cmd+1, Alt+Tab…) alone and ignore key auto-repeat.
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
+
+  // S39: Esc closes the RULE EDITOR (also while a field inside the editor has focus).
+  if (
+    e.key === 'Escape' &&
+    booted &&
+    state &&
+    state.settings &&
+    state.settings.ruleEditorOpen &&
+    !titleVisible() &&
+    !prologue.isOpen() &&
+    !(shell && shell.isModalOpen())
+  ) {
+    e.preventDefault();
+    actions.closeRuleEditor();
+    return;
+  }
 
   // Scope M: the Origin Will prologue owns the keyboard while open.
   // Esc = skip all; Space / Enter = complete the current line then advance (or finish).
@@ -2740,6 +2810,7 @@ function loop(now) {
       if (!audioHintShown && audio.unlocked && !audio.muted && !titleVisible()) {
         if (audio.ctx && audio.ctx.state === 'running') {
           audioHintShown = true;
+          saveFlag(AUDIO_HINT_KEY, true);
           audioBlockedSince = 0;
           if (shell) shell.toast(t('toast.audio_on'), 'info', 5600);
         } else if (!audioBlockedHintShown) {
@@ -2879,6 +2950,7 @@ async function boot() {
     // Global achievement store (survives New Game) + optional wrapper bridge. Retro-grant
     // anything an older save already qualifies for without spamming boot toasts.
     achievementStore = loadAchievements();
+    audioHintShown = loadFlag(AUDIO_HINT_KEY);
     lastPlatformStatSig = '';
     platformReady({ saveVersion: state.meta.saveVersion, lang: state.settings.lang, runSeed: state.meta.worldSeed });
     checkAchievements({ silent: true });
@@ -2913,6 +2985,7 @@ async function boot() {
     const wantTitle =
       TITLE_PARAM === '1' ||
       (TITLE_PARAM !== '0' && freshRun && INCIDENT_ZERO_ON && state.status === 'playing' && !modalKind);
+    runStarted = !(wantTitle && freshRun);
     if (wantTitle) {
       showTitle({ freshRun });
       syncTitle(state);

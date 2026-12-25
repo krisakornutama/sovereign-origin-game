@@ -157,6 +157,7 @@ export function createShell({ actions }) {
 
   const body = document.body;
   const toastTimers = new Set();
+  const toastMeta = new Map(); // S37: per-toast dismiss timer + repeat counter
   const refs = {
     day: topbar.querySelector('[data-b="day"]'),
     hm: topbar.querySelector('[data-b="hm"]'),
@@ -278,27 +279,66 @@ export function createShell({ actions }) {
     }
   }
 
+  const MAX_TOASTS = 2; // S37: at most 2 visible so the right column stays readable
+  function scheduleDismiss(el, ms) {
+    const timer = setTimeout(() => {
+      toastTimers.delete(timer);
+      toastMeta.delete(el);
+      el.classList.add('is-out');
+      setTimeout(() => el.remove(), 260);
+    }, ms);
+    toastTimers.add(timer);
+    return timer;
+  }
+
   function toast(text, severity = 'info', ms = 4200, opts = {}) {
     if (!toastRoot) return;
-    while (toastRoot.children.length >= 4) toastRoot.removeChild(toastRoot.firstChild);
-    const el = document.createElement('div');
     const badge = opts && opts.badge ? opts.badge : null;
+    // S37: a repeated identical toast (no medal) bumps a ×N counter in the newest live toast
+    // instead of pushing another copy that hides the cards behind it.
+    const live = Array.from(toastRoot.children).filter((c) => !c.classList.contains('is-out'));
+    const last = live[live.length - 1];
+    if (!badge && last && last.dataset.text === text && last.dataset.severity === severity) {
+      const meta = toastMeta.get(last);
+      if (meta) {
+        meta.count += 1;
+        clearTimeout(meta.timer);
+        last.style.setProperty('--toast-life', `${ms}ms`);
+        const countEl = last.querySelector('.toast-count');
+        if (countEl) {
+          countEl.textContent = `×${meta.count}`;
+          countEl.hidden = false;
+        }
+        meta.timer = scheduleDismiss(last, ms);
+        return;
+      }
+    }
+    while (toastRoot.children.length >= MAX_TOASTS) {
+      // S37: warnings/critical outrank info toasts when the stack is full, so an important
+      // notice is not evicted by routine feedback.
+      const kids = Array.from(toastRoot.children);
+      const victim = kids.find((c) => c.dataset.severity !== 'warn' && c.dataset.severity !== 'critical') || kids[0];
+      const fm = toastMeta.get(victim);
+      if (fm) {
+        clearTimeout(fm.timer);
+        toastMeta.delete(victim);
+      }
+      toastRoot.removeChild(victim);
+    }
+    const el = document.createElement('div');
     const tier = badge ? (['bronze', 'silver', 'gold'].includes(badge.tier) ? badge.tier : 'bronze') : '';
     const stars = badge ? Math.max(1, Math.min(3, Number(badge.stars) || 1)) : 0;
     el.className = `toast is-${severity}${badge ? ` has-medal is-medal-${tier}` : ''}`;
+    el.dataset.text = text;
+    el.dataset.severity = severity;
     // S25: the accent lifetime bar in styles/notify.css follows the same ms as the dismiss timer.
     el.style.setProperty('--toast-life', `${ms}ms`);
     const badgeHtml = badge
       ? `<span class="toast-medal is-${tier}" title="${esc(badge.label || '')}">${'★'.repeat(stars)}</span>`
       : '';
-    el.innerHTML = `${sevIcon(severity)}<span class="toast-text">${esc(text)}</span>${badgeHtml}`;
+    el.innerHTML = `${sevIcon(severity)}<span class="toast-text">${esc(text)}</span><span class="toast-count" hidden></span>${badgeHtml}`;
     toastRoot.appendChild(el);
-    const timer = setTimeout(() => {
-      toastTimers.delete(timer);
-      el.classList.add('is-out');
-      setTimeout(() => el.remove(), 260);
-    }, ms);
-    toastTimers.add(timer);
+    toastMeta.set(el, { count: 1, timer: scheduleDismiss(el, ms) });
   }
 
   function openModal({ kicker = '', title = '', desc = '', tone = '', stats = [], actions: modalActions = [], extraHtml = '' }) {

@@ -37,6 +37,10 @@ try {
       await b.waitFor(`!document.querySelector('[data-b="titleSetup"]')?.classList.contains('hidden')`, 5000, 'setup panel');
       await b.click('[data-action="title-setup-start"]');
       await b.waitFor(`document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title dismissed');
+      // S37: the prologue pauses the run and blocks saves until it is dismissed; skip it like a player.
+      await b.waitFor(`(() => { const p = document.getElementById('prologue'); return !!p && !p.classList.contains('hidden'); })()`, 5000, 'prologue auto-show');
+      await b.click('[data-b="prologueSkip"]');
+      await b.waitFor(`document.getElementById('prologue')?.classList.contains('hidden') === true`, 5000, 'prologue skipped');
       await sleep(150);
     }
     // Pausing the clock persists the fresh run right away (autosave would otherwise wait ~10 s).

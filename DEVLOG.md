@@ -2,6 +2,21 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-26 — experiment(cam-iso): CAM-01 isometric homestead prototype (Canvas 2D ล้วน, ไม่ต่อเข้าเกม)
+
+**คิวงานรอบนี้ (ต่อจาก S46 `6cd9635`):** เจ้าของขอ "ลองวาดสิ่งที่คุณวาดได้" หลังประเมินทางเลือก CAM-01 แบบ isometric — คิว: (1) สร้าง `experiments/cam-iso-preview.html` + `.js` เป็นฉากเดี่ยวCanvas 2D zero-dep ไม่มี raster ตามองค์ประกอบภาพอ้างอิง (2) สคริปต์ `scripts/qa/preview-iso.mjs` ถ่ายภาพจริงผ่าน CDP ตรวจ error (3) iterate ภาพหลังดู screenshot (4) `DEVLOG.md` + `QUEUE.md` + commit/push · ไม่แตะ: `src/` เกม, `package.json`, save/สมดุล/state, `SAVE_VERSION` (คง 1)
+
+**ทำอะไร:**
+- `experiments/cam-iso-preview.html` + `experiments/cam-iso-preview.js` (ใหม่, ไม่ผูกเข้าแอป): ฉาก homestead มุม isometric 1440×900 วาด procedural ล้วน — บ้านไม้หลังคาจั่ว+โซลาร์ 3×2 บนหลังคา+ระเบียง+บันได+โอ่ง, แท่นโซลาร์ 4 แผง+กล่อง combiner+สายไฟ, หอถังน้ำ+ปั๊ม+บ่อพัก, เพิงเครื่องมือหลังคาสังกะสี, ลานตากแห้งทรงกลม, เรือนเพาะชำโปร่งแสง, แปลงผัก 5 แปลง, คอกไก่+เล้าไก่+แม่ไก่, บ่อบัว+คูน้ำรอบบ้าน+ลำธาร+สะพานไม้, รั้วไม้รอบ+ประตูเปิด, ถนนดินลู่วิ่งรอบนอก, ปาล์ม/ป่าด้านหลัง, เสาไฟ+สายไฟ, แผงขายของหลังคามุงจาก, ใบไม้มุมหน้า+แสงอุ่น+vignette
+- `scripts/qa/preview-iso.mjs` (ใหม่): CDP เปิด `file://` ถ่าย `.qa/cam-iso-preview.png` ตรวจ checksum/console error
+- ปรับหลังดูภาพรอบแรก: เติมแนวป่าด้านบนให้แน่น, เอา wire ที่ลากข้ามฉากออก (เหลือสายจากเสา→หลังคาบ้าน), ย้ายต้นไม้ที่บังแผงโซลาร์/ลานตากแห้ง
+
+**หลักฐาน:** `node scripts/qa/preview-iso.mjs` → `cam-iso-preview drawn 1440x900 nz=13361 sum=622708990 -> .qa/cam-iso-preview.png`, `no console errors` (รอบก่อนหน้า sum 177680215 → หลังเติมป่า/แก้สายไฟ sum 622708990; ตรวจภาพด้วยตา 2 รอบ) · `node --check experiments/cam-iso-preview.js` ผ่าน · ไม่มีการแก้ `src/`/`package.json` จึงไม่ได้รัน `npm test`/`qa:*` ในรอบนี้
+
+**ข้อจำกัด:** สไตล์ภาพวาด vector/flat isometric มีมิติ ไม่ถึง photoreal/3D render แบบภาพอ้างอิง; ยังไม่มี state วัน/ค่ำ/ฝน/วิกฤต/แอนิเมชัน — ถ้าอนุมัติทาง A จะเป็นงานแยก rewrite `paintCamStatic` + ปรับ QA เดิมที่วัด pixel ของ CAM
+
+**ต่อไป:** รอเจ้าของตัดสินใจว่าจะต่อเข้า CAM-01 จริง (A) หรือใช้ raster (B) หรือหยุดแค่ prototype
+
 ## 2026-12-26 — feat(s46): CAM-01 visual polish — DAY sunset/dawn palette, NV depth tint, wet road + rain puddles (S46)
 
 **คิวงานรอบนี้ (ต่อจาก S44 `d85b440`):** ต่อยอด CAM-01 หลัง S45/S44 — (1) เก็บ baseline `qa:cam` + ภาพก่อนแก้ (2) DAY: แสงอาทิตย์ตก/รุ่งสางอบอุ่น (ใช้ token dawn/dusk ที่มีอยู่), NV: depth tint หมอกไกลสว่าง-ฉากหน้าเข้ม + scanline/vignette, ฝน: ถนนเปียก/แอ่งน้ำสะท้อนแสง (อบเข้า static cache, ripple เฉพาะตอนฝน) (3) QA เบราว์เซอร์ S46 ตรวจ pixel จริง + frame budget < 6 ms + reduce-motion freeze (4) รัน test/check/sim/QA ที่เกี่ยวข้อง + เอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state, `SAVE_VERSION` (คง 1), layout/แท็บ, dependency/WebGL, สี hardcode (ทุกสีผ่าน Canvas Theme Bridge `THEME_VARS`)

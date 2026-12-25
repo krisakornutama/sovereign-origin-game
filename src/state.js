@@ -156,6 +156,7 @@ export function createInitialState(seed, opts = {}) {
     status: 'playing',
     defeatReason: null,
     endless: false,
+    day90Seen: false, // S28: Day-90 "not secured yet" modal already shown for this run
     difficulty: DEFAULT_DIFFICULTY,
 
     weather: {
@@ -388,6 +389,9 @@ export function hydrateState(raw, seed) {
   // Sprint S13b: difficulty + tutorial (legacy saves → normal / finished tutorial).
   raw.difficulty = normalizeDifficulty(raw.difficulty);
   raw.tutorial = hydrateTutorial(raw.tutorial);
+  // S28: legacy saves (including runs already past Day 90) get day90Seen = false so the Day-90
+  // result modal appears once on the next tick instead of the run continuing in silence.
+  if (typeof raw.day90Seen !== 'boolean') raw.day90Seen = false;
   // Phase 2 crisis state: fill / validate every new field for saves created before P2.
   if (!raw.crisis || typeof raw.crisis !== 'object') raw.crisis = defaultCrisisState();
   const cr = raw.crisis;

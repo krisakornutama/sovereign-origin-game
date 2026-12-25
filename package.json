@@ -65,7 +65,8 @@
     "qa:s15f": "node scripts/qa/run-s15f.mjs",
     "qa:unlock": "node scripts/qa/run-audio-unlock.mjs",
     "qa:mix": "node scripts/qa/run-mix-audible.mjs",
-    "qa:mixer": "node scripts/qa/run-volume-mixer.mjs"
+    "qa:mixer": "node scripts/qa/run-volume-mixer.mjs",
+    "qa:day90": "node scripts/qa/run-day90.mjs"
   },
   "engines": {
     "node": ">=20"

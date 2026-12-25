@@ -624,16 +624,36 @@ function dailyRollover(state) {
   state.stats.readyPlots = state.farm.plots.filter((p) => p.status === 'ready' && !p.dead).length;
 }
 
+/**
+ * S28: what still blocks Day-90 victory — null when every criterion is met.
+ * Criteria (unchanged): runway >= victoryMinRunwayDays, every container OK (ACTIVE/IDLE count as OK)
+ * and operator HP > 0. Returns the measured values so the Day-90 modal can name what is missing.
+ */
+export function day90Shortfall(state, seed) {
+  const C = seed.constants;
+  const runwayRaw = computeRunwayDays(state);
+  const runway = Math.round(runwayRaw * 10) / 10;
+  const minRunway = C.victoryMinRunwayDays;
+  const containers = Object.entries(state.ops.containers)
+    .map(([name, c]) => ({ name, status: typeof c === 'string' ? c : c && c.status }))
+    .filter((c) => !['OK', 'ACTIVE', 'IDLE'].includes(c.status));
+  const hp = Math.round(Math.max(0, state.operator.hp) * 10) / 10;
+  const reasons = [];
+  if (runwayRaw < minRunway) reasons.push('runway');
+  if (worstContainerStatus(state) !== 'OK') reasons.push('containers');
+  if (!(state.operator.hp > 0)) reasons.push('hp');
+  return reasons.length ? { runway, minRunway, containers, hp, reasons } : null;
+}
+
 function checkEndConditions(state, seed, events) {
   if (state.status !== 'playing') return;
   const C = seed.constants;
   const c = state.counters;
-  const runway = computeRunwayDays(state);
 
   // Victory: survive the full 90-day arc with runway >= 30 days, containers OK and HP > 0
   // (skipped in Endless mode, where the run continues past Day 90 and only defeat can end it)
   if (!state.endless && state.clockMin >= C.victoryDay * 1440) {
-    if (runway >= C.victoryMinRunwayDays && worstContainerStatus(state) === 'OK' && state.operator.hp > 0) {
+    if (!day90Shortfall(state, seed)) {
       state.status = 'victory';
       state.stats.victories = (state.stats.victories || 0) + 1;
       events.push({ type: 'system', code: 'victory' });
@@ -650,6 +670,17 @@ function checkEndConditions(state, seed, events) {
     state.status = 'defeat';
     state.defeatReason = reason;
     events.push({ type: 'system', code: 'defeat', reason });
+    return;
+  }
+
+  // S28: alive at Day 90 but not secured yet — tell the player ONCE what is missing (instead of
+  // continuing in silence forever). Victory still fires on any later tick once the gap closes.
+  if (!state.endless && state.clockMin >= C.victoryDay * 1440 && !state.day90Seen) {
+    const shortfall = day90Shortfall(state, seed);
+    if (shortfall) {
+      state.day90Seen = true;
+      events.push({ type: 'system', code: 'day90', shortfall });
+    }
   }
 }
 

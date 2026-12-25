@@ -21,6 +21,7 @@ import {
   studySkill,
   waterPlot,
   wellbeingPreview,
+  day90Shortfall,
 } from './simulation.js';
 import { addRule, addPresetRule, removeRule, setRuleEnabled } from './rules.js';
 import { previewRule } from './rulePreview.js';
@@ -727,6 +728,44 @@ function showEndModal() {
   }
 }
 
+/**
+ * S28: Day-90 result when the run is alive but not yet secured (runway < 30 days or a container
+ * is not healthy). Names exactly what is missing; playing on lets the normal victory fire once
+ * the gap closes. Shown once per run (state.day90Seen); backdrop / Esc / PLAY ON just closes it.
+ */
+function showDay90Modal() {
+  if (!shell || !state || state.status !== 'playing') return;
+  const gap = day90Shortfall(state, seed);
+  if (!gap) return;
+  modalKind = 'day90';
+  const s = summarizeRun(state);
+  const shownDay = Math.min(s.day, seed.constants.victoryDay);
+  const missing = [];
+  if (gap.reasons.includes('runway')) missing.push(t('modal.day90.missing.runway', { cur: gap.runway.toFixed(1), min: gap.minRunway }));
+  if (gap.reasons.includes('containers')) missing.push(t('modal.day90.missing.containers', { list: gap.containers.map((c) => `${c.name} ${c.status}`).join(', ') }));
+  if (gap.reasons.includes('hp')) missing.push(t('modal.day90.missing.hp', { hp: gap.hp }));
+  const stats = [
+    { label: t('modal.stat.day'), value: `D${shownDay}`, cls: 'c-cyan' },
+    { label: t('modal.stat.seed'), value: formatSeedInt(state.meta && state.meta.worldSeed) },
+    { label: t('modal.stat.runway'), value: `${s.runwayDays.toFixed(1)}d`, cls: gap.reasons.includes('runway') ? 'c-crimson' : 'c-emerald' },
+    { label: t('modal.stat.harvests'), value: String(s.harvests) },
+    { label: t('modal.stat.ruleFires'), value: String(s.ruleFires) },
+    { label: t('modal.stat.alerts'), value: String(s.alertsSent) },
+    { label: t('modal.stat.spoil'), value: `${s.spoilagePct}%`, cls: s.spoilagePct > 0 ? 'c-amber' : 'c-emerald' },
+  ];
+  shell.openModal({
+    kicker: t('modal.day90.kicker'),
+    title: t('modal.day90.title'),
+    desc: `${t('modal.day90.desc')} ${missing.join(' · ')}. ${t('modal.day90.hint')}`,
+    tone: 'warn',
+    stats,
+    actions: [
+      { label: t('modal.btn.newGame'), action: 'new-game', kind: 'btn-ghost' },
+      { label: t('modal.btn.keepPlaying'), action: 'close-modal', kind: 'btn-primary' },
+    ],
+  });
+}
+
 /** S15a: localized layer labels for breach toasts ("WAF + PARAM BINDING"). */
 function cyberLayerNames(ids) {
   return (Array.isArray(ids) ? ids : [])
@@ -890,6 +929,9 @@ function processEvents(events) {
         if (ev.code === 'victory') {
           audio.play('backupArpeggio');
           showEndModal();
+        } else if (ev.code === 'day90') {
+          audio.play('info');
+          showDay90Modal();
         } else if (ev.code === 'defeat') {
           audio.play('critical');
           showEndModal();
@@ -2131,6 +2173,13 @@ const actions = {
       const cur = state ? pendingDecision(state) : null;
       dismissedDecisionKey = cur ? cur.key : null;
       decisionPopup.close();
+      modalKind = null;
+      audio.play('click');
+      dirty = true;
+      saveNow();
+    } else if (modalKind === 'day90') {
+      // S28: keep playing past Day 90 — the run continues and victory fires once the gap closes.
+      shell.closeModal();
       modalKind = null;
       audio.play('click');
       dirty = true;

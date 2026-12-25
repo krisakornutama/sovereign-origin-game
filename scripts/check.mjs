@@ -1741,6 +1741,18 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(!/knockOutcome|home\.outcome|intruderAlert/.test(read('scripts/balance-sim.mjs')) && !/knockOutcome|home\.outcome|intruderAlert/.test(read('scripts/balance-s16.mjs')), 'S26 leaves the canonical sim and S16 probe untouched (UI/flow + classifier only)');
 }
 
+// ── S28: Day-90 result when the run survives 90 days but victory criteria are unmet ──
+{
+  const sim28 = read('src/simulation.js'), st28 = read('src/state.js'), mn28 = read('src/main.js'), i28 = read('src/i18n.js'), c28 = read('styles/components.css'), pkg28 = JSON.parse(read('package.json'));
+  ok(/export function day90Shortfall\(state, seed\)/.test(sim28) && /code: 'day90', shortfall/.test(sim28) && /!state\.day90Seen/.test(sim28) && /state\.day90Seen = true;/.test(sim28), 'S28 simulation: day90Shortfall (runway / containers / hp) + one-shot day90 system event when the run is alive but not secured');
+  ok(/day90Seen: false/.test(st28) && /typeof raw\.day90Seen !== 'boolean'/.test(st28), 'S28 state: day90Seen defaults to false and legacy saves are repaired to false (already-past-Day-90 runs see the notice once)');
+  ok(/function showDay90Modal\(\)/.test(mn28) && /const gap = day90Shortfall\(state, seed\)/.test(mn28) && /ev\.code === 'day90'/.test(mn28) && /modalKind === 'day90'/.test(mn28) && /\.modal\.is-warn/.test(c28), 'S28 main + css: Day-90 notice modal (warn tone) wired to the day90 event and KEEP PLAYING close branch');
+  const need28 = ['modal.day90.kicker', 'modal.day90.title', 'modal.day90.desc', 'modal.day90.hint', 'modal.day90.missing.runway', 'modal.day90.missing.containers', 'modal.day90.missing.hp', 'modal.btn.keepPlaying'];
+  const miss28 = need28.filter((k) => !i28.includes("'" + k + "': ["));
+  ok(miss28.length === 0, `S28 i18n: Day-90 notice keys have TH + EN${miss28.length ? ` (missing: ${miss28.join(', ')})` : ''}`);
+  ok(existsSync(join(ROOT, 'tests/day90.test.mjs')) && pkg28.scripts['qa:day90'] === 'node scripts/qa/run-day90.mjs' && existsSync(join(ROOT, 'scripts/qa/run-day90.mjs')), 'S28 tests/day90.test.mjs + qa:day90 + scripts/qa/run-day90.mjs are wired');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

@@ -954,10 +954,12 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 }
 .modal.is-critical { border-top-color: var(--crimson); }
 .modal.is-victory { border-top-color: var(--emerald); }
+.modal.is-warn { border-top-color: var(--amber); }
 .modal-kicker { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-faint); }
 .modal-title { margin-top: 5px; font-size: 22px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
 .modal.is-critical .modal-title { color: var(--crimson-2); }
 .modal.is-victory .modal-title { color: var(--emerald-2); }
+.modal.is-warn .modal-title { color: var(--amber-2); }
 .modal-desc { margin-top: 10px; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
 .modal-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .modal-stat { padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 0; background: var(--panel-2); }

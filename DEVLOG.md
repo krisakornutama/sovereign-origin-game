@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-25 — fix(endgame): Day 90 แสดงผลลัพธ์เมื่อยังไม่ครบเงื่อนไข victory (เดิมเงียบและเล่นต่อไปเรื่อย ๆ)
+
+**คิวงานรอบนี้:** เจ้าของเล่นครบ 90 วันแล้วไม่มีอะไรเกิดขึ้น ขึ้น Day 91 — ตรวจ `src/simulation.js` `checkEndConditions()` และ `data/seed/sovereign-origin.seed.json` พบว่า victory ที่ Day 90 ต้องครบ 3 เงื่อนไขพร้อมกัน: RUNWAY ≥ 30 วัน (`victoryMinRunwayDays`), คอนเทนเนอร์ทุกตัว OK และ HP > 0; ถ้าไม่ครบ เกมไม่สร้าง event ใด ๆ, ไม่มีข้อความแจ้งผู้เล่น และรันเล่นต่อไปเรื่อย ๆ (repro: ตั้ง `clockMin` ใกล้ 90*1440 พร้อม RUNWAY < 30 แล้ว `stepMinute` → `status = 'playing'`, events ไม่มี victory/day90)
+
+**ทำอะไร:**
+- `src/simulation.js`: เพิ่ม `day90Shortfall(state, seed)` (คืนค่า null เมื่อครบทุกเงื่อนไข; ถ้าไม่ครบคืน `{ runway, minRunway, containers, hp, reasons }`) และใช้ใน `checkEndConditions()` — เงื่อนไข victory เดิมไม่เปลี่ยน; ถ้ารอดถึง Day 90 แต่ยังไม่ครบและยังไม่เคยแจ้ง (`state.day90Seen`) จะตั้ง flag แล้วส่ง `{ type: 'system', code: 'day90', shortfall }` หนึ่งครั้ง; ถ้าแก้จนครบภายหลัง victory เดิมจะยิงใน tick ถัดไปเอง; Endless และก่อนถึง Day 90 ไม่แจ้ง
+- `src/state.js`: เพิ่ม `day90Seen: false` และ hydrate ซ่อมเซฟเก่า/non-boolean เป็น false → เซฟที่ค้าง Day 91 อยู่แล้วจะเห็น modal ทันทีใน tick ถัดไป
+- `src/main.js`: `showDay90Modal()` (modal tone `warn`, kicker/title, รายการเงื่อนไขที่ขาด, stats ชุดเดียวกับ end modal โดย DAY แสดง D90, ปุ่ม KEEP PLAYING + NEW GAME), รับ event `day90` (เล่นเสียง `info`), `closeModal` รองรับ `modalKind === 'day90'` (บันทึกแล้วเล่นต่อ); `modalKind` เดิมยังกัน modal ซ้อนและหยุดเวลาเป็นปกติ
+- `src/i18n.js`: คีย์ TH/EN `modal.day90.kicker/title/desc/hint`, `modal.day90.missing.runway/containers/hp`, `modal.btn.keepPlaying`
+- `styles/components.css`: `.modal.is-warn` (เส้นขอบ/หัวเรื่องสี amber)
+- เทสต์: `tests/day90.test.mjs` ใหม่ 7 tests — event เดียวพร้อม RUNWAY gap, แก้ RUNWAY แล้ว victory, DB DOWN เป็นเหตุ, ครบเงื่อนไขแล้ว victory ทันทีไม่มี notice, ก่อน threshold/Endless เงียบ, hydrate เซฟเก่า, i18n TH≠EN
+- QA ใหม่: `scripts/qa/run-day90.mjs` (`npm run qa:day90`, server เอง port 5193 + Edge CDP 9400, 1440×900, seeded saves) 11 ข้อ
+- `scripts/check.mjs`: เพิ่ม guard S28 (simulation/state/main/css/i18n/tests/qa wiring)
+- เอกสาร: `DEVLOG.md`, `QUEUE.md`, `STATUS.md`
+
+**หลักฐาน (รันจริง 2026-12-25 บน main checkout ที่ `9fa6fb1`):**
+- `npm test` → **450 tests, 450 pass, 0 fail** (443 เดิม + 7 ใหม่)
+- `npm run check` → **857/857 passed** (ALL CHECKS PASSED)
+- `npm run sim` → PASS เลขเดิม (idle 5.1d defeat BURNOUT, steward 89.8/90 victory runway 56.1d, farmer 75.6d STARVATION, careless 2.5d) — balance ไม่ขยับ
+- `npm run qa:day90` → **11/11 passed**: เซฟเก่า Day 91 (ไม่มี `day90Seen`) RUNWAY 8 วัน → modal `is-warn` ขึ้นเอง (kicker "DAY 90 · ครบ 90 วันแล้ว", title "ยังไม่ผ่านเงื่อนไข DAY 90", D90 stat, RUNWAY 8.0d, ปุ่ม NEW GAME/เล่นต่อ), desc บอก "RUNWAY 8.0 วัน (ต้องอย่างน้อย 30 วัน)" + hint; เวลาหยุดขณะ modal เปิด (HUD 129632 คงที่); กด "เล่นต่อ" → modal ปิด, เซฟ `day90Seen = true`, เวลาเดินต่อ (HUD 129632 → 129642), notice ไม่เด้งซ้ำ; รีโหลดไม่เด้งซ้ำ; แก้ RUNWAY เป็น 40 วัน + คอนเทนเนอร์ OK → modal victory "OUTPOST 90 SECURED" (D90, ปุ่ม CONTINUE · ENDLESS) และเซฟ `status = 'victory'`; ข้าม Day 90 ตอน DB DOWN + RUNWAY 40 วัน → notice บอกเฉพาะ "คอนเทนเนอร์ไม่ปกติ: DB DOWN" → แก้ DB เป็น OK → victory ยิงใน tick ถัดไป; errors []
+- regression `qa:notify` → **41/41 passed** (modal/toast layers เดิมไม่พัง)
+
+**ปัญหาที่พบ:** เงื่อนไข victory ของเดิมเข้มและไม่มีการบอกล่วงหน้า — ผู้เล่นที่รอด 90 วันแต่มี RUNWAY ไม่ถึง 30 วัน หรือมีคอนเทนเนอร์ไม่ปกติ จะไม่เห็นอะไรเลยและเล่นต่อได้เรื่อย ๆ (สาเหตุที่เจ้าของเจอ Day 91 เงียบ); ระหว่างทำ QA พบว่า seeded save ที่ตรงกับนาที CAM-01 intruder popup จะเปิด modal อื่นก่อน จึงให้ QA ปิด layer นั้นก่อนตรวจ victory (ไม่ใช่บั๊กของ S28)
+
+**ต่อไป:** push ขึ้น `origin/main` รอ GitHub Pages deploy แล้วตรวจไฟล์ live + ทดสอบ seeded save บนเว็บจริง (คาดว่าเซฟ Day 91 ของเจ้าของจะเห็น modal ทันทีที่เวลาเดินต่อหลังอัปเดต); ถ้าเจ้าของต้องการให้ "รอด 90 วัน = จบเกมทันที" โดยไม่ต้องมี RUNWAY 30 วัน บอกได้ จะทำเป็นทางเลือก B ต่อ
+
 ## 2026-12-25 — fix(audio): สไลเดอร์เสียงโดยรวม / เสียงเอ็ฟเฟ็กต์ / เสียงพื้นหลัง ใน SYSTEM SETTINGS
 
 **คิวงานรอบนี้:** เจ้าของขอ "เพิ่มปุ่มตั้งค่าเสียง ... ปรับเสียงเอ็ฟเฟ็ค เสียงโดยรวม เสียงพื้นหลัง ... แทรกไว้ตรงตั้งค่าระบบเสียง" — LIFE ▸ SYSTEM SETTINGS เดิมมีสไลเดอร์เสียงโดยรวมตัวเดียว ปรับแยกเสียงเอ็ฟเฟ็กต์กับเสียงพื้นหลังไม่ได้

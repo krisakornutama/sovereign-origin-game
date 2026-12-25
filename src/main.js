@@ -1069,6 +1069,8 @@ function confirmNewGame() {
     lang: state.settings.lang,
     muted: state.settings.muted,
     volume: state.settings.volume,
+    sfxVolume: state.settings.sfxVolume,
+    bgmVolume: state.settings.bgmVolume,
     reduceMotion: state.settings.reduceMotion,
     autoLights: state.settings.autoLights,
   };
@@ -1083,12 +1085,16 @@ function confirmNewGame() {
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
+  state.settings.sfxVolume = keep.sfxVolume;
+  state.settings.bgmVolume = keep.bgmVolume;
   state.settings.reduceMotion = keep.reduceMotion;
   state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
   setLang(keep.lang);
   audio.setMuted(keep.muted);
   audio.setVolume(keep.volume);
+  audio.setSfxVolume(keep.sfxVolume);
+  audio.setBgmVolume(keep.bgmVolume);
   applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
@@ -1138,6 +1144,8 @@ function titleSetupStart() {
     lang: state.settings.lang,
     muted: state.settings.muted,
     volume: state.settings.volume,
+    sfxVolume: state.settings.sfxVolume,
+    bgmVolume: state.settings.bgmVolume,
     reduceMotion: state.settings.reduceMotion,
     autoLights: state.settings.autoLights,
   };
@@ -1151,12 +1159,16 @@ function titleSetupStart() {
   state.settings.lang = keep.lang;
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
+  state.settings.sfxVolume = keep.sfxVolume;
+  state.settings.bgmVolume = keep.bgmVolume;
   state.settings.reduceMotion = keep.reduceMotion;
   state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
   setLang(keep.lang);
   audio.setMuted(keep.muted);
   audio.setVolume(keep.volume);
+  audio.setSfxVolume(keep.sfxVolume);
+  audio.setBgmVolume(keep.bgmVolume);
   applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
@@ -1274,6 +1286,24 @@ const actions = {
     dirty = true;
     saveNow();
   },
+  /** S27: effect sounds (clicks, alerts, sirens, weather one-shots) from the SFX slider. */
+  setSfxVolume(pct) {
+    const n = Math.max(0, Math.min(100, Number(pct)));
+    if (!Number.isFinite(n)) return;
+    state.settings.sfxVolume = Math.round(n) / 100;
+    if (audio) audio.setSfxVolume(state.settings.sfxVolume);
+    dirty = true;
+    saveNow();
+  },
+  /** S27: background music + ambience beds (piano, hum, rain/wind) from the background slider. */
+  setBgmVolume(pct) {
+    const n = Math.max(0, Math.min(100, Number(pct)));
+    if (!Number.isFinite(n)) return;
+    state.settings.bgmVolume = Math.round(n) / 100;
+    if (audio) audio.setBgmVolume(state.settings.bgmVolume);
+    dirty = true;
+    saveNow();
+  },
   /**
    * S15f: play one of the sound-test cues from SYSTEM SETTINGS (siren / intruder / thunder /
    * storm / wind / rain / click). Audio-only: unlocks the context, plays, and if the game is
@@ -1358,6 +1388,8 @@ const actions = {
     if (audio) {
       audio.setMuted(!!state.settings.muted);
       audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
+      audio.setSfxVolume(Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1);
+      audio.setBgmVolume(Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1);
     }
     applyReduceMotion();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;
@@ -2426,6 +2458,8 @@ document.addEventListener('input', (e) => {
   const el = e.target && e.target.closest ? e.target.closest('[data-input]') : null;
   if (!el) return;
   if (el.dataset.input === 'volume') actions.setVolume(el.value);
+  else if (el.dataset.input === 'sfxVolume') actions.setSfxVolume(el.value);
+  else if (el.dataset.input === 'bgmVolume') actions.setBgmVolume(el.value);
 });
 
 document.addEventListener('change', (e) => {
@@ -2786,6 +2820,8 @@ async function boot() {
     setLang(state.settings.lang || 'th');
     audio = new AudioEngine();
     audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
+    audio.setSfxVolume(Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1);
+    audio.setBgmVolume(Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1);
     audio.setMuted(!!state.settings.muted);
     applyReduceMotion();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;

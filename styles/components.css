@@ -841,6 +841,13 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 .set-toggle.is-on { border-color: var(--emerald); color: var(--emerald-2); background: var(--emerald-dim); }
 .set-save-row { display: flex; gap: 6px; min-width: 0; }
 .set-save-row .btn { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+/* S27: audio mixer rows (master / SFX / background) in SYSTEM SETTINGS — compact so the card
+   keeps the sound-test row in view at 1440×900. */
+.set-audio { display: grid; }
+.set-audio .set-row { padding: 2px 0; }
+.set-audio .set-range { height: 15px; }
+.set-audio .set-label { flex-basis: 100px; font-size: 9.5px; }
+.set-audio .set-val { font-size: 10.5px; }
 /* S15f: sound-test buttons (siren / intruder / thunder / storm / wind / rain) in SYSTEM SETTINGS */
 .set-row-sound { align-items: flex-start; }
 .set-sound-grid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; }

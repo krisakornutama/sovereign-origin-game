@@ -162,11 +162,23 @@ export function createLifeOps(container, ctx) {
       </div>
       <div class="card-body">
         <div class="life-kv"><span>${t('life.settings.seed')}</span><b data-b="setSeed">–</b></div>
-        <label class="set-row" for="set-volume">
-          <span class="set-label">${t('life.settings.volume')}</span>
-          <input class="set-range" id="set-volume" type="range" min="0" max="100" step="5" value="70" data-input="volume" aria-label="${t('life.settings.volume')}" />
-          <b class="set-val" data-b="setVolVal">70%</b>
-        </label>
+        <div class="set-audio" role="group" aria-label="${t('life.settings.audio')}">
+          <label class="set-row" for="set-volume">
+            <span class="set-label">${t('life.settings.volume')}</span>
+            <input class="set-range" id="set-volume" type="range" min="0" max="100" step="5" value="70" data-input="volume" aria-label="${t('life.settings.volume')}" />
+            <b class="set-val" data-b="setVolVal">70%</b>
+          </label>
+          <label class="set-row" for="set-sfx">
+            <span class="set-label">${t('life.settings.sfxVolume')}</span>
+            <input class="set-range" id="set-sfx" type="range" min="0" max="100" step="5" value="100" data-input="sfxVolume" aria-label="${t('life.settings.sfxVolume')}" />
+            <b class="set-val" data-b="setSfxVal">100%</b>
+          </label>
+          <label class="set-row" for="set-bgm">
+            <span class="set-label">${t('life.settings.bgmVolume')}</span>
+            <input class="set-range" id="set-bgm" type="range" min="0" max="100" step="5" value="100" data-input="bgmVolume" aria-label="${t('life.settings.bgmVolume')}" />
+            <b class="set-val" data-b="setBgmVal">100%</b>
+          </label>
+        </div>
         <div class="set-row set-row-sound">
           <span class="set-label">${t('life.settings.soundTest')}</span>
           <div class="set-sound-grid">
@@ -256,6 +268,10 @@ export function createLifeOps(container, ctx) {
     setSeed: $('[data-b="setSeed"]'),
     setVol: $('[data-input="volume"]'),
     setVolVal: $('[data-b="setVolVal"]'),
+    setSfx: $('[data-input="sfxVolume"]'),
+    setSfxVal: $('[data-b="setSfxVal"]'),
+    setBgm: $('[data-input="bgmVolume"]'),
+    setBgmVal: $('[data-b="setBgmVal"]'),
     setMotionBtn: $('[data-b="setMotionBtn"]'),
     setAutoLightsBtn: $('[data-b="setAutoLightsBtn"]'),
     achSub: $('[data-b="achSub"]'),
@@ -512,6 +528,13 @@ export function createLifeOps(container, ctx) {
     const volPct = Math.round((Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7) * 100);
     if (Number(refs.setVol.value) !== volPct) refs.setVol.value = String(volPct);
     refs.setVolVal.textContent = `${volPct}%`;
+    // S27: SFX + background sliders (0..100, default 100%).
+    const sfxPct = Math.round((Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1) * 100);
+    if (Number(refs.setSfx.value) !== sfxPct) refs.setSfx.value = String(sfxPct);
+    refs.setSfxVal.textContent = `${sfxPct}%`;
+    const bgmPct = Math.round((Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1) * 100);
+    if (Number(refs.setBgm.value) !== bgmPct) refs.setBgm.value = String(bgmPct);
+    refs.setBgmVal.textContent = `${bgmPct}%`;
     const rm = !!state.settings.reduceMotion;
     refs.setMotionBtn.textContent = rm ? t('life.settings.motionOn') : t('life.settings.motionOff');
     refs.setMotionBtn.classList.toggle('is-on', rm);

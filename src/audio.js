@@ -60,6 +60,12 @@
 //     almost no energy above 1 kHz, so it vanished on phone / laptop speakers while SFX stayed clear.
 //   - cloudy wind bed raised from 0.028 to 0.06 so a cloudy day carries an audible breeze, not
 //     only a storm howl that needs a big speaker.
+// S27 audio mixer (audio-only — same cues, API, profile shape, master chain):
+//   - three SYSTEM SETTINGS sliders: SFX (clicks, alerts, sirens, weather one-shots), background
+//     (piano BGM loop + procedural piano, hum, rain/wind beds, hall return) and master volume.
+//   - two category sub-buses (sfxBus / bgmBus) sit between the voices/beds and mixBus; each
+//     reverb send has a matching category gain (revSfxSend / revBgmSend), so a category slider
+//     scales its dry sound and its wet tail together. Master volume/mute stay after mixBus.
 import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
 import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 
@@ -339,6 +345,10 @@ export class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.mixBus = null;
+    this.sfxBus = null;
+    this.bgmBus = null;
+    this.revSfxSend = null;
+    this.revBgmSend = null;
     this.bus = null;
     this.glue = null;
     this.eq = null;
@@ -352,6 +362,10 @@ export class AudioEngine {
     this.profile = mixProfile();
     this.muted = false;
     this.volume = 0.7;
+    // S27: category volumes 0..1 (SFX slider / background slider); default full so the existing
+    // balance is unchanged until the player moves a slider in SYSTEM SETTINGS.
+    this.sfxVolume = 1;
+    this.bgmVolume = 1;
     this.unlocked = false;
     this.pianoBgm = null;
     this.pianoTimer = 0;
@@ -482,6 +496,36 @@ export class AudioEngine {
     }
   }
 
+  /** S27: effect sounds (clicks, alerts, sirens, weather one-shots) 0..1. */
+  setSfxVolume(volume) {
+    const v = Number(volume);
+    this.sfxVolume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+    this._applyCategoryGains();
+    if (this.sfxVolume > 0) this._resumeContext();
+  }
+
+  /** S27: background music + ambience beds (piano, hum, rain/wind) 0..1. */
+  setBgmVolume(volume) {
+    const v = Number(volume);
+    this.bgmVolume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+    this._applyCategoryGains();
+    if (this.bgmVolume > 0) this._resumeContext();
+  }
+
+  /** S27: push the category volumes onto the SFX/BGM buses and their hall sends. */
+  _applyCategoryGains() {
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
+      if (this.bgmBus) this.bgmBus.gain.setTargetAtTime(this.bgmVolume, now, 0.03);
+      if (this.revSfxSend) this.revSfxSend.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
+      if (this.revBgmSend) this.revBgmSend.gain.setTargetAtTime(this.bgmVolume, now, 0.03);
+    } catch {
+      /* optional */
+    }
+  }
+
   _now() {
     return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
   }
@@ -497,6 +541,14 @@ export class AudioEngine {
       // control the whole signal, wet tail included.
       this.mixBus = ctx.createGain();
       this.mixBus.gain.value = 1;
+      // S27: category sub-buses between voices/beds and mixBus (SFX vs background); the master
+      // gain/mute stays after mixBus so the top-bar mute button always wins.
+      this.sfxBus = ctx.createGain();
+      this.sfxBus.gain.value = this.sfxVolume;
+      this.bgmBus = ctx.createGain();
+      this.bgmBus.gain.value = this.bgmVolume;
+      this.sfxBus.connect(this.mixBus);
+      this.bgmBus.connect(this.mixBus);
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : BASE_GAIN * this.volume;
       this.mixBus.connect(this.master);
@@ -544,6 +596,15 @@ export class AudioEngine {
         this.glue = glue;
         this.bus = comp;
         this._startReverb();
+        // S27: the shared hall accepts two category sends whose gain follows the sliders.
+        this.revSfxSend = ctx.createGain();
+        this.revSfxSend.gain.value = this.sfxVolume;
+        this.revBgmSend = ctx.createGain();
+        this.revBgmSend.gain.value = this.bgmVolume;
+        if (this.reverbIn) {
+          this.revSfxSend.connect(this.reverbIn);
+          this.revBgmSend.connect(this.reverbIn);
+        }
       } catch {
         this.master.connect(ctx.destination);
         this.bus = null;
@@ -558,8 +619,8 @@ export class AudioEngine {
     return this.ctx;
   }
 
-  /** S15h: per-voice output — dry into mixBus, plus an optional send into the shared convolution reverb. */
-  _out(node, send = 0, pan = 0) {
+  /** S15h: per-voice output — dry into the category bus (SFX default / 'bgm'), plus an optional send into the shared convolution reverb. */
+  _out(node, send = 0, pan = 0, bus = 'sfx') {
     const ctx = this.ctx;
     if (!ctx || !node) return;
     let tail = node;
@@ -573,13 +634,15 @@ export class AudioEngine {
         /* stereo is optional */
       }
     }
-    tail.connect(this.mixBus || this.master);
+    const target = (bus === 'bgm' ? this.bgmBus : this.sfxBus) || this.mixBus || this.master;
+    tail.connect(target);
     if (send > 0 && this.reverbIn) {
       try {
         const s = ctx.createGain();
         s.gain.value = Math.min(1, send);
         tail.connect(s);
-        s.connect(this.reverbIn);
+        const sendTo = (bus === 'bgm' ? this.revBgmSend : this.revSfxSend) || this.reverbIn;
+        s.connect(sendTo);
       } catch {
         /* reverb is optional */
       }
@@ -603,8 +666,8 @@ export class AudioEngine {
     }
   }
 
-  /** S15i: play a rendered buffer through optional pan + hall send (gainScale = mood tilt). */
-  _playBuffer(buf, when = 0, gain = 0.1, { pan = 0, send = 0, rate = 1 } = {}) {
+  /** S15i: play a rendered buffer through optional pan + hall send (gainScale = mood tilt) on the SFX or BGM bus. */
+  _playBuffer(buf, when = 0, gain = 0.1, { pan = 0, send = 0, rate = 1, bus = 'sfx' } = {}) {
     const ctx = this.ctx;
     if (!ctx || !buf) return;
     try {
@@ -614,7 +677,7 @@ export class AudioEngine {
       const g = ctx.createGain();
       g.gain.value = Math.max(0.0001, gain * (this._sfx.gainScale || 1));
       src.connect(g);
-      this._out(g, send, pan);
+      this._out(g, send, pan, bus);
       src.start(ctx.currentTime + Math.max(0, Number(when) || 0));
     } catch {
       /* optional */
@@ -964,7 +1027,9 @@ export class AudioEngine {
       ret.gain.value = REVERB.return;
       send.connect(conv);
       conv.connect(ret);
-      ret.connect(this.master);
+      // S27: the wet return rejoins at mixBus (which feeds master); its send level follows the
+      // SFX/BGM sliders through revSfxSend / revBgmSend, so a category slider scales its tail too.
+      ret.connect(this.mixBus || this.master);
       this.reverbIn = send;
       this.reverbConv = conv;
       this.reverbReturn = ret;
@@ -980,7 +1045,7 @@ export class AudioEngine {
       const ctx = this.ctx;
       const g = ctx.createGain();
       g.gain.value = 0.0;
-      g.connect(this.mixBus || this.master);
+      g.connect(this.bgmBus || this.mixBus || this.master);
       const o1 = ctx.createOscillator();
       o1.type = 'sine';
       o1.frequency.value = 54;
@@ -1060,7 +1125,7 @@ export class AudioEngine {
       L.tail.connect(lp);
       R.tail.connect(lp);
       lp.connect(g);
-      g.connect(this.mixBus || this.master);
+      g.connect(this.bgmBus || this.mixBus || this.master);
       L.src.start();
       R.src.start();
       this.rainBed = { g, src: L.src, srcR: R.src, filter: lp };
@@ -1111,7 +1176,7 @@ export class AudioEngine {
       L.tail.connect(bp1);
       R.tail.connect(bp1);
       bp1.connect(g);
-      g.connect(this.mixBus || this.master);
+      g.connect(this.bgmBus || this.mixBus || this.master);
       L.src.start();
       R.src.start();
       this.windBed = { g, src: L.src, srcR: R.src, amp: g, bp1 };
@@ -1178,7 +1243,7 @@ export class AudioEngine {
    * Falls back to a direct connection when the context has no biquad filters (unit-test mocks).
    */
   _connectPianoBgm(ctx, g) {
-    const bus = this.mixBus || this.master;
+    const bus = this.bgmBus || this.mixBus || this.master;
     try {
       if (typeof ctx.createBiquadFilter === 'function') {
         const hp = ctx.createBiquadFilter();
@@ -1370,7 +1435,7 @@ export class AudioEngine {
     const buf = this._pianoBuffer(freq, dur, vel);
     if (!buf) return;
     const when = Math.max(0, Number(t0) - ctx.currentTime);
-    this._playBuffer(buf, when, gain * 2.0 * vel, { pan, send: 0.42, rate: 1 + (Math.random() - 0.5) * 0.0018 });
+    this._playBuffer(buf, when, gain * 2.0 * vel, { pan, send: 0.42, rate: 1 + (Math.random() - 0.5) * 0.0018, bus: 'bgm' });
   }
 
   /**

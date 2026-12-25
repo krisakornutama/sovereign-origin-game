@@ -64,7 +64,8 @@
     "qa:s22": "node scripts/qa/run-s22.mjs",
     "qa:s15f": "node scripts/qa/run-s15f.mjs",
     "qa:unlock": "node scripts/qa/run-audio-unlock.mjs",
-    "qa:mix": "node scripts/qa/run-mix-audible.mjs"
+    "qa:mix": "node scripts/qa/run-mix-audible.mjs",
+    "qa:mixer": "node scripts/qa/run-volume-mixer.mjs"
   },
   "engines": {
     "node": ">=20"

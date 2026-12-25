@@ -31,6 +31,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   presetsOpen: false,
   aiReportAuto: true,
   volume: 0.7,
+  // S27: SYSTEM SETTINGS audio mixer — effect sounds and background music/ambience (0..1).
+  sfxVolume: 1,
+  bgmVolume: 1,
   reduceMotion: false,
   autoLights: false,
   warView: 'ops',
@@ -414,6 +417,11 @@ export function hydrateState(raw, seed) {
   if (typeof raw.settings.aiReportAuto !== 'boolean') raw.settings.aiReportAuto = true;
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
+  // S27: older saves get full SFX / background volumes; invalid values are clamped to 0..1.
+  if (!Number.isFinite(raw.settings.sfxVolume)) raw.settings.sfxVolume = DEFAULT_SETTINGS.sfxVolume;
+  raw.settings.sfxVolume = Math.min(1, Math.max(0, raw.settings.sfxVolume));
+  if (!Number.isFinite(raw.settings.bgmVolume)) raw.settings.bgmVolume = DEFAULT_SETTINGS.bgmVolume;
+  raw.settings.bgmVolume = Math.min(1, Math.max(0, raw.settings.bgmVolume));
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;
   if (typeof raw.settings.autoLights !== 'boolean') raw.settings.autoLights = false;
   if (raw.settings.warView !== 'cyber' && raw.settings.warView !== 'ops') raw.settings.warView = 'ops';

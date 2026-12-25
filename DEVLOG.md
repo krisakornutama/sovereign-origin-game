@@ -2,6 +2,30 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-25 — fix(audio): สไลเดอร์เสียงโดยรวม / เสียงเอ็ฟเฟ็กต์ / เสียงพื้นหลัง ใน SYSTEM SETTINGS
+
+**คิวงานรอบนี้:** เจ้าของขอ "เพิ่มปุ่มตั้งค่าเสียง ... ปรับเสียงเอ็ฟเฟ็ค เสียงโดยรวม เสียงพื้นหลัง ... แทรกไว้ตรงตั้งค่าระบบเสียง" — LIFE ▸ SYSTEM SETTINGS เดิมมีสไลเดอร์เสียงโดยรวมตัวเดียว ปรับแยกเสียงเอ็ฟเฟ็กต์กับเสียงพื้นหลังไม่ได้
+
+**ทำอะไร:**
+- `src/audio.js`: เพิ่มบัสหมวดเสียง `sfxBus` / `bgmBus` ระหว่างเสียง/เบดกับ `mixBus` → `master`; เสียงเอ็ฟเฟ็กต์ทุกตัว (`_out` ค่าเริ่มต้น, click, thunder, siren ฯลฯ) เข้า `sfxBus`; เปียโน BGM, hum, ฝน/ลม bed และโน้ตเปียโน (`bus: 'bgm'`) เข้า `bgmBus`; แยก send เข้าห้อง reverberation เป็น `revSfxSend` / `revBgmSend` ตามหมวด และให้ wet return กลับเข้า `mixBus` (สไลเดอร์หมวดจึงคุมทั้งเสียงแห้งและเสียงหาง) — master volume/mute ยังอยู่หลัง `mixBus` เหมือนเดิม (mute ชนะเสมอ); เพิ่ม `setSfxVolume(v)`, `setBgmVolume(v)` (clamp 0..1, ค่าเริ่มต้น 1) และ `_applyCategoryGains()` (ramp 0.03 วิ)
+- `src/state.js`: `settings.sfxVolume = 1`, `settings.bgmVolume = 1` (`volume` เดิม 0.7 คงไว้ → มิกซ์เดิมไม่เปลี่ยน); เซฟเก่าที่ไม่มีฟิลด์ได้ 1, ค่านอกช่วงถูก clamp
+- `src/main.js`: `actions.setSfxVolume/setBgmVolume` (บันทึกทันที), รับ `input` ของสไลเดอร์ใหม่, เก็บ/คืนค่าข้ามเกมใหม่และหน้า Title, นำเข้าซีฟ (`importSaveText`) และตอน boot
+- `src/ui/lifeOps.js` + `src/i18n.js` + `styles/components.css`: กลุ่ม `.set-audio` 3 สไลเดอร์ใน LIFE ▸ SYSTEM SETTINGS — เสียงโดยรวม (MASTER VOLUME) / เสียงเอ็ฟเฟ็กต์ (SFX VOLUME) / เสียงพื้นหลัง (BGM VOLUME) อัปเดตตัวเลข % สด; แถวปุ่มทดสอบเสียงยังอยู่ในกรอบที่ 1440×900, 1280×800 และ 1920×1080
+- เทสต์: `tests/audioMixer.test.mjs` ใหม่ 5 tests (defaults/hydrate/clamp, setter headless, `_applyCategoryGains` กับ mock buses, routing เสียง + fallback, source guard + i18n)
+- QA ใหม่: `scripts/qa/run-volume-mixer.mjs` (`npm run qa:mixer`, server เอง port 5192 + Edge CDP 9399, 1440×900, real autoplay policy + real mouse click) 10 ข้อ
+- เอกสาร: `DEVLOG.md`, `QUEUE.md`, `STATUS.md`
+
+**หลักฐาน (รันจริง 2026-12-25 บน worktree `origin/main` `8f17664`):**
+- `npm test` → **431 tests, 431 pass, 0 fail** (426 เดิม + 5 ใหม่)
+- `npm run check` → **834/834 passed** (ALL CHECKS PASSED)
+- `npm run qa:mixer` → **10/10 passed**: สไลเดอร์ 3 ตัวในกรอบการ์ดไม่ถูกตัด (เสียงโดยรวม 70% / เอ็ฟเฟ็กต์ 100% / พื้นหลัง 100%), แถวทดสอบเสียงในวิวพอร์ต 1440×900 ไม่มีหน้าเลื่อน, เริ่มต้น sfxBus 1 / bgmBus 1 / send 1 / master 1.68; ตั้งพื้นหลัง 0 → bgmBus 0, send BGM 0, sfxBus ยัง 1; ตั้ง SFX 0 → sfxBus 0, send SFX 0, click + thunderNear ไม่เพิ่มสัญญาณที่ sfxBus (peak 0.0002 เท่าเดิม) หรือ master (0.0165 เท่าเดิม); ตั้ง 40/80/50 → บันทึก 0.4/0.8/0.5, sfxBus 0.4, bgmBus 0.8, master 1.2, send 0.4/0.8, thunderNear กลับมามีสัญญาณ (sfx 0.056, out 0.312); ตัวเลขบนจอ 50%/40%/80%; รีโหลดแล้วสไลเดอร์และบัสกลับมาตรงเดิม; errors []
+- regression: `npm run qa:mix` → **8/8 passed**, `npm run qa:unlock` → **8/8 passed**, `QA_URL=http://127.0.0.1:5190/ QA_PORT=9390 node scripts/qa/run-s15f.mjs` → ผ่านทุกข้อ (รวมเลย์เอาต์ปุ่มทดสอบเสียงที่ 1280×800 และ 1920×1080) — ไม่มี error
+
+**ข้อจำกัด:** agent ฟังเสียงด้วยหูไม่ได้ — ตรวจด้วยค่า gain ของบัสและ AnalyserNode ใน headless Edge; ค่าเริ่มต้นเป็น 100%/100% และ master 70% เท่าเดิม มิกซ์จึงเหมือน S26 จนกว่าผู้เล่นจะลากสไลเดอร์; ค่าเสียงถูกเก็บในเซฟเกม (ไม่เพิ่มฟิลด์อื่นนอกเหนือจากนี้); ไฟล์ dirty ของ agent อื่นใน checkout หลักไม่ได้แตะ (ทำงานใน worktree แยก)
+
+**ต่อไป:** push ขึ้น `origin/main` รอ GitHub Pages deploy แล้วตรวจไฟล์ live + รัน qa:mixer ซ้ำบนเว็บจริง
+
+
 ## 2026-12-25 — feat(s26): ผลลัพธ์จริงของการเคาะประตู + KNOCK RESULT popup + CAM-01 INTRUDER ALERT popup เด้งทันที
 
 **คิวงานรอบนี้:** เจ้าของขอ 2 เรื่องจากเกมจริง — (1) "ในส่วนของเวลาคนเคาะประตู เราควรเกิดผลลัพธ์ด้วย อย่างเล่นหากเขาหวังร้ายทำอะไรเรา ก็ควรบอกผลลัพธ์ด้วย เช่นเราบาดเจ็บ หรือเสียชีวิต ไม่ใช่แค่เสีย stamina และความเครียดเท่านั้น" (2) "ทุกการมาของคน ให้เด้งขึ้นมาทันทีเลย" — ตรวจโค้ด S18a/S22 พบว่า knock แสดงแค่ toast/stress แต่ไม่เคยสรุป "เกิดอะไรขึ้นจริง" และ knock ที่ถูกปิดด้วย "ไว้ตัดสินใจทีหลัง" จะไม่เด้งซ้ำแม้มี knock ใหม่/perimeter sees intruder ไม่มีป๊อปอัปแจ้ง

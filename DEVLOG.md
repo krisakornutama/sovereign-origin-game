@@ -4,6 +4,38 @@
 
 
 
+## 2026-12-25 — fix(p1): แก้ปัญหาจาก S40 — REST/MEDITATE/STUDY หยุดเมื่อมีเหตุการณ์, toast lane ในการ์ดล่าง, visitor clue ในป็อปอัป, compost disabled จริง, crop-ready toast (S41)
+
+**คิวงานรอบนี้ (ต่อจาก `docs(playtest)` `81f2792`):** เจ้าของสั่ง "จัดการเลย" กับ backlog S41 จาก S40 — (1) P1 REST/STUDY/MEDITATE ต้องไม่ข้ามเหตุการณ์ที่ต้องตัดสินใจ (2) P2 ย้าย/ย่อ toast stack ไม่ให้บังการ์ด/ปุ่ม + แก้ `qa:s37` (3) P2 visitor popup แสดง clue + ทบทวนข้อความ motive "ขอความช่วยเหลือ" (4) P3 ปุ่มเริ่มหมักใน FARM ตั้ง `disabled` จริง (5) P3 toast เมื่อผลผลิตพร้อมเก็บ (6) อัปเดต test/QA/เอกสาร + commit/push · ไม่แตะสมดุล/ฟีเจอร์ใหม่/เนื้อหา Day 10–90 (S42)
+
+**ทำอะไร:**
+- **P1 — `src/simulation.js`:** เพิ่ม `isWaitingForOperator(state)` (ตรวจ `pendingDecision(state)` ของ crisis/leak/visitor/outpost + จับ knock `step === 'decide'` ที่มีป็อปอัปของตัวเอง) และ `advanceWellbeing(state, seed, n)` ที่เดินทีละนาทีแล้ว **หยุดทันทีเมื่อมีเรื่องรอผู้ปฏิบัติงาน** — `rest6h` / `meditate` ใช้ตัวนี้: ถ้าไม่มีเหตุการณ์ทำงานเหมือนเดิมทุกค่า (6 ชม./20 นาที, ฟื้นเต็ม, alert RESTED/MEDITATED); ถ้าถูกขัด: นาฬิกาหยุดที่นาทีนั้น, ฟื้นตามสัดส่วนนาทีที่พักจริง (ปัดเป็นจำนวนเต็ม/ทศนิยม 1 ตำแหน่ง), ไม่ลง alert ว่า REST/meditate สำเร็จ, เพิ่ม toast `wellbeing_woken` ("ตื่นหลังพักไป {m} นาที") · `studySkill`: ถ้าถูกขัด = ไม่ได้สกิล/XP/คูลดาวน์ + toast `study_interrupted` · `advanceMinutes` เดิมคงไว้ให้ caller อื่นใช้เหมือนเดิม
+- **P2 — toast lane `styles/polish.css`:** `#toast-root` ย้ายจากมุมซ้ายล่าง (overlay การ์ด) มาเป็น **แถวแนวนอนชิดกลางในแถบ `#bottombar`** (`bottom: 4px; left: 50%; transform: translateX(-50%); flex-direction: row`), toast เป็นบรรทัดเดียว (`white-space: nowrap; text-overflow: ellipsis`), ไอคอน 12px + padding บาง → สูง 24px (แถบล่างสูง 32px) จึงไม่ทับการ์ด/ปุ่มใด ๆ และ `pointer-events: none` ทั้ง stack · สูงสุด 2 ใบ + รวม `×N` เหมือนเดิม (S37) · อัปเดต `tests/s37.test.mjs` และ check ใน `scripts/qa/run-s37.mjs` (วัดทับการ์ด/ปุ่มในแท็บ = 0)
+- **P2 — visitor clue `src/decisionMatrix.js` + `src/i18n.js`:** ป็อปอัป visitor แสดง clue ที่สังเกตได้ทันทีที่มาถึง (ไม่ต้องรอ `viewed`) ผ่าน `visitor.banner.detailSeen` — ยังไม่เปิดเผย `intent`; แก้ข้อความ `visitor.trait.needy` เป็น "บอกว่าขอความช่วยเหลือ" / "Says they need help" (ไม่ชวนเข้าใจผิดว่าขอความช่วยเหลือจริง) · อัปเดต `tests/s22.test.mjs`
+- **P3 — compost `src/ui/farm.js` + `src/main.js`:** ตั้ง `refs.compostBtn.disabled = cp.wasteKg < 5` (และ `true` ตอนมี batch) นอกเหนือจาก class `is-disabled`; `actions.startCompost()` return เงียบเมื่อ batch/เศษไม่พอ → กดคีย์บอร์ดหรือเรียกผ่านโค้ดก็ไม่เกิด toast ซ้ำ (หมายเหตุ: เมาส์จริงถูกกันด้วย `pointer-events: none` + ปุ่มซ่อนอยู่แล้ว; ช่องว่างจริงคือคีย์บอร์ด/programmatic)
+- **P3 — crop-ready toast `src/simulation.js`:** ตอน plot เปลี่ยนเป็น `ready` ยังเขียน alert `alert.crop_ready` เหมือนเดิม + เพิ่ม event `toast.crop_ready` ("พืชพร้อมเก็บเกี่ยว: {plot} — เปิดแท็บ FARM เพื่อเก็บ") ครั้งเดียวต่อ plot/วัน
+- **i18n ใหม่ (TH+EN):** `toast.wellbeing_woken`, `toast.study_interrupted`, `toast.crop_ready` · **test ใหม่:** `tests/s41.test.mjs` (10 tests: REST เต็มเหมือนเดิม, REST หยุดที่ knock + ฟื้นบางส่วน, มี pending แล้วไม่เดินเวลา, STUDY ถูกขัด, MEDITATE ถูกขัด, crop toast, compost disabled, visitor clue, toast lane CSS) · **QA ใหม่:** `scripts/qa/run-s41.mjs` + `npm run qa:s41` (12 checks บนเบราว์เซอร์จริง 1440×900 + 1280×800)
+
+**หลักฐาน (รันจริงบน HEAD นี้; ไม่มี console error):**
+- `node scripts/check.mjs` → **870/870 passed, ALL CHECKS PASSED** (exit 0)
+- `npm test` → **484 tests, 484 pass, 0 fail** (exit 0; `.qa/s41-test.log`)
+- `npm run sim` → **PASS — finite state, no exceptions** (horizon 90d · 9474ms · `.qa/s41-sim.log`)
+- `QA_URL=http://localhost:5174/ npm run qa:s37` → **27/27** (toast lane 1440×900: root y 872–896 ในแถบล่าง top 868, toast สูง 24px, hit 0; `.qa/s41-qas37.log`)
+- `QA_URL=http://localhost:5174/ npm run qa:s41` → **12/12** (`.qa/s41-qa.log`):
+  - toast lane 1440×900: 2 ใบแถวเดียว y 872–896 ในแถบล่าง (top 868), hit 0 · 1280×800: y 772–796 (top 768), hit 0
+  - FARM compost 3 kg: `disabled=true`, `is-disabled`, ปุ่มมองเห็น, คลิกแล้ว 0 toast, batch ยัง null
+  - visitor ป็อปอัปตอนมาถึง (`viewed:false`): modal เปิด, desc "คลิปบอกว่า: ขอความช่วยเหลือ — จะต้อนรับหรือให้กลับดี? (เหลือ 60 นาที)" (ไม่ใช่ข้อความ blind เดิม)
+  - REST 6H: inject save ก่อน knock `knock:9:124` (startAbs 11644) 8 นาที → กด REST → นาฬิกาหยุดที่ 11644 พอดี (จาก 11636), `home.event = knock/decide/deadline 11674` ยังรออยู่ (log 0 = ไม่ timeout), ป็อปอัป knock เปิด ("เสียงเคาะประตูกลางดึก เหลือเวลา 30 นาที"), toast "ตื่นหลังพักไป 8 นาที (ฟื้นบางส่วน)", stamina 56.16 (ไม่ใช่ +34 เต็ม)
+- ภาพ: `.qa/s41-toast-1440.png`, `.qa/s41-toast-1280.png`, `.qa/s41-visitor-clue.png`, `.qa/s41-rest-knock.png` (ตรวจด้วยตาแล้ว: toast อยู่ในแถบล่าง อ่านได้ ไม่ทับการ์ด/ปุ่ม; ป็อปอัป visitor แสดง clue ใต้ภาพ)
+
+**ปัญหาที่พบ / หมายเหตุ:** ไม่มี regression ในชุดทดสอบเดิม (s22/s37 อัปเดตตามพฤติกรรมใหม่ที่ตั้งใจ); ไม่แตะ `SAVE_VERSION`/schema และไม่แตะสมดุล — balance-sim เดิมผ่าน · ยังไม่ได้ตรวจ: คีย์บอร์ด Tab ไปปุ่ม compost ในเบราว์เซอร์จริง (ยืนยันจาก attribute + source guard แทน), toast กับ text ยาวมากในภาษาที่สั้น/ยาวต่างกัน (ellipsis ทำงานจาก CSS), และหัวข้อ S42 (เนื้อหา/แรงกดดัน Day 10–90) + responsive 1366×768/768/390 ยังไม่ทำในรอบนี้
+
+**ต่อไป:** (1) S42 — เนื้อหา/แรงกดดัน Day 10–90 (directive ถี่/รางวัล-โทษชัด, วิกฤตที่ rollback แก้ไม่ได้, ภัยหลากหลาย, เป้าหมายกลางเกม) (2) responsive/a11y 1366×768/768/390 + keyboard-only pass (รวม compost) (3) ตรวจ backup FAILED / ANALYZE arm / directive จบสัญญา ในเกมจริงรอบถัดไป
+
+**Commit:** `fix(p1): stop wellbeing time jumps on live events, dock toasts in the bottom bar and polish S40 findings (S41)` (push ขึ้น `origin/main` แล้ว · ยืนยันด้วย `git ls-remote` · commit ถัดจาก `81f2792`)
+
+---
+
 ## 2026-12-25 — docs(playtest): ทดลองเล่นจริงรอบ 2 ถึง DAY 11 (S40) — ตรวจ S37–S39 ในเกมจริง + 1280/1920 + export/import
 
 **คิวงาน:** เจ้าของสั่งเริ่ม S40 — human playtest รอบ 2 เล่นจริงผ่าน UI ถึง Day 10–15 เก็บ beat/ปัญหา ตรวจของ S37–S39 ในเกมจริง + ตรวจ 1280×800/1920×1080 อย่างน้อย 1 จังหวะ + export/import save แล้วสรุปเป็น backlog ถัดไป · รอบนี้ **report only** — ไม่แก้โค้ดเกม/สมดุล/i18n/`SAVE_VERSION` (แตะเฉพาะเอกสาร DEVLOG/STATUS/QUEUE)

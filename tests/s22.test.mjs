@@ -300,7 +300,9 @@ test('S22 resolver: visitor at the gate shows persona + observed clues, never in
   assert.equal(dec.eventId, 'visitor');
   assert.equal(dec.artKey, 'visitor');
   assert.equal(dec.cue, 'visitorArrive');
-  assert.equal(dec.descKey, 'visitor.card.desc');
+  // S41: the popup opens at arrival and now shows the observed clues before the clip is reviewed
+  assert.equal(dec.descKey, 'visitor.banner.detailSeen');
+  assert.ok('clues' in dec.descParams && dec.descParams.clues && dec.descParams.clues !== '—');
   assert.deepEqual(dec.choices.map((c) => c.id), ['greet', 'turn_away']);
   for (const ch of dec.choices) {
     assert.equal(ch.action, 'visitor-choice');

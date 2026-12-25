@@ -377,6 +377,7 @@ export function createFarm(container, ctx) {
       refs.compostChip.textContent = t(`farm.compost.${stKey}`);
       refs.compostChip.className = `chip ${b.status === 'ready' ? 'is-emerald' : 'is-cyan'}`;
       refs.compostBtn.classList.add('hidden');
+      refs.compostBtn.disabled = true; // S41: real disabled state, not only a CSS class
     } else {
       refs.compostStatus.textContent = t('farm.compost.none');
       refs.compostStatus.className = 'mini-value dim';
@@ -385,6 +386,7 @@ export function createFarm(container, ctx) {
       refs.compostChip.textContent = t('status.NONE');
       refs.compostChip.className = 'chip';
       refs.compostBtn.classList.remove('hidden');
+      refs.compostBtn.disabled = cp.wasteKg < 5; // S41: blocks keyboard + programmatic clicks too
       refs.compostBtn.classList.toggle('is-disabled', cp.wasteKg < 5);
     }
     refs.compostWaste.textContent = `${cp.wasteKg.toFixed(1)} kg`;

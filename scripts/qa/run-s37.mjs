@@ -1,7 +1,7 @@
 // scripts/qa/run-s37.mjs — S37–S39 browser QA (1440×900, real app).
 //   S37: fresh title gate never writes the save; reload keeps the title; prologue reopens after reload
 //        while it is unread; tutorial stays basic; real start saves; toast stack caps at 2, groups repeats (×N),
-//        sits bottom-left and does not overlap the right-column cards.
+//        sits in the bottom-bar lane and covers no card or button (S41).
 //   S38: INCIDENT ZERO COMMAND guide shows 0/5 → one click enables all 5 layers and saves them;
 //        "go" opens WAR-ROOM/cyber; FAILED backup explains reason + next backup; drill blocked toast.
 //   S39: RULE EDITOR closes with Esc and close button; audio hint toast once per profile; FARM water legend +
@@ -92,8 +92,8 @@ try {
   const ts = await toasts();
   check('S37 toast stack: max 2 visible', ts.length === 2, JSON.stringify(ts));
   check('S37 toast stack: repeated toast merges with ×N counter', ts[0] && ts[0].c === '×3', JSON.stringify(ts));
-  out.geo = await b.eval(`(() => { const r = document.getElementById('toast-root').getBoundingClientRect(); const cr = document.querySelector('.cmd-right .card').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), rightCardLeft: Math.round(cr.left), overlap: r.right > cr.left && r.bottom > cr.top }; })()`);
-  check('S37 toast stack sits bottom-left and does not cover right-column cards', out.geo.left >= 88 && out.geo.left < 200 && !out.geo.overlap, JSON.stringify(out.geo));
+  out.geo = await b.eval(`(() => { const root = document.getElementById('toast-root'); const r = root.getBoundingClientRect(); const bb = document.getElementById('bottombar').getBoundingClientRect(); const els = [...document.querySelectorAll('.tab.is-active .card, .tab.is-active .btn, .tab.is-active button')]; const hit = els.filter((el) => { const c = el.getBoundingClientRect(); return c.width > 0 && c.height > 0 && c.top < r.bottom && c.bottom > r.top && c.left < r.right && c.right > r.left; }).length; const ts = [...root.querySelectorAll('.toast')].map((el) => { const c = el.getBoundingClientRect(); return { h: Math.round(c.height), top: Math.round(c.top), bottom: Math.round(c.bottom) }; }); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), bbTop: Math.round(bb.top), vh: innerHeight, hit, ts }; })()`);
+  check('S41 toast lane sits inside the bottom bar and covers no card or button', out.geo.top >= out.geo.bbTop && out.geo.bottom <= out.geo.vh && out.geo.hit === 0 && out.geo.ts.length > 0 && out.geo.ts.every((t) => t.top >= out.geo.bbTop && t.bottom <= out.geo.vh), JSON.stringify(out.geo));
 
   // ── S38 INCIDENT ZERO guide + enable all ──
   check('S38 incident guide banner is visible on COMMAND', (await hidden('[data-b="incidentGuide"]')) === false && (await hidden('#title')));

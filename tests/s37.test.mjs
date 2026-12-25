@@ -26,14 +26,16 @@ test('S37: fresh title gate and open prologue never write the save; real start a
   assert.match(main, /if \(originPrologueDue\(\) && !prologue\.isOpen\(\) && !blocked\) \{/);
 });
 
-test('S37: toast stack caps at 2, groups repeats with a ×N counter and moves bottom-left', () => {
+test('S37: toast stack caps at 2, groups repeats with a ×N counter and sits in the bottom-bar lane (S41)', () => {
   assert.match(shell, /const MAX_TOASTS = 2;/);
   assert.match(shell, /while \(toastRoot\.children\.length >= MAX_TOASTS\)/);
   assert.match(shell, /last\.dataset\.text === text && last\.dataset\.severity === severity/);
   assert.match(shell, /countEl\.textContent = `×\$\{meta\.count\}`;/);
   assert.match(shell, /<span class="toast-count" hidden><\/span>/);
-  assert.match(css, /#toast-root \{[^}]*bottom: calc\(var\(--bottom-h\) \+ 12px\);[^}]*left: calc\(var\(--rail-w\) \+ 14px\);/s);
-  assert.match(css, /#toast-root \{[^}]*right: auto;/s);
+  const polish = read('styles/polish.css');
+  assert.match(polish, /#toast-root \{[^}]*bottom: 4px;[^}]*left: 50%;[^}]*transform: translateX\(-50%\);/s);
+  assert.match(polish, /#toast-root \{[^}]*flex-direction: row;/s);
+  assert.match(polish, /#toast-root \.toast \{[^}]*white-space: nowrap;/s);
 });
 
 test('S38: INCIDENT ZERO has a COMMAND guide banner and a one-click enable-all action', () => {

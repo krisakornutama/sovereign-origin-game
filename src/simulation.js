@@ -16,6 +16,8 @@ import { stepDirectives } from './directives.js';
 import { stepHomeEvents } from './homeEvents.js';
 import { stepVisitors } from './visitors.js';
 import { stepOutpostEvents } from './outpostEvents.js';
+import { pendingDecision } from './decisionMatrix.js'; // S41: timed events must stop REST/MEDITATE/STUDY
+import { plotName } from './i18n.js';
 import { stepOriginStory, cropDeathCause, spoilageCause } from './originStory.js'; // Scope M: archive beats + loss causes
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
@@ -516,6 +518,8 @@ function stepFarm(state, seed, wx, hour, events) {
           titleParams: { plot: plot.id },
           cooldownMin: 0,
         });
+        // S41: crop-ready is also a one-shot toast (the alert feed alone was easy to miss).
+        events.push({ type: 'toast', code: 'crop_ready', tone: 'info', params: { plot: plotName(plot.id, state) } });
       }
     } else if (plot.status === 'ready') {
       if (plot.moisture > 92 || plot.moisture < 20) plot.health = clamp(plot.health - 0.02, 0, 100);
@@ -764,6 +768,31 @@ export function advanceMinutes(state, seed, n) {
     for (const e of ev) events.push(e);
   }
   return events;
+}
+
+/**
+ * S41: true when the operator has something that must pop up now — the DECISION MATRIX
+ * situation (crisis / home leak / visitor / outpost) or the dedicated KNOCK popup.
+ * REST / MEDITATE / STUDY stop at that minute so a time jump never lets a timed event
+ * expire unseen (S40 playtest: sensor_drift timed out 3x, knock 4x during REST 6H).
+ */
+export function isWaitingForOperator(state) {
+  if (!state || state.status !== 'playing') return false;
+  if (pendingDecision(state)) return true;
+  const h = state.home && state.home.event;
+  return !!(h && h.kind === 'knock' && h.step === 'decide');
+}
+
+/** S41: advance minute by minute, but stop as soon as something waits for the operator. */
+function advanceWellbeing(state, seed, n) {
+  const events = [];
+  let minutes = 0;
+  for (; minutes < n; minutes += 1) {
+    if (state.status !== 'playing') break;
+    if (isWaitingForOperator(state)) break;
+    for (const e of stepMinute(state, seed)) events.push(e);
+  }
+  return { events, minutes };
 }
 
 /**
@@ -1137,18 +1166,24 @@ export function wellbeingPreview(state, action) {
   return out;
 }
 
-/** REST 6H — time passes 6 game hours, then stamina/stress/sleep debt recover. */
+/** REST 6H — time passes 6 game hours, then stamina/stress/sleep debt recover.
+ *  S41: when a situation pops up mid-rest (crisis / knock / leak / visitor / outpost) the clock
+ *  stops at that minute so the popup is shown while the deadline is still live. Recovery is
+ *  scaled to the minutes actually rested and the rest is not logged as completed. */
 export function rest6h(state, seed) {
   if (state.status !== 'playing') return [];
   const def = WELLBEING_ACTIONS.rest;
-  const events = advanceMinutes(state, seed, def.minutes);
+  const { events, minutes } = advanceWellbeing(state, seed, def.minutes);
+  if (state.status !== 'playing' || minutes === 0) return events;
   const o = state.operator;
-  o.stamina = clamp(o.stamina + def.stamina, 0, 100);
-  o.stress = clamp(o.stress - def.stress, 0, 100);
-  o.sleepDebtH = Math.max(0, o.sleepDebtH - def.sleepDebtH);
-  o.hp = clamp(o.hp + def.hp, 0, o.maxHp);
+  const frac = minutes / def.minutes;
+  const part = (v, unit = 1) => Math.round(v * frac * unit) / unit;
+  o.stamina = clamp(o.stamina + part(def.stamina), 0, 100);
+  o.stress = clamp(o.stress - part(def.stress), 0, 100);
+  o.sleepDebtH = Math.max(0, Math.round((o.sleepDebtH - part(def.sleepDebtH, 10)) * 10) / 10);
+  o.hp = clamp(o.hp + part(def.hp), 0, o.maxHp);
   o.focus = computeFocus(state);
-  if (state.status === 'playing') {
+  if (minutes >= def.minutes) {
     pushAlert(state, events, {
       key: `RESTED:${Math.floor(state.clockMin / 60)}`,
       severity: 'info',
@@ -1156,21 +1191,26 @@ export function rest6h(state, seed) {
       titleKey: 'alert.rested',
       cooldownMin: 0,
     });
+  } else {
+    events.push({ type: 'toast', code: 'wellbeing_woken', tone: 'warn', params: { m: minutes } });
   }
   return events;
 }
 
-/** MEDITATION — 20 game minutes, −12 stress. */
+/** MEDITATION — 20 game minutes, −12 stress. S41: stops early when something needs the operator. */
 export function meditate(state, seed) {
   if (state.status !== 'playing') return [];
   const def = WELLBEING_ACTIONS.meditate;
-  const events = advanceMinutes(state, seed, def.minutes);
+  const { events, minutes } = advanceWellbeing(state, seed, def.minutes);
+  if (state.status !== 'playing' || minutes === 0) return events;
   const o = state.operator;
-  o.stress = clamp(o.stress - def.stress, 0, 100);
-  o.stamina = clamp(o.stamina + def.stamina, 0, 100);
-  o.hp = clamp(o.hp + def.hp, 0, o.maxHp);
+  const frac = minutes / def.minutes;
+  const part = (v) => Math.round(v * frac);
+  o.stress = clamp(o.stress - part(def.stress), 0, 100);
+  o.stamina = clamp(o.stamina + part(def.stamina), 0, 100);
+  o.hp = clamp(o.hp + part(def.hp), 0, o.maxHp);
   o.focus = computeFocus(state);
-  if (state.status === 'playing') {
+  if (minutes >= def.minutes) {
     pushAlert(state, events, {
       key: `MEDITATED:${Math.floor(state.clockMin / 60)}`,
       severity: 'info',
@@ -1178,6 +1218,8 @@ export function meditate(state, seed) {
       titleKey: 'alert.meditated',
       cooldownMin: 0,
     });
+  } else {
+    events.push({ type: 'toast', code: 'wellbeing_woken', tone: 'warn', params: { m: minutes } });
   }
   return events;
 }
@@ -1204,8 +1246,13 @@ export function studySkill(state, seed) {
   const avail = studyAvailability(state);
   if (!avail.ok) return [{ type: 'toast', code: `study_${avail.reason}`, reason: avail.reason }];
   const def = WELLBEING_ACTIONS.study;
-  const events = advanceMinutes(state, seed, def.minutes);
+  const { events, minutes } = advanceWellbeing(state, seed, def.minutes);
   if (state.status !== 'playing') return events;
+  if (minutes < def.minutes) {
+    // S41: interrupted by a situation that needs the operator — no skill points, no cooldown.
+    events.push({ type: 'toast', code: 'study_interrupted', tone: 'warn' });
+    return events;
+  }
   const order = ['solar', 'soil', 'cold', 'crisis'];
   const skills = state.operator.skills;
   let key = order[0];

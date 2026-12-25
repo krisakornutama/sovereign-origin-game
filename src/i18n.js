@@ -148,6 +148,9 @@ const DICT = {
   'toast.study_stamina': ['STAMINA ต่ำเกินไป — พักผ่อนก่อนจึงจะ STUDY ได้', 'Stamina too low — rest before studying'],
   'toast.study_focus': ['FOCUS ต่ำเกินไป — พักหรือทำสมาธิก่อน STUDY', 'Focus too low — rest or meditate before studying'],
   'toast.study_maxed': ['ทักษะทั้ง 4 สายถึงเลเวลสูงสุดแล้ว', 'All four skills are already at max level'],
+  'toast.study_interrupted': ['มีเรื่องต้องตัดสินใจระหว่างเรียน — การเรียนหยุดชะงัก ยังไม่ได้คะแนนสกิล', 'Something needs your decision — study stopped, no skill points gained'],
+  'toast.wellbeing_woken': ['มีเรื่องต้องตัดสินใจระหว่างพัก — ตื่นหลังพักไป {m} นาที (ฟื้นบางส่วน)', 'Something needs your decision — woke after {m} min of rest (partly recovered)'],
+  'toast.crop_ready': ['พืชพร้อมเก็บเกี่ยว: {plot} — เปิดแท็บ FARM เพื่อเก็บ', 'Crop ready to harvest: {plot} — open the FARM tab to harvest'],
   'farm.waterAria': ['รดน้ำ {name}', 'Water {name}'],
   // ── S17c: "why?" explainers (numbers interpolated from state/seed by src/rationale.js) ──
   'why.summary': ['ทำไม?', 'Why?'],
@@ -668,7 +671,7 @@ const DICT = {
   'visitor.persona.hood.name': ['คนสวมฮู้ด', 'Hooded Figure'],
   'visitor.persona.courier.name': ['คนส่งของ', 'Courier'],
   'visitor.trait.kind': ['ใจดี', 'Kind'],
-  'visitor.trait.needy': ['ขอความช่วยเหลือ', 'Needy'],
+  'visitor.trait.needy': ['บอกว่าขอความช่วยเหลือ', 'Says they need help'],
   'visitor.trait.unknown': ['ไม่ทราบนิสัย', 'Unknown'],
   'visitor.card.desc': ['มีคนยืนรออยู่หน้าประตูฟาร์ม — ดูคลิปสั้น ๆ แล้วตัดสินใจว่าจะต้อนรับหรือให้กลับไป (เหลือเวลา {m} นาที)', 'Someone is waiting at the farm gate — review the short clip, then greet them or turn them away ({m} min left)'],
   'visitor.card.unseen': ['ยังไม่ได้ดูคลิปตอนมาถึง — กด “ดูคลิป” เพื่อสังเกตท่าทีก่อนตัดสินใจ', 'Arrival clip not reviewed — hit VIEW CLIP to watch their behaviour first'],

@@ -233,13 +233,11 @@ export function pendingDecision(state) {
         icon: c.id === 'greet' ? 'user' : 'x',
         ok: true,
       }));
-      let descKey = 'visitor.card.desc';
-      let descParams = { m: rem };
-      if (v.viewed) {
-        const clues = visitorCluesSeen(v).map((id) => t(`visitor.clue.${id}.short`)).join(' · ');
-        descKey = 'visitor.banner.detailSeen';
-        descParams = { clues: clues || '—', m: rem };
-      }
+      // S41: the popup opens the moment a visitor arrives, so it shows the observed clues right
+      // away (S40 playtest: 5 of 11 blind greetings were robbed). Intent is still never exposed.
+      const clueText = visitorCluesSeen(v).map((id) => t(`visitor.clue.${id}.short`)).join(' · ');
+      const descKey = 'visitor.banner.detailSeen';
+      const descParams = { clues: clueText || '—', m: rem };
       return {
         key: `visitor:${v.id != null ? v.id : `${v.day || 0}:${Math.round(Number(v.startClock) || 0)}`}`,
         kind: 'visitor',

@@ -68,7 +68,8 @@
     "qa:mixer": "node scripts/qa/run-volume-mixer.mjs",
     "qa:day90": "node scripts/qa/run-day90.mjs",
     "qa:ambience": "node scripts/qa/run-ambience.mjs",
-    "qa:s37": "node scripts/qa/run-s37.mjs"
+    "qa:s37": "node scripts/qa/run-s37.mjs",
+    "qa:s41": "node scripts/qa/run-s41.mjs"
   },
   "engines": {
     "node": ">=20"

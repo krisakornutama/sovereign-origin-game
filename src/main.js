@@ -1733,6 +1733,8 @@ const actions = {
     saveNow();
   },
   startCompost() {
+    const c = state && state.farm && state.farm.compost;
+    if (!c || c.batch || c.wasteKg < 5) return; // S41: disabled button — never spam the warn toast
     processEvents(startCompostBatch(state, seed));
     dirty = true;
     saveNow();

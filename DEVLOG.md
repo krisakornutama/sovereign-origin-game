@@ -4,6 +4,65 @@
 
 
 
+## 2026-12-25 — docs(playtest): ทดลองเล่นจริงรอบ 2 ถึง DAY 11 (S40) — ตรวจ S37–S39 ในเกมจริง + 1280/1920 + export/import
+
+**คิวงาน:** เจ้าของสั่งเริ่ม S40 — human playtest รอบ 2 เล่นจริงผ่าน UI ถึง Day 10–15 เก็บ beat/ปัญหา ตรวจของ S37–S39 ในเกมจริง + ตรวจ 1280×800/1920×1080 อย่างน้อย 1 จังหวะ + export/import save แล้วสรุปเป็น backlog ถัดไป · รอบนี้ **report only** — ไม่แก้โค้ดเกม/สมดุล/i18n/`SAVE_VERSION` (แตะเฉพาะเอกสาร DEVLOG/STATUS/QUEUE)
+
+**วิธีเล่น (agent เล่นแทนมนุษย์; Playwright/msedge headless 1440×900; dev server `PORT=5174 node scripts/serve.mjs`; คลิกจริงด้วย mouse event ที่พิกัดปุ่ม; ไม่ใช้ debug hook แก้ state):**
+- title → เริ่มเกมใหม่ → ความยาก ปานกลาง → prologue 4 บันทึก (อ่านครบ) → tutorial 4 ขั้น (COMMAND → ENERGY เปิด/ปิดรีเลย์ LIGHTS → FARM → goal) → **DAY 01 06:03 ถึง DAY 11 04:26** (~10 วัน 22 ชม.เกม; 4x + REST 6H คืนละครั้ง ~22:00; ไม่ reload เกมระหว่างเล่น)
+- นโยบายผู้เล่นระวังตัว: เปิดแนวป้องกันผ่าน banner S38, ตอบ decision popup ตามทางเลือกปลอดภัย (shed / rollback / recalibrate / shutoff→trace→valve→patch→test), ต้อนรับผู้มาเยือนทุกคน, รับ directive ที่เสนอ, เก็บเกี่ยว/ปลูกใหม่/ซื้ออาหารไก่/RUN RESTORE DRILL รายวัน, STUDY/MEDITATE, สำรวจทุกแท็บ 6 ครั้ง (d2 1440×900 · d5 1280×800 + 1920×1080 · d10 1440×900) + export/import ที่ DAY 10 06:04
+- **หลักฐาน:** `.qa/s40/playtest.log` (278 บรรทัด) · `.qa/s40/probe.log` · `.qa/s40/probe2.log` · ภาพ 60 ใบ `.qa/s40-*.png|jpeg` · ไฟล์ export `.qa/s40/dl/sovereign-origin-save-0x7FFDA46D-day10.json` (82,097 bytes; `.qa/` gitignored) · สคริปต์ชั่วคราว `.qa/s40-playtest.mjs` / `s40-probe*.mjs` (ลบทิ้งหลังรอบ) · **0 console/page error** ตลอดการเล่นและ probe
+
+**beat สรุป:**
+- **D1:** prologue 4 บันทึก → tutorial 4 ขั้น → INCIDENT ZERO guide 0/5 → กด "เปิดทั้งหมด" → 5/5 (toast "เปิดแนวป้องกันแล้ว 5 ชั้น — ครบทุกชั้นแล้ว") → WAR-ROOM ▸ CYBER posture "เปิดครบแล้ว ✓" → **10:03 INCIDENT ZERO: บล็อกได้ครบ 4/4 — ระบบปลอดภัย** (+Lv 2) · 12:00 วิกฤต sensor_drift → recalibrate (+ achievement ผ่านวิกฤตแรก) · 13:02 visitor โกสินทร์ → greet → อาหารสด +500 kcal
+- **D2:** 04:39 drill แรกผ่าน (achievement กู้คืนได้จริง) · D2 06:00 tour 1440 (rule editor เปิด/ปิด Esc/ปุ่ม ✓) · 06:52 AI_NODE ปิด → สั่ง RUN → toast เตือน "AI_NODE ปิดหรือไฟดับ — เปิดรีเลย์ก่อนสั่งงาน" · 12:31 ฟ้า → greet → HP −4, อาหารแห้ง −5,768 kcal, อะไหล่ −1 · 21:00 service_crash → rollback (+10 XP, DB กลับทันที)
+- **D3:** 04:19 เคาะประตูกลางดึกหมดเวลาเองระหว่าง REST (ไม่มีผล) · 10:02 Lv ขึ้น · 13:15 โกสินทร์ → greet
+- **D4:** 06:00 service_crash → rollback · 08:00 คนส่งของ → greet (+1,200 kcal dry, +2 อะไหล่) · 12:36 คนสวมฮู้ด → greet → HP −5, −7,394 kcal, −2 อะไหล่ · 15:23 น้ำรั่ว 5 ขั้น (shutoff→trace→valve→patch→test) → ซ่อมสำเร็จ (+12 XP)
+- **D5:** 04:23 เคาะประตูหมดเวลาระหว่าง REST → ถูกงัดโรงเก็บของ (อะไหล่+อาหารแห้ง) · 06:00 tour 1280×800 + 1920×1080 · 12:46 ฟ้า → greet → HP −7, อาหารแห้ง −8,884 kcal · รับ achievement กฎเริ่มทำงาน (rule-02 รดน้ำอัตโนมัติทำงาน)
+- **D6:** 12:56 โกสินทร์ → greet · 14:08 พัสดุหน้าประตู → open
+- **D7:** 06:05 ARCHIVE Day 7 · 10:37 พัสดุ → open · 11:51 น้ำรั่ว 5 ขั้น → ซ่อมสำเร็จ · 13:35 Lv 4
+- **D8:** 04:03 service_crash → rollback · 13:12 ฟ้า → greet → HP −4, −3,626 kcal, −1 อะไหล่ · 13:58 พัสดุ → open · 15:00 storm_outage → shed (ปิด AI_NODE+LIGHTS+WATER_PUMP 180 นาที)
+- **D9:** 04:22 เคาะประตูหมดเวลาระหว่าง REST → ถูกงัดโรงเก็บของอีก · 08:07 คนส่งของ → greet · 13:03 ลุงสมศักดิ์ → greet
+- **D10:** 04:19 Lv 4 · 06:00 tour 1440 + **export/import** · 07:00 sensor_drift → recalibrate · 08:03 **directive แรกของเกม** (dir:10:cyber_shield) → accept · 12:31 คนสวมฮู้ด → greet → HP −9, −9,226 kcal, −2 อะไหล่
+- **D11 04:26:** service_crash → rollback → achievement มือปราบวิกฤต (silver) → หยุดที่ DAY 11 **HP 100 · stress 0 · BATT 80% · kcal 60,767 · feed 25 kg · Lv 5 · XP 859 · 6/30 achievements · runway ~26 วัน · 0 console error**
+
+**ตรวจ S37–S39 ในเกมจริง (ผล):**
+| ข้อ | ผลในรอบนี้ |
+|---|---|
+| S37 title guard | ✅ title ไม่เขียน save (save = null หลังโหลดซ้ำ) · reload ยังอยู่ title |
+| S37 prologue reload | ✅ reload ระหว่าง prologue → prologue เปิดซ้ำ บันทึก 1/4 (title ไม่โผล่) |
+| S37 toast stack | ✅ สูงสุด 2 ใบ · รวมซ้ำ `×2` (ซื้ออาหารไก่ 2 ครั้ง) · อยู่ซ้ายล่าง · **แต่ยังทับการ์ด/ปุ่มซ้ายล่าง** (ดู P2) |
+| S38 INCIDENT ZERO guide | ✅ 0/5 → เปิดทั้งหมด → 5/5 บันทึกจริง → ปุ่มเป็น disabled → "go" เปิด WAR-ROOM ▸ cyber · posture "เปิดครบแล้ว ✓" · ผล 4/4 กันได้ |
+| S38 backup/drill hint | ⚠️ backup 03:00 สำเร็จทุกคืน (10/10) → ไม่มีเคส FAILED ให้เห็น hint ในเกมจริง (คุมโดย `qa:s37` เท่านั้น) · hint ปกติแสดง "สำรองถัดไป Day N 03:00" / "ทดสอบแล้ววันนี้ (Day N)" ✅ |
+| S39 rule editor | ✅ เปิดแล้วปิดด้วย Esc ได้ และเปิดใหม่ปิดด้วยปุ่ม close ได้ |
+| S39 audio hint ครั้งเดียว/โปรไฟล์ | ✅ toast "เปิดเสียงแล้ว…" เด้ง 1 ครั้งที่คลิกจริงครั้งแรก · flag `sovereign-origin-os.audio-hint.v1` = 1 · reload แล้วคลิกซ้ำ = 0 ครั้ง (probe) |
+| S39 FARM legend + buy-feed + feedback | ✅ legend "รดน้ำได้เมื่อความชื้นต่ำกว่า 80% และน้ำในถังอย่างน้อย 6 L · พร้อมรดน้ำ N แปลง" · ซื้ออาหารไก่ → toast "ซื้ออาหารไก่ +10 kg แล้ว (ใช้ 3,200 kcal จากคลังแห้ง)" (กด 2 ครั้งรวม ×2) · harvest → fallow → ปุ่ม replant → growing ✅ (probe บน save Day 10) |
+| S39 STUDY copy | ✅ หลังกด STUDY ป้ายเป็น "STUDY 45m · รออีก 90 นาที" (STUDY_COOLDOWN_MIN = 90) |
+| S39 AI VISION copy | ✅ toast AI VISION ▸ CAM-01 ขณะ AI_NODE ปิด: "ยังสแกนไม่ได้ — ต้องเปิดรีเลย์ AI_NODE และกล้อง CAMERAS ก่อน จึงจะกด ANALYZE ได้" · การกด ANALYZE arm ไม่ยืนยัน (ปุ่มซ่อนก่อนคลิก) |
+| regression | ✅ `QA_URL=http://localhost:5174/ npm run qa:s37` → **27/27** บน HEAD `35d41e4` |
+
+**ของอื่นที่ตรวจในรอบนี้:**
+- **AI job → report modal:** AI_NODE on + RUN forecast → 40 นาทีเกม → modal "รายงาน AI · พยากรณ์อากาศคืนนี้ (LOCAL 8B · แม่น 86% · +8 XP)" เปิดเอง ปิดด้วยปุ่มได้ (probe2; ตั้ง AI_NODE/speed ในสำเนา save เพื่อประหยัดเวลา) ✅
+- **Export/import (LIFE ▸ SYSTEM SETTINGS):** export → ดาวน์โหลด `sovereign-origin-save-0x7FFDA46D-day10.json` (82,097 B · format `sovereign-origin-save` fv1 · app 0.1.0 · 5 achievements · save clock 13,324 = DAY 10 06:04) + toast "ดาวน์โหลดไฟล์เซฟแล้ว…" · เล่นต่อ 14 วิ (clock 13,380) → import ไฟล์เดิม → clock กลับเป็น 13,324 เป๊ะ + ยอด harvest ตรง + toast "นำเข้าเซฟแล้ว — เล่นต่อจากวันที่บันทึกไว้" ✅ · import ไฟล์เสีย → toast "ไฟล์เซฟไม่ถูกต้อง เกมไม่รองรับ หรือข้อมูลเสียหาย" + save ไม่ขยับ ✅
+- **1280×800 / 1920×1080 (DAY 5 06:01):** ทั้ง 6 แท็บ + WAR-ROOM cyber — `docH == innerH`, ไม่มี horizontal scroll, 0 การ์ดที่ content ล้น (วัดจาก DOM ทุกแท็บ) · ตรวจภาพ COMMAND 1280/1920 + FARM/LIFE 1440 แล้ว — ไม่พบข้อผิดพลาดเชิงภาพ
+
+**ปัญหาที่พบ (เรียงตามความสำคัญ — ข้อเสนอ backlog ถัดไป):**
+- **P1 — REST 6H ทำให้วิกฤต/เหตุการณ์ที่มาถึงระหว่างหลับ "หมดเวลาเอง" โดยไม่เด้งป๊อปอัป:** `rest6h` เดินเวลา 360 นาทีในครั้งเดียว → ในรอบนี้วิกฤต `sensor_drift` ถูกตัดสินอัตโนมัติเป็น ignore (timeout) 3 ครั้ง (D3 00:00, D4 03:00, D7 03:00) และ knock หมดเวลาเองระหว่าง REST 4 ครั้ง (D3/D5/D9/D10 — ถูกงัดโรงเก็บของ 2 ครั้ง: D5, D9 อะไหล่+อาหารแห้งหาย; กระทบ S26 "ทุกการมาของคนต้องเด้งทันที") · ควรให้ rest6h/advanceMinutes **หยุดก่อนเมื่อมี pending situation** (crisis active / home event / visitor / outpost) แล้วค่อยเล่นต่อหลังผู้เล่นตัดสินใจ หรือไม่นับเวลา deadline ช่วงหลับ (เช่นเดียวกับ STUDY 45m / MEDITATE 20m ที่เสี่ยงช่วงสั้นกว่า)
+- **P2 — toast stack 2 ใบ (ซ้ายล่าง) ยังทับการ์ด/ปุ่มที่ผู้เล่นต้องเห็น:** วัดจริง LIFE tab — toastRect 102–532 × 756–856 ทับการ์ด AI NODE SUMMARY 430×100 px + ปุ่ม OPEN AI TAB 25 px · ภาพ `s40-04-guide-0-of-5.png` แสดง toast ทับแถวปุ่ม QUICK OVERRIDE บน COMMAND · `s40-06-cyber-posture-all-on.png` ทับการ์ดล่างซ้ายของ WAR-ROOM cyber (คลิกทะลุได้เพราะ pointer-events:none แต่ผู้เล่นมองไม่เห็นสิ่งที่อยู่ใต้) · ควรหาตำแหน่ง/รูปแบบที่ไม่บังปุ่มหรือการ์ด (เช่น แถบแคบลง / เหนือ bottom bar / พับอัตโนมัติเมื่อครบ 2 ใบ)
+- **P2 — visitor decision popup ไม่แสดงเบาะแส (clue) ก่อนตัดสินใจ:** ป๊อปอัปเด้งทันทีด้วยข้อความกลาง ๆ "มีคนยืนรออยู่หน้าประตูฟาร์ม — ดูคลิปสั้น ๆ แล้วตัดสินใจ…" โดย clue ในป๊อปอัปจะโชว์เฉพาะเมื่อ `v.viewed` (เคยเปิดคลิปใน WAR-ROOM) — รอบนี้ต้อนรับ 11 ครั้ง ถูกปล้น 5 ครั้ง (ฟ้า ×3 · คนสวมฮู้ด ×2; ขาดทุน HP 4–9, อาหารแห้ง 3.6–9.2k kcal, อะไหล่ 0–2 ชิ้น) · ควรใส่ clue ที่เห็นในป๊อปอัป หรือปุ่ม "ดูคลิป" · ข้อสังเกตเพิ่ม: ฟ้าขึ้น "(ขอความช่วยเหลือ)" แต่ผลคือปล้น — ควรทบทวนข้อความ motive ไม่ให้ชวนเข้าใจผิด
+- **P3 — FARM ปุ่ม "เริ่มหมัก" ตอนมี batch ทำอยู่ ยังคลิกได้:** ใช้ class `is-disabled` แต่ไม่ตั้ง `disabled` → คลิกแล้วเด้ง toast warn "มีปุ๋ยหมักกำลังทำอยู่แล้ว" ทุกครั้ง (ทดลองกดซ้ำระหว่างรัน: toast รวมเป็น ×N ถึง ×47) · ควรตั้ง `disabled` จริงหรือไม่ toast ซ้ำ
+- **P3 — ความกดดันช่วง DAY 2–10 ต่ำ (หลักฐานสำหรับ S42):** HP 100 / stress ~0 / BATT 63–81% / kcal 57–92k (runway 26–42 วัน) / Lv 4–5; วิกฤตที่เจอ 3 ชนิดจาก 8 (sensor_drift ×4, service_crash ×4, storm_outage ×1) และ service_crash แก้ด้วย rollback ทันทีทุกครั้งเพราะ drill รายวันผ่าน (+10 XP ฟรี) → ไม่มีแรงต้าน; directive แรกโผล่ DAY 10 08:03 (รับ cyber_shield แล้ว — ยังไม่ครบกำหนดก่อนหยุดที่ DAY 11); ARCHIVE ครบ Day 1/7/หลังวิกฤตแรก (Day 30/60/90 ยังไม่ถึง) · ข้อเสนอ S42: directive ถี่/รางวัล-โทษชัดขึ้น, วิกฤตที่ rollback แก้ไม่ได้/มีค่าติดลบ, เพิ่มภัยใน WEIGHTS, เป้าหมายกลางเกม Day 10–30
+- **P3 — crop ready แจ้งเฉพาะใน ALERT FEED ไม่มี toast:** รอบนี้ผลผลิตพร้อมเก็บครั้งแรก DAY 10 (agent ไม่เปิด FARM ทุกวันจึงไม่เห็นปุ่ม harvest จน tour) · ควรมี toast/จุดแจ้งเมื่อผลผลิตพร้อมเก็บ
+- **หมายเหตุ QA/tool:** ปุ่ม/รีเลย์ใน ENERGY เป็น SVG `<g>` ไม่มี `.click()` → สคริปต์ QA ที่ใช้ DOM click ต้องเปลี่ยนเป็นคลิกพิกัดจริง (b.click ปัจจุบันใช้ DOM click) — ไม่ใช่บั๊กผู้เล่น
+
+**ยังไม่ได้ตรวจในรอบนี้:** ฟังเสียงจริง (agent ฟังไม่ได้), backup FAILED ในเกมจริง (สำเร็จทุกคืน), ANALYZE arm, directive จบสัญญา (ครบกำหนดหลัง DAY 11), Day 30–90, หน้าจอ 1366×768 / 768 / 390
+
+**ต่อไป:** (1) S41 — แก้ P1 REST ข้ามเหตุการณ์ + P2 toast overlap + P2 visitor clue + P3 compost button + crop-ready toast + QA regression (2) S42 — เนื้อหา/แรงกดดัน Day 10–90 หลังมีหลักฐาน S40 (3) responsive/a11y เพิ่ม 1366×768/768/390 + keyboard-only pass
+
+**Commit:** `docs(playtest): S40 human playtest round 2 to Day 11, S37–S39 real-game checks and next backlog` (push ขึ้น `origin/main` แล้ว · ยืนยันด้วย `git ls-remote`)
+
+---
+
 ## 2026-12-25 — fix(p1): กัน save ทับหน้า title, toast stack 2 ใบ, INCIDENT ZERO guide + backup reason + rule editor/farm/audio polish (S37–S39)
 
 **คิวงานรอบนี้:** เจ้าของสั่งทำคิว S37 → S39 ต่อจาก `origin/main` `63970c7` — S37 กัน save ก่อนเริ่ม run จริง + toast stack, S38 INCIDENT ZERO guided prompt/เปิดแนวป้องกันง่าย + backup FAILED บอกเหตุผล/ปุ่ม restore อธิบายได้ + ข้อความไทย, S39 RULE EDITOR ปิดด้วยปุ่ม/Esc + toast เปิดเสียงครั้งเดียวต่อโปรไฟล์ + FARM legend ปุ่มรดน้ำ disabled/feedback ซื้ออาหารไก่ + copy AI VISION/STUDY; ไม่แตะสมดุล/โอกาสอากาศ/`SAVE_VERSION`/เนื้อหา Day 10–90/Steam

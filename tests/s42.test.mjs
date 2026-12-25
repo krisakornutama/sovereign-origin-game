@@ -234,6 +234,25 @@ test('S42 backup_corrupt: container DOWN, rollback rejected, every choice revoke
   }
 });
 
+test('S42 backup_corrupt: an unverified save is not told that a verified backup was revoked', () => {
+  const s = mkState();
+  s.clockMin = dayClock(20, 12 * 60);
+  s.ops.restoreDrill.verified = false;
+  const a = startCrisis(s, seed, 'backup_corrupt', []);
+  const res = resolveCrisis(s, seed, a.defaultChoice);
+  assert.equal(res.ok, true);
+  assert.equal(s.ops.restoreDrill.verified, false);
+  const codes = s.crisis.log[0].effects.map((n) => n.code);
+  assert.ok(codes.includes('container_restore'));
+  assert.ok(!codes.includes('backup_revoked'), 'nothing verified → no revocation note');
+});
+
+test('S42 backup_corrupt probability: rare after S43 (playtest saw 9 in 16 days at 0.05/hr)', () => {
+  const p = getCrisisEvent('backup_corrupt').trigger.chancePerHour;
+  assert.ok(p > 0, 'can still trigger');
+  assert.ok(p <= 0.02, `stays rare (got ${p})`);
+});
+
 test('S42 backup_corrupt then service_crash: rollback is no longer possible until a new drill', () => {
   const s = mkState();
   s.clockMin = dayClock(22, 12 * 60);

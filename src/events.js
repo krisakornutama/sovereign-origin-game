@@ -134,7 +134,7 @@ export const CRISIS_EVENTS = [
     severity: 'critical',
     durationMin: 75,
     defaultChoice: 'rebuild',
-    trigger: { kind: 'random', minDay: 14, chancePerHour: 0.05 },
+    trigger: { kind: 'random', minDay: 14, chancePerHour: 0.012 }, // S43: rare (playtest saw 9 in 16 days at 0.05)
     choices: [
       { id: 'rebuild', label: { th: 'สร้าง backup ใหม่ + ซ่อมมือ (~60 นาที)', en: 'Rebuild backup + manual repair (~60 min)' } },
       { id: 'wipe', label: { th: 'ล้างคอนเทนเนอร์แล้วกู้จาก seed (เร็ว แต่เสียข้อมูล)', en: 'Wipe container and reseed (fast, loses data)' } },
@@ -441,8 +441,10 @@ function applyChoice(state, seed, ev, active, choice, events, notes = []) {
   if (ev.id === 'backup_corrupt') {
     const name = active.meta.container;
     const revoke = () => {
+      // S43: only report a revocation when something verified was actually revoked.
+      const wasVerified = !!(state.ops && state.ops.restoreDrill && state.ops.restoreDrill.verified);
       if (state.ops && state.ops.restoreDrill) state.ops.restoreDrill.verified = false;
-      notes.push({ code: 'backup_revoked' });
+      if (wasVerified) notes.push({ code: 'backup_revoked' });
     };
     if (choice === 'wipe') {
       const c = state.ops.containers[name];

@@ -71,7 +71,8 @@
     "qa:s37": "node scripts/qa/run-s37.mjs",
     "qa:s41": "node scripts/qa/run-s41.mjs",
     "qa:s42": "node scripts/qa/run-s42.mjs",
-    "qa:s44": "node scripts/qa/run-s44.mjs"
+    "qa:s44": "node scripts/qa/run-s44.mjs",
+    "qa:s46": "node scripts/qa/run-s46.mjs"
   },
   "engines": {
     "node": ">=20"

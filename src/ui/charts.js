@@ -784,21 +784,26 @@ function mixColor(a, b, k) {
 /** Palette for the camera mode + real sky phase (all values from tokens). */
 function camPalette(T, effMode, sky) {
   if (effMode === 'NV') {
+    // S46: depth-tinted NV — pale IR haze in the distance, deep green foreground (near/far separation).
     const line = T.nightLine;
+    const haze = mixColor(T.nightGroundTop, line, 0.46);
     return {
-      skyTop: T.nightSkyTop, skyMid: T.nightSkyMid, skyBottom: T.nightSkyBottom,
-      groundTop: T.nightGroundTop, groundBottom: T.nightGroundBottom,
-      mtnFar: mixColor(T.nightSkyBottom, T.nightGroundTop, 0.4),
-      mtnNear: mixColor(T.nightDark, T.nightGroundTop, 0.45),
-      fog: line, cloud: mixColor(T.nightSkyMid, line, 0.22),
+      skyTop: mixColor(T.nightSkyTop, T.nightDark, 0.35), skyMid: T.nightSkyMid, skyBottom: mixColor(T.nightSkyBottom, haze, 0.24),
+      groundTop: mixColor(T.nightGroundTop, haze, 0.26), groundBottom: mixColor(T.nightGroundBottom, T.nightDark, 0.35),
+      mtnFar: mixColor(T.nightSkyBottom, haze, 0.66),
+      mtnNear: mixColor(T.nightDark, T.nightGroundTop, 0.56),
+      fog: haze, cloud: mixColor(T.nightSkyMid, line, 0.22),
       sun: T.nightHot, star: T.nightHot,
-      dark: T.nightDark, stroke: line, window: T.nightHot, fence: line,
+      dark: T.nightDark, stroke: line, window: T.nightHot, fence: mixColor(line, T.nightGroundTop, 0.3),
       glow: line, target: T.nightHot, box: line,
       hudBg: T.nightHudBg, hudText: T.nightHudText, rain: T.nightRain,
-      greenhouse: mixColor(T.nightDark, T.nightGroundTop, 0.65), greenhouseGlow: T.nightHot,
-      bed: mixColor(T.nightGroundBottom, T.nightGroundTop, 0.65), bedRow: line,
-      tank: mixColor(T.nightDark, T.nightGroundTop, 0.4), water: line,
-      shadow: T.nightDark, shaft: line, hot: T.nightHot, cold: T.nightSkyTop,
+      greenhouse: mixColor(T.nightDark, T.nightGroundTop, 0.74), greenhouseGlow: T.nightHot,
+      bed: mixColor(T.nightGroundBottom, T.nightGroundTop, 0.74), bedRow: line,
+      tank: mixColor(T.nightDark, T.nightGroundTop, 0.52), water: mixColor(T.water, T.nightGroundTop, 0.55),
+      shadow: T.nightDark, shaft: mixColor(line, T.nightHot, 0.25), hot: T.nightHot, cold: T.nightSkyTop,
+      wet: mixColor(T.nightSkyBottom, T.nightGroundTop, 0.42),
+      puddle: mixColor(T.nightSkyBottom, line, 0.42),
+      puddleHi: mixColor(line, T.nightHot, 0.62),
     };
   }
   if (effMode === 'THERMAL') {
@@ -815,23 +820,38 @@ function camPalette(T, effMode, sky) {
       bed: mixColor(T.thermalBg, T.thermalWarm, 0.32), bedRow: T.thermalWarm,
       tank: mixColor(T.thermalBg, T.thermalCool, 0.55), water: T.thermalCold,
       shadow: T.thermalBg, shaft: T.thermalWarm, hot: T.thermalHot, cold: T.thermalCold,
+      wet: mixColor(T.thermalBg, T.thermalCool, 0.55),
+      puddle: mixColor(T.thermalBg, T.thermalCold, 0.72),
+      puddleHi: T.thermalHot,
     };
   }
-  // DAY (natural colours; sky follows the real clock)
+  // DAY (natural colours; sky follows the real clock: dawn tokens → day → dusk tokens)
   if (sky.daylight) {
     const tw = sky.twilight;
+    const evening = sky.dayP > 0.5;
+    const wTop = evening ? T.duskSkyTop : T.dawnSkyTop;
+    const wMid = evening ? T.duskSkyMid : T.dawnSkyMid;
+    const wBot = evening ? T.duskSkyBottom : T.dawnSkyBottom;
+    const warm = mixColor(T.sun, wBot, tw * 0.72); // sun turns gold/amber near the horizon
     return {
-      skyTop: mixColor(T.daySkyTop, T.duskSkyTop, tw * 0.6),
-      skyMid: mixColor(T.daySkyMid, T.duskSkyMid, tw * 0.75),
-      skyBottom: mixColor(T.daySkyBottom, T.duskSkyBottom, tw * 0.85),
-      groundTop: T.dayGroundTop, groundBottom: T.dayGroundBottom,
-      mtnFar: mixColor(T.mtnFar, T.fog, 0.35), mtnNear: mixColor(T.mtnNear, T.mtnFar, 0.2),
-      fog: mixColor(T.fog, T.daySkyBottom, 0.3), cloud: T.cloud,
-      sun: T.sun, star: T.star, dark: T.dayDark, stroke: T.dayStroke,
-      window: T.dayWindow, fence: T.dayFence, glow: T.dayGlow, target: T.dayTarget,
+      skyTop: mixColor(T.daySkyTop, wTop, tw * 0.68),
+      skyMid: mixColor(T.daySkyMid, wMid, tw * 0.82),
+      skyBottom: mixColor(T.daySkyBottom, wBot, tw * 0.94),
+      groundTop: mixColor(T.dayGroundTop, wBot, tw * 0.16),
+      groundBottom: mixColor(T.dayGroundBottom, wTop, tw * 0.1),
+      mtnFar: mixColor(mixColor(T.mtnFar, T.fog, 0.35), wBot, tw * 0.42),
+      mtnNear: mixColor(mixColor(T.mtnNear, T.mtnFar, 0.2), wTop, tw * 0.34),
+      fog: mixColor(T.fog, wBot, tw * 0.55), cloud: mixColor(T.cloud, wBot, tw * 0.62),
+      sun: warm, star: T.star, dark: T.dayDark, stroke: T.dayStroke,
+      window: T.dayWindow, fence: T.dayFence, glow: mixColor(T.dayGlow, wBot, tw * 0.5), target: T.dayTarget,
       box: T.dayBox, hudBg: T.dayHudBg, hudText: T.dayHudText, rain: T.dayRain,
-      greenhouse: T.greenhouse, greenhouseGlow: T.greenhouseGlow, bed: T.bed, bedRow: T.bedRow,
-      tank: T.tank, water: T.water, shadow: T.shadow, shaft: T.shaft, hot: T.amber, cold: T.cold,
+      greenhouse: mixColor(T.greenhouse, wBot, tw * 0.2), greenhouseGlow: T.greenhouseGlow,
+      bed: mixColor(T.bed, wBot, tw * 0.14), bedRow: mixColor(T.bedRow, wTop, tw * 0.18),
+      tank: mixColor(T.tank, wBot, tw * 0.28), water: mixColor(T.water, wBot, tw * 0.3),
+      shadow: mixColor(T.shadow, wTop, tw * 0.35), shaft: mixColor(T.shaft, wBot, tw * 0.7), hot: T.amber, cold: T.cold,
+      wet: mixColor(T.dayStroke, T.daySkyTop, 0.35),
+      puddle: mixColor(T.daySkyBottom, T.dayRain, 0.35),
+      puddleHi: mixColor(warm, T.dayRain, 0.35),
     };
   }
   const tw = sky.twilight;
@@ -849,7 +869,30 @@ function camPalette(T, effMode, sky) {
     bed: mixColor(T.darkGroundBottom, T.darkGroundTop, 0.7), bedRow: T.darkGroundBottom,
     tank: mixColor(T.darkGroundTop, T.darkLine, 0.4), water: mixColor(T.water, T.darkSkyBottom, 0.55),
     shadow: T.darkGroundBottom, shaft: T.star, hot: T.nightHot, cold: T.cold,
+    wet: mixColor(T.darkGroundBottom, T.darkSkyBottom, 0.5),
+    puddle: mixColor(T.darkSkyBottom, T.star, 0.32),
+    puddleHi: mixColor(T.star, T.dayRain, 0.4),
   };
+}
+
+/** Perspective road half-width at a ground y (shared by static road paint + live puddles). */
+function camRoadHalf(w, horizon, span, y) {
+  return w * (0.035 + 0.205 * clamp01((y - horizon) / span));
+}
+
+/** Deterministic wet-road puddle layout (same positions for static paint + live rain ripples). */
+function camPuddles(w, horizon, span) {
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const z = 0.16 + prand(i * 4.7 + 2.2) * 0.7;
+    const py = horizon + span * z;
+    const half = camRoadHalf(w, horizon, span, py);
+    const px = w * 0.5 + (prand(i * 6.3 + 1.4) - 0.5) * half * 0.9;
+    const rx = half * (0.2 + prand(i * 2.9 + 0.6) * 0.26);
+    const ry = rx * (0.2 + z * 0.2);
+    out.push({ px, py, rx, ry, z });
+  }
+  return out;
 }
 
 const CAM_CACHE = new WeakMap();
@@ -877,6 +920,8 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   const span = h - horizon;
   const dayLike = opt.effMode === 'DAY' || opt.effMode === 'PATROL';
   const warm = dayLike ? P.sun : P.hot;
+  const wet = !!opt.wet;
+  const tw = sky.daylight ? sky.twilight : 0;
   // Pre-computed colour strings (avoids per-shape parsing inside loops → faster cache build).
   const C = {
     glow06: withA(P.glow, 0.06),
@@ -894,15 +939,43 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     bedRow42: withA(P.bedRow, 0.42),
     bedRow50: withA(P.bedRow, 0.5),
     plantLight: withA(mixColor(P.bed, P.glow, 0.34), 0.62),
+    // S46: wet road + standing water (only used when opt.wet)
+    wetRoad: withA(P.wet, 0.62),
+    wetSheen: withA(P.puddle, 0.15),
+    wetRut: withA(P.puddle, 0.3),
+    puddleRim: withA(P.wet, 0.72),
+    puddle: withA(P.puddle, 0.7),
+    puddleHi: withA(P.puddleHi, 0.82),
+    puddleGlint: withA(P.puddleHi, 0.58),
+    vergeGlint: withA(P.puddle, 0.22),
   };
 
   // 1. sky gradient + horizon haze + sun-side glow (all cached per phase)
+  // S46: skyBottom lands on the real horizon (not the bottom of the canvas) so dusk/dawn colours read.
   const bg = c.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, P.skyTop);
-  bg.addColorStop(0.55, P.skyMid);
+  bg.addColorStop(0.28, P.skyMid);
+  bg.addColorStop(Math.min(0.99, horizon / h), P.skyBottom);
   bg.addColorStop(1, P.skyBottom);
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
+
+  // 1b. S46: dawn/dusk — warm horizon band + low-sun glow hugging the sun azimuth
+  if (dayLike && tw > 0.02) {
+    const sunX = w * (0.1 + 0.8 * sky.dayP);
+    const hg = c.createLinearGradient(0, horizon - h * 0.22, 0, horizon + span * 0.08);
+    hg.addColorStop(0, withA(P.sun, 0));
+    hg.addColorStop(0.68, withA(P.sun, 0.16 * tw));
+    hg.addColorStop(1, withA(P.fog, 0.1 * tw));
+    c.fillStyle = hg;
+    c.fillRect(0, horizon - h * 0.22, w, h * 0.22 + span * 0.08);
+    const sg = c.createRadialGradient(sunX, horizon, 1, sunX, horizon, w * 0.44);
+    sg.addColorStop(0, withA(P.sun, 0.3 * tw));
+    sg.addColorStop(0.45, withA(P.sun, 0.1 * tw));
+    sg.addColorStop(1, withA(P.sun, 0));
+    c.fillStyle = sg;
+    c.fillRect(0, horizon - h * 0.42, w, h * 0.42);
+  }
 
   // 2. stars (natural night only)
   if (night && (opt.effMode === 'DAY' || opt.effMode === 'PATROL')) {
@@ -934,15 +1007,16 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     if (rimA > 0) {
       c.save();
       c.strokeStyle = withA(warm, rimA);
-      c.lineWidth = 1.1;
+      c.lineWidth = 1.1 + rimA * 1.2;
       c.beginPath();
       ys.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
       c.stroke();
       c.restore();
     }
   };
-  ridge(0.21, 1.3, mixColor(P.mtnFar, P.fog, 0.38), mixColor(P.mtnFar, P.fog, 0.72), dayLike && sky.daylight ? 0.15 : 0);
-  ridge(0.14, 4.9, mixColor(P.mtnNear, P.mtnFar, 0.5), mixColor(P.mtnNear, P.fog, 0.52), dayLike && sky.daylight ? 0.11 : 0);
+  const rimBase = dayLike && sky.daylight ? 0.15 + tw * 0.28 : 0;
+  ridge(0.21, 1.3, mixColor(P.mtnFar, P.fog, 0.38), mixColor(P.mtnFar, P.fog, 0.72), rimBase);
+  ridge(0.14, 4.9, mixColor(P.mtnNear, P.mtnFar, 0.5), mixColor(P.mtnNear, P.fog, 0.52), rimBase * 0.75);
   ridge(0.075, 8.7, P.mtnNear, mixColor(P.mtnNear, P.groundTop, 0.45), 0);
 
   // 4. depth fog band at the horizon
@@ -1046,11 +1120,11 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   }
   c.restore();
 
-  // helper: perspective road half-width at a ground y
-  const roadHalf = (y) => w * (0.035 + 0.205 * clamp01((y - horizon) / span));
-  // dirt road converging at the vanishing point (surface + ruts + pebbles)
+  // helper: perspective road half-width at a ground y (shared with puddle layout)
+  const roadHalf = (y) => camRoadHalf(w, horizon, span, y);
+  // dirt road converging at the vanishing point (surface + ruts + pebbles; S46: wet sheen + puddles)
   c.save();
-  c.fillStyle = C.dark24;
+  c.fillStyle = wet ? C.wetRoad : C.dark24;
   c.beginPath();
   c.moveTo(w * 0.5 - roadHalf(horizon), horizon + 1);
   c.lineTo(w * 0.5 + roadHalf(horizon), horizon + 1);
@@ -1058,7 +1132,7 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   c.lineTo(w * 0.5 - roadHalf(h), h);
   c.closePath();
   c.fill();
-  c.fillStyle = C.glow06;
+  c.fillStyle = wet ? C.wetSheen : C.glow06;
   c.beginPath();
   c.moveTo(w * 0.5 - roadHalf(horizon) * 0.55, horizon + 1);
   c.lineTo(w * 0.5 + roadHalf(horizon) * 0.55, horizon + 1);
@@ -1066,7 +1140,7 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   c.lineTo(w * 0.5 - roadHalf(h) * 0.5, h);
   c.closePath();
   c.fill();
-  c.strokeStyle = C.dark34;
+  c.strokeStyle = wet ? C.wetRut : C.dark34;
   c.lineWidth = 1.1;
   for (const rs of [-0.36, 0.36]) {
     c.beginPath();
@@ -1083,6 +1157,38 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     c.beginPath();
     c.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2);
     c.fill();
+  }
+  if (wet) {
+    // S46: standing water — sky-reflecting puddles (rim + reflection body + highlight + glint arc)
+    const puddles = camPuddles(w, horizon, span);
+    for (const pd of puddles) {
+      c.fillStyle = C.puddleRim;
+      c.beginPath();
+      c.ellipse(pd.px, pd.py, pd.rx * 1.1, pd.ry * 1.34, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = C.puddle;
+      c.beginPath();
+      c.ellipse(pd.px, pd.py, pd.rx, pd.ry, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = C.puddleHi;
+      c.beginPath();
+      c.ellipse(pd.px - pd.rx * 0.18, pd.py - pd.ry * 0.26, pd.rx * 0.5, pd.ry * 0.3, -0.08, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = C.puddleGlint;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.ellipse(pd.px + pd.rx * 0.06, pd.py + pd.ry * 0.1, pd.rx * 0.72, pd.ry * 0.6, 0, 0.15, Math.PI - 0.35);
+      c.stroke();
+    }
+    // wet verge glints hugging the road shoulders
+    c.strokeStyle = C.vergeGlint;
+    c.lineWidth = 1.4;
+    for (const es of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(w * 0.5 + es * roadHalf(horizon + span * 0.2) * 0.96, horizon + span * 0.2);
+      c.lineTo(w * 0.5 + es * roadHalf(horizon + span * 0.82) * 0.96, horizon + span * 0.82);
+      c.stroke();
+    }
   }
   c.restore();
 
@@ -2502,19 +2608,20 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
 
   // ── static layers via offscreen cache ──
   const phaseKey = effMode === 'DAY' || effMode === 'PATROL' ? sky.phaseKey : 'x';
-  const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}`;
+  const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}|${rain ? 1 : 0}`;
   const hadCache = CAM_CACHE.get(canvas);
   const cacheBuilt = !(hadCache && hadCache.key === cacheKey);
-  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy }));
+  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain }));
   canvas.dataset.camCache = cacheBuilt ? 'build' : 'hit';
   ctx.drawImage(off, 0, 0, w, h);
 
   // ── sun / moon + light shafts (DAY / PATROL palette; NV/THERMAL keep their sensor look) ──
   if (effMode === 'DAY' || effMode === 'PATROL') {
     if (sky.daylight) {
+      const tw = sky.twilight;
       const sx = w * (0.1 + 0.8 * sky.dayP);
       const sy = horizon - Math.sin(Math.PI * sky.dayP) * horizon * 0.78;
-      const glowR = Math.max(46, h * 0.2);
+      const glowR = Math.max(46, h * 0.2) * (1 + 0.3 * tw);
       const gl = ctx.createRadialGradient(sx, sy, 1, sx, sy, glowR);
       gl.addColorStop(0, withA(P.sun, 0.9));
       gl.addColorStop(0.25, withA(P.sun, 0.32));
@@ -2525,7 +2632,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
       ctx.fill();
       ctx.fillStyle = P.sun;
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(9, h * 0.032), 0, Math.PI * 2);
+      ctx.arc(sx, sy, Math.max(9, h * 0.032) * (1 + 0.4 * tw), 0, Math.PI * 2);
       ctx.fill();
       // light shafts fanning from the sun toward the field
       ctx.save();
@@ -2534,7 +2641,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
         const a0 = Math.PI / 2 + (i - 1.5) * 0.26 + Math.sin(t * 0.1 + i) * 0.03;
         const len = h * 1.15;
         const spread = 0.05 + 0.02 * Math.sin(t * 0.23 + i * 1.7);
-        ctx.fillStyle = withA(P.shaft, 0.035 + 0.045 * (1 - sky.sunEl) + 0.015 * Math.sin(t * 0.4 + i));
+        ctx.fillStyle = withA(P.shaft, 0.035 + 0.045 * (1 - sky.sunEl) + 0.05 * tw + 0.015 * Math.sin(t * 0.4 + i));
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(sx + Math.cos(a0 - spread) * len, sy + Math.sin(a0 - spread) * len);
@@ -2585,7 +2692,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
       const cy = h * (0.06 + prand(i * 6.1) * 0.2);
       const speed = 6 + prand(i * 2.7) * 10;
       const cx = ((prand(i * 8.9) * (w + cw) + t * speed) % (w + cw * 2)) - cw;
-      const a = (storm ? 0.3 : weather === 'SUNNY' ? 0.14 : 0.24) * (sky.daylight ? 1 : 0.55);
+      const a = (storm ? 0.3 : weather === 'SUNNY' ? 0.14 : 0.24) * (sky.daylight ? 1 + 0.35 * sky.twilight : 0.55);
       ctx.fillStyle = withA(P.cloud, a);
       for (let k = 0; k < 3; k++) {
         ctx.beginPath();
@@ -2791,6 +2898,25 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
 
   // ── rain streaks + storm lightning ──
   if (rain) {
+    // S46: drop ripples spreading across the wet-road puddles (same layout as the cached static paint)
+    const puddles = camPuddles(w, horizon, span);
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let i = 0; i < puddles.length; i++) {
+      const pd = puddles[i];
+      const rings = pd.z > 0.5 ? 2 : 1;
+      for (let k = 0; k < rings; k++) {
+        const ph = (t * (0.85 + 0.22 * ((i + k) % 3)) + i * 0.37 + k * 0.5) % 1;
+        const rx = pd.rx * (0.14 + ph * 0.62);
+        const ry = rx * (pd.ry / pd.rx);
+        const ox = pd.px + (prand(i * 3.7 + k * 1.9) - 0.5) * pd.rx * 0.5;
+        ctx.strokeStyle = withA(P.puddleHi, 0.5 * (1 - ph));
+        ctx.beginPath();
+        ctx.ellipse(ox, pd.py, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
     const count = storm ? 120 : 76;
     ctx.strokeStyle = withA(P.rain, storm ? 0.42 : 0.3);
     ctx.lineWidth = 1;
@@ -2858,11 +2984,22 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   // S16a: end of the rig transform — sensor overlay, playback chrome and crisis frame stay fixed
   ctx.restore();
 
-  // ── mode sensor look: NV bloom + vignette / THERMAL bloom + scanlines / DAY vignette ──
+  // ── mode sensor look: NV depth tint + scanlines + vignette / THERMAL bloom + scanlines / DAY vignette ──
   if (effMode === 'NV') {
-    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.95);
+    // S46: depth tint — pale IR haze at the horizon, deep green foreground, stronger corners
+    const dg = ctx.createLinearGradient(0, 0, 0, h);
+    dg.addColorStop(0, withA(T.nightSkyBottom, 0.14));
+    dg.addColorStop(0.5, withA(P.fog, 0.18));
+    dg.addColorStop(0.58, withA(T.nightGroundTop, 0.05));
+    dg.addColorStop(1, withA(T.nightDark, 0.46));
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = withA(T.nightDark, 0.1);
+    for (let y = (frameIdx % 4) * 1.5; y < h; y += 6) ctx.fillRect(0, y, w, 1);
+    const vg = ctx.createRadialGradient(w / 2, h * 0.46, h * 0.26, w / 2, h * 0.5, h);
     vg.addColorStop(0, withA(T.nightDark, 0));
-    vg.addColorStop(1, withA(T.nightDark, 0.55));
+    vg.addColorStop(0.66, withA(T.nightDark, 0.3));
+    vg.addColorStop(1, withA(T.nightDark, 0.74));
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
   } else if (effMode === 'THERMAL') {

@@ -167,14 +167,15 @@ try {
   });
   await pause();
   await play();
-  let ruleFired = false;
-  try {
-    await b.waitFor(`(() => { try { const s = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE)}) || 'null'); const r = s && s.rules && s.rules.find(x => x.id === 'rule-02'); return !!(s && s.energy.relays.WATER_PUMP.on && r && r.runtime && r.runtime.untilClock != null); } catch { return false; } })()`, 8000, 'rule-02 pump on');
-    ruleFired = true;
-  } catch { /* handled below */ }
+  // Autosave only flushes every 10 s real time (or on pause), so polling localStorage during play
+  // missed the 30-game-min pump window. Let the rule tick (~1 game min at 1x = 280 ms), then pause
+  // (set-speed calls saveNow) and assert on the persisted state.
+  await sleep(1600);
   await pause();
   await sleep(250);
   const afterRule = await save();
+  const ruleFired = !!(afterRule && afterRule.energy.relays.WATER_PUMP.on && afterRule.rules
+    && afterRule.rules.find((x) => x.id === 'rule-02' && x.runtime && x.runtime.untilClock != null));
   const r2 = afterRule && afterRule.rules && afterRule.rules.find((r) => r.id === 'rule-02');
   out.rule = {
     ruleFired,

@@ -2,7 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-26 — feat(s46): CAM-01 visual polish — DAY sunset/dawn palette, NV depth tint, wet road + rain puddles (S46)
 
+**คิวงานรอบนี้ (ต่อจาก S44 `d85b440`):** ต่อยอด CAM-01 หลัง S45/S44 — (1) เก็บ baseline `qa:cam` + ภาพก่อนแก้ (2) DAY: แสงอาทิตย์ตก/รุ่งสางอบอุ่น (ใช้ token dawn/dusk ที่มีอยู่), NV: depth tint หมอกไกลสว่าง-ฉากหน้าเข้ม + scanline/vignette, ฝน: ถนนเปียก/แอ่งน้ำสะท้อนแสง (อบเข้า static cache, ripple เฉพาะตอนฝน) (3) QA เบราว์เซอร์ S46 ตรวจ pixel จริง + frame budget < 6 ms + reduce-motion freeze (4) รัน test/check/sim/QA ที่เกี่ยวข้อง + เอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state, `SAVE_VERSION` (คง 1), layout/แท็บ, dependency/WebGL, สี hardcode (ทุกสีผ่าน Canvas Theme Bridge `THEME_VARS`)
+
+**ทำอะไร (ทั้งหมดใน `src/ui/charts.js` ยกเว้น QA/docs):**
+- **`camPalette` DAY:** เลือกชุด token dawn (`dayP <= 0.5`) หรือ dusk (`dayP > 0.5`) แล้วผสมกับ local sky ตาม `sky.twilight` (0.68/0.82/0.94), tint พื้น/ภูเขา/หมอก/เมฆ/แสง/เงาตามโทนอาทิตย์; เพิ่มฟิลด์ `wet/puddle/puddleHi` ทุก branch (NV/THERMAL/DAY/night)
+- **แถบขอบฟ้าอุ่น + แสงอาทิตย์ตก:** `paintCamStatic` เพิ่ม horizon band และ low-sun radial glow ใน sky เมื่อ `dayLike && tw > 0.02`, ridge rim เข้มขึ้นตาม twilight, ดวงอาทิตย์ใหญ่ขึ้นตอนใกล้ตก, light shaft/cloud alpha เพิ่มตาม tw
+- **NV depth tint:** เปลี่ยนบรรยากาศ NV เป็น linear gradient (หมอกไกล `mixColor(nightGroundTop, line, 0.46)` สว่างกว่า → ฉากหน้าเข้มลง) + scanlines + radial vignette; ยังตรึงค่าเมื่อ reduce motion (`t=0.6`, `frameIdx=0`)
+- **ถนนเปียก/แอ่งน้ำ:** helper เดียวกัน `camRoadHalf(w, horizon, span, y)` + `camPuddles(w, horizon, span)` (7 แอ่งน้ำ) ใช้ทั้ง static paint และ ripple สด; `wet` อบเข้า cache key (`|rain`) → ตอนฝนไม่ต้อง repaint static ทุกเฟรม; แอ่งน้ำมี rim/body/highlight/glint + verge glint; ฝนตกมีวง ripple บนแอ่ง (ตรึงตาม `t`/`frameIdx`)
+- **`drawCctv`:** cacheKey รวม `rain ? 1 : 0`, ส่ง `wet: rain` เข้า `paintCamStatic`
+
+**QA/หลักฐาน:**
+- `scripts/qa/run-s46.mjs` (`npm run qa:s46`, 8 checks, CDP 1440×900 เว็บจริง): A1 noon ฟ้าเย็น (B>R) vs 17:45 ฟ้าอุ่น (R>B) [noonSky rgb 111.6/156.3/175.7 → sunsetSky 150.4/130.3/135.2], A2 dawn 06:20 อบอุ่นและต่างจาก noon/sunset, B1 NV 22:00 horizon lum 79.0 > foreground 38.8, B2 NV+STORM rebuild ต่างจาก NV SUNNY, C STORM 12:00 ถนนมี bright fraction/mean lum สูงกว่า SUNNY (+puddle), D reduce-motion freeze checksum เท่ากันข้าม 520 ms, E animated STORM avg **1.29 ms** max **1.37 ms** (< 6 ms), F ไม่มี console error → **8/8 passed** (`.qa/s46-qa.txt`)
+- `npm run qa:cam` → **13/13 passed**, frame avg **1.71 ms** / max **1.89 ms** (`.qa/s46-cam-after.txt`; baseline `.qa/s46-cam-before.txt` avg 1.02 / max 1.18)
+- `npm test` → **511/511**, `npm run check` → **871/871**, `npm run sim` → PASS เลขเดิม (steward 89.8/90 victory, farmer 90.0 playing, idle 5.1, careless 2.5) (`.qa/s46-test.txt`, `s46-check.txt`, `s46-sim.txt`)
+- QA อื่นที่ใช้ CCTV/หน้าจอ (รันจริงในรอบ S46): `qa:s15c` 24/24, `qa:s16a` 16/16, `qa:s16b` 18/18 (rerun หลังรอบแรก timeout ที่ knock popup — `.qa/s46-qa-s16b.txt`), `qa:s16c` 24/24, `qa:s16d` 14/14, `qa:s18b` 21/21, `qa:s41` 12/12, `qa:s42` 10/10, `qa:s44` 7/7 (`.qa/s46-qa-s44-rerun2.txt`), `qa:layout` errors: [] (`.qa/s46-qa-layout.txt`); ไม่มีไฟล์ log แยกสำหรับ s15c/s16a/s16c/s16d/s18b/s41/s42 (ดูผลจาก output โดยตรง)
+- ภาพ `.qa/s46-*.png` ครบ (noon/dawn/sunset/nv-sunny/nv-storm/day-sunny/day-storm-wet/frozen/animated), ตรวจด้วยตาแล้ว
+
+**ปัญหาที่พบ:**
+- `qa:s44` เคย flake 1 ครั้ง (rule-02 ไม่เห็น pump เพราะสคริปต์ poll `localStorage` ระหว่างเล่น แต่แอป flush save ทุก 10 วิ) → แก้เฉพาะ `scripts/qa/run-s44.mjs` ให้เล่น ~1.6 วิแล้ว pause (saveNow) ค่อยตรวจ; รันซ้ำ **7/7** สองครั้ง (`.qa/s46-qa-s44-rerun2.txt`) — ไม่แตะ logic เกม
+- `qa:s18a` **24/25** — ข้อที่ล้มคือ 1920×1080 popup width 683 px เกิน threshold 682 px ไป 1 px (CSS popup ไม่เกี่ยวกับ CAM-01; น่าจะ rounding/subpixel ที่ viewport 1920) — ไม่ได้แก้ในรอบนี้ บันทึกเป็น follow-up (`.qa/s46-qa-s18a.txt`)
+- `package.json` ของ repo นี้ไม่มีสคริปต์ `build` / `build:verify` (ต่างจาก AGENTS.md §6) → รันไม่ได้/ไม่ได้รัน; ไม่มี `dist/` ที่ต้องตรวจ
+
+**ต่อไป:** ติดตาม `qa:s18a` 2 ข้อที่ล้ม, ตรวจภาพ sunset/NV เพิ่มถ้าเจ้าของต้องการ, CAM-01 ยังไม่มี WebGL/3D จริง (ตาม scope ที่ตัดออก)
+
+**เวอร์ชัน:** หลัง `d85b440` (`feat(s45)` `c3d9c75` → `fix(s44)` `d85b440` → S46) · `SAVE_VERSION` คง 1
 
 ## 2026-12-26 — fix(s44): ตรวจเกมยาวถึง Day 90 — แก้ relay restore คืน WATER_PUMP เอง (ต้นเหตุ starvation Day 71) + ทำให้ `battery_thermal` เกิดจริงที่ 37°C (S44)
 

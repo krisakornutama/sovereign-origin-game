@@ -792,7 +792,7 @@ const DICT = {
   'crisis.backup_corrupt.choice.ignore': ['ปล่อยไว้ก่อน (คอนเทนเนอร์ล่มนานขึ้น)', 'Leave it for now (container stays down longer)'],
   'decision.art.backup_corrupt': ['เมทริกซ์การตัดสินใจ · ไฟล์สำรองเสียหาย', 'DECISION MATRIX · BACKUP CORRUPTED'],
   'crisis.battery_thermal.name': ['แบตเตอรี่ร้อนเกิน', 'BATTERY THERMAL ALERT'],
-  'crisis.battery_thermal.desc': ['อุณหภูมิแบตเกิน 42°C — ลดกระแสไฟหรือลดการชาร์จกลางแดด', 'Battery temperature above 42°C — cut current or throttle midday charging'],
+  'crisis.battery_thermal.desc': ['อุณหภูมิแบตเกิน 37°C — ลดกระแสไฟหรือลดการชาร์จกลางแดด', 'Battery temperature above 37°C — cut current or throttle midday charging'],
   'crisis.battery_thermal.choice.shed': ['ตัดโหลดเพื่อลดกระแสไฟ', 'Shed load to cut current'],
   'crisis.battery_thermal.choice.shade': ['ลดการชาร์จกลางแดด', 'Throttle midday charging'],
   'crisis.battery_thermal.choice.ignore': ['เฝ้าดูต่อ', 'Keep monitoring'],

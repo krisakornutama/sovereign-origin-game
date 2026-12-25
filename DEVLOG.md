@@ -4,6 +4,33 @@
 
 
 
+## 2026-12-26 — fix(s44): ตรวจเกมยาวถึง Day 90 — แก้ relay restore คืน WATER_PUMP เอง (ต้นเหตุ starvation Day 71) + ทำให้ `battery_thermal` เกิดจริงที่ 37°C (S44)
+
+**คิวงานรอบนี้ (ต่อจาก S45 `c3d9c75`):**  owners สั่ง "ตรวจสอบให้แน่ใจว่าเล่นยาวถึง Day 60+ ได้จริง" — (1) sync กับ GitHub `origin/main` `c3d9c75` + รัน baseline test/check/sim (2) ตรวจ headless 90 วัน + trace Day 56–76 ว่า steward/farmer ตายเพราะอะไร, `battery_thermal` เข้าถึงได้ไหม, หมุดหมาย Day 40/60 ทำงานหรือไม่ (3) แก้เฉพาะที่หลักฐานชี้ + test (4) เพิ่ม telemetry ใน `balance-sim` (crisis mix ครบ, max battery temp, milestone history) (5) รัน test/check/sim/QA + เอกสาร + commit/push · ไม่แตะ: `SAVE_VERSION` (คง 1), schema, จำนวนแท็บ, ระบบเสียงใหม่, ตอนจบใหม่, dependency, responsive/keyboard-only, สมดุลอาหาร/โอกาสวิกฤตอื่น
+
+**ทำอะไร (หลักฐานชี้ 2 ปัญหา):**
+- **ปัญหา 1 — relay restore จากวิกฤตย้อนกลับมาคืนรีเลย์ที่ผู้เล่น/กฎสั่งไปแล้ว:** trace steward 90 วัน (`.qa/s44-steward-trace.txt`) พบว่า Day 71 03:02 ตาย STARVATION เพราะ blackout ต่อเนื่อง → ตู้แช่ละลาย (`spoiled=146k`) ไม่ใช่ผลผลิตไม่พอ (Day 70 อาหารยัง 159k) · ต้นเหตุคือ `storm_outage` ตอน Day 70 02:00 เลือก SHED → ตั้ง `relayRestore` ให้ `WATER_PUMP` กลับเป็น ON เวลา 03:15 แต่ rule-02 สั่งปั๊มทำงาน/หยุดเองก่อนแล้ว restore เดิมยังค้าง → 03:15 ปั๊มถูกบังคับ ON ค้าง (ไฟ SOC ร่วง 61%→26.7%→10.7% ใน 24 ชม.) → แบตหมด/blackout ซ้ำ → อาหารเน่า
+  - `src/events.js`: เพิ่ม `clearRelayRestore(state, key)` (pure, export) + `scheduleRelay` ล้าง restore เก่าของรีเลย์เดียวกันก่อนตั้งใหม่
+  - `src/rules.js`: ทุกเส้นทางที่กฎสั่งรีเลย์ (timed relay หมดเวลา, SHED_LOAD, SET_RELAY OFF/ON, ปิดกฎ) เรียก `clearRelayRestore` — คำสั่งใหม่แทนที่ restore เดิม
+  - `src/simulation.js` (`setRelay`) + `src/homeEvents.js` (ปิดวาล์ว/คืนปั๊มจากเหตุรั่ว) เรียก `clearRelayRestore` เช่นกัน
+- **ปัญหา 2 — `battery_thermal` ไม่เคยเกิดใน 90 วัน:** trigger เดิมเป็น `battery.tempC >= 40` (hardcode) แต่สมดุลความร้อนจริงของแบตในช่วง `heat_wave` (Day 59–75, อากาศ 34–40°C) ขึ้นได้ถึง ~39.4°C เท่านั้น → เดิม trigger ไม่มีทางถึง (S43 playtest ถึง Day 30 ก่อน heat_wave จึงไม่เห็น)
+  - `src/events.js`: trigger `batteryTempAboveC: 37` (minDay 4, chance 0.28/ชม. คงเดิม) + `triggerConditionMet` อ่านจาก `ev.trigger.batteryTempAboveC` ไม่ hardcode
+  - `src/i18n.js`: `crisis.battery_thermal.desc` TH/EN "เกิน 37°C"
+  - ผล 90 วัน: steward `battery_thermal` **8 ครั้ง**, maxBatt **38.64°C**, 0 blackout, จบ **victory 89.8/90**, runway 90.3 วัน, อาหารสด 168,820 kcal
+- **`scripts/balance-sim.mjs`:** รายงาน `maxBatteryC`, `crisisMix` (นับทุกครั้งจาก alert `crisis_start` ไม่ถูก cap 20 รายการเหมือน `crisis.log`), `milestoneHistory` (chronological: id/day/result/missed)
+- **tests:** `tests/s44.test.mjs` ใหม่ 5 tests — restore ที่ไม่มีใครแตะยังคืนปั๊มหลัง 180 นาที, rule-02 ON เคลียร์ restore (ไม่มีปั๊มผีค้าง), `setRelay` manual เคลียร์เฉพาะรีเลย์นั้น (LIGHTS ยังคืนตามเดิม), threshold 37°C + field-driven + minDay gate + copy TH/EN, balance-sim JSON มี field ใหม่ · `tests/s42.test.mjs` ปรับเคส boundary เดิม 39/41 → 36.9/37.1
+- **browser QA:** `scripts/qa/run-s44.mjs` (`npm run qa:s44`) 7 checks — battery_thermal popup ที่ Day 60 12:00 แสดง 37°C + 3 ตัวเลือก, เลือก SHADE แล้วหาย crisis/−2°C/throttle 240 นาที; storm_outage SHED แล้ว rule-02 เปิดปั๊มจริงเคลียร์ restore ปั๊ม (LIGHTS restore ยังอยู่), 0 console error
+
+**หลักฐาน (รันจริงบน repo นี้ 2026-12-26):**
+- **ก่อนแก้ (baseline `c3d9c75`):** `npm test` 506/506 · `npm run check` 871/871 · `npm run sim` PASS — idle 5.1 BURNOUT · **steward 75.5 STARVATION** · **farmer 76.2 STARVATION** · careless 2.5 BURNOUT (`.qa/s44-sim-before.json`); steward `battery_thermal` 0 ครั้ง, หมุดหมาย 2 done/1 missed
+- **หลังแก้:** `npm test` **511/511 pass, 0 fail** · `npm run check` **871/871 passed, ALL CHECKS PASSED** · `npm run sim` **PASS** — idle 5.1/90 BURNOUT · **steward 89.8/90 victory** (0 blackout, runway 90.3 วัน, สัญญา 15/5, หมุดหมาย Day 40 ✅ Day 60 ✅ / Day 20 miss (harvests), crisis mix: service_crash 28, sensor_drift 17, thermal_spike 22, backup_corrupt 4, storm_outage 11, blight_outbreak 25, supply_freeze 27, **battery_thermal 8**, perimeter_breach 3; maxBatt 38.64°C) · **farmer 90.0/90 playing** (5 blackout, อาหารสด 134,101, หมุดหมาย Day 40/60 ✅, battery_thermal 8) · careless 2.5 BURNOUT (`.qa/s44-sim-after.json`, `.qa/s44-sim-after.txt`)
+- `npm run qa:s44` **7/7 passed** (1440×900, errors []) · `npm run qa:s42` **10/10 passed** · `npm run qa:s41` **12/12 passed** — ภาพ `.qa/s44-*.png`
+- **ข้อจำกัดที่ต้องพูดตรง:** ไม่ได้เล่นด้วยมือ/Day 1→60 ใน browser จริง (4x ใช้เวลา ~2 ชม.); การเข้าถึง `battery_thermal` ตามธรรมชาติยืนยันด้วย headless 90-day sim + probe (8 ครั้ง) และ unit test, ส่วน browser QA ฉีด state Day 60 แล้วเปิด popup/กดตัวเลือกจริง; การไหลของ relay restore ใน browser QA ฉีด storm_outage Day 15 10:07 แล้วเล่นจริงผ่าน rule-02 (ไม่ใช่รอ Day 70 ครบ) · ไม่ได้แก้สมดุลอาหาร/วิกฤตอื่น — farmer ยังจบที่ 90 วันเป็น `playing` (ไม่ตายแล้ว) และ Day 20 milestone ยัง miss ตามนโยบาย sim (ไม่ใช่บั๊กหมุดหมาย; Day 40/60 ผ่าน)
+
+**ปัญหาที่พบระหว่างทำ QA:** (1) browser QA รอบแรกชนกับ cyber attack `command` ที่ trigger ตรงนาที :00 (hourly roll) ทำให้รีเลย์ถูกตัดและเพิ่ม restore ของ cyber ปนกับของวิกฤต → เลือก injection เวลา 10:07 และตั้ง `incident.status='skipped'` เพื่อแยกทดสอบ relay restore; (2) `> file` ใน PowerShell สร้างไฟล์ UTF-16 ทำให้ JSON parse ไม่ได้ → เขียนไฟล์ผ่าน `fs.writeFileSync` ใน node แทน
+
+**ต่อไป:** CAM-01 visual polish ตามคิวถัดไป (DAY sunset palette, NV depth tint, wet road/rain puddles) — ยังไม่เริ่มในรอบนี้; ควรเพิ่ม playtest จริงช่วง Day 55–90 ผ่าน browser (หรือ save ที่ใกล้ Day 60) เพื่อดูประสบการณ์ heat_wave/blackout กับตา
+
 ## 2026-12-25 — feat(s45): CAM-01 2.5D ลึกขึ้น — ภูเขาสามชั้น/แถวต้นไม้/เงาระยะ/พื้นผิวแปลง/ปริมาตรอาคาร/กรอบหน้า (S45)
 
 **คิวงานรอบนี้ (ต่อจาก S43 `7388fee`):** เจ้าของขอ "ปรับปรุงภาพ กราฟิก ให้ดูดีขึ้น" ของ OUTPOST 90 โดยใช้วิธีของ skill `Serion89/gamedev` (ไม่ใช่ 3D/WebGL — เลือกทาง P1: CAM-01 2.5D Canvas ลึกขึ้น ตามที่ล็อกไว้ใน `docs/steam/GRAPHICS_PLAN.md`) — คิวที่ส่งก่อนลงมือ: (1) อ่าน reference ของ skill (`graphics-2d`, `SKILL.md`) + โค้ด CAM-01 ปัจจุบัน (2) ถ่ายภาพ CAM-01 ก่อนแก้จากกล้อง/state คงที่ + วัด frame time (3) ระบุจุดที่ภาพแบนแล้วแก้ทีละอย่าง: แสง-เงา → หมอก/ระยะ → วัสดุ/พื้นผิว → parallax/รายละเอียด → post-effect เบา (4) ถ่ายภาพหลังแก้จุดเดิม + วัดตัวเลขเทียบ + optimize ถ้า cost เพิ่ม (5) รัน `npm test`, `npm run check`, `npm run sim` (เลขเดิม), `qa:cam`, `qa:layout` + QA ที่เกี่ยวข้อง (6) อัปเดตเอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state/SAVE, layout/แท็บ, WebGL/3D จริง, dependency/ภาพ raster, `SAVE_VERSION` คง 1

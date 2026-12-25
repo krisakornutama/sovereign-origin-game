@@ -7,7 +7,7 @@
 
 import { aiNodePowerW, stepAi } from './ai.js';
 import { clearAlert, pushActivity, pushAlert } from './alerts.js';
-import { stepEvents } from './events.js';
+import { clearRelayRestore, stepEvents } from './events.js';
 import { stepCyberThreat } from './cyberImpact.js';
 import { stepCyberAi } from './cyberAi.js';
 import { stepCyberSignal } from './cyberSignal.js';
@@ -881,6 +881,7 @@ export function setRelay(state, seed, key, on, by = 'manual') {
   }
 
   relay.on = on;
+  clearRelayRestore(state, key); // S44: explicit command supersedes a pending crisis restore
   if (key === 'AI_NODE') {
     const tier = getAiTier(seed, state.ai.tier);
     relay.watts = tier.gamePowerW;

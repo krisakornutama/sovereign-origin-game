@@ -22,6 +22,7 @@
 // While a crisis is active the home event is frozen (deadline, work timer and leak drain pause).
 
 import { pushAlert } from './alerts.js';
+import { clearRelayRestore } from './events.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
 import { knockNarrative } from './originStory.js'; // Scope M: context narrative snapshot for the log
 
@@ -370,6 +371,7 @@ function finishHome(state, choice, opts, events) {
   // release the WATER_PUMP relay we switched off when the valve closed
   if (ev.kind === 'leak' && ev.valveClosed && state.energy && state.energy.relays && state.energy.relays.WATER_PUMP) {
     state.energy.relays.WATER_PUMP.on = !!ev.pumpPrevOn;
+    clearRelayRestore(state, 'WATER_PUMP'); // S44: leak valve command supersedes a pending crisis restore
   }
   // merge effects: water lost to the leak first, then everything the choices did
   const merged = [];
@@ -410,7 +412,10 @@ function closeValve(state, ev) {
   const pump = state.energy && state.energy.relays && state.energy.relays.WATER_PUMP;
   ev.pumpPrevOn = !!(pump && pump.on);
   ev.valveClosed = true;
-  if (pump) pump.on = false;
+  if (pump) {
+    pump.on = false;
+    clearRelayRestore(state, 'WATER_PUMP'); // S44
+  }
 }
 
 function startWork(ev, clock, task, nextStep, mins, risky) {

@@ -226,6 +226,8 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
   const nan = [];
   let minSoc = state.energy.battery.soc;
   let maxFreezer = state.freezer.tempC;
+  let maxBattery = state.energy.battery.tempC; // S44: battery thermal reachability telemetry
+  const crisisMix = {}; // S44: full 90-day crisis start counts (crisis.log is capped at 20)
   let nextThink = state.clockMin;
   let ticks = 0;
   let error = null;
@@ -240,10 +242,17 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
         nextThink = state.clockMin + 15;
         if (state.status !== 'playing') break;
       }
-      stepMinute(state, seed);
+      const tickEvs = stepMinute(state, seed);
+      for (const e of tickEvs) {
+        if (e.type === 'alert' && e.alert && e.alert.titleKey === 'alert.crisis_start') {
+          const id = e.alert.titleParams && e.alert.titleParams.event;
+          if (id) crisisMix[id] = (crisisMix[id] || 0) + 1;
+        }
+      }
       ticks += 1;
       minSoc = Math.min(minSoc, state.energy.battery.soc);
       maxFreezer = Math.max(maxFreezer, state.freezer.tempC);
+      maxBattery = Math.max(maxBattery, state.energy.battery.tempC);
       if (trace && dayOf(state.clockMin) !== traceDay) {
         traceDay = dayOf(state.clockMin);
         const E = state.energy;
@@ -283,6 +292,7 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
     runwayDays: Number(computeRunway(state).toFixed(1)),
     minSoc: Number(minSoc.toFixed(1)),
     finalSoc: Number(state.energy.battery.soc.toFixed(1)),
+    maxBatteryC: Number(maxBattery.toFixed(2)), // S44
     maxFreezerC: Number(maxFreezer.toFixed(1)),
     blackouts: state.stats.blackouts,
     harvests: state.stats.harvests,
@@ -303,10 +313,15 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
       m[k] = (m[k] || 0) + 1;
       return m;
     }, {}),
+    crisisMix, // S44: every crisis started in the full run (not capped like crisis.log)
     directivesCompleted: (state.directives && state.directives.completed) || 0,
     directivesFailed: (state.directives && state.directives.failed) || 0,
     milestonesDone: (state.milestones && state.milestones.done) || 0,
     milestonesMissed: (state.milestones && state.milestones.missed) || 0,
+    milestoneHistory: (state.milestones && Array.isArray(state.milestones.history) ? state.milestones.history : [])
+      .slice()
+      .reverse()
+      .map((h) => ({ id: h.id, day: h.day, result: h.result, missed: h.missed || [] })), // S44: chronological
     crisisLog: (state.crisis && state.crisis.log ? state.crisis.log.length : 0),
     hp: Math.round(state.operator.hp),
     stress: Math.round(state.operator.stress),

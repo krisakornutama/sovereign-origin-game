@@ -5,6 +5,7 @@
 // Pure module: no DOM, safe for Node tests.
 
 import { clearAlert, normSeverity, pushAlert } from './alerts.js';
+import { clearRelayRestore } from './events.js';
 import { round } from './util.js';
 import { tIn } from './i18n.js';
 
@@ -155,6 +156,7 @@ export function evaluateRules(state, seed, events) {
       const target = rt.timedRelay;
       if (target && relays[target] && relays[target].on) {
         relays[target].on = false;
+        clearRelayRestore(state, target); // S44
         events.push({ type: 'relay', key: target, on: false, by: 'rule' });
       }
       rt.untilClock = null;
@@ -194,6 +196,7 @@ export function evaluateRules(state, seed, events) {
           const relay = relays[target];
           if (!relay || !relay.on) break;
           relay.on = false;
+          clearRelayRestore(state, target); // S44
           rt.lastFiredClock = clock;
           state.stats.ruleFires += 1;
           events.push({ type: 'relay', key: target, on: false, by: 'rule' });
@@ -219,6 +222,7 @@ export function evaluateRules(state, seed, events) {
           if (!wantOn) {
             if (relay.on) {
               relay.on = false;
+              clearRelayRestore(state, target); // S44
               events.push({ type: 'relay', key: target, on: false, by: 'rule' });
             }
             break;
@@ -230,6 +234,7 @@ export function evaluateRules(state, seed, events) {
           }
           if (!relay.on) {
             relay.on = true;
+            clearRelayRestore(state, target); // S44: rule re-enabled it → old crisis restore is obsolete
             events.push({ type: 'relay', key: target, on: true, by: 'rule' });
           }
           rt.lastFiredClock = clock;
@@ -297,6 +302,7 @@ export function setRuleEnabled(state, ruleId, enabled) {
       const target = rt.timedRelay;
       if (target && state.energy.relays[target] && state.energy.relays[target].on) {
         state.energy.relays[target].on = false;
+        clearRelayRestore(state, target); // S44
         events.push({ type: 'relay', key: target, on: false, by: 'rule' });
       }
       rt.untilClock = null;

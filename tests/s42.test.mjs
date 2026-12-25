@@ -288,7 +288,7 @@ test('S42 crisis variety: minDay gates block early triggers and open from their 
   const s = mkState();
   s.weather.current = 'CLEAR';
   s.weather.tempC = 38;
-  s.energy.battery.tempC = 45;
+  s.energy.battery.tempC = 45; // S44: comfortably above the 37°C battery_thermal trigger
   s.weather.humidity = 90;
   const plot = s.farm.plots[0];
   plot.dead = false; plot.status = 'growing';
@@ -309,9 +309,9 @@ test('S42 crisis variety: minDay gates block early triggers and open from their 
   assert.equal(triggerConditionMet(s, thermal, dayClock(3, 13 * 60)), false, '33°C is below the 34°C trigger');
   s.weather.tempC = 35;
   assert.equal(triggerConditionMet(s, thermal, dayClock(3, 13 * 60)), true);
-  s.energy.battery.tempC = 39;
-  assert.equal(triggerConditionMet(s, getCrisisEvent('battery_thermal'), dayClock(4, 13 * 60)), false, '39°C is below 40°C');
-  s.energy.battery.tempC = 41;
+  s.energy.battery.tempC = 36.9;
+  assert.equal(triggerConditionMet(s, getCrisisEvent('battery_thermal'), dayClock(4, 13 * 60)), false, '36.9°C is below 37°C');
+  s.energy.battery.tempC = 37.1;
   assert.equal(triggerConditionMet(s, getCrisisEvent('battery_thermal'), dayClock(4, 13 * 60)), true);
 });
 

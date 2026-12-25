@@ -118,7 +118,7 @@ export const CRISIS_EVENTS = [
     severity: 'critical',
     durationMin: 90,
     defaultChoice: 'ignore',
-    trigger: { kind: 'state', batteryTempAboveC: 40, minDay: 4, chancePerHour: 0.28 },
+    trigger: { kind: 'state', batteryTempAboveC: 37, minDay: 4, chancePerHour: 0.28 },
     choices: [
       { id: 'shed', label: { th: 'ตัดโหลดเพื่อลดกระแสไฟ', en: 'Shed load to cut current' } },
       { id: 'shade', label: { th: 'ลดการชาร์จกลางแดด', en: 'Throttle midday charging' } },
@@ -199,7 +199,8 @@ export function triggerConditionMet(state, ev, clock) {
     case 'service_crash':
       return true;
     case 'battery_thermal':
-      return state.energy.battery.tempC >= 40;
+      // S44: use the trigger threshold (lowered 40 → 37°C; a 90-day steward run peaked at 39.4°C, so 40 never fired).
+      return state.energy.battery.tempC >= (ev.trigger.batteryTempAboveC ?? 40);
     case 'perimeter_breach':
       return hour >= 0 && hour < 5 && ['dry_heat', 'heat_wave', 'late_monsoon'].includes(season);
     case 'sensor_drift':
@@ -297,12 +298,28 @@ function enqueueCrisis(state, seed, id, events) {
   return !!startCrisis(state, seed, id, events, null);
 }
 
+/**
+ * S44: drop pending crisis relay-restore entries for one relay. Called whenever the relay is
+ * commanded by someone else (rule, manual toggle, timed crisis action, leak valve): the forced
+ * state is already superseded, so an old restore must not switch it back later (the Day-70
+ * storm-outage restore used to resurrect WATER_PUMP ON for hours and drain the battery).
+ */
+export function clearRelayRestore(state, key) {
+  const fx = state && state.crisis && state.crisis.effects;
+  if (!fx || !Array.isArray(fx.relayRestore) || !key) return 0;
+  const before = fx.relayRestore.length;
+  fx.relayRestore = fx.relayRestore.filter((e) => e.key !== key);
+  return before - fx.relayRestore.length;
+}
+
 /** Force a relay to `on` for durationMin, then restore its previous state. */
 function scheduleRelay(state, key, on, durationMin) {
   const r = state.energy.relays[key];
-  if (!r || r.on === on) return;
+  if (!r) return;
+  // S44: a new timed crisis command replaces any older pending restore for the same relay.
+  clearRelayRestore(state, key);
+  if (r.on === on) return;
   const list = state.crisis.effects.relayRestore;
-  if (list.some((e) => e.key === key)) return;
   list.push({ key, on: r.on, untilClock: state.clockMin + durationMin });
   r.on = on;
 }

@@ -2,6 +2,38 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+
+## 2026-12-25 — style(ui): ฟอนต์ไทยอ่านง่ายขึ้น + คอนทราสต์ + เอฟเฟ็กต์พื้นหลังและ micro-interaction ระดับมืออาชีพ (S29)
+
+**คิวงานรอบนี้:** เจ้าของขอ "เกมควรพัฒนาตรงไหน ฟอนต์ให้ดูง่ายขึ้น เอฟเฟ็กต์ที่ควรปรับให้ดีขึ้น เอาแบบมืออาชีพ" — ตรวจด้วยภาพหน้าจอจริงทั้ง 6 แท็บ (1440×900) + font audit ในเบราว์เซอร์: ข้อความไทยเล็ก 7.5–10.5px และ letter-spacing กว้าง (0.05–0.18em) ทำให้สระ/วรรณยุกต์แตก, สี faint hardcode (#7f9fc9/#86a5cc) จมบนพื้นเข้ม, text-shadow เรืองแสงบนตัวอักษรเล็กซ้ำเติมความเบลอ, ชั้น scanline (1px ทุก 3px, opacity .55) + perspective grid ทับทั้งจอทำตัวหนังสือไม่คม
+
+**ทำอะไร:**
+- `styles/polish.css` (ใหม่, โหลดท้ายสุดหลัง notify.css, paint-only ไม่มี url()/@import/ข้อความ): 
+  - ขนาดตัวอักษรขั้นต่ำ: label/caption/หัวตาราง → 11px, micro tag/schematic caption/cyber feed → 10px; line-height 1.6 สำหรับข้อความหลายบรรทัด; ตัวเลข readout เป็น tabular-nums
+  - ไทย: `html[lang='th'] body *` / `html[data-lang='th']` ลด tracking เป็น 0.01em (คง 0.07em เฉพาะ brand .tb-title)
+  - คอนทราสต์: ยก `--text-dim` #b6cbe9 / `--text-faint` #a4bbdd และสี faint ที่ hardcode ใน holo เป็น #a9c2e4; ตัด text-shadow บนข้อความเล็ก เก็บ glow ไว้กับหัวข้อ/ตัวเลขใหญ่
+  - เอฟเฟ็กต์: scanline บางลง (1px ทุก 4px, alpha .014, opacity .5) + vignette เบาลง, perspective deck grid (#app::before) นิ่งขึ้น (pl-deck 16s, opacity .28–.42), aurora breathing ช้าลง (pl-aurora 18s)
+  - Micro-interaction: ปุ่มกดจม (translateY 1px + scale .985), การ์ด/แถวใช้ motion tokens (`--m-fast/--m-base/--ease-out`), KPI มี sheen เฉียงเบา ๆ ตอน hover (.kpi::after), focus-visible ring 2px #8fefff + offset 2px, scrollbar hover, selection ชัดขึ้น
+  - Reduced motion: ปิด pl-aurora/pl-deck, ซ่อน .kpi::after, ยกเลิก transform กดปุ่ม ทั้ง `@media (prefers-reduced-motion)` และ `html[data-reduce-motion='on']`
+- `styles/tokens.css`: เพิ่ม Thai fallback ใน stack — `--font-sans` มี Sarabun ต่อจาก Leelawadee UI, `--font-mono` มี 'Noto Sans Thai','Leelawadee UI' ก่อน generic monospace
+- `index.html`: ลิงก์ `./styles/polish.css` ท้ายสุด; `sw.js`: precache `./styles/polish.css`
+- `scripts/check.mjs`: เพิ่ม `styles/polish.css` ใน REQUIRED + guard S29 8 ข้อ (ลำดับ link, precache, font stack, ไม่มี external, typography/contrast, effects, reduced motion, tests)
+- เทสต์: `tests/polish.test.mjs` ใหม่ 8 tests (static contract + ตรวจว่า selector ในบล็อกขนาดตัวอักษรมีอยู่จริงใน CSS ที่ ship)
+- เอกสาร: `DEVLOG.md`, `QUEUE.md`, `STATUS.md`
+
+**หลักฐาน (รันจริง 2026-12-25 บน main checkout ที่ `3c08f9f`):**
+- `npm test` → **458 tests, 458 pass, 0 fail** (450 เดิม + 8 ใหม่)
+- `npm run check` → **867/867 passed** (ALL CHECKS PASSED; 859 เดิม + 8 guard S29)
+- `npm run sim` → PASS เลขเดิมทุกค่ากับ S28 (idle 5.1d, steward 89.8/90 victory runway 56.1d, farmer 75.6d, careless 2.5d) — ไม่แตะ logic/สมดุล
+- font audit ในเบราว์เซอร์ (6 แท็บ, 1440×900): ข้อความ <11px ลดจาก Segoe 80 → 8 elements และ Cascadia 30 → 13 elements (เหลือเฉพาะ micro tag 10px ที่ตั้งใจ), body stack แสดง Leelawadee UI/Sarabun ต่อท้ายถูกต้อง, ไม่มี @font-face/remote font
+- `qa:layout` (1440×900 / 1920×1080 / 1280×800, 6 แท็บ): docOK=true ทุกชุด ไม่มี page scroll; clipping/out-of-viewport ตรงกับ baseline ก่อนเพิ่ม polish (LIFE ▸ SYSTEM SETTINGS card ถูกตัด 32px@1440 / 80px@1280 เท่าเดิม) — จึงคง `.life-card .life-hint` ไว้ที่ 10px/1.5 (ยกเฉพาะคอนทราสต์) ไม่ให้การ์ดแคบลงกว่าเดิม; ภาพหน้าจอทั้ง 3 ขนาดตรวจด้วยตาแล้ว
+- `qa:s15f` **20/20**, `qa:title` **23/23**, `qa:s22` **26/26**, `qa:motion` **10/10**, `qa:mixer` **10/10**, `qa:day90` **11/11**
+- `qa:notify` → **40/41**: ตกข้อ "toast inside viewport" เพราะวัด rect ขณะ toast ยังเล่น nt-toast-in อยู่ (r=1446 = ขอบ 1428 + translateX 18px) — รัน baseline ที่เอา polish.css ออกก็ได้ 40/41 ตกข้อ viewport เดียวกัน (40/41 คนละ assertion) จึงเป็น timing flake เดิมของ headless ไม่ใช่ regression จาก S29
+
+**ปัญหาที่พบ:** ฟอนต์ไทยถูกบีบด้วย tracking แบบอังกฤษและขนาดต่ำกว่า 11px เกือบทั้งจอ; ชั้น scanline/perspective grid แย่งความคมกับตัวอักษร; การ์ด SYSTEM SETTINGS ล้นเกินกรอบอยู่เดิมที่ 1280×800 (ไม่ได้แก้ในรอบนี้เพราะเป็น layout)
+
+**ต่อไป:** push ขึ้น `origin/main` รอ GitHub Pages deploy แล้วตรวจ hash ไฟล์ live (polish.css, tokens.css, index.html, sw.js) + ภาพหน้าจอ live
+
 ## 2026-12-25 — fix(endgame): Day 90 แสดงผลลัพธ์เมื่อยังไม่ครบเงื่อนไข victory (เดิมเงียบและเล่นต่อไปเรื่อย ๆ)
 
 **คิวงานรอบนี้:** เจ้าของเล่นครบ 90 วันแล้วไม่มีอะไรเกิดขึ้น ขึ้น Day 91 — ตรวจ `src/simulation.js` `checkEndConditions()` และ `data/seed/sovereign-origin.seed.json` พบว่า victory ที่ Day 90 ต้องครบ 3 เงื่อนไขพร้อมกัน: RUNWAY ≥ 30 วัน (`victoryMinRunwayDays`), คอนเทนเนอร์ทุกตัว OK และ HP > 0; ถ้าไม่ครบ เกมไม่สร้าง event ใด ๆ, ไม่มีข้อความแจ้งผู้เล่น และรันเล่นต่อไปเรื่อย ๆ (repro: ตั้ง `clockMin` ใกล้ 90*1440 พร้อม RUNWAY < 30 แล้ว `stepMinute` → `status = 'playing'`, events ไม่มี victory/day90)

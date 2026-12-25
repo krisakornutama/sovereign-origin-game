@@ -1,0 +1,560 @@
+/* styles/polish.css — Sprint S29 "Legibility & Motion Polish".
+   Paint-only layer loaded last (after notify.css). No layout, no copy, no external assets.
+   1) Typography: Thai-first font fallbacks, readable minimum sizes for small labels,
+      spelling-safe tracking for Thai, calmer glow on small text, stronger dim/faint contrast.
+   2) Effects: relaxed scanline / deck-grid / aurora overlay so text stays crisp,
+      consistent motion tokens, tactile press feedback, focus-visible ring, KPI sheen.
+   All motion honours prefers-reduced-motion and html[data-reduce-motion='on']. */
+
+/* ── 0. Tokens ─────────────────────────────────────────────────────────────── */
+:root {
+  /* secondary text lifted for legibility on deep-space glass (same hue family) */
+  --text-dim: #b6cbe9;
+  --text-faint: #a4bbdd;
+  --pl-ease: var(--ease-out);
+}
+
+/* ── 1. Typography: readable minimum sizes for small UI text ───────────────── */
+/* 1a. labels, captions and table headers -> 11px (was 8.5–10.5px) */
+.card-sub,
+.card-foot,
+.btn-sm,
+.btn-link,
+.chip,
+.legend,
+.alert-when,
+.alert-meta,
+.rule-index,
+.rule-state,
+.rule-expr,
+.rules-card .rule-expr,
+.rule-editor-title,
+.rule-editor-hint,
+.rule-preview,
+.rule-input,
+.rule-lbl,
+.kpi-label,
+.kpi-sub,
+.kpi-unit,
+.ov-name,
+.ov-state,
+.ov-sub,
+.fc-daylabel,
+.fc-temp small,
+.fc-solar span,
+.chart-stat span,
+.plots-head,
+.plot-sub,
+.plot-eta,
+.plot-npk,
+.runway-note,
+.mini-label,
+.mini-value small,
+.dm-s,
+.dm-note,
+.tier-stat,
+.queue-meta,
+.queue-reward,
+.queue-active-meta,
+.ai-res-title,
+.ai-res-empty,
+.act-preview,
+.meter-label,
+.life-hint,
+.cont-name,
+.skill-lv,
+.log-row,
+.log-when,
+.life-kv span,
+.set-label,
+.set-audio .set-label,
+.set-audio .set-val,
+.ach-item,
+.modal-kicker,
+.about-meta,
+.about-links,
+.dir-time,
+.dir-fx,
+.dir-btn,
+.dir-prog,
+.dir-last,
+.log-fx,
+.why,
+.preset-hint,
+.preset-desc,
+.ai-report-meta,
+.ai-report-sug-expr,
+.ai-report-buff,
+.ai-report-auto-label,
+.knock-clock,
+.knock-sensor b,
+.knock-sensor span,
+.knock-choice-s,
+.intruder-clock,
+.decision-clock,
+.decision-choice-s,
+.crisis-clock,
+.cctv-hud,
+.cctv-msg span,
+.dm-log-row,
+.dm-clue,
+.dm-clue-hint,
+.cctv-clipdesc,
+.war-view-cyber .card-sub,
+.war-view-cyber .chip,
+.sentinel-hud,
+.posture-max,
+.defense-text b,
+.cyber-raw,
+.cyber-input,
+.cyber-pbtn,
+.co-v,
+.crypto-secret,
+.crypto-sec-hint,
+.crypto-badge,
+.incident-text,
+.incident-clock,
+.impact-line,
+.fr-impact,
+.fr-reason,
+.feed-row .fr-path,
+.fr-code,
+.rail-label,
+.boot-log,
+.boot-skip,
+.title-kicker,
+.title-set-label,
+.title-hint,
+.title-esc,
+.setup-label,
+.setup-card span,
+.setup-note,
+.tut-kicker,
+.tut-progress,
+.tut-paused,
+.tut-actions .btn,
+.mood-kicker,
+.prologue-kicker,
+.prologue-step,
+.prologue-tag,
+.prologue-hint {
+  font-size: 11px;
+}
+
+/* 1b. dense micro tags, schematic captions and cyber feed cells -> 10px (was 7.5–9.5px) */
+.btn-xs,
+.rail-key,
+.rule-custom-tag,
+.queue-active-meta .btn,
+.ai-res-row .btn,
+.ai-payoff-k,
+.ach-stars,
+.toast-medal,
+.modal-stat span,
+.sv-cap,
+.sv-title,
+.sv-sub,
+.sv-state,
+.sv-legend,
+.rr-sub,
+.rr-state,
+.gauge-unit,
+.rs-label,
+.life-arc-val,
+.why > summary,
+.preset-head,
+.preset-cat,
+.ai-report-kicker,
+.ai-report-k,
+.ai-report-buff-lock,
+.knock-kicker,
+.knock-result-fx b,
+.intruder-kicker,
+.decision-kicker,
+.wvb-hint,
+.breach-explainer .bx-title,
+.breach-explainer .btn-xs,
+.cyber-ai .ai-modechip,
+.cyber-ai .ai-seg-btn,
+.cyber-ai .ai-status,
+.cyber-ai .ai-signal,
+.cyber-ai .ai-override,
+.cyber-ai .ai-log-item,
+.cyber-ai .ai-log-item i,
+.cyber-ai .ai-log-item b,
+.cyber-ai .ai-log-empty,
+.war-view-cyber .btn,
+.posture-state,
+.defense-text span,
+.defense-state,
+.fire-note,
+.fire-empty,
+.crypto-empty,
+.verdict-badge,
+.fr-kind,
+.fr-ms,
+.fr-extra,
+.layer-pill,
+.layer-sep,
+.feed-row,
+.feed-row .fr-seq,
+.feed-row .fr-fkind,
+.feed-row .fr-method,
+.feed-row .fr-time,
+.feed-row .fr-path,
+.feed-row .fr-status,
+.ids-tile span,
+.ids-cell span,
+.ids-sweep-info,
+.id-row,
+.crypto-sec-title,
+.cmd-actions .btn,
+.co-k,
+.incident-tag,
+.incident-go,
+.incident-skip,
+.incident-wave {
+  font-size: 10px;
+}
+
+/* 1c. multi-line body copy gets a Thai-safe line height */
+.card-sub,
+.rule-editor-hint,
+.ai-res-empty,
+.preset-desc,
+.breach-explainer .bx-text,
+.runway-note,
+.dm-note,
+.life-hint,
+.act-preview,
+.modal-desc,
+.knock-clock,
+.knock-choice-s,
+.decision-clock,
+.decision-choice-s,
+.dm-clue,
+.why,
+.tier-desc,
+.know-text,
+.empty,
+.setup-note,
+.title-hint,
+.cctv-clipdesc {
+  line-height: 1.6;
+}
+
+/* the SYSTEM SETTINGS card is height-constrained at 1440×900 / 1280×800: keep its dense
+   reference hint at the original metrics (contrast + sharpness are lifted below) */
+.life-card .life-hint {
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* 1d. Thai script: no wide display tracking between glyphs (breaks vowel/tone marks) */
+html[lang='th'] body,
+html[data-lang='th'] body {
+  letter-spacing: 0.005em;
+}
+html[lang='th'] body *,
+html[data-lang='th'] body * {
+  letter-spacing: 0.01em;
+}
+/* Latin-only brand marks keep their display tracking */
+html[lang='th'] .tb-title,
+html[data-lang='th'] .tb-title {
+  letter-spacing: 0.07em;
+}
+
+/* ── 2. Contrast: lift faint captions, drop glow blur on small text ────────── */
+.card-sub { color: #b9cdea; }
+.tb-label { color: #abc6ea; }
+.rail-key { color: #9ab3d6; opacity: 0.85; }
+.kpi-label,
+.kpi-unit { color: #c2d8f4; }
+.kpi-sub { color: #aec8ea; }
+.legend { color: #b5cbea; }
+.empty,
+.log-when,
+.know-src,
+.dm-note,
+.queue-meta,
+.ai-res-title,
+.chart-stat span,
+.sv-cap,
+.sv-legend,
+.sv-sub,
+.rr-sub,
+.rr-state,
+.gauge-unit,
+.mini-label,
+.rs-label,
+.life-kv span,
+.set-label,
+.modal-kicker,
+.about-meta,
+.tier-stat,
+.fc-solar span,
+.dir-time,
+.dir-prog,
+.dir-last,
+.why,
+.preset-hint,
+.preset-desc,
+.ai-report-meta,
+.ai-report-k,
+.knock-clock,
+.decision-clock,
+.crisis-detail,
+.cctv-msg,
+.dm-log-time,
+.dm-clue-hint,
+.sentinel-hud {
+  color: #a9c2e4;
+}
+
+.card-sub,
+.card-foot,
+.btn,
+.chip,
+.legend,
+.rule-state,
+.rule-expr,
+.rule-input,
+.kpi-label,
+.kpi-unit,
+.kpi-sub,
+.mini-label,
+.chart-stat span,
+.chart-stat b,
+.plots-head,
+.plot-sub,
+.plot-eta,
+.plot-npk,
+.rs-label,
+.runway-note,
+.dm-note,
+.tier-stat,
+.tier-desc,
+.queue-meta,
+.queue-reward,
+.ai-res-title,
+.ai-res-empty,
+.act-preview,
+.meter-label,
+.life-hint,
+.set-label,
+.set-audio .set-label,
+.ach-item,
+.log-row,
+.log-when,
+.log-text,
+.modal-kicker,
+.about-meta,
+.dir-time,
+.dir-fx,
+.dir-btn,
+.dir-prog,
+.dir-last,
+.why,
+.preset-hint,
+.preset-desc,
+.knock-clock,
+.knock-choice-s,
+.decision-clock,
+.crisis-clock,
+.crisis-detail,
+.cctv-msg span,
+.sentinel-hud,
+.defense-text span,
+.feed-row,
+.cyber-raw,
+.incident-text,
+.incident-clock {
+  text-shadow: none;
+}
+
+/* numeric readouts stay tabular and aligned */
+.kpi-value,
+.tb-clock,
+.tb-value,
+.gauge-value,
+.big-temp,
+.fc-temp,
+.mini-value,
+.chart-stat b,
+.modal-stat b {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ── 3. Effects: calmer ambient layers so text stays sharp ─────────────────── */
+@keyframes pl-aurora {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+@keyframes pl-deck {
+  0%, 100% { opacity: 0.28; }
+  50% { opacity: 0.42; }
+}
+body::before {
+  animation: pl-aurora 18s ease-in-out infinite;
+}
+#app::before {
+  opacity: 0.36;
+  animation: pl-deck 16s ease-in-out infinite;
+}
+/* thinner CRT scanline + lighter edge vignette (was a 1px line every 3px @ 0.028) */
+body::after {
+  background:
+    repeating-linear-gradient(0deg, rgba(180, 230, 255, 0.014) 0 1px, transparent 1px 4px),
+    radial-gradient(125% 100% at 50% 50%, transparent 64%, rgba(0, 0, 0, 0.22) 100%);
+  opacity: 0.5;
+}
+
+::selection {
+  background: rgba(56, 189, 248, 0.34);
+  color: #ffffff;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #3d74bb, #28518f);
+}
+
+/* ── 4. Micro-interactions: consistent motion tokens, press + focus feedback ─ */
+#stage .card {
+  transition:
+    box-shadow var(--m-base) var(--pl-ease),
+    background var(--m-base) var(--pl-ease),
+    border-color var(--m-base) var(--pl-ease);
+}
+#stage .card:hover {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.5),
+    0 0 20px rgba(34, 211, 238, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 40px rgba(34, 211, 238, 0.05);
+}
+
+/* glass KPI tiles: slow diagonal sheen on hover, no movement of content */
+.kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.07) 48%, transparent 60%);
+  background-size: 240% 100%;
+  background-position: 130% 0;
+  opacity: 0;
+  transition: opacity var(--m-base) var(--pl-ease), background-position 900ms var(--pl-ease);
+}
+.kpi:hover::after {
+  opacity: 1;
+  background-position: -40% 0;
+}
+
+.btn,
+.icon-btn,
+.speed-btn,
+.ov-btn {
+  transition:
+    transform var(--m-fast) var(--pl-ease),
+    background var(--m-fast) var(--pl-ease),
+    border-color var(--m-fast) var(--pl-ease),
+    color var(--m-fast) var(--pl-ease),
+    box-shadow var(--m-fast) var(--pl-ease);
+}
+.btn:active,
+.icon-btn:active,
+.speed-btn:active,
+.ov-btn:active,
+.btn.is-active:active {
+  transform: translateY(1px) scale(0.985);
+}
+.btn:disabled:active,
+.btn[disabled]:active {
+  transform: none;
+}
+
+.rail-btn {
+  transition:
+    color var(--m-base) var(--pl-ease),
+    background var(--m-base) var(--pl-ease),
+    box-shadow var(--m-base) var(--pl-ease);
+}
+.rail-btn svg {
+  transition: filter var(--m-base) var(--pl-ease), color var(--m-base) var(--pl-ease), transform var(--m-base) var(--pl-ease);
+}
+.rail-btn:active svg {
+  transform: scale(0.94);
+}
+
+.tier-card,
+.mini-tile,
+.fc-day,
+.cont-tile,
+.metric-tile,
+.queue-row,
+.alert-row,
+.rule-row {
+  transition:
+    border-color var(--m-base) var(--pl-ease),
+    background var(--m-base) var(--pl-ease),
+    box-shadow var(--m-base) var(--pl-ease);
+}
+
+/* keyboard focus ring: clear, high-contrast, never shifts layout */
+button:focus-visible,
+[tabindex]:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #8fefff;
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.16);
+  border-color: rgba(125, 233, 255, 0.85);
+}
+
+/* modal headline tracking + calm divider */
+.modal-title {
+  letter-spacing: 0.03em;
+}
+
+/* ── 5. Reduced motion: stop every new animation (OS + in-game setting) ────── */
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  #app::before {
+    animation: none !important;
+  }
+  .kpi::after {
+    display: none;
+  }
+  .btn:active,
+  .icon-btn:active,
+  .speed-btn:active,
+  .ov-btn:active,
+  .rail-btn:active svg {
+    transform: none;
+  }
+}
+html[data-reduce-motion='on'] body::before,
+html[data-reduce-motion='on'] #app::before {
+  animation: none !important;
+}
+html[data-reduce-motion='on'] .kpi::after {
+  display: none;
+}
+html[data-reduce-motion='on'] .btn:active,
+html[data-reduce-motion='on'] .icon-btn:active,
+html[data-reduce-motion='on'] .speed-btn:active,
+html[data-reduce-motion='on'] .ov-btn:active,
+html[data-reduce-motion='on'] .rail-btn:active svg {
+  transform: none;
+}

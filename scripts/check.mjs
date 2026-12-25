@@ -126,6 +126,7 @@ const REQUIRED = [
   'styles/tutorial.css',
   'styles/mood.css',
   'styles/prologue.css',
+  'styles/polish.css',
   'src/ui/bootIntro.js',
   'src/ui/title.js',
   'tests/intro.test.mjs',
@@ -1751,6 +1752,19 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   const miss28 = need28.filter((k) => !i28.includes("'" + k + "': ["));
   ok(miss28.length === 0, `S28 i18n: Day-90 notice keys have TH + EN${miss28.length ? ` (missing: ${miss28.join(', ')})` : ''}`);
   ok(existsSync(join(ROOT, 'tests/day90.test.mjs')) && pkg28.scripts['qa:day90'] === 'node scripts/qa/run-day90.mjs' && existsSync(join(ROOT, 'scripts/qa/run-day90.mjs')), 'S28 tests/day90.test.mjs + qa:day90 + scripts/qa/run-day90.mjs are wired');
+}
+
+// ── S29: legibility + motion polish layer (typography, contrast, ambient effects) ──
+{
+  const pHtml = read('index.html'), pSw = read('sw.js'), pTok = read('styles/tokens.css'), pCss = read('styles/polish.css'), pPkg = JSON.parse(read('package.json'));
+  ok(/<link\s+rel="stylesheet"\s+href="\.\/styles\/polish\.css"\s*\/>/.test(pHtml) && pHtml.indexOf('styles/notify.css') < pHtml.indexOf('styles/polish.css'), 'S29 index.html links ./styles/polish.css after notify.css (last paint layer)');
+  ok(pSw.includes("'./styles/polish.css'"), 'S29 sw.js PRECACHE lists ./styles/polish.css');
+  ok(/--font-sans: 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', Sarabun, Tahoma/.test(pTok) && /--font-mono: [^;]*'Noto Sans Thai', 'Leelawadee UI'/.test(pTok), 'S29 tokens.css: Thai fallback fonts in both sans and mono stacks');
+  ok(!/url\(|@import|https?:\/\//i.test(pCss), 'S29 polish.css uses no external assets or imports');
+  ok(/html\[lang='th'\] body \*[\s\S]*?letter-spacing: 0\.01em;/.test(pCss) && /font-size: 11px;/.test(pCss) && /font-size: 10px;/.test(pCss) && /--text-faint: #a4bbdd;/.test(pCss) && /text-shadow: none;/.test(pCss), 'S29 polish.css: Thai-safe tracking, 11/10px readable minimums, lifted faint text, no glow blur on small text');
+  ok(/@keyframes pl-aurora/.test(pCss) && /@keyframes pl-deck/.test(pCss) && /\.kpi::after/.test(pCss) && /button:focus-visible,[\s\S]*?outline: 2px solid #8fefff;/.test(pCss), 'S29 polish.css: calmer ambient layers, KPI sheen, stronger focus-visible ring');
+  ok(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?body::before,\s*\n\s*#app::before[\s\S]*?animation: none !important;/.test(pCss) && /html\[data-reduce-motion='on'\] body::before,[\s\S]*?#app::before \{[\s\S]*?animation: none !important;/.test(pCss) && /\.kpi::after \{\s*\n\s*display: none;/.test(pCss), 'S29 polish.css: new motion stops under both OS and in-game reduced-motion paths');
+  ok(existsSync(join(ROOT, 'tests/polish.test.mjs')) && pPkg.scripts.test.includes('tests/*.test.mjs'), 'S29 tests/polish.test.mjs is picked up by npm test');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

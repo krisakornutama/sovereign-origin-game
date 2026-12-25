@@ -43,8 +43,8 @@
   --text-faint: #8299ba;
 
   /* type — offline system stacks only (no CDN / webfont requests) */
-  --font-sans: 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, 'Helvetica Neue', Arial, system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --font-sans: 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', Sarabun, Tahoma, 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Noto Sans Thai', 'Leelawadee UI', 'Liberation Mono', 'Courier New', monospace;
 
   /* motion — Sprint S9: one timing/easing language for every animation (ms tokens) */
   --m-fast: 120ms;

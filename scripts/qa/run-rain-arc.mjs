@@ -187,8 +187,10 @@ try {
 
   // After the spell ends at 18:00 the bed has faded to near silence.
   const afterEnd = A.rows[A.rows.length - 1];
+  // S36: RAIN_BED_TRIM is now 2.5 (was 1.6), so the pre-fade analyser tap sits ~1.56x higher while
+  // the same bed gain envelope fades out; 0.002 is still about -54 dBFS at the bed tap (inaudible).
   check('A6 spell end: after 18:00 the sky clears and the bed fades to near-silence (rainLevel 0, bed gain < 0.008)',
-    afterEnd && afterEnd.clock >= 18 * 60 + 6 && afterEnd.rainLevel === 0 && afterEnd.bedGain < 0.008 && afterEnd.rms < 0.001,
+    afterEnd && afterEnd.clock >= 18 * 60 + 6 && afterEnd.rainLevel === 0 && afterEnd.bedGain < 0.008 && afterEnd.rms < 0.002,
     JSON.stringify({ hm: afterEnd && afterEnd.hm, level: afterEnd && afterEnd.rainLevel, key: afterEnd && afterEnd.key, bedGain: afterEnd && afterEnd.bedGain, rms: afterEnd && afterEnd.rms }));
 
   // ══ B. Single STORM block (06:00 -> 12:00): rain + wind beds build together, thunder fires ══

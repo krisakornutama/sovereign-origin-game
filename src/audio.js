@@ -67,6 +67,7 @@
 //     reverb send has a matching category gain (revSfxSend / revBgmSend), so a category slider
 //     scales its dry sound and its wet tail together. Master volume/mute stay after mixBus.
 import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
+import { renderBreezeBed, renderRoofRainBed, renderCricketsBed, renderBirdCall } from './weatherAudio.js';
 import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 
 /** Master gain headroom at volume 1.0; the effective gain is BASE_GAIN × settings.volume before the studio chain. */
@@ -74,7 +75,10 @@ import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
 const BASE_GAIN = 2.4;
 // S24: the rain bed is the weather's main voice; trim it up under the master chain so the
 // slowly rising arc reads clearly against the piano/hum while the start accent stays soft.
-const RAIN_BED_TRIM = 1.6;
+// S36: raised so the storm/rain wash stays clearly present on laptop speakers, not just measurable.
+const RAIN_BED_TRIM = 2.5;
+// S36: wind bed trim so the breeze/how-up is audible in cloudy/rainy weather on small speakers.
+const WIND_BED_TRIM = 1.7;
 // S26: BGM audibility on phone / laptop speakers — applied by the engine on top of the profile
 // value so mixProfile() numbers keep their tested shape.
 export const PIANO_BGM_TRIM = 1.7;
@@ -303,7 +307,25 @@ export function mixProfile(opts = {}) {
     : (period === 'night' ? 0.15 : period === 'dusk' ? 0.17 : period === 'dawn' ? 0.19 : 0.21) *
       (storm ? 0.6 : heavyRain ? 0.75 : 1) * (tense ? 0.85 : 1);
 
-  return {
+  // S36: nature ambience — bird/owl call phrases at dawn/day/dusk/night, a breeze through the
+  // grass and leaves in every sky, roof rain-on-roof detail in rain, and crickets after dark.
+  // Heavy rain and storms keep birds/owls quiet (no futile bird calls under a downpour).
+  let nature;
+  if (reduceMotion || storm || heavyRain) {
+    nature = { birds: [], owl: false, firstMs: [0, 0], gapMs: [0, 0] };
+  } else if (period === 'night') {
+    nature = { birds: [], owl: true, firstMs: [2000, 4800], gapMs: [15000, 34000] };
+  } else if (period === 'dawn') {
+    nature = { birds: ['birdWhistle', 'birdChirp', 'birdTrill', 'birdChirp'], owl: false, firstMs: [450, 1400], gapMs: [1600, 4200] };
+  } else if (period === 'dusk') {
+    nature = { birds: ['birdChirp', 'birdWhistle', 'birdTrill'], owl: false, firstMs: [900, 2500], gapMs: [3200, 8200] };
+  } else if (cloudy) {
+    nature = { birds: ['birdChirp', 'birdTrill', 'birdWhistle'], owl: false, firstMs: [1200, 3200], gapMs: [4200, 11000] };
+  } else {
+    nature = { birds: ['birdChirp', 'birdWhistle', 'birdTrill', 'birdChirp'], owl: false, firstMs: [650, 1900], gapMs: [2600, 7200] };
+  }
+
+  const base = {
     key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
     period,
     stressBand,
@@ -325,9 +347,41 @@ export function mixProfile(opts = {}) {
     rainTone: weatherLevel,
     sky,
     gust,
+    nature,
     sfx: { freqScale: Math.round(freqScale * 1000) / 1000, gainScale: Math.round(gainScale * 1000) / 1000 },
     thunder,
   };
+  return { ...base, ...natureGains(base, weatherLevel) };
+}
+
+/**
+ * S36: pure nature-bed gains for a profile at a rain-arc level. Beds follow the sky (breeze
+ * always, roof detail in rain, crickets at night/dusk) and fade with the arc while it builds.
+ * `profile.nature === false` (QA isolation) or reduce-motion silences all looping nature beds.
+ */
+export function natureGains(profile, rainLevel) {
+  const p = profile;
+  if (!p || p.nature === false || p.reduceMotion) return { breezeGain: 0, roofGain: 0, cricketGain: 0 };
+  const sky = p.sky || 'clear';
+  const period = p.period || 'day';
+  const raining = sky === 'heavy' || sky === 'storm';
+  const raw = Number(rainLevel);
+  const fallback = Number(p.rainLevel);
+  const lv = raining
+    ? Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : Number.isFinite(fallback) ? Math.min(1, Math.max(0, fallback)) : 1
+    : 1;
+  let breeze = sky === 'storm' ? 0.11 : sky === 'heavy' ? 0.13 : sky === 'cloudy' ? 0.22 : 0.1;
+  if (period === 'night') breeze *= 0.72;
+  else if (period === 'dawn') breeze *= 0.85;
+  else if (period === 'dusk') breeze *= 0.9;
+  if (raining) breeze *= lv;
+  let roof = sky === 'storm' ? 0.42 : sky === 'heavy' ? 0.34 : 0;
+  if (roof) roof *= lv;
+  let cricket = 0;
+  if (period === 'night' && sky !== 'storm') cricket = sky === 'heavy' ? 0.3 * Math.max(0, 1 - lv) : 0.3;
+  else if (period === 'dusk' && sky !== 'storm') cricket = sky === 'heavy' ? 0.13 * Math.max(0, 1 - lv) : 0.13;
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  return { breezeGain: r4(breeze), roofGain: r4(roof), cricketGain: r4(cricket) };
 }
 
 /** Pick the next auto-thunder variant from a profile (random by design — ambience only). */
@@ -358,6 +412,11 @@ export class AudioEngine {
     this.ambience = null;
     this.rainBed = null;
     this.windBed = null;
+    // S36: outdoor nature beds (breeze/leaves, rain-on-roof detail, night crickets).
+    this.breezeBed = null;
+    this.roofBed = null;
+    this.cricketBed = null;
+    this.natureTimer = 0;
     this.ambienceKind = 'day';
     this.profile = mixProfile();
     this.muted = false;
@@ -429,9 +488,11 @@ export class AudioEngine {
       this._beds = null;
       this._applyRainBed(profile.rainGain ?? 0, profile.rainTone ?? 1);
       this._applyWindBed(profile.windGain ?? 0);
+      this._applyNatureBeds(profile, profile.rainTone ?? 1);
     }
     this._syncPiano();
     this._syncPianoBgm();
+    this._syncNature(true);
   }
 
   /**
@@ -449,6 +510,8 @@ export class AudioEngine {
       last.r = r;
       last.lv = lv;
       this._applyRainBed(r, lv);
+      // S36: roof detail, breeze and crickets follow the same spell arc (they swell as rain builds).
+      this._applyNatureBeds(this.profile, lv);
     }
     if (Math.abs(w - last.w) > 0.0006) {
       last.w = w;
@@ -480,6 +543,7 @@ export class AudioEngine {
     if (!this.muted) this._resumeContext();
     this._syncPiano();
     this._syncPianoBgm();
+    this._syncNature(false);
   }
 
   /** Master volume 0..1 (0.7 default in settings). Mute always wins over volume. */
@@ -612,6 +676,7 @@ export class AudioEngine {
       this._startAmbience();
       this._startRainBed();
       this._startWindBed();
+      this._startNatureBeds();
       this._preloadSamples();
     } catch {
       this.ctx = null;
@@ -756,10 +821,9 @@ export class AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      // The wind bed recording is compressed and quiet after the master high-pass; trim it up here
-      // so the same bed gain values as the synth loop still give the signed-off wind level.
-      // S24: route the rain recording through the bed's tone filter too so light rain sounds soft.
-      const trim = key === 'wind-bed' ? 1.6 : 1;
+      // The recorded wind/rain beds are quieter than the synthesised loops after the tone filter,
+      // so trim each recording up to the same effective level (same bed gain values still apply).
+      const trim = key === 'wind-bed' ? 1.2 : key === 'rain-bed' ? 1.35 : 1;
       const dest = bed.filter || bed.g;
       if (trim !== 1) {
         const tg = ctx.createGain();
@@ -1191,10 +1255,122 @@ export class AudioEngine {
   _applyWindBed(gain) {
     if (!this.windBed || !this.ctx) return;
     try {
-      this.windBed.g.gain.setTargetAtTime(Math.max(0, gain || 0), this.ctx.currentTime, 0.9);
+      this.windBed.g.gain.setTargetAtTime(Math.max(0, gain || 0) * WIND_BED_TRIM, this.ctx.currentTime, 0.9);
     } catch {
       /* optional */
     }
+  }
+
+  /**
+   * S36: build the looping outdoor nature beds (breeze + leaves, rain-on-roof detail, night
+   * crickets) from pure rendered loops. Every bed is a pair of decorrelated sources feeding one
+   * gain node, so mute / volume / reduce-motion control them exactly like the weather beds.
+   */
+  _startNatureBeds() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const start = (render, pan) => {
+      try {
+        const spec = render();
+        const L = this._weatherLoopSource(ctx, spec.channels[0], spec.sampleRate, -pan);
+        const R = this._weatherLoopSource(ctx, spec.channels[1], spec.sampleRate, pan);
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        L.tail.connect(g);
+        R.tail.connect(g);
+        g.connect(this.bgmBus || this.mixBus || this.master);
+        L.src.start();
+        R.src.start();
+        return { g, src: L.src, srcR: R.src, spec };
+      } catch {
+        return null;
+      }
+    };
+    this.breezeBed = start(renderBreezeBed, 0.55);
+    this.roofBed = start(renderRoofRainBed, 0.35);
+    this.cricketBed = start(renderCricketsBed, 0.5);
+    this._applyNatureBeds(this.profile, this.profile && this.profile.rainTone != null ? this.profile.rainTone : 1);
+  }
+
+  /** S36: apply pure natureGains() to the three nature bed gains (smooth glides, cheap in-place). */
+  _applyNatureBeds(profile, rainLevel) {
+    if (!this.ctx) return;
+    const g = natureGains(profile, rainLevel);
+    const now = this.ctx.currentTime;
+    const set = (bed, level) => {
+      if (!bed || !bed.g) return;
+      try {
+        bed.g.gain.setTargetAtTime(Math.max(0, Number(level) || 0), now, 0.6);
+      } catch {
+        /* optional */
+      }
+    };
+    set(this.breezeBed, g.breezeGain);
+    set(this.roofBed, g.roofGain);
+    set(this.cricketBed, g.cricketGain);
+  }
+
+  /** S36: arm/disarm the bird + owl caller timer for the current profile. `reset` restarts cadence. */
+  _syncNature(reset = false) {
+    const n = this.profile && this.profile.nature;
+    const active = !!(n && ((Array.isArray(n.birds) && n.birds.length) || n.owl));
+    // Require a real AudioContext (headless unit tests use tiny fake contexts with no audio nodes).
+    const real = !!(this.ctx && typeof this.ctx.createGain === 'function');
+    const on = !!(real && this.unlocked && !this.muted && active);
+    if (!on) {
+      if (this.natureTimer) {
+        clearTimeout(this.natureTimer);
+        this.natureTimer = 0;
+      }
+      return;
+    }
+    if (this.natureTimer && !reset) return;
+    if (this.natureTimer) {
+      clearTimeout(this.natureTimer);
+      this.natureTimer = 0;
+    }
+    if (typeof setTimeout !== 'function') return;
+    const f = n.firstMs || [1200, 3000];
+    this._scheduleNature(f[0] + Math.random() * Math.max(0, f[1] - f[0]));
+  }
+
+  _scheduleNature(delayMs) {
+    if (typeof setTimeout !== 'function') return;
+    this.natureTimer = setTimeout(() => {
+      this.natureTimer = 0;
+      if (!this.ctx || this.muted || !this.unlocked) return;
+      const n = this.profile && this.profile.nature;
+      if (!n || !((Array.isArray(n.birds) && n.birds.length) || n.owl)) return;
+      try {
+        this._natureTick();
+      } catch {
+        /* ambience must never break gameplay */
+      }
+      const g = n.gapMs || [3000, 8000];
+      this._scheduleNature(g[0] + Math.random() * Math.max(0, g[1] - g[0]));
+    }, Math.max(0, delayMs));
+  }
+
+  /** S36: play one random bird phrase (or the night owl) through the cue history + bus. */
+  _natureTick() {
+    const n = this.profile && this.profile.nature;
+    if (!n) return;
+    const birds = Array.isArray(n.birds) ? n.birds : [];
+    if (birds.length && (!n.owl || Math.random() < 0.78)) {
+      this.play(birds[Math.floor(Math.random() * birds.length)]);
+    } else if (n.owl) {
+      this.play('owl');
+    }
+  }
+
+  /** S36: render a fresh phrase of the named bird kind and play it far-field into the hall. */
+  _birdCall(kind = 'chirp') {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const k = kind === 'whistle' || kind === 'trill' || kind === 'owl' ? kind : 'chirp';
+    const gain = k === 'owl' ? 0.3 : k === 'whistle' ? 0.2 : k === 'trill' ? 0.14 : 0.18;
+    const spec = renderBirdCall(k, { seed: (Math.random() * 0x7fffffff) | 0, pan: (Math.random() * 2 - 1) * 0.65 });
+    this._playWeather(spec, gain, { send: k === 'owl' ? 0.45 : 0.32 });
   }
 
   /** Piano BGM: start/stop the recorded soft-piano loop according to context / mute / profile. No-op in Node. */
@@ -2407,6 +2583,18 @@ export class AudioEngine {
           break;
         case 'chickens':
           this._chickens();
+          break;
+        case 'birdChirp':
+          this._birdCall('chirp');
+          break;
+        case 'birdWhistle':
+          this._birdCall('whistle');
+          break;
+        case 'birdTrill':
+          this._birdCall('trill');
+          break;
+        case 'owl':
+          this._birdCall('owl');
           break;
         case 'rest':
           this._rest();

@@ -42,6 +42,13 @@ try {
     const anL = a.ctx.createAnalyser(); anL.fftSize = 1024; const anR = a.ctx.createAnalyser(); anR.fftSize = 1024;
     split.connect(anL, 0); split.connect(anR, 1);
     window.__h = { an, anL, anR, buf: new Float32Array(1024), bl: new Float32Array(1024), br: new Float32Array(1024) };
+    // S36: keep nature beds + bird/owl callers out of the bus measurements.
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = a.ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
   })()`);
   const read = () => b.eval(`(() => {
     const h = window.__h;
@@ -71,7 +78,7 @@ try {
     JSON.stringify(eng));
 
   // Isolate one-shots: stop piano + beds, wait for ringing notes to decay.
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 }); })()`);
+  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setBedLevels = () => {}; a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0, nature: false }); })()`);
   // Piano notes ring up to ~3.9 s and their hall tail decays over the 2.6 s IR: wait 8 s for silence.
   await sleep(8000);
   const iso = await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); return { pianoOn: a.profile.pianoOn, timer: !!a.pianoTimer, windGain: a.profile.windGain, windBed: a.windBed ? a.windBed.g.gain.value : null, rainBed: a.rainBed ? a.rainBed.g.gain.value : null }; })()`);
@@ -134,7 +141,7 @@ try {
   // ── D. stereo decorrelated wind + rain beds ─────────────────────────────────────────────
   const bedNodes = await b.eval(`(() => {
     const a = window.OUTPOST_DEBUG.audio();
-    a.setMix({ ...a.profile, windGain: 0.2, rainGain: 0.16 });
+    a.setMix({ ...a.profile, windGain: 0.2, rainGain: 0.16, nature: false });
     a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime);
     a.windBed.g.gain.setValueAtTime(0.2, a.ctx.currentTime);
     a.rainBed.g.gain.cancelScheduledValues(a.ctx.currentTime);
@@ -163,7 +170,7 @@ try {
     JSON.stringify({ ...bedNodes, rmsL: +rmsL.toFixed(3), rmsR: +rmsR.toFixed(3), corr: +corr.toFixed(3), balance: +balance.toFixed(3), peak: +bedPeak.toFixed(3) }));
   await b.eval(`(() => {
     const a = window.OUTPOST_DEBUG.audio();
-    a.setMix({ ...a.profile, windGain: 0, rainGain: 0 });
+    a.setMix({ ...a.profile, windGain: 0, rainGain: 0, nature: false });
     a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime); a.windBed.g.gain.setValueAtTime(0, a.ctx.currentTime);
     a.rainBed.g.gain.cancelScheduledValues(a.ctx.currentTime); a.rainBed.g.gain.setValueAtTime(0, a.ctx.currentTime);
   })()`);

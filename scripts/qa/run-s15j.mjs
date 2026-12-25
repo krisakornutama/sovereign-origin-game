@@ -39,7 +39,15 @@ try {
     const anL = a.ctx.createAnalyser(); anL.fftSize = 4096; const anR = a.ctx.createAnalyser(); anR.fftSize = 4096;
     split.connect(anL, 0); split.connect(anR, 1);
     window.__j = { an, anL, anR, buf: new Float32Array(4096), bl: new Float32Array(4096), br: new Float32Array(4096) };
-    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 });
+    // S36: keep nature beds + bird/owl callers out of the cue measurements.
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    a.setBedLevels = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = a.ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
+    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0, nature: false });
     a._syncPiano();
     // Isolate measurements from the app's own ambient cues (auto wind-gust / thunder): the main
     // loop can fire them while a cue is measured. Only this QA's __qaPlay() may start weather or
@@ -48,7 +56,7 @@ try {
     window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
     a.play = (name) => {
       if (window.__qaCue) return rawPlay(name);
-      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren', 'birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
       return rawPlay(name);
     };
   })()`);

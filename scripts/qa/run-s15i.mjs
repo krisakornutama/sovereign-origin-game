@@ -32,7 +32,15 @@ try {
     a._ctx();
     const an = a.ctx.createAnalyser(); an.fftSize = 1024; a.bus.connect(an);
     window.__i = { an, buf: new Float32Array(1024) };
-    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 });
+    // S36: keep nature beds + bird/owl callers out of the cue measurements.
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    a.setBedLevels = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = a.ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
+    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0, nature: false });
     a._syncPiano();
   })()`);
   // Let any auto-started piano note + hall tail decay before measuring.

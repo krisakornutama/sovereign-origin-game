@@ -705,6 +705,320 @@ export function renderWindGust(opts = {}) {
 }
 
 /** Summary for tests/QA: sample count, peak and RMS of a rendered spec (does not mutate). */
+// ── Nature ambience (S36) ───────────────────────────────────────────────────────────────────
+// The weather beds above are the storm's main voices; these layers fill the quiet moments and
+// make the world around the house feel inhabited: a breeze moving through grass and leaves, rain
+// pattering on the roof with stray drips, field crickets at night, and phrased bird calls.
+// Everything is pure deterministic PCM like the weather renderers (seeded, no clock / DOM).
+
+/**
+ * Seamless stereo breeze bed: soft moving air, grass swish and leaf rustle driven by a slow gust
+ * envelope. Quiet enough to sit under the mix, wide enough to feel outdoors. ~9 s loop.
+ */
+export function renderBreezeBed(opts = {}) {
+  const sr = sampleRateOf(opts, 16000);
+  const seconds = Math.max(4, Math.min(24, Number(opts.seconds) || 9));
+  const fadeSec = Math.min(0.8, seconds * 0.1);
+  const n = Math.round(seconds * sr);
+  const fadeN = Math.round(fadeSec * sr);
+  const total = n + fadeN;
+  const rng = makeRng(seedOf(opts, 0x0b4e2e));
+  const L = new Float32Array(total);
+  const R = new Float32Array(total);
+  const phL = [0.12, 1.4, 2.2, 0.5, 1.1, 0.73];
+  const phR = [0.68, 2.15, 0.35, 1.6, 0.2, 2.37];
+  const stL = { air: svfReset(), grass: svfReset(), leaf: svfReset(), sizzle: svfReset() };
+  const stR = { air: svfReset(), grass: svfReset(), leaf: svfReset(), sizzle: svfReset() };
+  let gL = 0.45, gR = 0.45;
+  let fAirL = 420, fAirR = 450;
+  let fGrassL = 760, fGrassR = 800;
+  let fLeafL = 2700, fLeafR = 2860;
+  let fSizL = 5100, fSizR = 4900;
+  let flutL = 0.5, flutR = 0.5;
+  for (let i = 0; i < total; i++) {
+    if ((i & 31) === 0) {
+      const cyc = ((i / sr) % seconds) / seconds;
+      gL = 0.26 + 0.74 * gustEnv(cyc, phL, 1.12);
+      gR = 0.26 + 0.74 * gustEnv(cyc, phR, 1.12);
+      fAirL = 300 + 210 * gL + 35 * Math.sin(TAU * (2 * cyc + phL[3]));
+      fAirR = 300 + 210 * gR + 35 * Math.sin(TAU * (2 * cyc + phR[3]));
+      fGrassL = 620 + 280 * gL + 40 * Math.sin(TAU * (3 * cyc + phL[4]));
+      fGrassR = 650 + 280 * gR + 40 * Math.sin(TAU * (3 * cyc + phR[4]));
+      fLeafL = 2300 + 1350 * gL + 210 * Math.sin(TAU * (5 * cyc + phL[5]));
+      fLeafR = 2450 + 1350 * gR + 210 * Math.sin(TAU * (5 * cyc + phR[5]));
+      fSizL = 4300 + 1900 * gL;
+      fSizR = 4100 + 1900 * gR;
+    }
+    const shared = rng() * 2 - 1;
+    const ownL = rng() * 2 - 1;
+    const ownR = rng() * 2 - 1;
+    // Slow leaf flutter: one-pole smoothed noise (~5–10 Hz motion) opens/closes the rustle.
+    flutL += (rng() - flutL) * 0.0042;
+    flutR += (rng() - flutR) * 0.0042;
+    const modL = 0.3 + 1.4 * flutL;
+    const modR = 0.3 + 1.4 * flutR;
+    const inL = shared * 0.34 + ownL * 0.94;
+    const inR = shared * 0.34 + ownR * 0.94;
+    svf(stL.air, inL, fAirL, 0.85, sr);
+    svf(stR.air, inR, fAirR, 0.85, sr);
+    svf(stL.grass, inL, fGrassL, 0.9, sr);
+    svf(stR.grass, inR, fGrassR, 0.9, sr);
+    svf(stL.leaf, inL, fLeafL, 1.05, sr);
+    svf(stR.leaf, inR, fLeafR, 1.05, sr);
+    svf(stL.sizzle, ownL, fSizL, 1.8, sr);
+    svf(stR.sizzle, ownR, fSizR, 1.8, sr);
+    L[i] =
+      stL.air.low * 0.42 * gL +
+      stL.grass.band * 0.42 * gL * (0.55 + 0.45 * modL) +
+      stL.leaf.band * 0.5 * modL * gL +
+      stL.sizzle.band * 0.2 * modL * gL * gL;
+    R[i] =
+      stR.air.low * 0.42 * gR +
+      stR.grass.band * 0.42 * gR * (0.55 + 0.45 * modR) +
+      stR.leaf.band * 0.5 * modR * gR +
+      stR.sizzle.band * 0.2 * modR * gR * gR;
+    if (!Number.isFinite(L[i] + R[i])) {
+      L[i] = 0;
+      R[i] = 0;
+    }
+  }
+  const loop = loopify(L, R, n, fadeN);
+  finalizeStereo(loop.L, loop.R, sr, { peak: 0.72, drive: 1.06, fadeIn: 0, fadeOut: 0, balance: true });
+  return { sampleRate: sr, seconds: n / sr, channels: [loop.L, loop.R], kind: 'breeze' };
+}
+
+/**
+ * Seamless stereo rain-on-roof detail bed: a soft drumming mid/low roof wash, fine patter ticks
+ * and scattered pitched drips/plinks. Layered over the rain wash so rain has place and texture
+ * instead of one flat hiss. ~9 s loop.
+ */
+export function renderRoofRainBed(opts = {}) {
+  const sr = sampleRateOf(opts, 16000);
+  const seconds = Math.max(4, Math.min(20, Number(opts.seconds) || 9));
+  const fadeSec = Math.min(0.7, seconds * 0.1);
+  const n = Math.round(seconds * sr);
+  const fadeN = Math.round(fadeSec * sr);
+  const total = n + fadeN;
+  const rng = makeRng(seedOf(opts, 0x0f0011));
+  const L = new Float32Array(total);
+  const R = new Float32Array(total);
+  const stL = { mid: svfReset(), low: svfReset(), hi: svfReset() };
+  const stR = { mid: svfReset(), low: svfReset(), hi: svfReset() };
+  const ph = [rng() * TAU, rng() * TAU, rng() * TAU, rng() * TAU];
+  let pm = 0.85;
+  for (let i = 0; i < total; i++) {
+    if ((i & 31) === 0) {
+      const t = i / sr;
+      pm = 0.82 + 0.14 * Math.sin(TAU * 0.31 * t + ph[0]) + 0.06 * Math.sin(TAU * 1.73 * t + ph[1]);
+    }
+    const shared = rng() * 2 - 1;
+    const ownL = rng() * 2 - 1;
+    const ownR = rng() * 2 - 1;
+    const sL = shared * 0.58 + ownL * 0.82;
+    const sR = shared * 0.58 + ownR * 0.82;
+    svf(stL.mid, sL, 560, 0.72, sr);
+    svf(stR.mid, sR, 585, 0.72, sr);
+    svf(stL.low, sL, 132, 0.82, sr);
+    svf(stR.low, sR, 128, 0.82, sr);
+    svf(stL.hi, ownL, 3150, 0.9, sr);
+    svf(stR.hi, ownR, 3050, 0.9, sr);
+    L[i] = (stL.mid.band * 0.52 + stL.low.low * 0.62 + stL.hi.band * 0.13) * pm;
+    R[i] = (stR.mid.band * 0.52 + stR.low.low * 0.62 + stR.hi.band * 0.13) * pm;
+    if (!Number.isFinite(L[i] + R[i])) {
+      L[i] = 0;
+      R[i] = 0;
+    }
+  }
+  // Patter ticks: dense small filtered clicks scattered across the roof.
+  const ticks = Math.round(seconds * 14);
+  for (let k = 0; k < ticks; k++) {
+    const at = rng() * Math.max(0.05, seconds - 0.08);
+    const a = Math.floor(at * sr);
+    const len = Math.floor((0.006 + rng() * 0.016) * sr);
+    if (a < 0 || a + len >= total) continue;
+    const amp = 0.05 + rng() * 0.13;
+    const fc = 950 + rng() * 1900;
+    const tau = 0.0025 + rng() * 0.006;
+    const [gl, gr] = panGains((rng() * 2 - 1) * 0.8);
+    const st = { l: svfReset(), r: svfReset() };
+    for (let j = 0; j < len; j++) {
+      const t = j / sr;
+      const env = Math.exp(-t / tau) * (1 - Math.exp(-t / 0.0005));
+      const wl = rng() * 2 - 1;
+      const wr = rng() * 2 - 1;
+      svf(st.l, wl, fc, 1.2, sr);
+      svf(st.r, wr, fc + 120, 1.2, sr);
+      L[a + j] += st.l.band * env * amp * gl;
+      R[a + j] += st.r.band * env * amp * gr;
+    }
+  }
+  // Stray drips / plinks: short pitched blips with a falling or rising chirp.
+  const drops = Math.round(seconds * 2.4);
+  for (let k = 0; k < drops; k++) {
+    const at = rng() * Math.max(0.05, seconds - 0.25);
+    const a = Math.floor(at * sr);
+    const dur = 0.04 + rng() * 0.055;
+    const len = Math.floor(dur * sr);
+    if (a < 0 || a + len >= total) continue;
+    const f0 = 520 + rng() * 1450;
+    const f1 = f0 * (rng() < 0.5 ? 0.62 + rng() * 0.18 : 1.25 + rng() * 0.35);
+    const amp = 0.11 + rng() * 0.22;
+    const [gl, gr] = panGains((rng() * 2 - 1) * 0.75);
+    const tau = dur * (0.22 + rng() * 0.12);
+    let phase = 0;
+    for (let j = 0; j < len; j++) {
+      const t = j / sr;
+      const u = j / len;
+      const f = f0 + (f1 - f0) * u;
+      phase += (TAU * f) / sr;
+      const env = Math.exp(-t / tau) * (1 - Math.exp(-t / 0.0008));
+      const x = (Math.sin(phase) + 0.32 * Math.sin(phase * 2)) * env * amp;
+      L[a + j] += x * gl;
+      R[a + j] += x * gr;
+    }
+  }
+  const loop = loopify(L, R, n, fadeN);
+  finalizeStereo(loop.L, loop.R, sr, { peak: 0.78, drive: 1.12, fadeIn: 0, fadeOut: 0, balance: true });
+  return { sampleRate: sr, seconds: n / sr, channels: [loop.L, loop.R], kind: 'roof' };
+}
+
+/**
+ * Seamless stereo night-insect bed: a small field of crickets, each voice a pulse train inside a
+ * repeating chirp window, spread across the stereo field. Frequencies are chosen below 8 kHz so
+ * the 16 kHz loop stays crisp after browser resampling. ~8 s loop.
+ */
+export function renderCricketsBed(opts = {}) {
+  const sr = sampleRateOf(opts, 16000);
+  const seconds = Math.max(5, Math.min(16, Number(opts.seconds) || 8));
+  const fadeSec = Math.min(0.5, seconds * 0.08);
+  const n = Math.round(seconds * sr);
+  const fadeN = Math.round(fadeSec * sr);
+  const total = n + fadeN;
+  const rng = makeRng(seedOf(opts, 0xc21c21));
+  const voices = [
+    { hz: 4180, rate: 24, pulses: 3, pulseHz: 34, amp: 0.34, pan: -0.55, phase: 0.08, dur: 0.14, wob: 0.35 },
+    { hz: 4720, rate: 18, pulses: 4, pulseHz: 29, amp: 0.27, pan: 0.42, phase: 0.37, dur: 0.16, wob: 0.5 },
+    { hz: 5140, rate: 30, pulses: 2, pulseHz: 42, amp: 0.19, pan: -0.22, phase: 0.61, dur: 0.1, wob: 0.2 },
+    { hz: 3620, rate: 12, pulses: 3, pulseHz: 26, amp: 0.24, pan: 0.68, phase: 0.83, dur: 0.19, wob: 0.3 },
+  ].map((v) => {
+    const [gl, gr] = panGains(v.pan);
+    return { ...v, gl, gr, cphi: rng() * TAU, start: rng() * TAU };
+  });
+  const L = new Float32Array(total);
+  const R = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const t = i / sr;
+    let l = 0;
+    let r = 0;
+    for (const v of voices) {
+      // Integer chirps per loop -> the voice phase lines up exactly at the loop seam.
+      const local = (t * v.rate / seconds + v.phase) % 1;
+      const lt = local * (seconds / v.rate);
+      if (lt < v.dur) {
+        const env = Math.pow(Math.sin((Math.PI * lt) / v.dur), 2);
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(TAU * v.pulseHz * lt - Math.PI / 2), 2.2);
+        const wob = 0.72 + v.wob * 0.5 + v.wob * 0.5 * Math.sin(TAU * (t / seconds) * 2 + v.wob * 9);
+        const carrier = Math.sin(TAU * v.hz * t + v.cphi) + 0.18 * Math.sin(TAU * (v.hz * 1.5) * t + v.start);
+        const x = carrier * env * pulse * v.amp * wob;
+        l += x * v.gl;
+        r += x * v.gr;
+      }
+    }
+    // Very soft night air so the gaps between chirps are not dead silence.
+    const air = (rng() * 2 - 1) * 0.012;
+    L[i] = l + air;
+    R[i] = r + air * 0.86;
+    if (!Number.isFinite(L[i] + R[i])) {
+      L[i] = 0;
+      R[i] = 0;
+    }
+  }
+  const loop = loopify(L, R, n, fadeN);
+  finalizeStereo(loop.L, loop.R, sr, { peak: 0.62, drive: 1.05, fadeIn: 0, fadeOut: 0, balance: true });
+  return { sampleRate: sr, seconds: n / sr, channels: [loop.L, loop.R], kind: 'crickets' };
+}
+
+/** Add a pitched syllable to a stereo bird/owl call (phase-continuous, smooth attack + release). */
+function addCallNote(L, R, sr, { at = 0, dur = 0.12, f0 = 2000, f1 = 2400, curve = 1, amp = 0.4, attack = 0.012, release = 0.03, vib = 0, vibRate = 0, harm = [1, 0.22], pan = 0 } = {}) {
+  const a = Math.max(0, Math.floor(at * sr));
+  const len = Math.min(L.length - a, Math.max(1, Math.floor(dur * sr)));
+  if (len <= 0) return;
+  const d = len / sr;
+  const [gl, gr] = panGains(pan);
+  const atk = Math.max(0.002, Math.min(attack, d * 0.4));
+  const rel = Math.max(0.004, Math.min(release, d * 0.45));
+  let phase = 0;
+  for (let j = 0; j < len; j++) {
+    const t = j / sr;
+    const u = j / len;
+    const f = f0 * Math.pow(f1 / f0, Math.pow(u, curve)) * (1 + vib * Math.sin(TAU * vibRate * t));
+    phase += (TAU * f) / sr;
+    const env = smoothstep(t / atk) * smoothstep((d - t) / rel);
+    let x = 0;
+    for (let h = 0; h < harm.length; h++) x += Math.sin(phase * (h + 1)) * harm[h];
+    x *= amp * env;
+    L[a + j] += x * gl;
+    R[a + j] += x * gr;
+  }
+}
+
+/**
+ * Render one bird or owl call phrase as a stereo one-shot. Kinds: `chirp`, `whistle`, `trill`,
+ * `owl`. `opts.seed` varies the phrase; `opts.pan` (-1..1) places it in the field.
+ */
+export function renderBirdCall(kind = 'chirp', opts = {}) {
+  const k = kind === 'whistle' || kind === 'trill' || kind === 'owl' ? kind : 'chirp';
+  const sr = sampleRateOf(opts, 16000);
+  const rng = makeRng(seedOf(opts, k === 'owl' ? 0x0a1 : k === 'whistle' ? 0x0b2 : k === 'trill' ? 0x0b3 : 0x0b1));
+  const seconds = k === 'owl' ? 1.9 : k === 'whistle' ? 0.95 : k === 'trill' ? 0.85 : 0.62;
+  const L = new Float32Array(Math.ceil(seconds * sr));
+  const R = new Float32Array(Math.ceil(seconds * sr));
+  const pan = Math.max(-0.85, Math.min(0.85, Number(opts.pan) || 0));
+  const dir = rng() < 0.5 ? -1 : 1;
+  if (k === 'chirp') {
+    const n = 2 + Math.floor(rng() * 3);
+    const base = 2850 + rng() * 500;
+    for (let i = 0; i < n; i++) {
+      const at = i * (0.075 + rng() * 0.025);
+      const rise = 1.22 + rng() * 0.25;
+      addCallNote(L, R, sr, {
+        at, dur: 0.045 + rng() * 0.035, f0: base * (1 + i * 0.04), f1: base * rise, curve: 0.8,
+        amp: 0.5 - i * 0.07, attack: 0.006, release: 0.018, harm: [1, 0.24, 0.08],
+        pan: pan + dir * (0.05 + i * 0.03),
+      });
+    }
+  } else if (k === 'whistle') {
+    const base = 1700 + rng() * 350;
+    const up = rng() < 0.55;
+    addCallNote(L, R, sr, { at: 0.02, dur: 0.26 + rng() * 0.06, f0: base, f1: base * (up ? 1.28 : 0.84), curve: 0.85, amp: 0.46, attack: 0.035, release: 0.055, vib: 0.004, vibRate: 6.5, harm: [1, 0.16, 0.05], pan });
+    addCallNote(L, R, sr, { at: 0.4 + rng() * 0.06, dur: 0.24 + rng() * 0.08, f0: base * (up ? 1.24 : 1.1), f1: base * (up ? 1.02 : 0.8), curve: 0.9, amp: 0.38, attack: 0.04, release: 0.06, vib: 0.005, vibRate: 6.1, harm: [1, 0.14, 0.04], pan: pan - dir * 0.12 });
+  } else if (k === 'trill') {
+    const base = 3300 + rng() * 550;
+    const notes = 7 + Math.floor(rng() * 5);
+    for (let i = 0; i < notes; i++) {
+      const u = i / Math.max(1, notes - 1);
+      addCallNote(L, R, sr, {
+        at: 0.02 + i * 0.052, dur: 0.032 + rng() * 0.012, f0: base * (1 + 0.07 * Math.sin(u * Math.PI)), f1: base * (1.24 + 0.08 * rng()), curve: 0.75,
+        amp: 0.36 * (0.55 + 0.45 * Math.sin(u * Math.PI)), attack: 0.004, release: 0.012, harm: [1, 0.2],
+        pan: pan + Math.sin(u * Math.PI) * dir * 0.1,
+      });
+    }
+  } else {
+    // Owl: slow soft hoots with a gentle fall and warm harmonics.
+    const hoots = 2 + (rng() < 0.45 ? 1 : 0);
+    const base = 315 + rng() * 45;
+    for (let i = 0; i < hoots; i++) {
+      addCallNote(L, R, sr, {
+        at: 0.04 + i * 0.58, dur: 0.3 + rng() * 0.05, f0: base * (1.02 + 0.02 * i), f1: base * 0.93, curve: 0.9,
+        amp: 0.56 - i * 0.04, attack: 0.045, release: 0.09, vib: 0.006, vibRate: 4.2, harm: [1, 0.22, 0.1, 0.04],
+        pan: pan + dir * i * 0.05,
+      });
+    }
+  }
+  finalizeStereo(L, R, sr, { peak: 0.62, drive: k === 'owl' ? 1.15 : 1.02, fadeIn: 0.002, fadeOut: 0.07, balance: false });
+  return { sampleRate: sr, seconds: L.length / sr, channels: [L, R], kind: k };
+}
+
 export function weatherStats(spec) {
   if (!spec || !Array.isArray(spec.channels)) return null;
   const [L, R] = spec.channels;

@@ -75,6 +75,27 @@ try {
     // A real keydown unlocks the AudioContext (b.click() uses el.click(), which fires no pointerdown).
     await b.key('Shift', 'ShiftLeft');
     await sleep(160);
+    // S36: silence the nature beds/roof/crickets + bird/owl callers so cue history and mix
+    // assertions only see the cue under test (same isolation as the other audio QA scripts).
+    await b.eval(`(() => {
+      const a = window.OUTPOST_DEBUG.audio();
+      if (!a || !a.ctx) return false;
+      const ctx = a.ctx;
+      a._applyNatureBeds = () => {};
+      a._syncNature = () => {};
+      if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+      for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+        if (bed && bed.g) { const now = ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+      }
+      if (!a.__qaRawPlay) {
+        a.__qaRawPlay = a.play.bind(a);
+        a.play = (name) => {
+          if (['birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
+          return a.__qaRawPlay(name);
+        };
+      }
+      return true;
+    })()`);
   }
   async function setSpeed(n) {
     await b.click(`[data-action="set-speed"][data-speed="${n}"]`);

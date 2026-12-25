@@ -4,6 +4,24 @@
 
 
 
+## 2026-12-25 — fix(audio): เสียงลม/ธรรมชาติกลางแจ้ง — breeze, นก, จิ้งหรีด, ฝนกระทบหลังคา, นกฮูก (S36)
+
+**คิวงานรอบนี้:** เจ้าของขอ "เช็ค github ปัจจุบันแล้วทำต่อจากเดิมนะ ในช่วงปกติอย่างช่วงมีเมฆ ก็ให้ผมได้ยินเสียงลม เสียงธรรมชาติบ้างเถอะครับ" — ตรวจ `origin/main` ล่าสุด (`00d909d`, 13 commits เหนือฐานเดิม รวม S26–S31) แล้ว rebase งาน WIP เสียงธรรมชาติเดิม (S25) ขึ้นฐานใหม่ ตั้งชื่อ **S36** (ชื่อ S25 ถูกใช้โดย upstream `feat(s25)` cinematic notification ไปแล้ว); ไม่แตะ logic/sim/สมดุล/โอกาสอากาศ/ตารางเวลา/`SAVE_VERSION`/ไฟล์เสียง `.ogg` เดิม
+
+**ทำอะไร:**
+- `src/weatherAudio.js`: เพิ่ม pure deterministic PCM renderers — `renderBreezeBed` (9 วิ stereo decorrelated breeze/leaves loop), `renderRoofRainBed` (9 วิ wash + patter/drip), `renderCricketsBed` (8 วิ pulsed high chirps), `renderBirdCall(kind)` 4 phrase (`chirp`/`whistle`/`trill`/`owl`; owl ต่ำ/ช้าสุด) — สังเคราะห์ในโค้ด ไม่เพิ่มไฟล์เสียง
+- `src/audio.js`: `mixProfile().nature` + pure `natureGains(profile, rainLevel)`; `_startNatureBeds`/`_applyNatureBeds`/`_syncNature`/`_scheduleNature`/`_natureTick`/`_birdCall`; ผูกใน `setMix`/`setBedLevels`/`setMuted`/`unlock`; cue ใหม่ `birdChirp`/`birdWhistle`/`birdTrill`/`owl`; nature beds เข้า `bgmBus` (สไลเดอร์เสียงพื้นหลังคุม); `RAIN_BED_TRIM` 1.6→2.5 + `WIND_BED_TRIM=1.7`, recorded-loop trim `wind-bed 1.2` / `rain-bed 1.35`; `nature:false` และ reduce-motion ปิด nature ทั้งหมด (gain 0, ไม่ตั้ง timer)
+- สมดุล nature: breeze clear day 0.10 / cloudy 0.22 / heavy 0.13 / storm 0.11 (คูณ rain arc), roof heavy 0.34 / storm 0.42, crickets night 0.30 / dusk 0.13, birds dawn/day/dusk/cloudy ตามช่วงเวลา+gap, ไม่มีนก/owl ใน heavy/storm, owl เฉพาะกลางคืน
+- `tests/ambience.test.mjs` ใหม่ 6 tests; `tests/audioSamples.test.mjs` อัปเดต trim; `scripts/qa/run-ambience.mjs` ใหม่ (`qa:ambience`, port 9401); `package.json` `qa:ambience`; isolation nature ใน QA เสียงเดิม (`run-s15b/g/h/i/j`, `run-sounds`, `run-s17b`, `run-audio-continuity`, `run-s18c`, `run-mix-audible`) — freeze nature beds/timers + `nature:false` + ข้าม bird/owl cue; `run-rain-arc.mjs` A6 tail `rms < 0.001` → `< 0.002` (เหตุผลด้านล่าง)
+
+**หลักฐาน:** `npm test` **469/469** · `npm run check` **870/870** · `npm run sim` PASS เลขเดิมทุกตัว (idle 5.1/38.1d · steward 89.8/56.1d · farmer 75.6/108,099 · careless 2.5/28.3d) · `npm run qa:ambience` **9/9** — วัดใน Chrome (AnalyserNode ที่ bus, autoplay จริง): sunny day avgRms 0.1039/peak 0.552, cloudy 0.1524/0.683, heavy rain 0.1992/0.82, storm 0.2306/0.91, clear night 0.1203 (owl), cloudy night 0.1549 (owl), dusk 0.1045 (birds), reduceMotion avg 0.0052 + nature gains 0 ทุกตัว + timer false, console errors [] · audio QA รันทีละตัว: `qa:audio` **9/9** (รอบแรกได้ 8/9 ที่ thermal_spike เพราะ reload race โหลด storm save เก่าค้าง; รันซ้ำทันทีผ่าน 9/9 ไม่แก้โค้ด), `qa:rain` **10/10**, `qa:mix` **8/8**, `qa:mixer` **10/10**, `qa:unlock` **8/8**, `qa:s18c` **15/15**, `qa:sounds` **8/8**, `qa:s15b` **27/27**, `qa:s15f` **20/20**, `qa:s15g` **10/10**, `qa:s15h` **8/8**, `qa:s15i` **5/5**, `qa:s15j` **5/5**, `qa:s17b` **9/9** — ทุกชุด `errors: []`
+
+**ปัญหาที่พบ:** (1) `qa:rain` A6 (ท้าย spell หลังเลิกฝน) วัด rain bed tap ได้ RMS 0.00103 เกินเกณฑ์เดิม 0.001 เพราะ `RAIN_BED_TRIM` ขึ้นเป็น 2.5 (tap อยู่หลัง trim) — ระดับนั้นยังเงียบสนิท (-60 dBFS) จึงผ่อนเกณฑ์เป็น `< 0.002` พร้อมคอมเมนต์เหตุผล (ไม่ลด trim เพราะเสียงฝนกลาง spell ต้องชัดขึ้น); (2) `qa:audio` flake 1 ครั้งจาก save reload race เดิม (ไม่เกี่ยวกับ nature) — rerun ผ่าน; (3) `run-mix-audible` เดิมไม่ได้ isolate nature จึงเพิ่ม isolation + `nature:false`; (4) `npm test` / `npm run check` ที่ค้าง background รอบก่อนรันจบผ่านแล้วทั้งคู่
+
+**ต่อไป:** ยังไม่ได้ฟังด้วยหู (agent ฟังเสียงไม่ได้ — ยืนยันด้วย AnalyserNode/gain/RMS/cue history เท่านั้น) เจ้าของควรเปิดฟังยืนยันช่วงมีเมฆ/กลางคืน; push ขึ้น `origin/main` แล้ว; stash `s25-nature-wip` ยังเก็บในเครื่อง (ไม่ push)
+
+
+
 ## 2026-12-25 — docs(playtest): ทดลองเล่นจริงแบบผู้เล่นใหม่ (S31) — ระบบที่ยังควรปรับปรุง
 
 **คิวงานรอบนี้:** เจ้าของขอ "ลองเล่นแล้วดูว่ามีระบบไหนยังต้องปรับปรุงอีกบ้าง โดยทดลองเล่นแทนตัวเองเป็นมนุษย์" — รอบนี้ **เล่นจริงอย่างเดียว ไม่แก้โค้ดเกม/สมดุล/i18n** แล้วสรุปสิ่งที่พบ + ข้อเสนอเป็น backlog

@@ -145,7 +145,7 @@ test('audioSamples: _enableSampleBed swaps a live bed from synth sources to a lo
   a.samples['rain-bed'] = { duration: 27 };
   const rainBed = { g: makeNode('rainbed'), src: { stop() {} }, srcR: { stop() {} } };
   assert.equal(a._enableSampleBed('rain-bed', rainBed), true);
-  assert.ok(log.includes('src:connect:rainbed'), 'rain bed goes straight into its bed gain (trim only for wind)');
+  assert.ok(log.includes('src:connect:trim') && log.includes('trim:connect:rainbed'), 'rain bed routes through its trim into the bed gain');
   assert.equal(a._enableSampleBed('rain-bed', { g: null }), false);
   assert.equal(a._enableSampleBed('missing', rainBed), false);
 });

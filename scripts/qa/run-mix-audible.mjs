@@ -57,6 +57,13 @@ try {
     const ctx = a.ctx;
     // Freeze the per-frame bed writes so forced weather profiles stay in place while measuring.
     a.setBedLevels = () => {};
+    // S36: isolate the new nature ambience (breeze/roof/crickets beds + bird/owl timers).
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
     const anBus = ctx.createAnalyser(); anBus.fftSize = 4096;
     (a.bus || a.master).connect(anBus);
     const fd = new Float32Array(anBus.frequencyBinCount);
@@ -108,14 +115,14 @@ try {
     // ── 2. cloudy: audible breeze ──────────────────────────────────────────────────────────
     const mod = await import('./src/audio.js');
     const cloudy = mod.mixProfile({ clockMin: 12 * 60, weather: 'CLOUDY', stress: 20, reduceMotion: false });
-    a.setMix(cloudy);
+    a.setMix({ ...cloudy, nature: false });
     a.setBedLevels(cloudy.rainGain, cloudy.windGain, cloudy.rainTone ?? 1);
     const anWind = a.windBed ? tap(a.windBed.g) : null;
     await new Promise((r) => setTimeout(r, 3000));
     out.cloudy = { profileWind: cloudy.windGain, windBedGain: a.windBed && a.windBed.g.gain.value, windOnly: anWind ? await sample(anWind, 2200) : null, windMid: anWind ? midShare(anWind, 300) : null };
     // ── 3. storm: rain + wind stay loud ───────────────────────────────────────────────────
     const storm = mod.mixProfile({ clockMin: 12 * 60, weather: 'STORM', stress: 20, reduceMotion: false });
-    a.setMix(storm);
+    a.setMix({ ...storm, nature: false });
     a.setBedLevels(storm.rainGain, storm.windGain, storm.rainTone ?? 1);
     const anRain = a.rainBed ? tap(a.rainBed.g) : null;
     await new Promise((r) => setTimeout(r, 1600));

@@ -32,12 +32,19 @@ try {
     (a.bus || a.master).connect(an);
     window.__an = an;
     window.__s15gBuf = new Float32Array(an.fftSize);
+    // S36: keep nature beds + bird/owl callers out of cue/bed measurements.
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = a.ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
     // Keep the app's own ambient weather cues (auto wind-gust / thunder) out of cue measurements.
     const rawPlay = a.play.bind(a);
     window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
     a.play = (name) => {
       if (window.__qaCue) return rawPlay(name);
-      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren', 'birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
       return rawPlay(name);
     };
   })()`);
@@ -103,7 +110,9 @@ try {
   // then let any ringing piano note decay — cue peaks are then the cue itself, not a bed overlap.
   await b.click('[data-action="set-speed"][data-speed="0"]');
   await sleep(220);
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 }); })()`);
+  // S36: also freeze the per-frame bed glide before zeroing the beds, so a rainy/cloudy fresh
+  // save cannot push the live wind/rain/nature gains back over the isolated profile.
+  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setBedLevels = () => {}; a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0, nature: false }); })()`);
   await sleep(6200); // piano notes ring ≤ ~3.9 s; 6 s lets them and their hall tail fall silent
   const isolated = await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); return { pianoOn: a.profile.pianoOn, timer: !!a.pianoTimer, windGain: a.profile.windGain }; })()`);
   check('one-shot measurements are isolated: piano loop stopped and wind/rain/hum muted (profile pianoOn=false, no timer, windGain 0)',
@@ -189,7 +198,7 @@ try {
   await b.eval(`(() => {
     const a = window.OUTPOST_DEBUG.audio();
     a.setBedLevels = () => {};
-    a.setMix({ ...a.profile, pianoOn: false, rainGain: 0, humGain: 0, windGain: 0.17 });
+    a.setMix({ ...a.profile, pianoOn: false, rainGain: 0, humGain: 0, windGain: 0.17, nature: false });
   })()`);
   await sleep(3300);
   const windLvl = await measure(620);
@@ -197,7 +206,7 @@ try {
   check('storm wind bed (gain 0.17) measured at the bus: audible howl (RMS ≥ 0.03, never clipping)',
     Math.abs(windState.profWind - 0.17) < 1e-6 && windState.bedGain > 0.15 && windState.sample && windLvl.rms >= 0.03 && windLvl.peak <= 0.985,
     JSON.stringify({ rms: +windLvl.rms.toFixed(3), rmsDb: db(windLvl.rms), peak: +windLvl.peak.toFixed(3), peakDb: db(windLvl.peak), state: windState }));
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, windGain: 0 }); a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime); a.windBed.g.gain.setValueAtTime(0, a.ctx.currentTime); })()`);
+  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.setMix({ ...a.profile, windGain: 0, nature: false }); a.windBed.g.gain.cancelScheduledValues(a.ctx.currentTime); a.windBed.g.gain.setValueAtTime(0, a.ctx.currentTime); })()`);
 
   await b.click('[data-action="toggle-mute"]');
   await sleep(420);

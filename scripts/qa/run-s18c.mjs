@@ -36,14 +36,22 @@ try {
     a.bus.connect(split); split.connect(anL, 0); split.connect(anR, 1);
     a.bus.connect(an);
     window.__w = { an, anL, anR, bm: new Float32Array(1024), bl: new Float32Array(1024), br: new Float32Array(1024) };
-    a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0, rainGain: 0 });
+    a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0, rainGain: 0, nature: false });
     a._syncPiano();
+    // S36: keep nature beds + bird/owl callers out of the isolated weather/cue measurements.
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    a.setBedLevels = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+    for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+      if (bed && bed.g) { const now = ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+    }
     // Keep the app's own ambient weather cues (auto wind-gust / thunder) out of cue measurements.
     const rawPlay = a.play.bind(a);
     window.__qaPlay = (name) => { window.__qaCue = 1; try { rawPlay(name); } finally { window.__qaCue = 0; } };
     a.play = (name) => {
       if (window.__qaCue) return rawPlay(name);
-      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren'].includes(name)) return;
+      if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'intrusionSiren', 'birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
       return rawPlay(name);
     };
     const rb = a.rainBed, wb = a.windBed;

@@ -103,18 +103,29 @@ try {
       a.bus.connect(an);
       window.__ac = { an, buf: new Float32Array(2048) };
     }
+    // S36: isolate the weather beds from the new nature ambience (breeze/roof/crickets/birds).
+    if (!a.__qaNatureOff) {
+      a.__qaNatureOff = true;
+      a._applyNatureBeds = () => {};
+      a._syncNature = () => {};
+      a.setBedLevels = () => {};
+      if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+      for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+        if (bed && bed.g) { const now = ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+      }
+    }
     if (!a.__qaRawPlay) {
       a.__qaRawPlay = a.play.bind(a);
       a.play = (name) => {
-        if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder'].includes(name)) return;
+        if (['windGust', 'thunderNear', 'thunderRoll', 'thunderDistant', 'thunder', 'birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
         return a.__qaRawPlay(name);
       };
     }
     if (${isolate ? 'true' : 'false'}) {
-      a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0 });
+      a.setMix({ ...a.profile, pianoOn: false, humGain: 0, windGain: 0, nature: false });
       a._syncPiano();
     } else {
-      a.setMix({ ...a.profile, pianoOn: false, humGain: 0 });
+      a.setMix({ ...a.profile, pianoOn: false, humGain: 0, nature: false });
       a._syncPiano();
     }
     return true;

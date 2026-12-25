@@ -62,6 +62,27 @@ try {
   async function unlockAudio() {
     await b.key('Shift', 'ShiftLeft');
     await sleep(150);
+    // S36: silence nature beds/roof/crickets + bird/owl callers after every reload.
+    await b.eval(`(() => {
+      const a = window.OUTPOST_DEBUG.audio();
+      if (!a || !a.ctx) return false;
+      const ctx = a.ctx;
+      a._applyNatureBeds = () => {};
+      a._syncNature = () => {};
+      a.setBedLevels = () => {};
+      if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+      for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
+        if (bed && bed.g) { const now = ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }
+      }
+      if (!a.__qaRawPlay) {
+        a.__qaRawPlay = a.play.bind(a);
+        a.play = (name) => {
+          if (['birdChirp', 'birdWhistle', 'birdTrill', 'owl'].includes(name)) return;
+          return a.__qaRawPlay(name);
+        };
+      }
+      return true;
+    })()`);
   }
   async function openTab(tab) {
     await b.click(`[data-action="set-tab"][data-tab="${tab}"]`);
@@ -124,7 +145,7 @@ try {
     window.__an = an;
     window.__buf = new Float32Array(an.fftSize);
     // isolate the cue from the looping beds (same approach as qa:s15g)
-    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0 });
+    a.setMix({ ...a.profile, pianoOn: false, windGain: 0, rainGain: 0, humGain: 0, nature: false });
   })()`);
   const readPeak = () => b.eval(`(() => {
     const an = window.__an, buf = window.__buf;

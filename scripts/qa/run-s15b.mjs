@@ -16,7 +16,7 @@ const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
   const text = detail ? String(detail).replace(/\s+/g, ' ') : '';
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${text ? ` — ${text.slice(0, 260)}` : ''}`);
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${text ? ` — ${text.slice(0, cond ? 260 : 1400)}` : ''}`);
 }
 const L = (lang, key, params) => { setLang(lang); return t(key, params); };
 setLang('th');
@@ -105,6 +105,24 @@ try {
   }
   const waitOverlayHidden = (label) =>
     b.waitFor(`!document.getElementById('mood-overlay').classList.contains('is-on')`, 7000, `${label} overlay hides`);
+  // QA timing: the 0.32 s opacity fade can lag under a loaded headless renderer — wait for it.
+  const waitOverlayOn = async () => {
+    for (let i = 0; i < 30; i += 1) {
+      const o = await overlayInfo();
+      if (o.on === true && o.opacity > 0.95) return o;
+      await sleep(80);
+    }
+    return overlayInfo();
+  };
+  // QA timing: day piano gap is 1700–2900 ms (PIANO_VOICINGS.day), so poll until the next note.
+  const waitPianoAdvance = async (fromStep) => {
+    let m = await mixInfo();
+    for (let i = 0; i < 45 && !(m.pianoStep > fromStep); i += 1) {
+      await sleep(100);
+      m = await mixInfo();
+    }
+    return m;
+  };
 
   // ── A. fresh boot 1440×900, paused, TH ───────────────────────────────────────
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -151,8 +169,7 @@ try {
   await withSave((s) => { s.clockMin = 12 * 60; s.weather.current = 'SUNNY'; s.operator.stress = 20; s.settings.speed = 0; return s; });
   const dayA = await mixInfo();
   const step0 = dayA.pianoStep;
-  await sleep(1600);
-  const dayB = await mixInfo();
+  const dayB = await waitPianoAdvance(step0);
   check('12:00 sunny (stress 20): day mix (day ambience + piano, hum 0.022, no rain / thunder, SFX neutral) and the procedural piano really advances notes',
     dayA.period === 'day' && dayA.piano === 'day' && dayA.ambience === 'day' && dayA.profilePiano === 'day' && dayA.profileAmbience === 'day' && dayA.humGain === 0.022 && dayA.rainGain === 0 && dayA.profileRainGain === 0 && dayA.thunderAuto === false && dayA.sfx.freqScale === 1 && dayA.sfx.gainScale <= 1 && dayA.dataMood === 'day' && dayA.pianoTimer === true && dayB.pianoStep > step0,
     JSON.stringify({ period: dayA.period, piano: dayA.piano, hum: dayA.humGain, sfx: dayA.sfx, step0, step1: dayB.pianoStep }));
@@ -220,8 +237,7 @@ try {
   await openTab('life');
   const beforeRest = await hist();
   await b.click('#tab-life [data-action="rest"]');
-  await sleep(460);
-  const restOv = await overlayInfo();
+  const restOv = await waitOverlayOn();
   const afterRest = await hist();
   const expRest = { kicker: L('th', 'mood.rest.kicker'), title: L('th', 'mood.rest.title'), sub: L('th', 'mood.rest.sub') };
   check('REST: dim overlay appears (is-rest, visible, full opacity, pointer-events none, z 130) with TH copy, breathing card animation + hairline animation, overlay inside card fits viewport',
@@ -232,21 +248,25 @@ try {
     JSON.stringify({ added: afterRest.slice(beforeRest.length), doc: restOv.doc }));
   await b.shot('s15b-1440-rest-overlay');
   await waitOverlayHidden('rest');
-  await sleep(780);
-  const restGone = await overlayInfo();
+  let restGone = await overlayInfo();
+  for (let i = 0; i < 30 && restGone.vis !== 'hidden'; i += 1) {
+    await sleep(80);
+    restGone = await overlayInfo();
+  }
   check('REST overlay fades away by itself (no is-on, hidden again, card no longer animating) while the clock has advanced 6 h',
     restGone.on === false && restGone.vis === 'hidden' && restGone.anim === 'none',
     JSON.stringify({ on: restGone.on, vis: restGone.vis, anim: restGone.anim }));
 
   const clockBeforeMed = (await getSave()).clockMin;
   await b.click('#tab-life [data-action="meditate"]');
-  await sleep(460);
-  const medOv = await overlayInfo();
+  const medOv = await waitOverlayOn();
   const afterMed = await hist();
   const expMed = { kicker: L('th', 'mood.meditate.kicker'), title: L('th', 'mood.meditate.title'), sub: L('th', 'mood.meditate.sub') };
+  const saveAfterMed = await getSave();
+  const addedMed = afterMed.filter((n) => n === 'meditate').length - beforeRest.filter((n) => n === 'meditate').length;
   check('MEDITATE: singing-bowl cue + violet dim overlay (is-meditate) with TH copy, bowl hairline animation, clock +20 game-min',
-    medOv.on === true && /is-meditate/.test(medOv.cls) && medOv.opacity > 0.9 && medOv.title === expMed.title && medOv.kicker === expMed.kicker && medOv.sub === expMed.sub && medOv.anim === 'mood-rise' && medOv.afterAnim === 'mood-line-meditate' && afterMed[afterMed.length - 1] === 'meditate' && (await getSave()).clockMin === clockBeforeMed + 20,
-    JSON.stringify({ ov: medOv, exp: expMed, last: afterMed.slice(-3), clockBeforeMed }));
+    medOv.on === true && /is-meditate/.test(medOv.cls) && medOv.opacity > 0.9 && medOv.title === expMed.title && medOv.kicker === expMed.kicker && medOv.sub === expMed.sub && medOv.anim === 'mood-rise' && medOv.afterAnim === 'mood-line-meditate' && addedMed === 1 && saveAfterMed.clockMin === clockBeforeMed + 20,
+    JSON.stringify({ ov: medOv, exp: expMed, added: afterMed.slice(beforeRest.length), clockBeforeMed, clockAfter: saveAfterMed.clockMin }));
   await b.shot('s15b-1440-meditate-overlay');
   await waitOverlayHidden('meditate');
 
@@ -260,13 +280,13 @@ try {
   await openTab('life');
   const hBeforeStudy = await hist();
   await b.click('#tab-life [data-action="study"]');
-  await sleep(460);
-  const studyOv = await overlayInfo();
+  const studyOv = await waitOverlayOn();
   const hAfterStudy = await hist();
   const expStudy = { kicker: L('th', 'mood.study.kicker'), title: L('th', 'mood.study.title'), sub: L('th', 'mood.study.sub') };
+  const addedStudy = hAfterStudy.filter((n) => n === 'study').length - hBeforeStudy.filter((n) => n === 'study').length;
   check('STUDY (available): book-open cue + amber dim overlay (is-study) with TH copy, study hairline animation',
-    studyOv.on === true && /is-study/.test(studyOv.cls) && studyOv.opacity > 0.9 && studyOv.kicker === expStudy.kicker && studyOv.title === expStudy.title && studyOv.sub === expStudy.sub && studyOv.anim === 'mood-rise' && studyOv.afterAnim === 'mood-line-study' && hAfterStudy[hAfterStudy.length - 1] === 'study',
-    JSON.stringify({ ov: studyOv, exp: expStudy, last: hAfterStudy.slice(-2) }));
+    studyOv.on === true && /is-study/.test(studyOv.cls) && studyOv.opacity > 0.9 && studyOv.kicker === expStudy.kicker && studyOv.title === expStudy.title && studyOv.sub === expStudy.sub && studyOv.anim === 'mood-rise' && studyOv.afterAnim === 'mood-line-study' && addedStudy === 1,
+    JSON.stringify({ ov: studyOv, exp: expStudy, added: hAfterStudy.slice(hBeforeStudy.length) }));
   await b.shot('s15b-1440-study-overlay');
   await waitOverlayHidden('study');
   await sleep(760);

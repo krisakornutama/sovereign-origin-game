@@ -105,6 +105,42 @@ try {
     await b.waitFor(`document.documentElement.dataset.lang === ${JSON.stringify(lang)}`, 5000, `lang ${lang}`);
     await sleep(300);
   }
+  // S26: the CAM-01 INTRUDER ALERT popup pops on first detection; acknowledge helper for the QA flow.
+  const intruderPopupInfo = () => b.eval(`(() => {
+    const m = document.querySelector('#modal-root .intruder-modal');
+    const rootKids = document.querySelectorAll('#modal-root > *').length;
+    if (!m) return { open: false, rootKids };
+    const c = m.querySelector('.intruder-canvas');
+    let px = { hash: 0, opaque: 0 };
+    if (c) {
+      try {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let h = 0, op = 0;
+        for (let i = 0; i < d.length; i += 4 * 53) { const v = d[i] + d[i + 1] * 3 + d[i + 2] * 7 + d[i + 3] * 11; h = (h * 31 + v) >>> 0; if (d[i + 3] > 0) op++; }
+        px = { hash: h, opaque: op };
+      } catch (e) { px.error = String(e); }
+    }
+    const de = document.documentElement;
+    return {
+      open: true, rootKids,
+      key: m.dataset.intruderKey || '',
+      title: m.querySelector('.intruder-title') ? m.querySelector('.intruder-title').textContent.replace(/\\s+/g, ' ').trim() : '',
+      kicker: m.querySelector('.intruder-kicker') ? m.querySelector('.intruder-kicker').textContent.trim() : '',
+      desc: m.querySelector('.intruder-desc') ? m.querySelector('.intruder-desc').textContent.replace(/\\s+/g, ' ').trim() : '',
+      ack: m.querySelector('[data-action="intruder-ok"]') ? m.querySelector('[data-action="intruder-ok"]').textContent.trim() : '',
+      canvas: c ? { w: c.width, h: c.height, label: c.getAttribute('aria-label') || '', ...px } : null,
+      dialogFocused: document.activeElement === m,
+      bodyLock: document.body.classList.contains('has-intruder-modal'),
+      doc: { sw: de.scrollWidth, sh: de.scrollHeight, cw: de.clientWidth, ch: de.clientHeight },
+    };
+  })()`);
+  async function dismissIntruder(label) {
+    const had = await b.eval(`!!document.querySelector('#modal-root .intruder-modal')`);
+    if (!had) return false;
+    await b.click('#modal-root [data-action="intruder-ok"]');
+    await b.waitFor(`!document.querySelector('#modal-root .intruder-modal')`, 4000, label || 'intruder popup acknowledged');
+    return true;
+  }
   /** New game night/clock + relays helper: keeps the save valid, freezes the clock, clears weather/crisis noise. */
   const atClock = (clock, extra = {}) => (s) => {
     s.clockMin = clock;
@@ -197,6 +233,22 @@ try {
   await b.shot('s15c-1440-intruder-night-th');
   const offLuma = intrI.luma;
   const offRegion = intrI.lumaRegion;
+
+  // ── D2. S26: the CAM-01 INTRUDER ALERT popup pops immediately (one-shot per event key) ──
+  await b.waitFor(`!!document.querySelector('#modal-root .intruder-modal')`, 5000, 'intruder popup');
+  await sleep(260);
+  const ip1 = await intruderPopupInfo();
+  check('S26 intruder popup: ONE card in #modal-root opens by itself with the real CCTV canvas, TH copy, dialog focused, acknowledge button',
+    ip1.open && ip1.rootKids === 1 && ip1.bodyLock && ip1.dialogFocused && ip1.title.includes(L('th', 'war.cam.event.intruder')) &&
+    ip1.kicker === L('th', 'intruder.kicker') && ip1.desc.includes('CAM-01') && ip1.ack === L('th', 'intruder.ack') &&
+    ip1.canvas && ip1.canvas.w >= 400 && ip1.canvas.opaque > 50 && ip1.canvas.hash !== 0 && ip1.canvas.label === L('th', 'intruder.canvasLabel'),
+    JSON.stringify({ title: ip1.title, kicker: ip1.kicker, ack: ip1.ack, canvas: ip1.canvas && { opaque: ip1.canvas.opaque, w: ip1.canvas.w } }));
+  await b.shot('s15c-1440-intruder-popup');
+  await dismissIntruder('intruder popup acknowledged (S26)');
+  await sleep(220);
+  check('S26: after acknowledge the popup stays closed (one-shot per cam event key — no siren repeat, popup does not return)',
+    (await intruderPopupInfo()).open === false && h.filter((n) => n === 'intrusionSiren').length >= 1 && (await hist()).filter((n) => n === 'intrusionSiren').length >= 1,
+    JSON.stringify(await hist()));
 
   // ── E. LIGHTS relay on → real floodlight cones ──────────────────────────────
   await withSave(atClock(intrClock, { energy: { ...JSON.parse(JSON.stringify(base.energy)), relays: { ...JSON.parse(JSON.stringify(base.energy.relays)), CAMERAS: { on: true, watts: 18 }, LIGHTS: { on: true, watts: 40 } }, inverter: { ...JSON.parse(JSON.stringify(base.energy.inverter)), blackout: false } } }));

@@ -561,6 +561,32 @@ const DICT = {
   'home.knock.talkSub': ['ปลอดภัยกว่า ไม่เปิดประตู — ขโมยจะล่าถอยเมื่อรู้ว่ามีคนตื่น คนรู้จักอาจยอมแบ่งของ', 'Safer, door stays shut — a thief backs off knowing you are awake; a friend may still share'],
   'home.knock.ignoreSub': ['ไม่เผชิญหน้า — ถ้าเป็นขโมย มันจะเสี่ยงงัดโรงเก็บของอยู่ดี', 'No face-to-face risk — but a thief will still pry the shed'],
   'home.knock.later': ['ไว้ตัดสินใจทีหลัง (ไปที่การ์ด WAR-ROOM)', 'Decide later (use the WAR-ROOM card)'],
+  // S26: named real outcomes for every knock resolution (result card + alert + WAR-ROOM log)
+  'home.outcome.gift': ['คนที่เคาะประตูเป็นเพื่อนบ้าน — เขาฝากอะไหล่กับอาหารแห้งไว้ให้ก่อนกลับ', 'The knock was a neighbour — they left spare parts and dry food before heading home'],
+  'home.outcome.shared': ['คนแปลกหน้าแวะมาขอความเป็นมิตร — คุยกันสักครู่แล้วคืนนี้ก็เงียบลง', 'A stranger stopped by looking for company — a short talk and the night calmed down'],
+  'home.outcome.repelled_injured': ['ไฟหน้าบ้านช่วยคุณไว้ — คนร้ายเผ่นหนีทันทีที่ประตูเปิด แต่แรงผลักทำให้คุณบาดเจ็บ', 'The porch light saved you — the prowler bolted the moment the door opened, but the shove left you hurt'],
+  'home.outcome.robbed_injured': ['คุณเปิดประตูเข้าไปเผชิญความมืด — โดนทำร้ายจนบาดเจ็บหนัก และของในบ้านหายไปพร้อมกัน', 'You opened straight into the dark — beaten badly and robbed at the same time'],
+  'home.outcome.killed': ['คุณเสียชีวิตหน้าประตูบ้านตัวเอง — การเปิดประตูให้คนแปลกหน้ากลางความมืดครั้งนี้คือครั้งสุดท้าย', 'You died at your own front door — opening to a stranger in the dark was your last call'],
+  'home.outcome.talk_gift': ['คุณตอบจากในบ้านโดยไม่เปิดประตู — เพื่อนบ้านยังฝากอะไหล่ไว้ที่หน้าประตูให้', 'You answered without opening — the neighbour still left spare parts at the door'],
+  'home.outcome.dismissed': ['คุณตอบสั้น ๆ แล้วเงียบไป — คนแปลกหน้ายืนรอสักครู่แล้วเดินจากไปเอง', 'You gave a short answer and went quiet — the stranger waited a moment and moved on'],
+  'home.outcome.scared': ['เสียงจากข้างในบ้านทำให้คนร้ายล่าถอย — ไม่มีของหาย แต่คุณตึงเครียดขึ้น', 'A voice from inside scared the prowler off — nothing stolen, but your nerves took the strain'],
+  'home.outcome.robbed_shed': ['ไม่มีใครตอบ — คนร้ายงัดโรงเก็บของเอาอะไหล่กับอาหารแห้งไปทั้งหมด', 'Nobody answered — the prowler pried the shed open and took parts and dry food'],
+  'home.outcome.missed': ['ไม่มีใครตอบ — คนที่เคาะรออยู่สักครู่แล้วเดินกลับเข้าความมืด', 'Nobody answered — whoever knocked waited a moment and walked back into the dark'],
+  // S26: KNOCK RESULT phase (same single-layer popup, shows what actually happened)
+  'home.result.kicker': ['ผลลัพธ์ที่เกิดขึ้นจริง · ต้องรับทราบ', 'REAL OUTCOME · ACKNOWLEDGE'],
+  'home.result.title': ['สิ่งที่เกิดขึ้นหน้าประตู', 'What happened at the door'],
+  'home.result.effects': ['ผลกระทบ', 'Effects'],
+  'home.result.noEffects': ['ไม่มีผลกระทบเพิ่มเติม', 'No additional effects'],
+  'home.result.death': ['คุณเสียชีวิต — การเดินทางสิ้นสุดลงแล้ว', 'You died — the journey ends here'],
+  'home.result.ack': ['รับทราบ', 'ACKNOWLEDGE'],
+  'home.result.canvasLabel': ['ภาพจำลองกล้องหน้าบ้าน — หลังจากตัดสินใจแล้ว', 'Front-door camera view — after your decision'],
+  // S26: CAM-01 INTRUDER ALERT popup (single layer, pauses time)
+  'intruder.kicker': ['กล้องตรวจการณ์ · ตรวจพบผู้บุกรุก', 'PERIMETER CAMERA · INTRUDER DETECTED'],
+  'intruder.desc': ['CAM-01 เห็นเงาคนข้ามแปลงปลูกในความมืด ไซเรนกำลังดังขึ้น — ดูภาพกล้องใน WAR-ROOM แล้วตัดสินใจว่าจะส่องไฟสปอตไลต์หรือออกไปดูเอง', 'CAM-01 caught a figure crossing the crop beds in the dark and the siren is sounding — review the feed in WAR-ROOM and decide: floodlight or go look yourself'],
+  'intruder.canvasLabel': ['ภาพจากกล้อง CAM-01 — เงาคนในแปลงปลูก', 'CAM-01 feed — a figure in the crop beds'],
+  'intruder.ack': ['รับทราบ', 'ACKNOWLEDGE'],
+  // S26: WAR-ROOM idle card lists the latest home-event results
+  'war.home.logTitle': ['ผลล่าสุดรอบบ้าน', 'RECENT HOME RESULTS'],
   // S22: DECISION MATRIX popup — scenario captions painted on the Canvas 2D scene + shell strings
   'decision.kicker': ['สถานการณ์ปัจจุบัน · ทางเลือกตอบโต้', 'CURRENT SITUATION · RESPONSE OPTIONS'],
   'decision.later': ['ไว้ตัดสินใจทีหลัง (ไปที่การ์ด WAR-ROOM)', 'Decide later (use the WAR-ROOM card)'],
@@ -1759,7 +1785,10 @@ export function alertText(alert, state) {
   }
   if (typeof key === 'string' && key.startsWith('alert.home_')) {
     const evName = hasKey(`home.${p.event}.name`) ? t(`home.${p.event}.name`) : String(p.event || '');
-    const chName = p.choice && hasKey(`home.choice.${p.choice}`) ? t(`home.choice.${p.choice}`) : (p.choice || '');
+    // S26: knock alerts headline the named real outcome when the log entry carries one;
+    // legacy entries without `outcome` keep the plain choice label (byte-identical output).
+    const ocName = p.outcome && hasKey(`home.outcome.${p.outcome}`) ? t(`home.outcome.${p.outcome}`) : '';
+    const chName = ocName || (p.choice && hasKey(`home.choice.${p.choice}`) ? t(`home.choice.${p.choice}`) : (p.choice || ''));
     return t(key, { ...p, event: evName, choice: chName, effects: effectListText(p.effects) || '—' });
   }
   // S20: outpost side events — event name + choice label + numeric effects.

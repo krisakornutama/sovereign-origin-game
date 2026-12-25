@@ -82,6 +82,16 @@ try {
     await sleep(120);
     return next;
   }
+  // S26: a save loaded inside a live CAM-01 intruder window pops the INTRUDER ALERT automatically;
+  // acknowledge it so the camera checks and WAR-ROOM layout screenshots see the real card.
+  async function dismissIntruder(label) {
+    const had = await b.eval(`!!document.querySelector('#modal-root .intruder-modal')`);
+    if (!had) return false;
+    await b.click('#modal-root [data-action="intruder-ok"]');
+    await b.waitFor(`!document.querySelector('#modal-root .intruder-modal')`, 4000, label || 'intruder popup acknowledged');
+    await sleep(100);
+    return true;
+  }
   const dayStartOf = (clock) => clock - (((clock % 1440) + 1440) % 1440);
   const dayOf = (d) => (d - 1) * 1440;
   const atClock = (clock, extra = {}) => (s) => {
@@ -178,6 +188,22 @@ try {
   const idleDay = await info();
   await withSave(atClock(intrMid));
   await openTab('warroom');
+  // S26: the live intruder on CAM-01 pops the INTRUDER ALERT card automatically — verify it, then
+  // acknowledge it so the camera checks below read the real CCTV card.
+  await b.waitFor(`!!document.querySelector('#modal-root .intruder-modal')`, 5000, 'intruder popup at live intruder minute');
+  await sleep(160);
+  const ipInfo = await b.eval(`(() => {
+    const m = document.querySelector('#modal-root .intruder-modal');
+    const c = m ? m.querySelector('.intruder-canvas') : null;
+    let opaque = 0;
+    try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4 * 41) if (d[i] > 0) opaque++; } catch { opaque = -1; }
+    return { open: !!m, parents: document.querySelectorAll('#modal-root > *').length, key: m ? m.dataset.intruderKey || '' : '', ack: m && m.querySelector('[data-action="intruder-ok"]') ? m.querySelector('[data-action="intruder-ok"]').textContent.trim() : '', canvas: c ? { w: c.width, opaque } : null };
+  })()`);
+  check('S26: loading a save inside a live CAM-01 intruder minute pops the intruder alert automatically (one card in #modal-root, real CCTV snapshot, acknowledge button)',
+    ipInfo.open && ipInfo.parents === 1 && ipInfo.key.length > 0 && ipInfo.ack === L('th', 'intruder.ack') && ipInfo.canvas && ipInfo.canvas.w >= 400 && ipInfo.canvas.opaque > 50,
+    JSON.stringify(ipInfo));
+  await b.shot('s16a-1440-intruder-popup');
+  await dismissIntruder('intruder popup acknowledged');
   // force DAY mode (AUTO at 01:xx would pick NV)
   await b.click('[data-action="cam-mode"]');
   await sleep(360);
@@ -189,6 +215,7 @@ try {
   // ramp minute: detect 0.5 → punch peaks
   await withSave(atClock(intrRamp));
   await openTab('warroom');
+  await dismissIntruder();
   await b.click('[data-action="cam-mode"]');
   await sleep(360);
   const ramp = await info();
@@ -202,6 +229,7 @@ try {
   // ── F. THERMAL reveals the second heat signature; DAY / NV do not ───────────
   await withSave(atClock(intrMid));
   await openTab('warroom'); // AUTO at night → NV
+  await dismissIntruder();
   const secNv = await info();
   // AUTO → DAY → NV → THERMAL (the camera mode resets to AUTO on reload)
   for (let i = 0; i < 4; i++) { await b.click('[data-action="cam-mode"]'); await sleep(200); if ((await info()).mode === 'THERMAL') break; }
@@ -210,6 +238,7 @@ try {
   // DAY at the same night clock (forced)
   await withSave(atClock(intrMid));
   await openTab('warroom');
+  await dismissIntruder();
   const perDay = [];
   for (let i = 0; i < 5; i++) { await b.click('[data-action="cam-mode"]'); await sleep(120); perDay.push((await info()).mode); if ((await info()).mode === 'DAY') break; }
   const secDay = await info();
@@ -267,6 +296,7 @@ try {
   for (const [w, hgt] of [[1440, 900], [1280, 800]]) {
     await b.viewport(w, hgt);
     await openTab('warroom');
+    await dismissIntruder();
     await sleep(420);
     // let the rolling frame-time meter settle after the canvas remount (first frames include cache build)
     for (let i = 0; i < 6; i++) await sleep(110);

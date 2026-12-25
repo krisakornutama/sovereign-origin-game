@@ -124,6 +124,10 @@ test('s18a: popup module — Canvas 2D scene, real choice actions, decide-later,
   assert.match(src, /e\.key !== 'Tab'/);
   assert.match(src, /isReduced\(state\)/);
   assert.match(src, /has-knock-modal/);
+  // S26: the RESULT phase lives in the same single layer (no second modal anywhere)
+  assert.match(src, /function showResult\(state, entry\)/);
+  assert.match(src, /data-knock="result"/);
+  assert.match(src, /data-action="knock-result-ok"/);
   assert.ok(!/\.variant\b/.test(src), 'popup never reads the hidden knock variant');
   assert.ok(!/neighbor|stranger|thief/i.test(src), 'canvas copy never names a hidden variant');
 });
@@ -143,6 +147,10 @@ test('s18a: main wiring — auto-open only when safe, time pauses via modal laye
   assert.match(m, /else if \(modalKind === 'knock'\) \{[\s\S]{0,280}knockDecision\.close\(\);[\s\S]{0,60}modalKind = null;/);
   assert.match(m, /case 'knock-later':\s+actions\.closeModal\(\);/);
   assert.match(m, /if \(modalKind === 'knock' && knockDecision && knockDecision\.isOpen\(\)\) \{\s+knockDecision\.close\(\);\s+modalKind = null;/);
+  // S26: every arrival surfaces again — a deferred knock re-opens from the loop flush
+  assert.match(m, /const kNow = activeKnockKey\(\);/);
+  assert.match(m, /kNow !== dismissedKnockKey && canAutoOpenKnock\(\)\) openKnockNow\(\)/);
+  assert.match(m, /if \(knockDeciding\) dismissedKnockKey = activeKnockKey\(\);/);
 });
 
 test('s18a: styles, offline precache, modal exception, QA script and canonical sim guard', () => {

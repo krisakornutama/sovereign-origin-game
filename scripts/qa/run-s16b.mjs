@@ -180,7 +180,15 @@ try {
   await b.shot('s16b-1440-knock-card');
 
   await b.click('[data-action="home-choice"][data-id="open"]');
+  // S26: the choice ends on the RESULT popup (even from the WAR-ROOM card) — acknowledge it.
+  await b.waitFor(`(() => { const m = document.querySelector('#modal-root .knock-modal'); return !!(m && m.dataset.knock === 'result'); })()`, 6000, 'knock result phase');
   await b.waitFor(saveWhere(`s.home.event === null && s.home.log.length >= 1`), 5000, 'knock resolved');
+  const rpB = await b.eval(`(() => { const m = document.querySelector('#modal-root [data-b="knockOutcome"]'); return m ? m.textContent.replace(/\\s+/g, ' ').trim() : ''; })()`);
+  check('S26: the WAR-ROOM card choice also ends on the RESULT phase with the named outcome (robbed_injured)',
+    rpB === L('th', 'home.outcome.robbed_injured'),
+    JSON.stringify({ outcome: rpB }));
+  await b.click('#modal-root [data-action="knock-result-ok"]');
+  await b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 4000, 'result popup acknowledged');
   await sleep(260);
   const k2Save = await getSave();
   const k2 = await info();
@@ -190,9 +198,10 @@ try {
   // (hp / stress drift a little with every real game minute that ticks, so the absolute
   //  values are checked with a small tolerance and the exact deltas via the log effects)
   const near = (v, want, tol) => Math.abs(v - want) <= tol;
-  check('thief + open in the dark = heavy outcome: HP −18, stress +24, dry food −8 %, parts −2 (log + HOME_DONE alert)',
+  check('thief + open in the dark = heavy outcome: HP −18, stress +24, dry food −8 %, parts −2 (log + HOME_DONE alert, named outcome)',
     near(k2Save.operator.hp, 66, 2) && near(k2Save.operator.stress, 44, 2.5) && k2Save.home.parts === 0 && near(k2Save.food.kcalDry, 66000 - 5280, 260) &&
-    kLog.choice === 'open' && kLog.variant === 'thief' && kLog.timeout === false &&
+    kLog.choice === 'open' && kLog.variant === 'thief' && kLog.timeout === false && kLog.outcome === 'robbed_injured' &&
+    kDone.titleParams && kDone.titleParams.outcome === 'robbed_injured' &&
     kLog.effects.some((e) => e.k === 'hp' && e.v === -18) && kLog.effects.some((e) => e.k === 'stress' && e.v === 24) &&
     kLog.effects.some((e) => e.k === 'kcalDry' && e.v === -5280) && kLog.effects.some((e) => e.k === 'parts' && e.v === -2) &&
     String(kDone.event_key).startsWith('HOME_DONE:') && kDone.titleKey === 'alert.home_done' && kDropHas(kDone),
@@ -218,13 +227,20 @@ try {
   await sleep(160);
   await b.click('[data-action="home-choice"][data-id="open"]');
   await b.waitFor(saveWhere(`s.home.event === null && s.home.log.length >= 1`), 5000, 'neighbor resolved');
+  // S26: acknowledge the RESULT popup that the card choice opened.
+  await b.waitFor(`(() => { const m = document.querySelector('#modal-root .knock-modal'); return !!(m && m.dataset.knock === 'result'); })()`, 6000, 'neighbor result phase');
+  const rpC = await b.eval(`(() => { const m = document.querySelector('#modal-root [data-b="knockOutcome"]'); return m ? m.textContent.replace(/\\s+/g, ' ').trim() : ''; })()`);
+  check('S26: neighbor + open resolves to the gift outcome on the RESULT phase',
+    rpC === L('th', 'home.outcome.gift'), JSON.stringify({ outcome: rpC }));
+  await b.click('#modal-root [data-action="knock-result-ok"]');
+  await b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 4000, 'neighbor result acknowledged');
   await sleep(200);
   const nSave = await getSave();
   const hN = await hist();
   const nLog = nSave.home.log[0] || {};
   check('neighbor + open = gift: parts +2 (2 → 4), dry food +800, stress −4, info cue, log variant neighbor',
     near(nSave.operator.hp, 84, 2) && near(nSave.operator.stress, 16, 2) && nSave.home.parts === 4 && near(nSave.food.kcalDry, 66800, 260) &&
-    nLog.variant === 'neighbor' && nLog.choice === 'open' &&
+    nLog.variant === 'neighbor' && nLog.choice === 'open' && nLog.outcome === 'gift' &&
     nLog.effects.some((e) => e.k === 'parts' && e.v === 2) && nLog.effects.some((e) => e.k === 'kcalDry' && e.v === 800) && nLog.effects.some((e) => e.k === 'stress' && e.v === -4) &&
     hN.includes('knock') && hN.includes('info'),
     JSON.stringify({ parts: nSave.home.parts, kcalDry: nSave.food.kcalDry, stress: nSave.operator.stress, effects: nLog.effects, hist: hN.slice(-4) }));
@@ -235,6 +251,11 @@ try {
   await openTab('warroom');
   await histReset();
   await b.click('[data-action="set-speed"][data-speed="4"]');
+  // S26: the injected knock pops the decision card immediately (deferred auto-open in the loop);
+  // send it back with "decide later" so time resumes and the deadline can run out.
+  await b.waitFor(`!!document.querySelector('#modal-root .knock-modal')`, 6000, 'injected knock popup');
+  await b.click('#modal-root [data-action="knock-later"]');
+  await b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 4000, 'injected knock popup dismissed');
   await b.waitFor(`(() => { const el = document.querySelector('[data-b="dmBody"]'); return !!(el && el.querySelector('.dm-idle') && !el.querySelector('[data-action="home-choice"]')); })()`, 8000, 'knock timeout');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
   await sleep(220);

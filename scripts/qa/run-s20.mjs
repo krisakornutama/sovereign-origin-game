@@ -57,6 +57,30 @@ try {
     }
     return next;
   }
+  // S22/S26: loading a save with a pending situation/knock/intruder pops a single-layer modal that
+  // pauses time. "Decide later" / acknowledge it (the WAR-ROOM card stays available underneath).
+  async function dismissPopups(label = 'auto popup') {
+    let n = 0;
+    for (let round = 0; round < 5; round += 1) {
+      const act = await b.eval(`(() => {
+        const m = document.querySelector('#modal-root');
+        if (!m) return '';
+        if (m.querySelector('.decision-modal')) return 'decision-later';
+        if (m.querySelector('.intruder-modal')) return 'intruder-ok';
+        if (m.querySelector('.knock-modal')) {
+          const ok = m.querySelector('.knock-modal [data-action="knock-result-ok"]');
+          return ok ? 'knock-result-ok' : (m.querySelector('.knock-modal [data-action="knock-later"]') ? 'knock-later' : '');
+        }
+        return '';
+      })()`);
+      if (!act) break;
+      await b.click(`#modal-root [data-action="${act}"]`);
+      await b.waitFor(`document.querySelectorAll('#modal-root > *').length === 0`, 4000, `${label} (${act})`);
+      await sleep(90);
+      n += 1;
+    }
+    return n;
+  }
   const sanitize = (s, clock, extra = {}) => {
     s.clockMin = clock;
     s.settings.speed = 0;
@@ -166,6 +190,8 @@ try {
   await withSave((s) => sanitize(s, clipClock));
   await openTab('warroom');
   await b.waitFor(`!!document.querySelector('[data-b="cctv"]')`, 4000, 'cctv');
+  await sleep(140);
+  await dismissPopups('clip section popup');
   const liveBefore = await clipInfo();
   await b.click('[data-action="cam-playback"]');
   await b.waitFor(`(() => { const cv = document.querySelector('[data-b="cctv"]'); return cv && cv.dataset.camPlayback === '1'; })()`, 4000, 'playback on');
@@ -240,6 +266,8 @@ try {
   await openTab('warroom');
   await b.waitFor(`!!document.querySelector('[data-b="dmBody"] .dm-outpost[data-kind="gate_dog"]')`, 4000, 'outpost card');
   await sleep(140);
+  await dismissPopups('decision popup (injected gate_dog card)');
+  await sleep(140);
   const card0 = await cardInfo();
   const saved0 = await getSave();
   check('WAR-ROOM decision card shows the gate dog side event: category, description with minutes, 3 choices, WATCH banner + countdown chip, no page scroll',
@@ -267,12 +295,19 @@ try {
   let cand = null;
   for (let d = 4; d <= 120 && !cand; d++) {
     const homes = homeSchedule(ws, d);
+    const base0 = (d - 1) * 1440;
     for (const s of outpostSchedule(ws, d)) {
       if (s.kind === 'greenhouse_tarp') continue; // needs bad weather; keep the live-loop check deterministic
       const abs = s.startAbs;
-      const conflictHome = homes.some((h) => h.startAbs <= abs + 1 && h.startAbs + h.deadlineMin >= abs);
-      const conflictVis = visitorSchedule(ws, d).some((v) => v.startAbs <= abs + 1 && v.startAbs + 60 >= abs);
-      if (!conflictHome && !conflictVis) { cand = s; break; }
+      // Keep a generous quiet window around the event: decision popups (S22) pause time, and while
+      // the QA dismisses them a few game-minutes can pass at 4×. No home/visitor/cam-intruder event
+      // may overlap, so nothing else can hijack the WAR-ROOM card or pop another modal.
+      const winA = abs - 2;
+      const winB = abs + 20;
+      const conflictHome = homes.some((h) => h.startAbs <= winB && h.startAbs + h.deadlineMin >= winA);
+      const conflictVis = visitorSchedule(ws, d).some((v) => v.startAbs <= winB + 60 && v.startAbs + 60 >= winA);
+      const conflictCam = camSchedule(ws, d).some((c) => c.kind === 'intruder' && base0 + c.startMin <= winB && base0 + c.endMin >= winA);
+      if (!conflictHome && !conflictVis && !conflictCam) { cand = s; break; }
     }
   }
   check('deterministic schedule gives a conflict-free outpost event for the live-loop check', !!cand, JSON.stringify({ cand }));
@@ -295,8 +330,10 @@ try {
       natOk = true;
     } catch { natOk = false; }
     if (natOk) {
-      natToast = await b.eval(`Array.from(document.querySelectorAll('.toast')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
+      await sleep(140); // let the S22 decision popup for the new situation surface
+      await dismissPopups('decision popup (live outpost)');
       await setSpeed(0); // saves immediately so the live state is flushed to localStorage
+      natToast = await b.eval(`Array.from(document.querySelectorAll('.toast')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
       await sleep(180);
       natSave = await getSave();
       await sleep(120);
@@ -322,7 +359,27 @@ try {
     return s;
   });
   await openTab('warroom');
-  await b.waitFor(`!!document.querySelector('[data-b="dmBody"] .dm-idle:not(.home-working)')`, 5000, 'outpost timeout');
+  await sleep(180); // S22: the loaded pending outpost situation pops its decision card first
+  await dismissPopups('outpost decision popup');
+  try {
+    await b.waitFor(`!!document.querySelector('[data-b="dmBody"] .dm-idle:not(.home-working)')`, 5000, 'outpost timeout');
+  } catch (e) {
+    const dbg = await b.eval(`(() => {
+      const m = document.querySelector('#modal-root');
+      const s = ${saveExpr};
+      return {
+        modal: m ? Array.from(m.children).map((x) => x.className) : [], modalTxt: m ? m.textContent.replace(/\\s+/g, ' ').trim().slice(0, 220) : '',
+        dmBody: ((document.querySelector('[data-b="dmBody"]') || {}).innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 220),
+        saveClock: s && s.clockMin, speed: s && s.settings && s.settings.speed,
+        outpost: s && s.outpost && { ev: s.outpost.event && { kind: s.outpost.event.kind, dl: s.outpost.event.deadlineClock }, log: (s.outpost.log || []).length },
+        homeEv: s && s.home && s.home.event && { kind: s.home.event.kind, step: s.home.event.step },
+        vis: s && s.visitors && s.visitors.event && { kind: s.visitors.event.kind, step: s.visitors.event.step },
+        speedBtn: (document.querySelector('[data-action="set-speed"].is-on') || {}).innerText || '',
+      };
+    })()`);
+    console.log('DEBUG timeout wait:', JSON.stringify(dbg));
+    throw e;
+  }
   await setSpeed(0); // flushes the save
   await sleep(180);
   const toSave = await getSave();
@@ -348,7 +405,9 @@ try {
   });
   await openTab('warroom');
   await b.waitFor(`!!document.querySelector('[data-b="dmBody"] .dm-outpost[data-kind="gate_dog"]')`, 4000, 'card 1280');
-  await sleep(160);
+  await sleep(140);
+  await dismissPopups('decision popup (1280 card)');
+  await sleep(120);
   const cardB = await cardInfo();
   check('1280×800: outpost card and its 3 buttons stay inside the card/viewport, no page scroll',
     cardB.kind === 'gate_dog' && cardB.btns.length === 3 && cardB.inCard && cardB.doc.sw <= cardB.doc.cw + 1 && cardB.doc.sh <= cardB.doc.ch + 1,
@@ -367,7 +426,9 @@ try {
   }, { lang: 'en', reduce: true });
   await openTab('warroom');
   await b.waitFor(`!!document.querySelector('[data-b="dmBody"] .dm-outpost[data-kind="gate_dog"]')`, 4000, 'EN card');
-  await sleep(160);
+  await sleep(140);
+  await dismissPopups('decision popup (EN card)');
+  await sleep(120);
   const enCard = await cardInfo();
   const thai = /[\u0E00-\u0E7F]/;
   const enText = [enCard.name, enCard.desc, enCard.chip, ...enCard.btns.map((x) => x.text)].join(' ');
@@ -385,6 +446,8 @@ try {
   }, { reduce: true });
   await openTab('warroom');
   await b.waitFor(`!!document.querySelector('[data-b="cctv"]')`, 4000, 'cctv rm');
+  await sleep(140);
+  await dismissPopups('reduce-motion clip popup');
   await b.click('[data-action="cam-playback"]');
   await b.waitFor(`(() => { const cv = document.querySelector('[data-b="cctv"]'); return cv && cv.dataset.camPlayback === '1'; })()`, 4000, 'playback rm');
   await sleep(160);

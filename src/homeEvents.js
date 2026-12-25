@@ -154,6 +154,49 @@ export function homePorchLightsOn(state) {
   return !!(lights && lights.on) && !blackout;
 }
 
+// ── S26: named real outcomes for knock choices ───────────────────────────────
+// Every knock resolution is classified into one stable id that the UI can translate
+// (i18n `home.outcome.<id>`), persist in the log entry, and show again later — the
+// result is a real consequence (gift / shared / injury / robbery / death), never just
+// "a choice was made". The ids never name the hidden variant; only i18n copy does.
+export const KNOCK_OUTCOMES = Object.freeze([
+  'gift', // opened for a friendly knock → supplies left at the door
+  'shared', // opened for a lonely traveller → a quiet, welcome talk
+  'repelled_injured', // opened with the porch light on → the prowler bolts, you take a knock
+  'robbed_injured', // opened into the dark → beaten and robbed
+  'killed', // opened into the dark and the beating emptied your last HP
+  'talk_gift', // answered without opening → a bundle still left for you
+  'dismissed', // answered without opening → a short word, then footsteps away
+  'scared', // answered without opening → the prowler backs off knowing you are awake
+  'robbed_shed', // silence → the prowler pries the shed instead
+  'missed', // silence → whoever knocked gives up and walks away
+]);
+
+/**
+ * Pure classifier: which named outcome does this knock choice produce?
+ * `opts.hpAfter` is the operator HP AFTER the choice effects were applied (0 = fatal);
+ * `opts.lightsOn` / `opts.timeout` mirror the real door state at the moment of the choice.
+ */
+export function knockOutcome(variant, choice, opts = {}) {
+  const v = KNOCK_VARIANTS.includes(variant) ? variant : 'stranger';
+  const ch = opts.timeout ? 'ignore' : choice;
+  const hpAfter = Number.isFinite(opts.hpAfter) ? opts.hpAfter : null;
+  if (ch === 'open') {
+    if (v === 'neighbor') return 'gift';
+    if (v === 'stranger') return 'shared';
+    if (hpAfter !== null && hpAfter <= 0) return 'killed';
+    return opts.lightsOn ? 'repelled_injured' : 'robbed_injured';
+  }
+  if (ch === 'talk') {
+    if (v === 'neighbor') return 'talk_gift';
+    if (v === 'thief') return 'scared';
+    return 'dismissed';
+  }
+  // ignore / timeout: a prowler pries the shed; anyone else just walks away
+  if (v === 'thief') return 'robbed_shed';
+  return 'missed';
+}
+
 /** Current leak rate in L/min for the active event (0 when not leaking). */
 export function homeLeakRate(state) {
   const ev = state && state.home && state.home.event;
@@ -305,12 +348,16 @@ function startLeak(state, clock, events, forced = false) {
 
 // ── resolve ─────────────────────────────────────────────────────────────────
 function pushHomeDoneAlert(state, events, entry, tone) {
+  // S26: knock resolutions carry the named outcome so the alert (and the WAR-ROOM log)
+  // states what really happened; leak entries and legacy saves keep the plain choice label.
+  const params = { event: entry.kind, choice: entry.choice, effects: entry.effects };
+  if (entry.outcome) params.outcome = entry.outcome;
   pushAlert(state, events, {
     key: `HOME_DONE:${entry.id}:${state.clockMin}`,
     severity: tone === 'bad' ? 'warn' : 'info',
     channel: 'SYSTEM',
     titleKey: entry.timeout ? 'alert.home_timeout' : 'alert.home_done',
-    titleParams: { event: entry.kind, choice: entry.choice, effects: entry.effects },
+    titleParams: params,
     source: 'home',
     cooldownMin: 0,
   });
@@ -344,6 +391,8 @@ function finishHome(state, choice, opts, events) {
     startedClock: ev.startClock,
     resolvedClock: clock,
     timeout: !!opts.timeout,
+    // S26: named real outcome (knock only) — null for leak entries and legacy saves
+    outcome: opts.outcome || null,
     effects: merged,
     narrative: narr
       ? { signalKey: narr.signalKey, motiveKey: narr.motiveKey, priceKey: narr.priceKey, echoKey: narr.echoKey, lightsOn: narr.lightsOn }
@@ -445,7 +494,10 @@ function applyHomeChoice(state, choiceId, timeout, events) {
         }
       }
     });
-    return { done, sfx, tone, choice };
+    // S26: classify the real outcome (gift / injury / robbery / death …) so the UI can show
+    // it and the log keeps it; `killed` means the beating emptied the operator's last HP.
+    const outcome = knockOutcome(v, choice, { timeout, lightsOn, hpAfter: state.operator.hp });
+    return { done, sfx, tone, choice, outcome };
   }
 
   // ── leak ──
@@ -523,25 +575,36 @@ function applyHomeChoice(state, choiceId, timeout, events) {
 
 /**
  * Player picks a choice on the active home event.
- * Returns { ok, reason?, choice, events, effects, sfx, tone, done }.
+ * Returns { ok, reason?, choice, events, effects, sfx, tone, done, outcome, entry }.
+ * `outcome` (S26) is the named real result of a finished knock (or null for leaks / steps);
+ * a fatal knock (`killed`) ends the run right here with defeatReason 'COLLAPSED'.
  */
 export function homeChoose(state, seed, choiceId) {
   void seed;
   const events = [];
   const H = state && state.home;
   const ev = H && H.event;
-  const fail = (reason) => ({ ok: false, reason, choice: null, events, effects: [], sfx: null, tone: 'info', done: false });
+  const fail = (reason) => ({ ok: false, reason, choice: null, events, effects: [], sfx: null, tone: 'info', done: false, outcome: null, entry: null });
   if (!ev) return fail('none');
   const avail = homeChoiceAvailability(state, choiceId);
   if (!avail.ok) return fail(avail.reason);
   const res = applyHomeChoice(state, choiceId, false, events);
   let effects = [];
+  let entry = null;
+  let outcome = null;
   if (res.done) {
-    const entry = finishHome(state, res.choice, { timeout: false }, events);
+    entry = finishHome(state, res.choice, { timeout: false, outcome: res.outcome || null }, events);
     effects = entry.effects;
+    outcome = entry.outcome || null;
     pushHomeDoneAlert(state, events, entry, res.tone);
+    if (outcome === 'killed') {
+      // the beating at the door emptied the operator's last HP — the run ends here
+      state.status = 'defeat';
+      state.defeatReason = 'COLLAPSED';
+      events.push({ type: 'system', code: 'defeat', reason: 'COLLAPSED' });
+    }
   }
-  return { ok: true, choice: res.choice, events, effects, sfx: res.sfx, tone: res.tone, done: !!res.done };
+  return { ok: true, choice: res.choice, events, effects, sfx: res.sfx, tone: res.tone, done: !!res.done, outcome, entry };
 }
 
 /** Finish a multi-minute repair task: injury roll, advance to the next step, or resolve the leak. */
@@ -644,7 +707,7 @@ export function stepHomeEvents(state, seed, events) {
     // 3) deadline
     if (H.event && clock >= H.event.deadlineClock) {
       const res = applyHomeChoice(state, null, true, list);
-      const entry = finishHome(state, res.choice, { timeout: true }, list);
+      const entry = finishHome(state, res.choice, { timeout: true, outcome: res.outcome || null }, list);
       pushHomeDoneAlert(state, list, entry, res.tone);
       list.push({ type: 'sound', name: 'warn' });
       return;

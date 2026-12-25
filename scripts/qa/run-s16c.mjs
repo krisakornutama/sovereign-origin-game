@@ -85,6 +85,30 @@ try {
     await b.waitFor(`!!document.querySelector('#stage .tab.is-active[data-tab="${tab}"]')`, 5000, `tab ${tab}`);
     await sleep(280);
   }
+  // S22/S26: a newly arrived visitor/knock/intruder pops a single-layer auto modal that pauses time.
+  // Dismiss it via "decide later" / acknowledge so the WAR-ROOM card stays usable (real player flow).
+  async function dismissAutoPopups(label = 'auto popup') {
+    let n = 0;
+    for (let i = 0; i < 5; i += 1) {
+      const act = await b.eval(`(() => {
+        const m = document.querySelector('#modal-root');
+        if (!m) return '';
+        const btn = m.querySelector('.decision-modal [data-action="decision-later"]')
+          || m.querySelector('.intruder-modal [data-action="intruder-ok"]')
+          || m.querySelector('.knock-modal [data-action="knock-later"]')
+          || m.querySelector('.knock-modal [data-action="knock-result-ok"]');
+        if (!btn) return '';
+        const a = btn.dataset.action;
+        btn.click();
+        return a;
+      })()`);
+      if (!act) break;
+      await b.waitFor(`document.querySelectorAll('#modal-root > *').length === 0`, 4000, `${label} (${act})`);
+      await sleep(70);
+      n += 1;
+    }
+    return n;
+  }
   let base = null;
   async function withSave(mutator) {
     const next = mutator(JSON.parse(JSON.stringify(base)));
@@ -180,7 +204,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'visitor card');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(240);
+  await sleep(160);
+  await dismissAutoPopups('visitor-card popup');
+  await sleep(120);
   const v1 = await info();
   const vSave = await getSave();
   check('a scheduled visitor fires: WAR-ROOM card shows Mae (kind trait) with greet / turn_away + an enabled VIEW CLIP, banner WATCH, chip is a pulsing timer',
@@ -253,7 +279,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'return visit card');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(220);
+  await sleep(160);
+  await dismissAutoPopups('return-visit popup');
+  await sleep(120);
   const r1 = await info();
   check('the return visit is flagged on card + canvas (data-return=1, camVisitorReturn=1) because trust was persisted',
     r1.returning === true && r1.ds.camVisitorReturn === '1' && r1.visitor === 'mae' &&
@@ -277,7 +305,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'somsak card');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(200);
+  await sleep(160);
+  await dismissAutoPopups('somsak popup');
+  await sleep(120);
   const sBefore = await getSave();
   await b.click('[data-action="visitor-choice"][data-id="turn_away"]');
   await b.waitFor(saveWhere(`s.visitors.event === null && s.visitors.log.length >= 1`), 5000, 'somsak resolved');
@@ -301,7 +331,21 @@ try {
   await histReset();
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'timeout card');
-  await b.waitFor(saveWhere(`s.visitors.event === null && s.visitors.log.length >= 1 && s.visitors.log[0].timeout === true`), 20000, 'visitor timed out');
+  // S22: the decision popup surfaces for the new visitor and pauses time. Dismiss it ("decide later"
+  // = the player leaves the visitor unanswered) and keep clearing any other auto modal (home knock /
+  // CAM-01 intruder) while the clock runs to the visitor deadline.
+  await sleep(160);
+  let tOut = null;
+  {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 20000) {
+      await dismissAutoPopups('timeout-wait popup');
+      const s = await getSave();
+      if (s && s.visitors.event === null && s.visitors.log.length >= 1 && s.visitors.log[0].timeout === true) { tOut = s; break; }
+      await sleep(140);
+    }
+  }
+  if (!tOut) throw new Error('waitFor timeout (visitor timed out)');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
   await sleep(240);
   const tSave = await getSave();
@@ -320,7 +364,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'hood card (cameras off)');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(220);
+  await sleep(160);
+  await dismissAutoPopups('hood1 popup');
+  await sleep(120);
   const hv1 = await info();
   check('with the CAMERAS relay off the clip is unavailable: VIEW CLIP disabled, camVisitor empty, card explains the blind spot',
     hv1.clipBtn && hv1.clipBtn.disabled === true && hv1.ds.camVisitor === '' && hv1.hint === true && hv1.hintText.includes(CAM_OFF_HINT) &&
@@ -343,7 +389,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'hood card (lit)');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(200);
+  await sleep(160);
+  await dismissAutoPopups('hood2 popup');
+  await sleep(120);
   const hb2 = await getSave();
   await b.click('[data-action="visitor-choice"][data-id="greet"]');
   await b.waitFor(saveWhere(`s.visitors.event === null && s.visitors.log.length >= 1`), 5000, 'hood resolved (lit)');
@@ -361,7 +409,9 @@ try {
   await b.click('[data-action="set-speed"][data-speed="4"]');
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'courier card');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-  await sleep(220);
+  await sleep(160);
+  await dismissAutoPopups('courier popup');
+  await sleep(120);
   const rc = await info();
   check('the rare courier arrives at an unusual hour: card + canvas flag rare, persona is the courier',
     rc.rare === true && rc.visitor === 'courier' && rc.ds.camVisitor === 'courier' && rc.ds.camVisitorRare === '1' &&
@@ -385,7 +435,9 @@ try {
     await b.click('[data-action="set-speed"][data-speed="4"]');
     await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'layout visitor card');
     await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
-    await sleep(320);
+    await sleep(160);
+    await dismissAutoPopups('layout visitor popup');
+    await sleep(150);
     const lay = await info();
     check(`${w}×${hgt}: WAR-ROOM with the visitor card has no page scroll, no card overflow, all buttons stay inside the card`,
       lay.doc.sw <= lay.doc.cw + 1 && lay.doc.sh <= lay.doc.ch + 1 && lay.bodyOverflow === false && lay.inCard === true &&

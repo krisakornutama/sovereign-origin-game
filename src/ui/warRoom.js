@@ -813,9 +813,12 @@ export function createWarRoom(container, ctx) {
       : '';
     const oe = !active && !home && !stay ? state.outpost && state.outpost.event : null;
     const outSig = oe ? `|out:${oe.id}|${oe.category}|${Math.max(0, Math.ceil(oe.deadlineClock - clock))}` : '';
+    // S26: the idle card also lists the latest home-event results — repaint when the log changes.
+    const homeLog = !active && state.home && Array.isArray(state.home.log) ? state.home.log : [];
+    const logSig = homeLog.length ? `|log:${homeLog.length}:${homeLog[0].id}:${homeLog[0].resolvedClock}` : '';
     const sig = active
       ? `${getLang()}|${active.id}|${rem}|${(active.meta && active.meta.container) || ''}|${state.ops.restoreDrill.verified ? 1 : 0}|${queueLen}`
-      : `${getLang()}|idle|${queueLen}${homeSig}${staySig}${outSig}`;
+      : `${getLang()}|idle|${queueLen}${homeSig}${staySig}${outSig}${logSig}`;
     if (sig === lastMatrixSig) return;
     lastMatrixSig = sig;
 
@@ -835,7 +838,23 @@ export function createWarRoom(container, ctx) {
       }
       refs.dmChip.textContent = queueLen ? t('war.crisis.queued', { n: queueLen }) : t('war.clock.standby');
       refs.dmChip.className = `chip ${queueLen ? 'is-amber' : ''}`;
-      refs.dmBody.innerHTML = `<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
+      // S26: latest home results (knock outcomes / leak resolutions) under the standby line.
+      const logRows = homeLog.slice(0, 3)
+        .map((e) => {
+          const ocKey = e.outcome && hasKey(`home.outcome.${e.outcome}`) ? `home.outcome.${e.outcome}` : '';
+          const chKey = e.choice && hasKey(`home.choice.${e.choice}`) ? `home.choice.${e.choice}` : '';
+          const label = ocKey ? t(ocKey) : chKey ? t(chKey) : String(e.choice || '—');
+          const fx = effectListText(e.effects);
+          return `<div class="dm-log-row${e.outcome === 'killed' ? ' is-fatal' : ''}" data-b="dmLogRow">
+            <span class="dm-log-time">${esc(fmtHM(e.resolvedClock))}</span>
+            <span class="dm-log-text"><b>${esc(label)}</b>${fx ? `<span> · ${esc(fx)}</span>` : ''}</span>
+          </div>`;
+        })
+        .join('');
+      const logHtml = logRows
+        ? `<div class="dm-log" data-b="dmLog"><div class="dm-log-title">${esc(t('war.home.logTitle'))}</div>${logRows}</div>`
+        : '';
+      refs.dmBody.innerHTML = `${logHtml}<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
       return;
     }
 

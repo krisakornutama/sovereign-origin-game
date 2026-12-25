@@ -28,6 +28,7 @@ import { queueAiJob, cancelAiJob, suggestionToRule, aiReportKey, isAiReportSeen,
 import { createAiReport } from './ui/aiReport.js';
 import { createKnockDecision } from './ui/knockDecision.js';
 import { createDecisionPopup } from './ui/decisionPopup.js';
+import { createIntruderAlert } from './ui/intruderAlert.js';
 import { pendingDecision } from './decisionMatrix.js';
 import { resolveCrisis } from './events.js';
 import { acceptDirective, declineDirective } from './directives.js';
@@ -153,16 +154,20 @@ const SOUND_TESTS = {
 };
 let moodFxTimer = 0;
 let lastCamKey = '';
-let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | 'decision' | null — end/confirm cannot be dismissed without a choice
+let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | 'decision' | 'intruder' | null — end/confirm cannot be dismissed without a choice
 // S17e: single-layer AI REPORT modal controller + deferred auto-open key (crisis / hidden tab only; never persisted)
 const aiReport = createAiReport(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 // S18a: single-layer KNOCK DECISION popup (pauses time while the player looks at the scene)
 const knockDecision = createKnockDecision(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 const decisionPopup = createDecisionPopup(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
+// S26: single-layer CAM-01 INTRUDER ALERT popup (pops the moment the live camera sees an intruder)
+const intruderAlert = createIntruderAlert(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 // Scope M: "The Origin Will" prologue overlay (pauses time while open).
 const prologue = createPrologue(typeof document !== 'undefined' ? document.getElementById('prologue') : null);
 let pendingPrologueIncident = false; // defer the Incident Zero opening toast until the prologue closes
 let dismissedDecisionKey = null; // S22: signature of the situation the player closed with "decide later"
+let dismissedKnockKey = null; // S26: signature of the knock the player sent back with "decide later" (a new knock re-arms the popup)
+let pendingIntruderKey = null; // S26: cam event key waiting for its intruder popup while another layer is up
 let pendingAiReport = null;
 let pendingConfirm = null; // { action, args } re-run after the player confirms an important command
 let achievementStore = emptyAchievements(); // global unlocks (localStorage key, survives New Game)
@@ -256,11 +261,47 @@ function canAutoOpenKnock() {
   );
 }
 
+/** Stable key of the active knock decision (id + start minute) for the deferred auto-open. */
+function activeKnockKey() {
+  const ev = state && state.home && state.home.event;
+  return ev && ev.kind === 'knock' && ev.step === 'decide' ? `${ev.id}:${ev.startClock}` : null;
+}
+
 /** Open the popup and pause time at the knock minute; closing resumes at the same speed. */
 function openKnockNow() {
   if (!canAutoOpenKnock() || !knockDecision) return false;
   if (!knockDecision.open(state)) return false;
+  dismissedKnockKey = null; // S26: the knock is on screen again — re-arming starts from scratch
   modalKind = 'knock';
+  acc = 0;
+  dirty = true;
+  return true;
+}
+
+// ── S26: CAM-01 INTRUDER ALERT popup ──────────────────────────────────────────
+/** Auto-open only while the run is playing/visible and no other layer is up. */
+function canAutoOpenIntruder() {
+  return !!(
+    state &&
+    state.status === 'playing' &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    !(shell && shell.isModalOpen()) &&
+    !modalKind &&
+    !titleVisible() &&
+    !prologue.isOpen() &&
+    !tutorialActive(state)
+  );
+}
+
+/** Open the intruder popup for the live cam event; the siren/toast stay with the detection block. */
+function openIntruderNow() {
+  if (!intruderAlert || !canAutoOpenIntruder()) return false;
+  const ev = cameraLive(state) ? camEventAt(state.meta.worldSeed, state.clockMin) : null;
+  if (!ev || ev.kind !== 'intruder') return false;
+  if (!intruderAlert.open(state, ev)) return false;
+  pendingIntruderKey = null; // one-shot per cam event key
+  modalKind = 'intruder';
   acc = 0;
   dirty = true;
   return true;
@@ -1053,6 +1094,9 @@ function confirmNewGame() {
   acc = 0;
   activeTab = 'command'; // S13b: a new run always opens on COMMAND
   modalKind = null;
+  dismissedKnockKey = null; // S26: popup re-arm state belongs to the old run
+  pendingIntruderKey = null;
+  lastCamKey = '';
   // S13: a NEW GAME confirmed from the title gate closes the gate with the fresh run.
   titleVisible() && hideTitle();
   incidentToastShown = false;
@@ -1117,6 +1161,10 @@ function titleSetupStart() {
   lastSpeed = 1;
   acc = 0;
   activeTab = 'command'; // S13b: a new run always opens on COMMAND
+  modalKind = null;
+  dismissedKnockKey = null; // S26: popup re-arm state belongs to the old run
+  pendingIntruderKey = null;
+  lastCamKey = '';
   hideTitleSetup();
   hideTitle();
   incidentToastShown = false;
@@ -1686,13 +1734,26 @@ const actions = {
       return;
     }
     if (res.sfx) audio.play(res.sfx);
-    processEvents(res.events);
+    const wasKnockOpen = modalKind === 'knock' && knockDecision && knockDecision.isOpen();
+    // S26: a fatal knock (`killed`) closes the popup first so the end-of-run modal stands alone.
+    if (res.outcome === 'killed' && wasKnockOpen) {
+      knockDecision.close();
+      modalKind = null;
+    }
+    processEvents(res.events); // HOME_DONE toast (with the named outcome) + defeat event → end modal
     const fxTxt = effectListText(res.effects);
     if (res.done && fxTxt && shell) shell.toast(t('toast.home_effects', { effects: fxTxt }), res.tone === 'bad' ? 'warn' : 'info', 5600);
     dirty = true;
     saveNow();
-    // S18a: a choice made inside the knock popup closes the popup (time resumes at the same speed).
-    if (modalKind === 'knock' && knockDecision && knockDecision.isOpen()) {
+    if (res.done && res.outcome && res.entry && state.status === 'playing') {
+      // S26: every resolved knock ends on the RESULT phase — whether the choice was made in the
+      // popup or on the WAR-ROOM card. Time stays paused until the player acknowledges.
+      if (knockDecision.showResult(state, res.entry)) {
+        modalKind = 'knock';
+        acc = 0;
+        dirty = true;
+      }
+    } else if (modalKind === 'knock' && knockDecision && knockDecision.isOpen()) {
       knockDecision.close();
       modalKind = null;
       dirty = true;
@@ -1999,6 +2060,9 @@ const actions = {
   closeModal() {
     if (!shell) return;
     pendingConfirm = null;
+    // S26: is the knock itself still waiting for a decision? (a decide-later dismissal is remembered;
+    // the RESULT phase belongs to an already-resolved knock and is never re-armed)
+    const knockDeciding = !!(state && state.home && state.home.event && state.home.event.kind === 'knock' && state.home.event.step === 'decide');
     if (modalKind === 'confirm') {
       // Cancel returns to the end-of-run modal (the run is still over).
       shell.closeModal();
@@ -2015,8 +2079,16 @@ const actions = {
       dirty = true;
       saveNow();
     } else if (modalKind === 'knock') {
-      // S18a: decide later — the knock stays active and the WAR-ROOM card is still available.
+      // S18a/S26: decide later — remember the knock so the deferred auto-open does not pop straight back.
+      if (knockDeciding) dismissedKnockKey = activeKnockKey();
       knockDecision.close();
+      modalKind = null;
+      audio.play('click');
+      dirty = true;
+      saveNow();
+    } else if (modalKind === 'intruder') {
+      // S26: acknowledge the CAM-01 alert.
+      intruderAlert.close();
       modalKind = null;
       audio.play('click');
       dirty = true;
@@ -2126,6 +2198,12 @@ function dispatchClick(action, el) {
       actions.closeModal();
       break;
     case 'knock-later':
+      actions.closeModal();
+      break;
+    case 'knock-result-ok':
+      actions.closeModal();
+      break;
+    case 'intruder-ok':
       actions.closeModal();
       break;
     case 'decision-later':
@@ -2511,6 +2589,21 @@ function loop(now) {
     else if (decNow.key !== dismissedDecisionKey && canAutoOpenDecision()) openDecisionNow();
   }
 
+  // S26: flush the KNOCK popup — a knock the player sent back with "decide later" pops up again
+  // as soon as no other layer is up (every arrival of a person must surface immediately).
+  if (state) {
+    const kNow = activeKnockKey();
+    if (!kNow) dismissedKnockKey = null;
+    else if (kNow !== dismissedKnockKey && canAutoOpenKnock()) openKnockNow();
+  }
+
+  // S26: flush a deferred CAM-01 INTRUDER ALERT popup (waits for another layer to clear).
+  if (pendingIntruderKey && state) {
+    const cur = cameraLive(state) ? camEventAt(state.meta.worldSeed, state.clockMin) : null;
+    if (!cur || cur.kind !== 'intruder' || cur.key !== pendingIntruderKey) pendingIntruderKey = null;
+    else openIntruderNow();
+  }
+
   // S17e: flush a deferred AI report auto-open (waits for crisis / hidden tab / another modal to clear).
   if (pendingAiReport) {
     const pKey = aiReportKey(state);
@@ -2585,6 +2678,8 @@ function loop(now) {
         lastCamKey = camEv.key;
         audio.play('intrusionSiren');
         if (shell) shell.toast(t('war.cam.intruder.toast'), 'warn', 4200);
+        // S26: pop the CAM-01 alert right away; while another layer is up, defer it to the loop flush.
+        if (!openIntruderNow()) pendingIntruderKey = camEv.key;
       }
       if (mix.thunder.auto && now >= nextThunderAt) {
         const name = pickThunder(mix);

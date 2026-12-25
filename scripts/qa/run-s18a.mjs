@@ -103,8 +103,16 @@ try {
       } catch (e) { px.error = String(e); }
     }
     const sensor = m.querySelector('.knock-sensor');
+    const outcomeEl = m.querySelector('[data-b="knockOutcome"]');
+    const fxEl = m.querySelector('[data-b="knockFx"] span');
     return {
       open: true,
+      phase: m.dataset.knock || 'decide',
+      outcome: outcomeEl ? outcomeEl.textContent.replace(/\\s+/g, ' ').trim() : '',
+      fx: fxEl ? fxEl.textContent.replace(/\\s+/g, ' ').trim() : '',
+      ack: m.querySelector('[data-action="knock-result-ok"]') ? m.querySelector('[data-action="knock-result-ok"]').textContent.replace(/\\s+/g, ' ').trim() : '',
+      death: m.querySelector('.knock-death') ? m.querySelector('.knock-death').textContent.replace(/\\s+/g, ' ').trim() : '',
+      narrLines: m.querySelectorAll('.knock-narr .dm-narr-line').length,
       title: m.querySelector('.knock-title') ? m.querySelector('.knock-title').textContent.replace(/\\s+/g, ' ').trim() : '',
       kicker: m.querySelector('.knock-kicker') ? m.querySelector('.knock-kicker').textContent.trim() : '',
       clock: m.querySelector('.knock-clock') ? m.querySelector('.knock-clock').textContent.replace(/\\s+/g, ' ').trim() : '',
@@ -125,9 +133,12 @@ try {
     const btns = body ? Array.from(body.querySelectorAll('[data-action="home-choice"]')).map((el) => el.dataset.id || '') : [];
     const name = body && body.querySelector('.dm-event-name') ? body.querySelector('.dm-event-name').textContent.replace(/\\s+/g, ' ').trim() : '';
     const idle = !!(body && body.querySelector('.dm-idle:not(.home-working)'));
-    return { btns, name, idle };
+    const logRows = body ? Array.from(body.querySelectorAll('[data-b="dmLogRow"]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()) : [];
+    const logTitle = body && body.querySelector('.dm-log-title') ? body.querySelector('.dm-log-title').textContent.trim() : '';
+    return { btns, name, idle, logRows, logTitle };
   })()`);
   const waitPopup = (label) => b.waitFor(`!!document.querySelector('#modal-root .knock-modal')`, 9000, label || 'knock popup');
+  const waitResult = (label) => b.waitFor(`!!document.querySelector('#modal-root .knock-modal[data-knock="result"]')`, 6000, label || 'knock result phase');
   const waitClosed = (label) => b.waitFor(`!document.querySelector('#modal-root .knock-modal')`, 5000, label || 'popup closed');
   const near = (v, want, tol) => Math.abs(v - want) <= tol;
 
@@ -186,8 +197,26 @@ try {
     JSON.stringify({ hist: h1.slice(-4), before: tp0, after: tp1 }));
   await b.shot('s18a-1440-knock-popup-thief');
 
+  // S26: choosing Open swaps the popup to the RESULT phase (same single layer) instead of closing it.
   await b.click('#modal-root [data-action="home-choice"][data-id="open"]');
-  await waitClosed('popup closed after Open');
+  await waitResult('knock result phase after Open');
+  await sleep(240);
+  const rp = await popupInfo();
+  const ocName = L('th', 'home.outcome.robbed_injured');
+  check('Open inside the popup swaps to the RESULT phase: single layer stays, named outcome + effects + one acknowledge button, no variant named',
+    rp.open && rp.phase === 'result' && rp.rootKids === 1 && rp.backdrops === 1 && rp.bodyClass && rp.outcome === ocName &&
+    rp.ack === L('th', 'home.result.ack') && rp.death === '' && rp.narrLines >= 1 &&
+    rp.fx.includes('18') && rp.fx.includes('2') && !/เพื่อนบ้าน|คนแปลกหน้า|neighbor|stranger/i.test(`${rp.outcome} ${rp.title} ${rp.fx}`) &&
+    rp.canvas && rp.canvas.opaque > 50 && rp.canvas.hash !== 0 && rp.canvas.label === L('th', 'home.result.canvasLabel'),
+    JSON.stringify({ phase: rp.phase, outcome: rp.outcome, fx: rp.fx, ack: rp.ack, narr: rp.narrLines, canvas: rp.canvas && { hash: rp.canvas.hash } }));
+  await b.shot('s18a-1440-knock-result-thief');
+  const tcBefore = await topClock();
+  await sleep(700);
+  check('the RESULT phase keeps time frozen until the player acknowledges (topbar clock unchanged)',
+    tcBefore === (await topClock()),
+    JSON.stringify({ at: tcBefore }));
+  await b.click('#modal-root [data-action="knock-result-ok"]');
+  await waitClosed('popup closed after acknowledge');
   await b.waitFor(saveWhere(`s.home.event === null && s.home.log.length >= 1`), 5000, 'knock resolved via popup');
   const tc0 = await topClock();
   await sleep(520);
@@ -197,9 +226,12 @@ try {
   const sB = await getSave();
   const logB = (sB.home && sB.home.log && sB.home.log[0]) || {};
   const hB = await hist();
-  check('Open inside the popup closes it, resolves the knock and resumes time at the SAME speed (clock advances again)',
+  check('after acknowledge the popup closes, the knock is resolved and time resumes at the SAME speed (clock advances again)',
     tc0 !== tc1 && (await popupInfo()).open === false && typeof sB.settings.speed === 'number' && sB.home.event === null,
     JSON.stringify({ closed: tc0, later: tc1, speed: sB.settings.speed }));
+  check('the persisted log entry and alert carry the named outcome (S26)',
+    logB.outcome === 'robbed_injured' && (sB.alerts || []).some((a) => a.titleParams && a.titleParams.outcome === 'robbed_injured'),
+    JSON.stringify({ outcome: logB.outcome }));
   check('thief + Open in the dark = real heavy outcome through homeChoose: HP −18, stress +24, dry food −8 %, parts −2 (log + alert)',
     near(sB.operator.hp, 66, 3) && near(sB.operator.stress, 44, 3) && sB.home.parts === 0 && near(sB.food.kcalDry, 66000 - 5280, 340) &&
     logB.choice === 'open' && logB.variant === 'thief' && logB.timeout === false &&
@@ -213,6 +245,10 @@ try {
   check('after choosing in the popup the WAR-ROOM decision card returns to standby (popup and card stay in sync)',
     cB.idle === true && cB.btns.length === 0,
     JSON.stringify(cB));
+  check('the idle WAR-ROOM card lists the latest home result: outcome text + effects + time under RECENT HOME RESULTS',
+    cB.logTitle === L('th', 'war.home.logTitle') && cB.logRows.length >= 1 && cB.logRows[0].includes(ocName),
+    JSON.stringify({ logTitle: cB.logTitle, logRows: cB.logRows }));
+  await b.shot('s18a-1440-warroom-home-log');
 
   // ── C. neighbor knock with the porch lamp ON → different image + sensor; decide later keeps event for WAR-ROOM card ──
   const darkHash = p1.canvas ? p1.canvas.hash : 0;
@@ -243,13 +279,23 @@ try {
     cC.btns.length === 3 && JSON.stringify(cC.btns) === JSON.stringify(['open', 'talk', 'ignore']) && cC.name.includes(L('th', 'home.knock.name')),
     JSON.stringify(cC));
   await b.click('#stage .tab.is-active [data-action="home-choice"][data-id="talk"]');
+  // S26: a choice made on the WAR-ROOM card also ends on the RESULT popup (acknowledge it).
+  await waitResult('knock result phase after WAR-ROOM card talk');
+  await sleep(220);
+  const rpC = await popupInfo();
+  check('WAR-ROOM card choice also swaps to the RESULT phase: neighbor + talk outcome (parts left at the door), single layer, acknowledge',
+    rpC.open && rpC.phase === 'result' && rpC.rootKids === 1 && rpC.outcome === L('th', 'home.outcome.talk_gift') && rpC.ack === L('th', 'home.result.ack'),
+    JSON.stringify({ phase: rpC.phase, outcome: rpC.outcome }));
+  await b.shot('s18a-1440-knock-result-card');
+  await b.click('#modal-root [data-action="knock-result-ok"]');
+  await waitClosed('result popup closed after acknowledge');
   await b.waitFor(saveWhere(`s.home.event === null && s.home.log.length >= 1`), 5000, 'neighbor resolved via WAR-ROOM card');
   await sleep(200);
   const sC = await getSave();
   const logC = (sC.home && sC.home.log && sC.home.log[0]) || {};
-  check('WAR-ROOM card choice still works after the popup was dismissed: neighbor + talk = parts +1, stress +2, log choice talk / variant neighbor',
-    sC.home.parts === 3 && near(sC.operator.stress, 22, 2.5) && logC.choice === 'talk' && logC.variant === 'neighbor' && logC.timeout === false,
-    JSON.stringify({ parts: sC.home.parts, stress: sC.operator.stress, log: { choice: logC.choice, variant: logC.variant } }));
+  check('WAR-ROOM card choice still works after the popup was dismissed: neighbor + talk = parts +1, stress +2, log choice talk / variant neighbor / outcome talk_gift',
+    sC.home.parts === 3 && near(sC.operator.stress, 22, 2.5) && logC.choice === 'talk' && logC.variant === 'neighbor' && logC.timeout === false && logC.outcome === 'talk_gift',
+    JSON.stringify({ parts: sC.home.parts, stress: sC.operator.stress, log: { choice: logC.choice, variant: logC.variant, outcome: logC.outcome } }));
 
   // ── D. EN + reduce motion: static canvas, English copy, backdrop close leaves the event active ──
   await withSave((s) => { atClock(knockStranger.startAbs - 1)(s); s.settings.lang = 'en'; s.settings.reduceMotion = true; return s; });
@@ -283,6 +329,11 @@ try {
   check('EN fallback: WAR-ROOM card still offers the three knock choices after the popup was closed by backdrop',
     cD.btns.length === 3 && JSON.stringify(cD.btns) === JSON.stringify(['open', 'talk', 'ignore']),
     JSON.stringify(cD));
+  await sleep(1100);
+  const sE3 = await getSave();
+  check('S26 deferred flush: a knock dismissed with later / backdrop does NOT pop straight back (WAR-ROOM card stays the fallback)',
+    (sE3.home.event ? sE3.home.event.kind === 'knock' : false) && (await popupInfo()).open === false && sE3.home.log.length === 0,
+    JSON.stringify({ event: sE3.home.event && sE3.home.event.kind, log: sE3.home.log.length }));
 
   // ── E. viewports 1280×800 and 1920×1080 with the popup open ─────────────────
   for (const [w, h] of [[1280, 800], [1920, 1080]]) {

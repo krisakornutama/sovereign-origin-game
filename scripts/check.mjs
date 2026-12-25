@@ -1700,6 +1700,47 @@ console.log('\n[46] notification effects (toast / modal / backdrop / banner)');
   ok(/OUTPOST_DEBUG\.events/.test(nQa) && /modalFx/.test(nQa) && /nt-modal-in-crit/.test(nQa) && /nt-knock-in/.test(nQa) && /prefers-reduced-motion/.test(nQa) && /data-reduce-motion|reduceMotion/.test(nQa) && /profile-notify-fx/.test(nQa), 'qa:notify checks real toasts, about/knock/decision/AI report/victory modals, banner, reduced motion and errors');
 }
 
+// ── [47] S26: KNOCK REAL OUTCOMES + RESULT PHASE + CAM-01 INTRUDER ALERT ─────
+console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (S26)');
+{
+  const he47 = read('src/homeEvents.js');
+  const hePure47 = await import('../src/homeEvents.js');
+  const kd47 = read('src/ui/knockDecision.js');
+  const ia47 = read('src/ui/intruderAlert.js');
+  const m47 = read('src/main.js');
+  const wr47 = read('src/ui/warRoom.js');
+  const i47 = read('src/i18n.js');
+  const c47 = read('styles/components.css');
+  const cr47 = read('styles/crisis.css');
+  const sw47 = read('sw.js');
+  const ag47 = read('AGENTS.md');
+  const t47 = read('tests/s26.test.mjs');
+  const q18a47 = read('scripts/qa/run-s18a.mjs');
+  const q15c47 = read('scripts/qa/run-s15c.mjs');
+  ok(['KNOCK_OUTCOMES', 'knockOutcome'].every((k) => hePure47[k] !== undefined) && hePure47.KNOCK_OUTCOMES.length === 10 && /export function knockOutcome\(variant, choice, opts = \{\}\)/.test(he47), 'homeEvents.js: pure knockOutcome classifier + 10 named outcome ids (gift / shared / repelled_injured / robbed_injured / killed / talk_gift / dismissed / scared / robbed_shed / missed)');
+  ok(/const outcome = knockOutcome\(v, choice, \{ timeout, lightsOn, hpAfter: state\.operator\.hp \}\);/.test(he47) && /return \{ done, sfx, tone, choice, outcome \};/.test(he47) && /outcome: opts\.outcome \|\| null,/.test(he47) && /outcome, entry \};/.test(he47), 'homeEvents.js: applyHomeChoice classifies the outcome, finishHome stores it on the log entry, homeChoose returns outcome + entry');
+  ok(/outcome === 'killed'/.test(he47) && /state\.status = 'defeat';/.test(he47) && /state\.defeatReason = 'COLLAPSED';/.test(he47) && /events\.push\(\{ type: 'system', code: 'defeat', reason: 'COLLAPSED' \}\);/.test(he47), 'homeEvents.js: a fatal knock ends the run with defeatReason COLLAPSED and pushes the system defeat event');
+  ok(/if \(entry\.outcome\) params\.outcome = entry\.outcome;/.test(he47) && /\{ timeout: true, outcome: res\.outcome \|\| null \}/.test(he47), 'homeEvents.js: HOME_DONE alerts carry the outcome only when present (legacy saves stay unchanged), timeout path passes it through');
+  ok(/fxHp\(state, -18\)/.test(he47) && /fxParts\(state, -2\)/.test(he47) && /fxDry\(state, -Math\.round\(state\.food\.kcalDry \* KNOCK_THIEF_STEAL_KCAL_FRAC\)\)/.test(he47), 'S26 keeps the exact knock effect expressions intact (no balance drift)');
+  ok(/function renderResult\(state, entry\)/.test(kd47) && /function showResult\(state, entry\)/.test(kd47) && /data-knock="result"/.test(kd47) && /data-action="knock-result-ok"/.test(kd47) && /showResult \}/.test(kd47) && /home\.outcome\.\$\{outcome\}/.test(kd47) && /effectListText\(entry\.effects\)/.test(kd47) && /\.variant\b/.test(kd47) === false && /neighbor|stranger|thief/i.test(kd47) === false, 'knockDecision.js: single-layer RESULT phase (outcome text by stable id + effects + acknowledge), hidden variant still never leaked');
+  ok(/import \{ createIntruderAlert \} from '\.\/ui\/intruderAlert\.js';/.test(m47) && /const intruderAlert = createIntruderAlert\(/.test(m47) && /function canAutoOpenIntruder\(\)/.test(m47) && /function openIntruderNow\(\)/.test(m47) && /modalKind = 'intruder';/.test(m47) && /pendingIntruderKey = camEv\.key;/.test(m47) && /else if \(modalKind === 'intruder'\)/.test(m47) && /intruderAlert\.close\(\);/.test(m47) && /case 'intruder-ok':/.test(m47), 'main.js: CAM-01 intruder popup opens on first detection, defers while another layer is up, acknowledges through closeModal + intruder-ok');
+  ok(/let dismissedKnockKey = null;/.test(m47) && /function activeKnockKey\(\)/.test(m47) && /const kNow = activeKnockKey\(\);/.test(m47) && /kNow !== dismissedKnockKey && canAutoOpenKnock\(\)\) openKnockNow\(\)/.test(m47) && /if \(knockDeciding\) dismissedKnockKey = activeKnockKey\(\);/.test(m47) && /knockDecision\.showResult\(state, res\.entry\)/.test(m47) && /case 'knock-result-ok':/.test(m47), 'main.js: deferred knock auto-open (dismissedKnockKey + loop flush), result phase after every knock choice, knock-result-ok dispatch');
+  ok((m47.match(/dismissedKnockKey = null; \/\/ S26: popup re-arm state belongs to the old run/g) || []).length === 2 && /pendingIntruderKey = null;\s+lastCamKey = '';/g.test(m47), 'main.js: both new-run paths reset the knock/intruder popup state');
+  const need47 = ['home.outcome.gift', 'home.outcome.shared', 'home.outcome.repelled_injured', 'home.outcome.robbed_injured', 'home.outcome.killed', 'home.outcome.talk_gift', 'home.outcome.dismissed', 'home.outcome.scared', 'home.outcome.robbed_shed', 'home.outcome.missed',
+    'home.result.kicker', 'home.result.title', 'home.result.effects', 'home.result.noEffects', 'home.result.death', 'home.result.ack', 'home.result.canvasLabel',
+    'intruder.kicker', 'intruder.desc', 'intruder.canvasLabel', 'intruder.ack', 'war.home.logTitle'];
+  const missing47 = need47.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i47));
+  ok(missing47.length === 0, `i18n: knock outcome / result / intruder / war-room log keys have TH + EN${missing47.length ? ` (missing: ${missing47.join(', ')})` : ''}`);
+  ok(/const ocName = p\.outcome && hasKey\(`home\.outcome\.\$\{p\.outcome\}`\) \? t\(`home\.outcome\.\$\{p\.outcome\}`\) : '';/.test(i47), 'i18n: alertText headlines the named knock outcome when the alert carries one (legacy alerts unchanged)');
+  ok(/export function createIntruderAlert\(modalRoot\)/.test(ia47) && /drawCctv\(canvas, state, 0, getCanvasTheme\(\), 'AUTO'\)/.test(ia47) && /role="dialog" aria-modal="true"/.test(ia47) && /data-action="intruder-ok"/.test(ia47) && /has-intruder-modal/.test(ia47) && /e\.key !== 'Tab'/.test(ia47) && !/requestAnimationFrame/.test(ia47) && !/neighbor|stranger|thief/i.test(ia47) && !/\.png|<img|new Image/.test(ia47), 'intruderAlert.js: single-layer popup, one static CCTV snapshot from real state (no double animation), focus trap, acknowledge button, no raster');
+  ok(/\.knock-outcome \{/.test(c47) && /\.knock-death \{/.test(c47) && /\.knock-result-fx \{/.test(c47) && /\.modal\.intruder-modal \{/.test(c47) && /\.intruder-canvas \{/.test(c47) && /body\.has-intruder-modal \{/.test(c47), 'components.css: knock result + intruder popup card, canvas wrap, fatal banner, body locks');
+  ok(/\.dm-log \{/.test(cr47) && /\.dm-log-row \{/.test(cr47) && /\.dm-log-row\.is-fatal/.test(cr47), 'crisis.css: WAR-ROOM home-result log rows (with fatal accent)');
+  ok(/war\.home\.logTitle/.test(wr47) && /home\.outcome\.\$\{e\.outcome\}/.test(wr47) && /dm-log-row/.test(wr47) && /dm-idle/.test(wr47), 'warRoom.js: idle decision card lists the latest home results (keeps the standby .dm-idle line)');
+  ok(sw47.includes("'./src/ui/intruderAlert.js'") && /CAM-01 INTRUDER ALERT popup/.test(ag47) && /KNOCK RESULT popup/.test(ag47), 'sw.js precaches intruderAlert.js; AGENTS.md documents the intruder + knock-result popup exceptions');
+  ok(existsSync(join(ROOT, 'tests/s26.test.mjs')) && /knock-result-ok/.test(q18a47) && /data-knock="result"/.test(q18a47) && /intruder-ok/.test(q15c47) && /knockOutcome|home\.outcome/.test(t47), 'tests/s26.test.mjs + adapted qa:s18a (result phase) + adapted qa:s15c (intruder acknowledge) exist');
+  ok(!/knockOutcome|home\.outcome|intruderAlert/.test(read('scripts/balance-sim.mjs')) && !/knockOutcome|home\.outcome|intruderAlert/.test(read('scripts/balance-s16.mjs')), 'S26 leaves the canonical sim and S16 probe untouched (UI/flow + classifier only)');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

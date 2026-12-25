@@ -10,6 +10,7 @@ import {
   HOME_START_DAY,
   HOME_EVENT_DEFS,
   KNOCK_VARIANTS,
+  KNOCK_OUTCOMES,
   LEAK_RATE_FULL,
   LEAK_RATE_VALVE,
   LEAK_STEP_MIN,
@@ -23,6 +24,7 @@ import {
   homeChoose,
   stepHomeEvents,
   homeLeakRate,
+  knockOutcome,
 } from '../src/homeEvents.js';
 import { setLang, t, alertText, effectListText, effectText, hasKey } from '../src/i18n.js';
 import { AudioEngine } from '../src/audio.js';
@@ -140,6 +142,9 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   assert.equal(st.home.log[0].choice, 'open');
   assert.equal(st.home.log[0].variant, 'neighbor');
   assert.equal(st.home.log[0].timeout, false);
+  assert.equal(res.outcome, 'gift');
+  assert.equal(st.home.log[0].outcome, 'gift');
+  assert.equal(st.home.log[0].narrative && typeof st.home.log[0].narrative.signalKey, 'string');
 
   // thief + open in the dark → HP −18, stress +24, dry −8 %, parts −2
   const dark = startEvent(5151, 'knock', 'thief', (s) => { s.energy.relays.LIGHTS.on = false; });
@@ -150,6 +155,8 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   assert.equal(res.tone, 'bad');
   assert.equal(res.sfx, 'warn');
   assert.equal(res.done, true);
+  assert.equal(res.outcome, 'robbed_injured');
+  assert.equal(res.entry.outcome, 'robbed_injured');
   assert.equal(st.operator.hp, 84 - 18);
   assert.equal(st.operator.stress, 22 + 24);
   assert.equal(st.home.parts, 0);
@@ -162,6 +169,7 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   const lit = startEvent(5151, 'knock', 'thief', (s) => { s.energy.relays.LIGHTS.on = true; });
   st = lit.st;
   res = homeChoose(st, seed, 'open');
+  assert.equal(res.outcome, 'repelled_injured');
   assert.equal(st.operator.hp, 84 - 5);
   assert.equal(st.operator.stress, 22 + 10);
   assert.equal(st.home.parts, 2, 'nothing stolen when the floodlight is on');
@@ -172,6 +180,7 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   // thief + talk → safe (stress +4 only)
   ({ st } = startEvent(5151, 'knock', 'thief'));
   res = homeChoose(st, seed, 'talk');
+  assert.equal(res.outcome, 'scared');
   assert.equal(st.operator.hp, 84);
   assert.equal(st.operator.stress, 22 + 4);
   assert.equal(st.home.parts, 2);
@@ -180,6 +189,7 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   // neighbor + talk → small bundle (parts +1)
   ({ st } = startEvent(5150, 'knock', 'neighbor'));
   res = homeChoose(st, seed, 'talk');
+  assert.equal(res.outcome, 'talk_gift');
   assert.equal(st.home.parts, 3);
   assert.equal(st.operator.stress, 22 + 2);
 
@@ -188,6 +198,7 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   const stam0 = st.operator.stamina;
   const xp0 = st.operator.xp;
   res = homeChoose(st, seed, 'open');
+  assert.equal(res.outcome, 'shared');
   assert.equal(res.tone, 'good');
   assert.equal(st.operator.stress, 22 - 6);
   assert.equal(st.operator.stamina, stam0 - 4);
@@ -198,9 +209,28 @@ test('s16b: knock choices — neighbor gift, stranger thanks, thief in the dark 
   const bad = homeChoose(st, seed, 'patch');
   assert.equal(bad.ok, false);
   assert.equal(bad.reason, 'invalid');
+  assert.equal(bad.outcome, null, 'rejected choices carry no outcome');
+  assert.equal(bad.entry, null);
   assert.ok(st.home.event);
   assert.deepEqual(homeChoices(st).map((c) => c.id), ['open', 'talk', 'ignore']);
   assert.equal(homeChoose(mkState(), seed, 'open').reason, 'none');
+  assert.equal(homeChoose(mkState(), seed, 'open').outcome, null);
+});
+
+test('s16b (S26): opening the door in the dark at low HP is fatal — defeat COLLAPSED + system event', () => {
+  const { st } = startEvent(5151, 'knock', 'thief', (s) => {
+    s.energy.relays.LIGHTS.on = false;
+    s.operator.hp = 10; // the −18 beating empties the last HP
+  });
+  const res = homeChoose(st, seed, 'open');
+  assert.equal(res.outcome, 'killed');
+  assert.equal(res.entry.outcome, 'killed');
+  assert.equal(st.operator.hp, 0);
+  assert.equal(st.status, 'defeat');
+  assert.equal(st.defeatReason, 'COLLAPSED');
+  assert.ok(res.events.some((e) => e.type === 'system' && e.code === 'defeat' && e.reason === 'COLLAPSED'));
+  assert.equal(knockOutcome('thief', 'open', { lightsOn: true, hpAfter: 0 }), 'killed', 'a shove can be fatal too');
+  assert.ok(KNOCK_OUTCOMES.length === 10 && KNOCK_OUTCOMES.includes(res.outcome));
 });
 
 test('s16b: knock timeout — no answer counts as ignore; a thief pries the shed and the alert says so', () => {
@@ -213,6 +243,7 @@ test('s16b: knock timeout — no answer counts as ignore; a thief pries the shed
   assert.equal(st.home.event, null);
   assert.equal(st.home.log[0].choice, 'ignore');
   assert.equal(st.home.log[0].timeout, true);
+  assert.equal(st.home.log[0].outcome, 'robbed_shed');
   assert.equal(st.home.parts, 0);
   assert.equal(st.food.kcalDry, 66000 - 400);
   assert.equal(st.operator.stress, 22 + 8);
@@ -220,6 +251,7 @@ test('s16b: knock timeout — no answer counts as ignore; a thief pries the shed
   const al = out.find((e) => e.type === 'alert' && e.alert.event_key.startsWith('HOME_DONE:'));
   assert.ok(al, 'HOME_DONE alert emitted');
   assert.equal(al.alert.titleKey, 'alert.home_timeout');
+  assert.equal(al.alert.titleParams.outcome, 'robbed_shed', 'timeout alert carries the named outcome');
 
   // a neighbor or stranger left unanswered simply walks away: no stress, no loss (only a missed chance)
   for (const variant of ['neighbor', 'stranger']) {
@@ -234,6 +266,7 @@ test('s16b: knock timeout — no answer counts as ignore; a thief pries the shed
     assert.equal(r.st.home.event, null);
     assert.equal(r.st.home.log[0].choice, 'ignore');
     assert.equal(r.st.home.log[0].timeout, true);
+    assert.equal(r.st.home.log[0].outcome, 'missed', `${variant} timeout: a missed chance`);
     assert.equal(r.st.home.parts, parts0, `${variant} timeout: no parts lost`);
     assert.equal(r.st.food.kcalDry, dry0, `${variant} timeout: no food lost`);
     assert.equal(r.st.operator.stress, stress0, `${variant} timeout: no stress added`);
@@ -513,6 +546,19 @@ test('s16b: i18n keys exist in TH/EN, home alerts read in plain language, new au
   assert.notEqual(thName, enName, 'bilingual names differ');
   assert.ok(alertTh.includes(thName) && alertTh.includes('18') && alertTh.includes('120'), `TH alert reads: ${alertTh}`);
   assert.ok(alertEn.includes(enName) && alertEn.includes('120'), `EN alert reads: ${alertEn}`);
+  // S26: with a named outcome the alert headlines it; legacy alerts (above) keep the plain choice
+  for (const id of KNOCK_OUTCOMES) assert.ok(hasKey(`home.outcome.${id}`), `i18n key home.outcome.${id}`);
+  const ocAlert = {
+    event_key: 'HOME_DONE:knock:5:120',
+    titleKey: 'alert.home_done',
+    titleParams: { event: 'knock', choice: 'open', outcome: 'robbed_injured', effects: [{ k: 'hp', v: -18 }] },
+  };
+  setLang('en');
+  const ocEn = alertText(ocAlert, null);
+  assert.ok(ocEn.includes(t('home.outcome.robbed_injured')), `EN alert with outcome: ${ocEn}`);
+  setLang('th');
+  const ocTh = alertText(ocAlert, null);
+  assert.ok(ocTh.includes(t('home.outcome.robbed_injured')), `TH alert with outcome: ${ocTh}`);
   assert.ok(effectText({ k: 'parts', v: 2 }).includes('2'));
   assert.ok(effectListText([{ k: 'parts', v: -1 }, { k: 'waterL', v: -9 }]).includes('9'));
   // every choice/card description renders in both languages without leaving a raw key

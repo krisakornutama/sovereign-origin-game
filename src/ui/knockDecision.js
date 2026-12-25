@@ -8,7 +8,7 @@
 // The popup never reveals the hidden knock variant. Closes via choice, later, Esc or backdrop,
 // restores focus, and draws one static frame for reduce-motion users.
 
-import { t } from '../i18n.js';
+import { t, hasKey, effectListText } from '../i18n.js';
 import { fmtHM, clamp } from '../util.js';
 import { homePorchLightsOn } from '../homeEvents.js';
 import { knockNarrative } from '../originStory.js';
@@ -23,6 +23,19 @@ const CHOICES = [
   { id: 'talk', icon: 'shield' },
   { id: 'ignore', icon: 'clock' },
 ];
+// S26: accent tone of the result card per named outcome (ids from homeEvents.knockOutcome)
+const TONE_BY_OUTCOME = {
+  gift: 'good',
+  shared: 'good',
+  talk_gift: 'good',
+  repelled_injured: 'bad',
+  robbed_injured: 'bad',
+  robbed_shed: 'bad',
+  killed: 'fatal',
+  scared: 'info',
+  dismissed: 'info',
+  missed: 'info',
+};
 
 function hash(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -516,6 +529,91 @@ export function createKnockDecision(modalRoot) {
     return true;
   }
 
+  // S26: static after-the-fact frame for the result phase (no animation — the event is over).
+  function startDrawResult(state) {
+    stopAnim();
+    const canvas = modalRoot.querySelector('.knock-canvas');
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const clock = Number.isFinite(state.clockMin) ? state.clockMin : 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawScene(ctx, state, 0, {
+      cam: t('home.knock.canvasCam'),
+      motion: t('home.knock.canvasMotion'),
+      lightOn: t('home.knock.canvasLightOn'),
+      lightOff: t('home.knock.canvasLightOff'),
+      knocks: t('home.knock.canvasKnocks'),
+      clock: t('home.knock.canvasClock', { day: Math.floor(clock / 1440) + 1, hm: fmtHM(clock) }),
+    });
+  }
+
+  // S26: RESULT phase — what actually happened at the door. Same single layer (.knock-modal),
+  // data-knock="result": the named outcome, the narrative echo, the real numeric effects and
+  // one acknowledge button. Stays open until the player acknowledges (or Esc / backdrop).
+  // The hidden variant is never named here — the outcome text comes from i18n by stable id.
+  function renderResult(state, entry) {
+    if (!modalRoot || !entry || entry.kind !== 'knock') return false;
+    const outcome = entry.outcome || '';
+    const ocKey = outcome && hasKey(`home.outcome.${outcome}`) ? `home.outcome.${outcome}` : '';
+    const outcomeTxt = ocKey ? t(ocKey) : (entry.choice && hasKey(`home.choice.${entry.choice}`) ? t(`home.choice.${entry.choice}`) : '');
+    const fatal = outcome === 'killed';
+    const tone = TONE_BY_OUTCOME[outcome] || (entry.timeout ? 'warn' : 'info');
+    const fx = effectListText(entry.effects);
+    const narr = entry.narrative || null;
+    const narrHtml = narr && narr.signalKey && narr.echoKey
+      ? `<div class="dm-narr knock-narr" data-b="knockNarr">
+          <p class="dm-narr-line is-signal">${esc(t(narr.signalKey))}</p>
+          <p class="dm-narr-line is-echo">${esc(t(narr.echoKey))}</p>
+        </div>`
+      : '';
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop knock-backdrop" data-action="modal-backdrop">
+        <div class="modal knock-modal knock-result is-${esc(tone)}" role="dialog" aria-modal="true" aria-labelledby="knockResultTitle" tabindex="-1" data-knock="result">
+          <div class="knock-head">
+            <div class="knock-head-main">
+              <div class="knock-kicker">${esc(t('home.result.kicker'))}</div>
+              <div class="knock-title" id="knockResultTitle"><span class="knock-title-ico">${icon(fatal ? 'warn' : 'home')}</span><span>${esc(t('home.result.title'))}</span></div>
+            </div>
+            <div class="knock-clock">${icon('clock')}<span>${esc(t('home.knock.canvasClock', { day: Math.floor(state.clockMin / 1440) + 1, hm: fmtHM(state.clockMin) }))}</span></div>
+          </div>
+          <div class="knock-canvas-wrap"><canvas class="knock-canvas" role="img" aria-label="${esc(t('home.result.canvasLabel'))}"></canvas></div>
+          <div class="knock-outcome" data-b="knockOutcome">${esc(outcomeTxt)}</div>
+          ${fatal ? `<div class="knock-death">${icon('warn')}<span>${esc(t('home.result.death'))}</span></div>` : ''}
+          ${narrHtml}
+          <div class="knock-result-fx" data-b="knockFx"><b>${esc(t('home.result.effects'))}</b><span>${esc(fx || t('home.result.noEffects'))}</span></div>
+          <div class="modal-actions knock-actions">
+            <button type="button" class="btn btn-primary" data-action="knock-result-ok">${esc(t('home.result.ack'))}</button>
+          </div>
+        </div>
+      </div>`;
+    startDrawResult(state);
+    return true;
+  }
+
+  /** S26: swap the popup to the result phase for a resolved knock log entry. */
+  function showResult(state, entry) {
+    if (!modalRoot) return false;
+    const firstOpen = !isOpen;
+    if (firstOpen) lastFocus = document.activeElement;
+    isOpen = true;
+    stopAnim();
+    if (!renderResult(state, entry)) {
+      isOpen = false;
+      return false;
+    }
+    if (firstOpen || !keyHandler) {
+      bindKeys();
+      document.body.classList.add('has-knock-modal');
+    }
+    focusDialog();
+    return true;
+  }
+
   function bindKeys() {
     keyHandler = (e) => {
       if (!isOpen || e.key !== 'Tab') return; // Esc / backdrop closing stays with main.js
@@ -580,5 +678,5 @@ export function createKnockDecision(modalRoot) {
     }
   }
 
-  return { open, close, isOpen: () => isOpen };
+  return { open, close, isOpen: () => isOpen, showResult };
 }

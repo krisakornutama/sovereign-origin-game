@@ -1374,6 +1374,49 @@ body.has-ai-report { overflow: hidden; }
 .knock-choice-s { font-size: 10.5px; line-height: 1.44; color: var(--text-dim); }
 .knock-actions { flex: 0 0 auto; margin-top: 0; padding-top: 2px; }
 body.has-knock-modal { overflow: hidden; }
+
+/* ── S26: KNOCK RESULT phase (same single layer, data-knock="result") ──
+   The named real outcome, an optional fatal banner, the narrative echo and the
+   numeric effects — one acknowledge button; time stays paused until it is read. */
+.modal.knock-modal.knock-result.is-good { border-top-color: var(--emerald); }
+.modal.knock-modal.knock-result.is-bad { border-top-color: var(--crimson); }
+.modal.knock-modal.knock-result.is-fatal { border-top-color: var(--crimson); }
+.modal.knock-modal.knock-result.is-warn { border-top-color: var(--amber); }
+.knock-outcome { flex: 0 0 auto; padding: 9px 11px; border: 1px solid var(--line-strong); border-left: 3px solid var(--amber); background: rgba(255, 176, 32, 0.07); font-size: 13px; font-weight: 600; line-height: 1.5; color: var(--text); }
+.knock-result.is-good .knock-outcome { border-left-color: var(--emerald); background: rgba(25, 227, 160, 0.07); }
+.knock-result.is-bad .knock-outcome, .knock-result.is-fatal .knock-outcome { border-left-color: var(--crimson); background: rgba(255, 77, 109, 0.08); }
+.knock-death { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid rgba(255, 77, 109, 0.55); background: rgba(255, 77, 109, 0.12); color: var(--crimson-2); font-size: 12px; font-weight: 700; line-height: 1.4; }
+.knock-death svg { flex: 0 0 auto; width: 15px; height: 15px; }
+.knock-result-fx { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border: 1px dashed var(--line-soft); background: var(--panel-2); }
+.knock-result-fx b { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-faint); }
+.knock-result-fx span { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* ── S26: CAM-01 INTRUDER ALERT popup (single layer, pauses time) ──
+   One card in #modal-root when the live camera sees an intruder: header + day clock,
+   the real CCTV scene drawn by drawCctv, a plain-language explanation and acknowledge. */
+.modal.intruder-modal { width: min(680px, 94vw); max-height: min(640px, calc(100vh - 44px)); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-top: 2px solid var(--crimson); }
+.modal.intruder-modal:focus { outline: none; }
+.intruder-head { flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.intruder-head-main { min-width: 0; }
+.intruder-kicker { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--crimson-2); }
+.intruder-kicker-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; animation: intruder-pulse 1.4s ease-in-out infinite; }
+@keyframes intruder-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.intruder-title { margin-top: 3px; display: flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.intruder-title-ico { display: inline-flex; }
+.intruder-title-ico svg { width: 19px; height: 19px; color: var(--crimson-2); }
+.intruder-clock { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid rgba(255, 77, 109, 0.45); background: rgba(255, 77, 109, 0.12); color: var(--crimson-2); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.intruder-clock svg { width: 13px; height: 13px; }
+.intruder-canvas-wrap { flex: 0 0 auto; border: 1px solid var(--line-soft); background: #050b18; overflow: hidden; box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45); }
+.intruder-canvas { display: block; width: 100%; height: 236px; }
+.intruder-desc { flex: 0 0 auto; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+.intruder-actions { flex: 0 0 auto; margin-top: 0; padding-top: 2px; }
+body.has-intruder-modal { overflow: hidden; }
+@media (max-width: 640px) {
+  .intruder-canvas { height: auto; aspect-ratio: 640 / 228; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intruder-kicker-dot { animation: none; }
+}
 @media (max-width: 640px) {
   .knock-choices { grid-template-columns: 1fr; }
   .knock-choice { min-height: 0; }

@@ -89,6 +89,7 @@ const PRECACHE = [
   './src/ui/aiReport.js',
   './src/ui/knockDecision.js',
   './src/ui/decisionPopup.js',
+  './src/ui/intruderAlert.js',
   './src/ui/situationArt.js',
   './src/ui/lifeOps.js',
   './src/ui/prologue.js',

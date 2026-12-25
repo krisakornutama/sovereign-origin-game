@@ -4,6 +4,27 @@
 
 
 
+## 2026-12-25 — docs(scan): ตรวจเว็บ deploy จริง + สแกน repo และ roadmap งานพัฒนาต่อ (หลัง S36)
+
+**คิวงานรอบนี้:** เจ้าของถาม "https://krisakornutama.github.io/sovereign-origin-game/ คุณสามารถพัฒนาโปรเจ็กนี้ต่อได้ยังไงบ้าง สแกนมาสิ" — ตรวจอย่างเดียว ไม่แก้โค้ดเกม
+
+**ทำอะไร / พบอะไร:**
+- **เว็บจริงตรงกับ `main` ล่าสุด `0f24ef7` (S36):** ดึง `/src/audio.js` จาก Pages มา normalize CRLF แล้วเทียบเท่ากับ local ทุกตัวอักษร (126,932 chars; พบ `renderBreezeBed`/`natureGains`), `sw.js` บน Pages มีรายการ precache ของ `src/audio.js`/`src/weatherAudio.js`/`styles/polish.css` ครบ; รัน `QA_URL=https://krisakornutama.github.io/sovereign-origin-game/ node scripts/qa/run-ambience.mjs` กับเว็บจริง → **9/9** (sunny day 0.1029, cloudy 0.1511 + bird, heavy 0.1961, storm 0.2325, clear night 0.1316 + owl, cloudy night 0.1513, dusk 0.094, reduceMotion 0.0057/gains 0, errors []). Pages workflow `.github/workflows/pages.yml` รัน `npm test` + `npm run check` ก่อน deploy ทุก push `main`
+- **สุขภาพ repo:** `npm test` 469/469 · `npm run check` 870/870 · `npm run sim` PASS เลขเดิม · 56 test files · 49 QA scripts (`scripts/qa/run-*.mjs`) · runtime vanilla ES modules 0 dependency · ไม่มี TODO/FIXME ค้างใน `src/`
+- **Backlog ที่ยังค้างจริง (S31 human playtest, ยังไม่แก้):** P1 (1) หน้า title ถูก `beforeunload` `saveNow()` เขียนทับก่อนเริ่มเกม → รีโหลดข้าม prologue/tutorial — ตรวจ `src/main.js` ยังเป็น `window.addEventListener('beforeunload', saveNow)` ตรง ๆ; (2) toast stack 4 ใบทับการ์ดคอลัมน์ขวาและกลบผล RUN RESTORE DRILL/ซื้ออาหารไก่/เปิดเสียงระหว่าง INCIDENT ZERO; (3) INCIDENT ZERO เปิดมาแนวป้องกัน 5/5 ปิด + ไม่มี guided prompt → ทะลุ 4/4 ที่ 10:00 D1. P2 (4) backup 03:00 FAILED ไม่บอกเหตุผล + ปุ่มย้อนกลับจาก backup ถูกล็อกทุกครั้งในวิกฤตวันแรก + ข้อความไทย "backup ล่าสุดสถานะ OK" ขาดวรรค; (5) RULE EDITOR ไม่มีปุ่มปิด/Esc ไม่ปิด (ไม่พบ action ปิดใน `src/ui/energy.js`); (6) toast "เปิดเสียงแล้ว" เด้งทุก reload (`audioHintShown` เป็น flag ในหน่วยความจำหน้า); (7) ปุ่มรดน้ำ disabled ทั้ง 5 แปลงที่ 79% ไม่มีคำอธิบายในบรรทัด + ซื้ออาหารไก่ไม่มี feedback; (8) copy ขัดกัน (AI VISION "โมเดล AI เปิดอยู่" ขณะ ANALYZE disabled, "STUDY 45m · 50m")
+- **แผนที่เหลือ:** S32–S35 ตามข้อเสนอ playtest ยังไม่ได้เริ่ม; Steam wrapper S3a มีแล้ว, S3b/M4–M5 รอบัญชี/เครื่องมือภายนอก (`docs/steam/STEAM_PLAN.md`)
+
+**ข้อเสนอ roadmap (ทำต่อได้ทันที):**
+1. **S37 — P1 reliability/UX:** title-save guard (ไม่ save ก่อน run เริ่มจริง หรือกันด้วย flag `runStarted`/`introSeen` ที่ boot) + toast grouping/จำกัด 2 ใบ/ย้ายตำแหน่งกันทับการ์ด + เพิ่ม QA regression (reload title ต้องไม่ข้าม prologue, toast ไม่บังปุ่ม)
+2. **S38 — Onboarding/อธิบายระบบ:** INCIDENT ZERO guided prompt + ปุ่ม "เปิดแนวป้องกันทั้งหมด" (หรือ preset ที่เหมาะกับมือใหม่), backup failure reason + ปลดล็อก/อธิบาย restore ในวิกฤตวันแรก, copy ไทย
+3. **S39 — UI feedback เล็ก ๆ:** RULE EDITOR ปุ่มปิด + Esc, toast เปิดเสียงครั้งเดียวต่อโปรไฟล์, FARM legend/เหตุผล disabled + feedback ซื้ออาหารไก่, copy AI VISION/STUDY
+4. **S40 — ตรวจรับจริง + คุณภาพ:** human-playtest รอบ 2 (เล่นจริงถึง Day 10+), ตรวจ responsive 390/768/1280/1440/1920, keyboard/gamepad/a11y pass, ตรวจเสียงจริงโดยเจ้าของ + ปรับระดับ nature ตามที่ได้ยิน, เพิ่ม browser QA smoke ใน CI (ถ้าเสถียร)
+5. **S41+ — เนื้อหา/เชิงลึก (หลัง P1–P2 นิ่ง):** ความหลากหลายช่วง Day 10–90 (directives มีแล้วแต่ยังเบา), endgame variants, environment/ambience เพิ่ม, Steam packaging M4/M5 เมื่อพร้อมบัญชี
+
+**หลักฐาน:** live `audio.js` == local `0f24ef7`; live ambience QA 9/9; local `npm test` 469/469, `check` 870/870, `sim` PASS; grep ยืนยัน `beforeunload → saveNow`, `audioHintShown` ระดับหน้า, ไม่มี rule-editor close action — ไม่มีไฟล์เกมถูกแก้ในรอบนี้
+
+
+
 ## 2026-12-25 — fix(audio): เสียงลม/ธรรมชาติกลางแจ้ง — breeze, นก, จิ้งหรีด, ฝนกระทบหลังคา, นกฮูก (S36)
 
 **คิวงานรอบนี้:** เจ้าของขอ "เช็ค github ปัจจุบันแล้วทำต่อจากเดิมนะ ในช่วงปกติอย่างช่วงมีเมฆ ก็ให้ผมได้ยินเสียงลม เสียงธรรมชาติบ้างเถอะครับ" — ตรวจ `origin/main` ล่าสุด (`00d909d`, 13 commits เหนือฐานเดิม รวม S26–S31) แล้ว rebase งาน WIP เสียงธรรมชาติเดิม (S25) ขึ้นฐานใหม่ ตั้งชื่อ **S36** (ชื่อ S25 ถูกใช้โดย upstream `feat(s25)` cinematic notification ไปแล้ว); ไม่แตะ logic/sim/สมดุล/โอกาสอากาศ/ตารางเวลา/`SAVE_VERSION`/ไฟล์เสียง `.ogg` เดิม

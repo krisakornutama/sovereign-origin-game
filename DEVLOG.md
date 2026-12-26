@@ -2,6 +2,20 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-26 — docs(s48): แผนระบบตั้งค่า (เสียง · ขนาดหน้าจอ · การเข้าถึง · ข้อมูลเซฟ)
+
+**คิวงานรอบนี้ (ต่อจาก `feat(s47)` `004923e`):** เจ้าของขอ "วางแผนทำระบบตั้งค่าขนาดหน้าจอ เสียง และอื่น ๆ" — คิว: (1) ตรวจ `origin/main` + สำรวจระบบตั้งค่า/เสียง/หน้าจอเดิม (2) ร่างแผนเป็นเอกสาร `docs/SETTINGS_PLAN.md` (3) เสนอทางเลือก/คำถามให้เจ้าของตัดสินใจ · **ไม่แตะ:** โค้ดเกม, `src/`, `styles/`, `desktop/`, `tests/`, `package.json`, `SAVE_VERSION` (คง 1), logic/สมดุล
+
+**ทำอะไร:**
+- สำรวจของเดิม: title panel (lang/mute/reduce motion), topbar (mute/lang/home/about), LIFE ▸ SYSTEM SETTINGS (seed, 3 สไลเดอร์ master 0.7/sfx 1/bgm 1, TEST SOUND 6, reduce motion, auto lights, export/import, replay tutorial), `DEFAULT_SETTINGS` ใน `src/state.js` (รวม speed, warView, ruleEditorOpen, presetsOpen, aiReportAuto), 3 บัสเสียงใน `src/audio.js`, Electron 1440×900/min 1024×640/F11 (`desktop/src/main.cjs`), breakpoint CSS 1180/1360/1800, QA ที่ผูก selector เดิม (`qa:mixer`, `qa:s15f`, `qa:title`, `qa:audio-unlock`, `qa:tutorial`, `qa:layout`)
+- เขียน `docs/SETTINGS_PLAN.md`: หลักการ two layers (global prefs `sovereign-origin-os.prefs.v1` + mirror ลง `save.settings` โดยไม่ bump `SAVE_VERSION`), โครง modal SETTINGS (AUDIO/DISPLAY/GAMEPLAY/DATA), ตารางค่า/ที่เก็บ, แผน 4 เฟส (S48 foundation+modal → S49 display/size → S50 audio polish → S51 accessibility), QA matrix (เพิ่ม 1024×640 + DPI), ความเสี่ยง, สิ่งที่ไม่ทำ, คำถาม 6 ข้อให้เจ้าของเลือก (การเก็บค่า/UI/ขนาดหน้าจอ/เสียง/เฟส/สิทธิ์แก้ QA เดิม)
+
+**หลักฐาน:** สร้าง `docs/SETTINGS_PLAN.md` (วางแผนเท่านั้น) · `git fetch origin` → local/`origin/main` = `004923ee615a2e73c94e7e49f0e45483f3eab95b` ก่อนเริ่ม · รอบนี้ไม่ได้แก้โค้ด/ไม่ได้รัน `npm test`/`qa:*`/`sim` (ไม่มีการเปลี่ยน runtime) · ตรวจ `git diff --stat` เฉพาะเอกสาร
+
+**ปัญหาที่พบ:** `GOALS.md` ไม่มีใน repo นี้ (มีแค่ `AGENTS.md`/`QUEUE.md`/`STATUS.md`); ยังไม่มีการตัดสินใจเรื่อง prefs/UI จากเจ้าของ จึงยังไม่เริ่มโค้ด
+
+**ต่อไป:** รอเจ้าของตอบคำถามข้อ 1–6 ใน `docs/SETTINGS_PLAN.md` แล้วเริ่ม Phase 1 (`src/settingsPrefs.js` + modal SETTINGS + test/QA) ตามคิวงาน
+
 ## 2026-12-26 — feat(s47): CAM-01 ใช้ฉาก isometric homestead เป็นฉากหลัก (ต่อ prototype เข้า `paintCamStatic`)
 
 **คิวงานรอบนี้ (ต่อจาก `5e22df1`):** เจ้าของอนุมัติทาง A — คิว: (1) ย้ายฉาก procedural isometric จาก `experiments/cam-iso-preview.js` เข้า `src/ui/camIso.js` (2) ต่อเข้า `paintCamStatic` ใน `src/ui/charts.js` โดยคง cache/mode/clock/weather/reduce-motion และ overlay เดิม (3) ปรับ `run-s46.mjs` ให้วัดฉากใหม่ + `check.mjs`/`sw.js` รองรับโมดูลใหม่ (4) รัน test/check/sim/QA ที่เกี่ยวข้องจนผ่าน (5) อัปเดตเอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state, `SAVE_VERSION` (คง 1), tabs/audio/endings, dependency ใหม่/WebGL/raster

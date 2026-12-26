@@ -8,6 +8,7 @@ import { easeOutCubic, reducedMotion } from './motion.js';
 import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewParams, camProject } from '../camera.js';
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
+import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js';
 import {
   glowStroke,
   chartMarkers,
@@ -875,26 +876,6 @@ function camPalette(T, effMode, sky) {
   };
 }
 
-/** Perspective road half-width at a ground y (shared by static road paint + live puddles). */
-function camRoadHalf(w, horizon, span, y) {
-  return w * (0.035 + 0.205 * clamp01((y - horizon) / span));
-}
-
-/** Deterministic wet-road puddle layout (same positions for static paint + live rain ripples). */
-function camPuddles(w, horizon, span) {
-  const out = [];
-  for (let i = 0; i < 7; i++) {
-    const z = 0.16 + prand(i * 4.7 + 2.2) * 0.7;
-    const py = horizon + span * z;
-    const half = camRoadHalf(w, horizon, span, py);
-    const px = w * 0.5 + (prand(i * 6.3 + 1.4) - 0.5) * half * 0.9;
-    const rx = half * (0.2 + prand(i * 2.9 + 0.6) * 0.26);
-    const ry = rx * (0.2 + z * 0.2);
-    out.push({ px, py, rx, ry, z });
-  }
-  return out;
-}
-
 const CAM_CACHE = new WeakMap();
 
 /** Offscreen cache for the static layers (sky, stars, mountains, ground, beds, buildings, fence). */
@@ -914,613 +895,191 @@ function getCamStatic(canvas, w, h, key, paint) {
   return off;
 }
 
-function paintCamStatic(c, w, h, P, sky, opt) {
-  const horizon = h * 0.52;
-  const night = !sky.daylight;
-  const span = h - horizon;
-  const dayLike = opt.effMode === 'DAY' || opt.effMode === 'PATROL';
-  const warm = dayLike ? P.sun : P.hot;
-  const wet = !!opt.wet;
-  const tw = sky.daylight ? sky.twilight : 0;
-  // Pre-computed colour strings (avoids per-shape parsing inside loops → faster cache build).
-  const C = {
-    glow06: withA(P.glow, 0.06),
-    glow10: withA(P.glow, 0.1),
-    glow12: withA(P.glow, 0.12),
-    gb15: withA(P.groundBottom, 0.15),
-    gb16: withA(P.groundBottom, 0.16),
-    gb34: withA(P.groundBottom, 0.34),
-    dark24: withA(P.dark, 0.24),
-    dark30: withA(P.dark, 0.3),
-    dark34: withA(P.dark, 0.34),
-    shadow20: withA(P.shadow, 0.2),
-    fog0: withA(P.fog, 0),
-    fogB1: withA(P.fog, opt.foggy ? 0.44 : 0.26),
-    bedRow42: withA(P.bedRow, 0.42),
-    bedRow50: withA(P.bedRow, 0.5),
-    plantLight: withA(mixColor(P.bed, P.glow, 0.34), 0.62),
-    // S46: wet road + standing water (only used when opt.wet)
-    wetRoad: withA(P.wet, 0.62),
-    wetSheen: withA(P.puddle, 0.15),
-    wetRut: withA(P.puddle, 0.3),
-    puddleRim: withA(P.wet, 0.72),
-    puddle: withA(P.puddle, 0.7),
-    puddleHi: withA(P.puddleHi, 0.82),
-    puddleGlint: withA(P.puddleHi, 0.58),
-    vergeGlint: withA(P.puddle, 0.22),
-  };
+const CAM_MASTER = new WeakMap();
 
-  // 1. sky gradient + horizon haze + sun-side glow (all cached per phase)
-  // S46: skyBottom lands on the real horizon (not the bottom of the canvas) so dusk/dawn colours read.
-  const bg = c.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, P.skyTop);
-  bg.addColorStop(0.28, P.skyMid);
-  bg.addColorStop(Math.min(0.99, horizon / h), P.skyBottom);
-  bg.addColorStop(1, P.skyBottom);
-  c.fillStyle = bg;
+/** Deterministic wet-road puddle layout on the isometric loop road (shared by static wet paint + live ripples). */
+function camPuddles(w, h) {
+  const { sc, ox, oy } = isoCover(w, h);
+  return ISO_PUDDLES.map(([dx, dy, drx, dry], i) => ({
+    px: ox + dx * sc, py: oy + dy * sc, rx: drx * sc, ry: dry * sc, z: i % 3 === 0 ? 0.7 : 0.4,
+  }));
+}
+
+/** Rain puddles + wet sheen drawn over the cached static scene (mode-aware colours). */
+function paintIsoWet(c, w, h, eff, night) {
+  const strength = eff === 'NV' || eff === 'THERMAL' ? 1 : night ? 0.72 : 1;
+  c.save();
+  // damp cool sheen across the whole frame (screen → lifts rainy luminance)
+  c.globalCompositeOperation = 'screen';
+  const sg = c.createLinearGradient(0, 0, 0, h);
+  sg.addColorStop(0, `rgba(172,198,226,${0.16 * strength})`);
+  sg.addColorStop(1, `rgba(140,170,204,${0.1 * strength})`);
+  c.fillStyle = sg;
   c.fillRect(0, 0, w, h);
-
-  // 1b. S46: dawn/dusk — warm horizon band + low-sun glow hugging the sun azimuth
-  if (dayLike && tw > 0.02) {
-    const sunX = w * (0.1 + 0.8 * sky.dayP);
-    const hg = c.createLinearGradient(0, horizon - h * 0.22, 0, horizon + span * 0.08);
-    hg.addColorStop(0, withA(P.sun, 0));
-    hg.addColorStop(0.68, withA(P.sun, 0.16 * tw));
-    hg.addColorStop(1, withA(P.fog, 0.1 * tw));
-    c.fillStyle = hg;
-    c.fillRect(0, horizon - h * 0.22, w, h * 0.22 + span * 0.08);
-    const sg = c.createRadialGradient(sunX, horizon, 1, sunX, horizon, w * 0.44);
-    sg.addColorStop(0, withA(P.sun, 0.3 * tw));
-    sg.addColorStop(0.45, withA(P.sun, 0.1 * tw));
-    sg.addColorStop(1, withA(P.sun, 0));
-    c.fillStyle = sg;
-    c.fillRect(0, horizon - h * 0.42, w, h * 0.42);
-  }
-
-  // 2. stars (natural night only)
-  if (night && (opt.effMode === 'DAY' || opt.effMode === 'PATROL')) {
-    for (let i = 0; i < 72; i++) {
-      const sx = prand(i * 3.7 + 0.9) * w;
-      const sy = prand(i * 5.3 + 1.7) * horizon * 0.82;
-      const r = 0.6 + prand(i * 2.1) * 1.2;
-      c.fillStyle = withA(P.star, 0.35 + prand(i * 7.7) * 0.55);
-      c.fillRect(sx, sy, r, r);
-    }
-  }
-
-  // 3. distant mountains — three ridges, aerial perspective (tops fade to fog, bases to land)
-  const ridge = (amp, seed, topCol, botCol, rimA) => {
-    const step = Math.max(9, Math.round(w / 56));
-    const ys = [];
-    for (let x = 0; x <= w + step; x += step) {
-      const k = x / step;
-      const n = prand(k * 2.7 + seed) * 0.56 + prand(k * 6.1 + seed * 2.3) * 0.28 + 0.07 * Math.sin(k * 0.55 + seed * 1.7);
-      ys.push([Math.min(w, x), horizon + 1 - h * amp * (0.08 + n)]);
-    }
-    c.fillStyle = mixColor(topCol, botCol, 0.42);
+  // puddles along the loop road
+  for (const pd of camPuddles(w, h)) {
+    const { px, py, rx, ry } = pd;
+    if (px + rx < -8 || px - rx > w + 8 || py + ry < -8 || py - ry > h + 8) continue;
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = strength;
+    c.fillStyle = eff === 'NV' ? 'rgba(26,66,38,0.55)' : eff === 'THERMAL' ? 'rgba(10,20,40,0.5)' : 'rgba(72,62,46,0.42)';
     c.beginPath();
-    c.moveTo(0, horizon + 1);
-    ys.forEach(([x, y]) => c.lineTo(x, y));
-    c.lineTo(w, horizon + 1);
-    c.closePath();
+    c.ellipse(px + 1.5, py + 2, rx * 1.12, ry * 1.25, 0, 0, Math.PI * 2);
     c.fill();
-    if (rimA > 0) {
-      c.save();
-      c.strokeStyle = withA(warm, rimA);
-      c.lineWidth = 1.1 + rimA * 1.2;
-      c.beginPath();
-      ys.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-      c.stroke();
-      c.restore();
+    const wg = c.createLinearGradient(px, py - ry, px, py + ry);
+    if (eff === 'NV') {
+      wg.addColorStop(0, 'rgba(214,255,224,0.92)');
+      wg.addColorStop(1, 'rgba(112,192,132,0.74)');
+    } else if (eff === 'THERMAL') {
+      wg.addColorStop(0, 'rgba(255,224,158,0.86)');
+      wg.addColorStop(1, 'rgba(146,96,126,0.72)');
+    } else {
+      wg.addColorStop(0, 'rgba(218,238,252,0.95)');
+      wg.addColorStop(0.55, 'rgba(154,194,224,0.88)');
+      wg.addColorStop(1, 'rgba(96,136,168,0.82)');
     }
-  };
-  const rimBase = dayLike && sky.daylight ? 0.15 + tw * 0.28 : 0;
-  ridge(0.21, 1.3, mixColor(P.mtnFar, P.fog, 0.38), mixColor(P.mtnFar, P.fog, 0.72), rimBase);
-  ridge(0.14, 4.9, mixColor(P.mtnNear, P.mtnFar, 0.5), mixColor(P.mtnNear, P.fog, 0.52), rimBase * 0.75);
-  ridge(0.075, 8.7, P.mtnNear, mixColor(P.mtnNear, P.groundTop, 0.45), 0);
-
-  // 4. depth fog band at the horizon
-  const fg = c.createLinearGradient(0, horizon - h * 0.13, 0, horizon + h * 0.1);
-  fg.addColorStop(0, C.fog0);
-  fg.addColorStop(0.5, C.fogB1);
-  fg.addColorStop(1, C.fog0);
-  c.fillStyle = fg;
-  c.fillRect(0, horizon - h * 0.13, w, h * 0.23);
-
-  // 4b. distant tree line breaking the horizon seam (silhouettes + a few palms)
-  {
-    const treeTop = mixColor(P.mtnNear, P.fog, 0.28);
-    const treeBot = mixColor(P.mtnNear, P.dark, 0.4);
-    c.fillStyle = mixColor(treeTop, treeBot, 0.45);
-    for (let i = 0; i < 16; i++) {
-      const u = (i + 0.5 + (prand(i * 4.7 + 2.1) - 0.5) * 0.7) / 16;
-      if (u > 0.37 && u < 0.63) continue; // keep the road vanishing point open
-      const tx = u * w;
-      const th = h * (0.022 + prand(i * 6.1) * 0.032);
-      const tw = th * (0.7 + prand(i * 2.9) * 0.5);
-      c.fillRect(tx - Math.max(0.8, tw * 0.06), horizon - th * 1.35, Math.max(1.5, tw * 0.12), th * 1.45);
-      c.beginPath();
-      c.ellipse(tx, horizon - th * 1.5, tw * 0.62, th * 0.76, 0, 0, Math.PI * 2);
-      c.ellipse(tx - tw * 0.36 + prand(i * 3.7) * tw * 0.8, horizon - th * 1.1, tw * 0.44, th * 0.52, 0, 0, Math.PI * 2);
-      c.fill();
-    }
-    for (const [pu, lean] of [[0.17, 0.006], [0.83, -0.005], [0.72, 0.004]]) {
-      const px = w * pu;
-      const ph = h * (0.07 + prand(pu * 37) * 0.025);
-      c.strokeStyle = treeBot;
-      c.lineWidth = Math.max(1.1, h * 0.004);
-      c.beginPath();
-      c.moveTo(px, horizon + 1);
-      c.quadraticCurveTo(px + w * lean, horizon - ph * 0.55, px - w * lean, horizon - ph);
-      c.stroke();
-      c.strokeStyle = treeTop;
-      c.lineWidth = Math.max(1.1, h * 0.0035);
-      for (let f = 0; f < 6; f++) {
-        const a = -Math.PI * 0.86 + (f / 5) * Math.PI * 0.72;
-        const fx = px - w * lean + Math.cos(a) * ph * 0.42;
-        const fy = horizon - ph + Math.sin(a) * ph * 0.34 + ph * 0.1;
-        c.beginPath();
-        c.moveTo(px - w * lean, horizon - ph);
-        c.quadraticCurveTo(px - w * lean + Math.cos(a) * ph * 0.26, horizon - ph - ph * 0.12, fx, fy);
-        c.stroke();
-      }
-    }
-  }
-
-  // 5. ground plane + receding field texture
-  const gg = c.createLinearGradient(0, horizon, 0, h);
-  gg.addColorStop(0, P.groundTop);
-  gg.addColorStop(1, P.groundBottom);
-  c.fillStyle = gg;
-  c.fillRect(0, horizon, w, span);
-  c.save();
-  for (let i = 0; i < 9; i++) {
-    const z0 = clamp01(0.1 + i * 0.1);
-    const z1 = clamp01(z0 + 0.045 + prand(i * 3.7) * 0.03);
-    const y0 = horizon + span * z0;
-    const y1 = horizon + span * z1;
-    const xa = prand(i * 5.3 + 0.4) * w * 0.92;
-    const wa = (0.1 + prand(i * 2.1) * 0.24) * w * (0.5 + z0);
-    c.fillStyle = i % 2 ? C.gb16 : C.glow06;
+    c.fillStyle = wg;
     c.beginPath();
-    c.moveTo(xa, y0);
-    c.lineTo(xa + wa, y0);
-    c.lineTo(xa + wa + w * 0.04 * z0, y1);
-    c.lineTo(xa - w * 0.04 * z0, y1);
-    c.closePath();
+    c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
     c.fill();
-  }
-  c.strokeStyle = C.gb15;
-  c.lineWidth = 1;
-  for (let i = 0; i < 10; i++) {
-    const bx = ((i + 0.5) / 10) * w * 1.5 - w * 0.25;
+    // sky glint
+    c.fillStyle = eff === 'NV' ? 'rgba(242,255,248,0.86)' : eff === 'THERMAL' ? 'rgba(255,240,200,0.82)' : 'rgba(255,255,255,0.84)';
     c.beginPath();
-    c.moveTo(w * 0.5 + (bx - w * 0.5) * 0.12, horizon + 1);
-    c.lineTo(bx, h);
-    c.stroke();
-  }
-  c.restore();
-  // near-camera grass tufts (texture that reads at the bottom of the frame)
-  c.save();
-  c.lineCap = 'round';
-  for (let i = 0; i < 40; i++) {
-    const tz = prand(i * 3.9 + 0.7);
-    const gx = prand(i * 7.3 + 1.1) * w;
-    const gy = horizon + span * (0.56 + tz * 0.42);
-    const gl = (2 + prand(i * 2.3) * 5) * (0.6 + tz * 0.8);
-    const gc = i % 3 === 0 ? C.glow10 : C.gb34;
-    c.strokeStyle = gc;
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(gx, gy);
-    c.lineTo(gx - gl * 0.35, gy - gl);
-    c.moveTo(gx, gy);
-    c.lineTo(gx + gl * 0.3, gy - gl * 0.85);
-    c.stroke();
-  }
-  c.restore();
-
-  // helper: perspective road half-width at a ground y (shared with puddle layout)
-  const roadHalf = (y) => camRoadHalf(w, horizon, span, y);
-  // dirt road converging at the vanishing point (surface + ruts + pebbles; S46: wet sheen + puddles)
-  c.save();
-  c.fillStyle = wet ? C.wetRoad : C.dark24;
-  c.beginPath();
-  c.moveTo(w * 0.5 - roadHalf(horizon), horizon + 1);
-  c.lineTo(w * 0.5 + roadHalf(horizon), horizon + 1);
-  c.lineTo(w * 0.5 + roadHalf(h), h);
-  c.lineTo(w * 0.5 - roadHalf(h), h);
-  c.closePath();
-  c.fill();
-  c.fillStyle = wet ? C.wetSheen : C.glow06;
-  c.beginPath();
-  c.moveTo(w * 0.5 - roadHalf(horizon) * 0.55, horizon + 1);
-  c.lineTo(w * 0.5 + roadHalf(horizon) * 0.55, horizon + 1);
-  c.lineTo(w * 0.5 + roadHalf(h) * 0.5, h);
-  c.lineTo(w * 0.5 - roadHalf(h) * 0.5, h);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = wet ? C.wetRut : C.dark34;
-  c.lineWidth = 1.1;
-  for (const rs of [-0.36, 0.36]) {
-    c.beginPath();
-    c.moveTo(w * 0.5 + roadHalf(horizon) * rs * 0.6, horizon + 2);
-    c.quadraticCurveTo(w * 0.5 + roadHalf(horizon + span * 0.5) * rs, horizon + span * 0.5, w * 0.5 + roadHalf(h) * rs, h);
-    c.stroke();
-  }
-  for (let i = 0; i < 14; i++) {
-    const z = prand(i * 5.9 + 0.3);
-    const py = horizon + span * (0.14 + z * 0.82);
-    const px = w * 0.5 + (prand(i * 3.1 + 1.9) - 0.5) * roadHalf(py) * 1.5;
-    const pr = (0.8 + prand(i * 7.7) * 1.6) * (0.5 + z);
-    c.fillStyle = i % 2 ? C.glow12 : C.dark30;
-    c.beginPath();
-    c.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2);
+    c.ellipse(px - rx * 0.28, py - ry * 0.3, rx * 0.44, ry * 0.3, -0.06, 0, Math.PI * 2);
     c.fill();
-  }
-  if (wet) {
-    // S46: standing water — sky-reflecting puddles (rim + reflection body + highlight + glint arc)
-    const puddles = camPuddles(w, horizon, span);
-    for (const pd of puddles) {
-      c.fillStyle = C.puddleRim;
-      c.beginPath();
-      c.ellipse(pd.px, pd.py, pd.rx * 1.1, pd.ry * 1.34, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = C.puddle;
-      c.beginPath();
-      c.ellipse(pd.px, pd.py, pd.rx, pd.ry, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = C.puddleHi;
-      c.beginPath();
-      c.ellipse(pd.px - pd.rx * 0.18, pd.py - pd.ry * 0.26, pd.rx * 0.5, pd.ry * 0.3, -0.08, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = C.puddleGlint;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.ellipse(pd.px + pd.rx * 0.06, pd.py + pd.ry * 0.1, pd.rx * 0.72, pd.ry * 0.6, 0, 0.15, Math.PI - 0.35);
-      c.stroke();
-    }
-    // wet verge glints hugging the road shoulders
-    c.strokeStyle = C.vergeGlint;
-    c.lineWidth = 1.4;
-    for (const es of [-1, 1]) {
-      c.beginPath();
-      c.moveTo(w * 0.5 + es * roadHalf(horizon + span * 0.2) * 0.96, horizon + span * 0.2);
-      c.lineTo(w * 0.5 + es * roadHalf(horizon + span * 0.82) * 0.96, horizon + span * 0.82);
-      c.stroke();
-    }
+    // thin reflective rim
+    c.globalAlpha = strength * 0.72;
+    c.strokeStyle = eff === 'NV' ? 'rgba(190,242,202,0.6)' : eff === 'THERMAL' ? 'rgba(255,214,170,0.55)' : 'rgba(228,244,255,0.68)';
+    c.lineWidth = Math.max(1, 1.2);
+    c.beginPath();
+    c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    c.stroke();
   }
   c.restore();
+}
 
-  // 6. crop beds receding on both sides of the road (soil body + furrows + plants + edge light)
-  c.save();
-  for (let k = 0; k < 3; k++) {
-    const z0 = 0.08 + k * 0.22;
-    const z1 = z0 + 0.16;
-    const y0 = horizon + span * z0;
-    const y1 = horizon + span * z1;
-    const cropScale = 0.55 + z0 * 1.9;
-    for (const side of [-1, 1]) {
-      const outer = side < 0 ? w * 0.015 : w * 0.985;
-      const x0 = w * 0.5 + side * (roadHalf(y0) + 6);
-      const x1 = w * 0.5 + side * (roadHalf(y1) + 6);
-      const bedPath = () => {
-        c.beginPath();
-        c.moveTo(outer, y0);
-        c.lineTo(x0, y0);
-        c.lineTo(x1, y1);
-        c.lineTo(outer, y1);
-        c.closePath();
-      };
-      c.fillStyle = withA(P.bed, 0.9);
-      bedPath();
-      c.fill();
-      for (let j = 1; j <= 2; j++) {
-        const yy = y0 + ((y1 - y0) * j) / 3;
-        const xi = w * 0.5 + side * (roadHalf(yy) + 6);
-        c.strokeStyle = C.bedRow42;
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(outer, yy);
-        c.lineTo(xi, yy);
-        c.stroke();
-        for (let p = 0; p < 6; p++) {
-          const seed = k * 13 + j * 7 + p + (side > 0 ? 3 : 0);
-          const t = clamp01((p + 0.5 + (prand(seed * 1.7) - 0.5) * 0.5) / 6);
-          const px = xi + (outer - xi) * t;
-          const r = (0.9 + 1.7 * t) * cropScale * (0.75 + prand(seed * 3.1) * 0.5);
-          c.fillStyle = C.plantLight;
-          c.beginPath();
-          c.ellipse(px, yy - r * 0.55, r, r * 0.9, 0, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = C.bedRow50;
-          c.fillRect(px - r * 0.3, yy - r * 0.2, r * 0.6, r * 0.5);
-        }
-      }
-      c.strokeStyle = C.glow10;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(outer, y1);
-      c.lineTo(x1, y1);
-      c.stroke();
-      c.fillStyle = C.shadow20;
-      c.fillRect(Math.min(outer, x1), y1, Math.abs(outer - x1), Math.max(1.5, h * 0.012));
-    }
+/**
+ * Static CAM-01 scene: isometric homestead master paint (src/ui/camIso.js) graded per camera mode,
+ * real clock (day / dawn / dusk / night) and real weather (wet puddles, fog).
+ * S47: replaces the former horizon perspective backdrop with the owner-approved isometric look.
+ */
+function paintCamStatic(c, w, h, P, sky, opt) {
+  const eff = opt.effMode || 'DAY';
+  const day = !!sky.daylight;
+  const night = !day;
+  const tw = day ? Math.max(0, Math.min(1, Number(sky.twilight) || 0)) : 0;
+  const wet = !!opt.wet;
+  // master (neutral daylight isometric homestead): painted once per canvas size, shared by every grade
+  const canvas = opt.canvas;
+  let master = canvas ? CAM_MASTER.get(canvas) : null;
+  const pw = c.canvas.width, ph = c.canvas.height;
+  if (!master || master.pw !== pw || master.ph !== ph) {
+    const mcv = document.createElement('canvas');
+    mcv.width = pw;
+    mcv.height = ph;
+    const mc = mcv.getContext('2d');
+    const dpr = w ? pw / w : 1;
+    mc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paintIsoHomestead(mc, w, h);
+    master = { pw, ph, cv: mcv };
+    if (canvas) CAM_MASTER.set(canvas, master);
   }
-  c.restore();
+  c.drawImage(master.cv, 0, 0, w, h);
 
-  // 7. moving shadows from the real sun position (DAYLIGHT only)
-  const ghX = w * 0.13;
-  const ghW = w * 0.27;
-  const ghY = horizon + span * 0.10;
-  const ghH = h * 0.15;
-  const tkX = w * 0.66;
-  const tkW = w * 0.10;
-  const tkY = horizon + span * 0.06;
-  const tkH = h * 0.16;
-  const shedX = w * 0.81;
-  const shedW = w * 0.15;
-  const shedH = h * 0.18;
-  const shedY = horizon + span * 0.19;
-  if (sky.daylight && (opt.effMode === 'DAY' || opt.effMode === 'PATROL')) {
-    const dx = Math.cos(Math.PI * sky.dayP) * w * 0.11 * (1 - sky.sunEl * 0.5);
-    const lean = sp => sp * 0.22 * (1 - sky.sunEl * 0.4);
-    c.fillStyle = withA(P.shadow, 0.3);
-    for (const [bx, bw, by] of [[ghX, ghW, ghY + ghH], [tkX, tkW, tkY + tkH], [shedX, shedW, shedY + shedH]]) {
-      c.beginPath();
-      c.moveTo(bx, by);
-      c.lineTo(bx + bw, by);
-      c.lineTo(bx + bw + dx, by + lean(bw) + h * 0.03);
-      c.lineTo(bx + dx, by + lean(bw) + h * 0.03);
-      c.closePath();
-      c.fill();
-    }
-  }
-
-  // 8. greenhouse (arched glass house, mid-left) — volume shading, glass sheen, ribs, door, contact shadow
+  let lights = 0;
   c.save();
-  c.fillStyle = withA(P.shadow, night ? 0.42 : 0.34);
-  c.beginPath();
-  c.ellipse(ghX + ghW * 0.5, ghY + ghH + h * 0.008, ghW * 0.54, h * 0.022, 0, 0, Math.PI * 2);
-  c.fill();
-  const ghArch = () => {
-    c.beginPath();
-    c.moveTo(ghX, ghY + ghH);
-    c.lineTo(ghX, ghY + ghH * 0.38);
-    c.quadraticCurveTo(ghX + ghW * 0.5, ghY - ghH * 0.14, ghX + ghW, ghY + ghH * 0.38);
-    c.lineTo(ghX + ghW, ghY + ghH);
-    c.closePath();
-  };
-  ghArch();
-  const ghGlow = c.createLinearGradient(ghX, ghY, ghX + ghW, ghY + ghH);
-  ghGlow.addColorStop(0, withA(mixColor(P.greenhouse, P.glow, 0.34), night ? 0.9 : 0.92));
-  ghGlow.addColorStop(0.5, withA(P.greenhouse, 0.92));
-  ghGlow.addColorStop(1, withA(mixColor(P.greenhouse, P.dark, 0.4), 0.95));
-  c.fillStyle = ghGlow;
-  c.fill();
-  c.save();
-  ghArch();
-  c.clip();
-  if (night) {
-    const ig = c.createLinearGradient(0, ghY, 0, ghY + ghH);
-    ig.addColorStop(0, withA(P.greenhouseGlow, 0));
-    ig.addColorStop(1, withA(P.greenhouseGlow, 0.5));
-    c.fillStyle = ig;
-    c.fillRect(ghX, ghY - ghH * 0.2, ghW, ghH * 1.2);
-  }
-  c.fillStyle = withA(P.window, night ? 0.09 : 0.14);
-  for (const [ox, sw2] of [[0.06, 0.06], [0.19, 0.03], [0.56, 0.05]]) {
-    const x0 = ghX + ghW * ox;
-    c.beginPath();
-    c.moveTo(x0, ghY + ghH);
-    c.lineTo(x0 + ghW * sw2, ghY + ghH);
-    c.lineTo(x0 + ghW * (sw2 + 0.16), ghY - ghH * 0.1);
-    c.lineTo(x0 + ghW * 0.16, ghY - ghH * 0.1);
-    c.closePath();
-    c.fill();
-  }
-  c.fillStyle = withA(P.shadow, 0.12);
-  c.fillRect(ghX, ghY - ghH * 0.2, ghW, ghH * 0.45);
-  c.restore();
-  c.strokeStyle = withA(P.stroke, 0.55);
-  c.lineWidth = 1.2;
-  ghArch();
-  c.stroke();
-  c.strokeStyle = withA(P.stroke, 0.32);
-  c.lineWidth = 1;
-  for (let i = 1; i < 5; i++) {
-    const x = ghX + (ghW * i) / 5;
-    c.beginPath();
-    c.moveTo(x, ghY + ghH * 0.02);
-    c.lineTo(x, ghY + ghH);
-    c.stroke();
-  }
-  for (const hf of [0.42, 0.68]) {
-    c.beginPath();
-    c.moveTo(ghX, ghY + ghH * hf);
-    c.lineTo(ghX + ghW, ghY + ghH * hf);
-    c.stroke();
-  }
-  c.strokeStyle = withA(P.stroke, 0.5);
-  c.strokeRect(ghX + ghW * 0.84, ghY + ghH * 0.52, ghW * 0.1, ghH * 0.48);
-  c.restore();
-
-  // 9. water tank (right of the road) — cylindrical shading, cap highlight, bands, ladder, contact shadow
-  c.save();
-  c.fillStyle = withA(P.shadow, night ? 0.4 : 0.32);
-  c.beginPath();
-  c.ellipse(tkX + tkW * 0.5, tkY + tkH + h * 0.006, tkW * 0.56, h * 0.016, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = P.tank;
-  c.fillRect(tkX, tkY, tkW, tkH);
-  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.4), 0.55);
-  c.fillRect(tkX, tkY, tkW * 0.3, tkH);
-  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.5), 0.4);
-  c.fillRect(tkX + tkW * 0.3, tkY, tkW * 0.08, tkH);
-  c.fillStyle = withA(mixColor(P.tank, P.dark, 0.55), 0.6);
-  c.fillRect(tkX + tkW * 0.7, tkY, tkW * 0.3, tkH);
-  c.fillStyle = mixColor(P.tank, P.dark, 0.45);
-  c.beginPath();
-  c.ellipse(tkX + tkW * 0.5, tkY + tkH, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = withA(mixColor(P.tank, P.glow, 0.55), 0.85);
-  c.beginPath();
-  c.ellipse(tkX + tkW * 0.5, tkY - 0.5, tkW * 0.44, tkH * 0.065, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = withA(P.stroke, 0.5);
-  c.lineWidth = 1;
-  c.beginPath();
-  c.ellipse(tkX + tkW * 0.5, tkY, tkW * 0.5, tkH * 0.09, 0, 0, Math.PI * 2);
-  c.stroke();
-  for (const yy of [tkY + tkH * 0.3, tkY + tkH * 0.68]) {
-    c.strokeStyle = withA(P.stroke, 0.45);
-    c.beginPath();
-    c.moveTo(tkX, yy);
-    c.lineTo(tkX + tkW, yy);
-    c.stroke();
-    c.strokeStyle = withA(P.glow, 0.22);
-    c.beginPath();
-    c.moveTo(tkX + tkW * 0.06, yy - 1.4);
-    c.lineTo(tkX + tkW * 0.94, yy - 1.4);
-    c.stroke();
-  }
-  c.fillStyle = withA(P.water, 0.4);
-  c.fillRect(tkX + tkW * 0.14, tkY + tkH * 0.2, tkW * 0.07, tkH * 0.58);
-  c.strokeStyle = withA(P.stroke, 0.5);
-  c.lineWidth = 0.9;
-  const lx = tkX + tkW * 0.78;
-  c.beginPath();
-  c.moveTo(lx, tkY + tkH * 0.04);
-  c.lineTo(lx, tkY + tkH);
-  c.moveTo(lx + tkW * 0.14, tkY + tkH * 0.04);
-  c.lineTo(lx + tkW * 0.14, tkY + tkH);
-  c.stroke();
-  for (let i = 1; i <= 5; i++) {
-    const ry = tkY + tkH * (0.04 + i * 0.16);
-    c.beginPath();
-    c.moveTo(lx, ry);
-    c.lineTo(lx + tkW * 0.14, ry);
-    c.stroke();
+  if (eff === 'NV') {
+    // night vision: green monochrome from master luminance + pale far haze → deep green foreground
+    c.globalCompositeOperation = 'color';
+    c.fillStyle = '#2aa842';
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply';
+    const ng = c.createLinearGradient(0, 0, 0, h);
+    ng.addColorStop(0, 'rgba(120,188,124,1)');
+    ng.addColorStop(0.46, 'rgba(62,142,78,1)');
+    ng.addColorStop(1, 'rgba(14,48,24,1)');
+    c.fillStyle = ng;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'screen';
+    const hz = c.createLinearGradient(0, h * 0.14, 0, h * 0.62);
+    hz.addColorStop(0, 'rgba(168,232,176,0.36)');
+    hz.addColorStop(0.55, 'rgba(128,206,146,0.2)');
+    hz.addColorStop(1, 'rgba(128,206,146,0)');
+    c.fillStyle = hz;
+    c.fillRect(0, 0, w, h);
+  } else if (eff === 'THERMAL') {
+    // thermal: desaturate luminance → cool/warm vertical map + hot building cores
+    c.globalCompositeOperation = 'saturation';
+    c.fillStyle = '#808080';
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'color';
+    const tg = c.createLinearGradient(0, 0, 0, h);
+    tg.addColorStop(0, '#1d4068');
+    tg.addColorStop(0.42, '#46326e');
+    tg.addColorStop(0.74, '#a84c2e');
+    tg.addColorStop(1, '#e2b244');
+    c.fillStyle = tg;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = 'rgba(128,100,124,0.9)';
+    c.fillRect(0, 0, w, h);
+    lights = 0.55;
+  } else if (night) {
+    // natural night: navy multiply + cool moonlight screen + warm window/lamp glows
+    c.globalCompositeOperation = 'multiply';
+    const ng = c.createLinearGradient(0, 0, 0, h);
+    ng.addColorStop(0, '#4a5a84');
+    ng.addColorStop(0.55, '#34406a');
+    ng.addColorStop(1, '#222b48');
+    c.fillStyle = ng;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'screen';
+    const mg = c.createLinearGradient(0, 0, 0, h * 0.72);
+    mg.addColorStop(0, 'rgba(108,140,204,0.3)');
+    mg.addColorStop(1, 'rgba(20,30,60,0)');
+    c.fillStyle = mg;
+    c.fillRect(0, 0, w, h);
+    lights = 1;
+  } else if (tw > 0.02) {
+    // DAY / PATROL dawn/dusk: evening = deep amber-orange glow; dawn = rosy-gold sunrise
+    const evening = sky.dayP > 0.5;
+    const a = Math.min(1, tw);
+    c.globalCompositeOperation = 'soft-light';
+    c.fillStyle = evening ? `rgba(255,126,44,${0.6 * a})` : `rgba(255,158,96,${0.56 * a})`;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = evening ? `rgba(255,214,170,${0.42 * a})` : `rgba(255,226,196,${0.4 * a})`;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'screen';
+    const sx = w * (0.1 + 0.8 * sky.dayP);
+    const wg = c.createRadialGradient(sx, h * 0.1, 10, sx, h * 0.1, w * 0.55);
+    wg.addColorStop(0, evening ? `rgba(255,176,80,${0.4 * a})` : `rgba(255,206,150,${0.38 * a})`);
+    wg.addColorStop(0.5, evening ? `rgba(255,150,70,${0.14 * a})` : `rgba(255,190,140,${0.12 * a})`);
+    wg.addColorStop(1, 'rgba(255,160,80,0)');
+    c.fillStyle = wg;
+    c.fillRect(0, 0, w, h);
+  } else {
+    // clear noon: gentle sun-warm wash, keep natural greens
+    c.globalCompositeOperation = 'soft-light';
+    c.fillStyle = 'rgba(255,240,196,0.10)';
+    c.fillRect(0, 0, w, h);
   }
   c.restore();
-
-  // 10. guard shed (far right) — two-tone roof, plank wall, framed window + door, contact shadow
-  c.save();
-  c.fillStyle = withA(P.shadow, night ? 0.42 : 0.34);
-  c.beginPath();
-  c.ellipse(shedX + shedW * 0.5, shedY + shedH + h * 0.008, shedW * 0.58, h * 0.022, 0, 0, Math.PI * 2);
-  c.fill();
-  const apexX = shedX + shedW * 0.5;
-  const apexY = shedY - shedH * 0.34;
-  c.fillStyle = P.dark;
-  c.fillRect(shedX, shedY, shedW, shedH);
-  c.fillStyle = withA(mixColor(P.dark, P.glow, 0.2), 0.7);
-  c.fillRect(shedX, shedY, shedW * 0.42, shedH);
-  c.strokeStyle = withA(P.stroke, 0.35);
-  c.lineWidth = 1;
-  for (let i = 1; i < 6; i++) {
-    const px = shedX + (shedW * i) / 6;
-    c.beginPath();
-    c.moveTo(px, shedY + shedH * 0.06);
-    c.lineTo(px, shedY + shedH);
-    c.stroke();
+  if (lights > 0) paintIsoLights(c, w, h, lights);
+  if (opt.foggy) {
+    c.save();
+    if (eff === 'THERMAL') c.globalCompositeOperation = 'screen';
+    c.fillStyle = withA(P.fog, Math.min(0.3, 0.14 + (wet ? 0.08 : 0)));
+    c.fillRect(0, 0, w, h);
+    const fgd = c.createLinearGradient(0, 0, 0, h);
+    fgd.addColorStop(0, withA(P.fog, 0.2));
+    fgd.addColorStop(0.5, withA(P.fog, 0.06));
+    fgd.addColorStop(1, withA(P.fog, 0));
+    c.fillStyle = fgd;
+    c.fillRect(0, 0, w, h);
+    c.restore();
   }
-  c.fillStyle = mixColor(P.dark, P.glow, 0.3);
-  c.beginPath();
-  c.moveTo(shedX - shedW * 0.04, shedY);
-  c.lineTo(apexX, apexY);
-  c.lineTo(apexX, shedY);
-  c.closePath();
-  c.fill();
-  c.fillStyle = mixColor(P.dark, P.shadow, 0.45);
-  c.beginPath();
-  c.moveTo(apexX, apexY);
-  c.lineTo(shedX + shedW * 1.04, shedY);
-  c.lineTo(apexX, shedY);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = withA(P.stroke, 0.55);
-  c.lineWidth = 1.1;
-  c.beginPath();
-  c.moveTo(shedX - shedW * 0.04, shedY);
-  c.lineTo(apexX, apexY);
-  c.lineTo(shedX + shedW * 1.04, shedY);
-  c.stroke();
-  c.strokeStyle = withA(P.stroke, 0.5);
-  c.strokeRect(shedX, shedY, shedW, shedH);
-  c.fillStyle = withA(P.shadow, 0.55);
-  c.fillRect(shedX + shedW * 0.62, shedY + shedH * 0.38, shedW * 0.24, shedH * 0.62);
-  c.strokeStyle = withA(P.stroke, 0.6);
-  c.strokeRect(shedX + shedW * 0.62, shedY + shedH * 0.38, shedW * 0.24, shedH * 0.62);
-  const wx = shedX + shedW * 0.18;
-  const wy = shedY + shedH * 0.3;
-  const ww = shedW * 0.26;
-  const wh = shedH * 0.28;
-  c.fillStyle = withA(P.greenhouseGlow, night ? 0.16 : 0.08);
-  c.fillRect(wx - ww * 0.35, wy - wh * 0.35, ww * 1.7, wh * 1.7);
-  c.fillStyle = night ? withA(P.greenhouseGlow, 0.85) : withA(P.window, 0.85);
-  c.fillRect(wx, wy, ww, wh);
-  c.strokeStyle = withA(P.stroke, 0.65);
-  c.lineWidth = 1;
-  c.strokeRect(wx, wy, ww, wh);
-  c.beginPath();
-  c.moveTo(wx + ww / 2, wy);
-  c.lineTo(wx + ww / 2, wy + wh);
-  c.moveTo(wx, wy + wh / 2);
-  c.lineTo(wx + ww, wy + wh / 2);
-  c.stroke();
-  c.restore();
-
-  // 11. perimeter fence receding into the scene (left foreground → right mid)
-  c.save();
-  c.strokeStyle = withA(P.fence, opt.effMode === 'DAY' || opt.effMode === 'PATROL' ? 0.68 : 0.42);
-  c.lineWidth = 1.1;
-  const posts = 13;
-  const postsPos = [];
-  for (let i = 0; i <= posts; i++) {
-    const t = i / posts;
-    const x = w * 0.66 * Math.pow(t, 1.15);
-    const baseY = horizon + span * (0.56 * Math.pow(1 - t, 1.6) + 0.05);
-    const postH = h * (0.2 * Math.pow(1 - t, 1.25) + 0.04);
-    postsPos.push({ x, baseY, postH });
-    c.beginPath();
-    c.moveTo(x, baseY);
-    c.lineTo(x, baseY - postH);
-    c.stroke();
-  }
-  for (const frac of [0.3, 0.62, 0.92]) {
-    c.beginPath();
-    postsPos.forEach((p, i) => {
-      const y = p.baseY - p.postH * frac - (frac > 0.85 ? 4 * Math.sin(i * 1.3) : 0);
-      if (i === 0) c.moveTo(p.x, y);
-      else c.lineTo(p.x, y);
-    });
-    c.stroke();
-  }
-  c.restore();
-
-  // 12. foreground framing — soft dark strip + grass tufts at the bottom corners (depth cue)
-  c.save();
-  c.fillStyle = withA(P.dark, 0.16);
-  c.fillRect(0, h - h * 0.05, w, h * 0.05);
-  const fgCol = dayLike && sky.daylight ? mixColor(P.dark, P.groundBottom, 0.3) : P.dark;
-  const fgStroke = withA(fgCol, 0.78);
-  c.lineCap = 'round';
-  for (const [ox, dir, salt] of [[0, 1, 0], [w, -1, 7]]) {
-    for (let i = 0; i < 12; i++) {
-      const t = (i + 0.5) / 12;
-      const baseX = ox + dir * w * (0.05 * Math.pow(t, 1.4));
-      const bh = h * (0.03 + prand(i * 3.3 + salt) * 0.08) * (1 - t * 0.4);
-      const tipX = baseX - dir * w * (0.006 + prand(i * 5.1 + salt * 0.7) * 0.014) * (0.4 + t);
-      c.strokeStyle = fgStroke;
-      c.lineWidth = Math.max(1.2, w * 0.0035);
-      c.beginPath();
-      c.moveTo(baseX, h + 2);
-      c.quadraticCurveTo(baseX - dir * w * 0.004, h - bh * 0.55, tipX, h - bh);
-      c.stroke();
-    }
-  }
-  c.restore();
+  if (wet) paintIsoWet(c, w, h, eff, night);
 }
 
 /**
@@ -1635,7 +1194,9 @@ function paintFigure(ctx, x, y, hgt, o) {
 function paintFloodlights(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn) {
   if (!lightsOn) return;
   const night = !sky.daylight;
-  const strength = night ? 1 : 0.32;
+  // S47: isometric night grade has more lit detail than the old flat backdrop, so the masts burn a little
+  // stronger at night to keep the floodlit pools clearly readable against the homestead.
+  const strength = night ? 1.3 : 0.32;
   const color = effMode === 'THERMAL' ? T.thermalWarm : effMode === 'NV' ? P.glow : T.flash;
   const lampX = w * 0.06;
   const baseY = horizon + span * 0.33;
@@ -2611,7 +2172,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}|${rain ? 1 : 0}`;
   const hadCache = CAM_CACHE.get(canvas);
   const cacheBuilt = !(hadCache && hadCache.key === cacheKey);
-  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain }));
+  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain, canvas }));
   canvas.dataset.camCache = cacheBuilt ? 'build' : 'hit';
   ctx.drawImage(off, 0, 0, w, h);
 
@@ -2899,7 +2460,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   // ── rain streaks + storm lightning ──
   if (rain) {
     // S46: drop ripples spreading across the wet-road puddles (same layout as the cached static paint)
-    const puddles = camPuddles(w, horizon, span);
+    const puddles = camPuddles(w, h);
     ctx.save();
     ctx.lineWidth = 1;
     for (let i = 0; i < puddles.length; i++) {

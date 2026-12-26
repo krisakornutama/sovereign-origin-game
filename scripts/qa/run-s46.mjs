@@ -1,8 +1,9 @@
 // scripts/qa/run-s46.mjs — S46 CAM-01 visual polish browser QA (1440×900, real app).
-// Verifies the three S46 paint upgrades on the real canvas pixels:
-//   A) DAY sunset palette — 17:45 paints a warm sky (R > B) unlike noon (B > R); dawn uses its own palette.
-//   B) NV depth tint — the horizon haze band is brighter than the foreground and storm puddles show on NV.
-//   C) wet road / rain puddles — STORM at 12:00 has reflective puddle pixels on the road that SUNNY lacks.
+// Verifies the three paint upgrades on the real canvas pixels (S47: now the isometric homestead scene —
+// the former horizon sky band is replaced by a whole-scene warmth measurement):
+//   A) DAY sunset palette — 17:45 warms the scene (R−B far above noon); dawn uses its own warm palette.
+//   B) NV depth tint — the far/top band is brighter than the foreground and storm puddles show on NV.
+//   C) wet road / rain puddles — STORM at 12:00 has reflective puddle pixels on the loop road that SUNNY lacks.
 //   D) reduce-motion freeze holds on a rainy frame (ripples/rain frozen across 500 ms).
 //   E) frame-time budget stays under 6 ms with animated rain ripples at 1440×900.
 // Screenshots → .qa/s46-*.png. Usage: dev server on :5173 (or QA_URL), then `npm run qa:s46`.
@@ -139,7 +140,7 @@ try {
   await sleep(420);
   const noonC = await checksum();
   const noonInfo = await sceneInfo();
-  const noonSky = await stats(0.08, 0.32, 0.36, 0.48);
+  const noonScene = await stats(0.10, 0.12, 0.90, 0.86);
   await b.shot('s46-day-noon');
 
   await withSave(setScene(17 * 60 + 45, { weather: 'SUNNY' }));
@@ -147,25 +148,27 @@ try {
   await sleep(420);
   const sunsetC = await checksum();
   const sunsetInfo = await sceneInfo();
-  const sunsetSky = await stats(0.08, 0.32, 0.36, 0.48);
+  const sunsetScene = await stats(0.10, 0.12, 0.90, 0.86);
   await b.shot('s46-day-sunset-1745');
 
-  check('A1. DAY 17:45 vs 12:00: still DAY, sun low (camSun < 0.2), noon sky is cool (B > R) and sunset sky is warm (R > B)',
+  check('A1. DAY 17:45 vs 12:00: still DAY, sun low (camSun < 0.2), scene warmth R−B rises strongly at sunset and the frame differs',
     noonInfo.mode === 'DAY' && noonInfo.phase === 'day' && sunsetInfo.mode === 'DAY' && sunsetInfo.phase === 'day'
-    && Number(noonInfo.sun) > 0.9 && Number(sunsetInfo.sun) < 0.2 && noonSky.b > noonSky.r && sunsetSky.r > sunsetSky.b
+    && Number(noonInfo.sun) > 0.9 && Number(sunsetInfo.sun) < 0.2
+    && sunsetScene.r - sunsetScene.b > noonScene.r - noonScene.b + 12 && sunsetScene.r > noonScene.r
     && noonC.sum !== sunsetC.sum,
-    JSON.stringify({ noonInfo, sunsetInfo, noonSky, sunsetSky }));
+    JSON.stringify({ noonWarm: +(noonScene.r - noonScene.b).toFixed(1), sunsetWarm: +(sunsetScene.r - sunsetScene.b).toFixed(1), noonScene, sunsetScene }));
 
   await withSave(setScene(6 * 60 + 20, { weather: 'SUNNY' }));
   await openOps();
   await sleep(420);
   const dawnC = await checksum();
   const dawnInfo = await sceneInfo();
-  const dawnSky = await stats(0.08, 0.32, 0.36, 0.48);
+  const dawnScene = await stats(0.10, 0.12, 0.90, 0.86);
   await b.shot('s46-day-dawn-0620');
-  check('A2. dawn (06:20) uses its own warm palette and paints differently from both noon and sunset',
-    dawnInfo.mode === 'DAY' && dawnInfo.phase === 'day' && dawnSky.r > dawnSky.b && dawnC.sum !== noonC.sum && dawnC.sum !== sunsetC.sum,
-    JSON.stringify({ dawnInfo, dawnSky }));
+  check('A2. dawn (06:20) uses its own warm palette (warmth above noon, frame distinct from both noon and sunset)',
+    dawnInfo.mode === 'DAY' && dawnInfo.phase === 'day' && dawnScene.r - dawnScene.b > noonScene.r - noonScene.b + 10
+    && dawnScene.r - dawnScene.b !== sunsetScene.r - sunsetScene.b && dawnC.sum !== noonC.sum && dawnC.sum !== sunsetC.sum,
+    JSON.stringify({ dawnWarm: +(dawnScene.r - dawnScene.b).toFixed(1), noonWarm: +(noonScene.r - noonScene.b).toFixed(1), sunsetWarm: +(sunsetScene.r - sunsetScene.b).toFixed(1), dawnScene }));
 
   // ── B. NV depth tint ──
   await withSave(setScene(22 * 60, { weather: 'SUNNY' }));

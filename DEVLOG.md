@@ -2,6 +2,33 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-26 — feat(s47): CAM-01 ใช้ฉาก isometric homestead เป็นฉากหลัก (ต่อ prototype เข้า `paintCamStatic`)
+
+**คิวงานรอบนี้ (ต่อจาก `5e22df1`):** เจ้าของอนุมัติทาง A — คิว: (1) ย้ายฉาก procedural isometric จาก `experiments/cam-iso-preview.js` เข้า `src/ui/camIso.js` (2) ต่อเข้า `paintCamStatic` ใน `src/ui/charts.js` โดยคง cache/mode/clock/weather/reduce-motion และ overlay เดิม (3) ปรับ `run-s46.mjs` ให้วัดฉากใหม่ + `check.mjs`/`sw.js` รองรับโมดูลใหม่ (4) รัน test/check/sim/QA ที่เกี่ยวข้องจนผ่าน (5) อัปเดตเอกสาร + commit/push · ไม่แตะ: logic/สมดุล/state, `SAVE_VERSION` (คง 1), tabs/audio/endings, dependency ใหม่/WebGL/raster
+
+**ทำอะไร:**
+- **`src/ui/camIso.js` (ใหม่, 1,517 บรรทัด):** ย้ายฉาก isometric homestead จาก prototype เข้าโมดูล ES แบบ zero-dep — `paintIsoHomestead` (terrain+ป่า/ป่าไผ่, ถนนลู่วิ่ง, คูน้ำ/บ่อบัว/สะพาน, รั้ว+ประตู, บ้าน+โซลาร์, หอถังน้ำ, เพิง, ลานตากแห้ง, แผงโซลาร์, เรือนเพาะชำ, แปลงผัก, คอกไก่, แผงขายของ, เสาไฟ, ใบไม้มุมหน้า) + `paintIsoLights` (แสงหน้าต่าง/โคม/โป๊ะตอนกลางคืน) + `isoCover` (cover fit 1440×900) + `ISO_PUDDLES` (16 แอ่งบนถนน loop)
+- **`paintCamStatic` (`src/ui/charts.js`):** เปลี่ยนฉากหลังเดิม (horizon perspective) เป็น master isometric — master วาดครั้งเดียวต่อขนาด canvas เก็บใน `CAM_MASTER` WeakMap แล้ว blit; grade ต่อโหมด: DAY/PATROL (noon sun-warm + dawn/dusk soft-light/multiply/screen อุ่น), natural night (multiply navy + moon screen + `paintIsoLights`), NV (green monochrome + multiply gradient เขียวเข้มด้านล่าง + haze ด้านบน), THERMAL (saturation/color/multiply + `paintIsoLights`), หมอก (`P.fog`) และ `paintIsoWet` (sheen + แอ่งน้ำสะท้อนแสงตามโหมด); `wet` ยังอยู่ใน cache key (`|rain`)
+- **`camPuddles(w,h)`:** map `ISO_PUDDLES` ผ่าน `isoCover` ใช้ทั้ง static wet paint และ ripple สด; ลบ `camRoadHalf` เดิม
+- **overlays เดิม:** คง `drawCctv` ทั้งหมด (rig motion/zoom, sun-moon glow, clouds, rain+lightning, radar, figures/events, floodlights, patrol beam, playback, visitor clues, night eggs, crisis overlay, vision overlay, HUD/timing/dataset ทุกตัว) — ปรับเฉพาะ `paintFloodlights` ให้ strength ตอนกลางคืน 1 → 1.3 เพราะฉาก night ใหม่สว่างกว่าเดิม ทำให้ `qa:s15c` ผ่านเกณฑ์ luma เดิม (24/24)
+- **`sw.js`:** เพิ่ม `'./src/ui/camIso.js'` ใน PRECACHE
+- **`scripts/check.mjs`:** อัปเดต check ชั้นฉากให้ตรวจ layer ของ isometric (`camIso.js`) แทน marker ฉากเดิม
+- **`scripts/qa/run-s46.mjs`:** A1/A2 วัดความอุ่นทั้งฉาก (x 10–90%, y 12–86%) แทนแถบฟ้าเดิม — เกณฑ์ยังตรวจ sunset/dawn อุ่นกว่า noon ชัดเจน + frame ต่างกัน; B/C/D/E/F เดิมไม่แก้
+
+**หลักฐาน (รันจริงหลังแก้สุดท้าย):**
+- `npm test` → **511/511**, `npm run check` → **871/871**, `npm run sim` → PASS (steward 89.8/90 victory, farmer 90.0 playing, idle 5.1 BURNOUT, careless 2.5 BURNOUT)
+- `npm run qa:cam` → **13/13**, frame avg **1.31 ms** / max **1.57 ms** (< 6 ms) — ภาพ `.qa/cam-*.png` (day/nv/thermal/patrol/storm/sunny/crisis) ตรวจด้วยตา: ฉาก isometric แสดงครบ, NV เขียว, THERMAL ม่วง-ส้ม, PATROL zoom, STORM มีฝน/แอ่งน้ำ
+- `npm run qa:s46` → **8/8**: A1 noon warm 41.5 → sunset 79.0, A2 dawn 62.7 (แยกจาก noon/sunset), B1 NV horizon lum 81.5 > foreground 32.0, B2 NV+STORM ต่างจาก NV SUNNY, C STORM puddle เพิ่ม luminance/reflective pixels, D freeze checksum เท่ากัน, E animated STORM avg **2.17 ms** / max **2.42 ms**, F no console errors
+- QA อื่น: `qa:s44` 7/7 · `qa:s15c` **24/24** (รอบแรกล้ม LIGHTS 1 ข้อ เพราะ night ใหม่สว่างขึ้น → เพิ่ม strength เป็น 1.3 แล้วผ่าน) · `qa:s16a` 16/16 · `qa:s16b` 18/18 · `qa:s16c` 24/24 (รอบแรก 23/24 ที่ check visitor timeout — flake เดิม ไม่เกี่ยวกับ CAM, รันซ้ำผ่าน 24/24) · `qa:s16d` 14/14 · `qa:s18b` 21/21 · `qa:s41` 12/12 · `qa:s42` 10/10 · `qa:layout` errors: [] — บันทึกผลไว้ใน `.qa/reg-qa-*.txt` (gitignored)
+
+**ปัญหาที่พบ / ข้อจำกัด:**
+- สีของ master isometric ยังเป็น palette ของ prototype (hardcode ใน `camIso.js` ตามภาพที่อนุมัติ) ไม่ได้ผูกทุกสีกับ CSS token — เฉพาะ layer grade/หมอก/แอ่งน้ำที่ผูกกับ `P`/`T` บางส่วน; ถ้าต้องการ theme-switch ครบทุกสีต้องเพิ่ม token แล้ว map สีทั้งหมด (งานแยก)
+- overlay บางตัว (sun/moon glow, floodlight mast, patrol beam, figure/event positions) ยังใช้พิกัดแบบ horizon/span เดิมวาดทับฉาก isometric — ทำงานและ QA ผ่าน แต่ตำแหน่งไม่ตรงกับวัตถุในฉาก 100% (figure เล็ก ๆ ในสนาม)
+- repo ไม่มีสคริปต์ `build`/`build:verify`; `qa:s18a` ไม่ได้รันซ้ำ (known 24/25 popup 1px เดิม ไม่เกี่ยวกับ CAM-01)
+- `qa:s16c` flake 1 ครั้งที่ visitor timeout (`.qa/reg-qa-s16c.txt` → rerun `.qa/reg-qa-s16c-2.txt` ผ่าน)
+
+**ต่อไป:** ถ้าต้องการให้ overlays/event figures ย้ายไปยืนบนตำแหน่งจริงในฉาก isometric และผูกสีฉากกับ theme tokens เต็มรูปแบบ ให้ทำเป็นรอบถัดไป; ภาพรวม CAM-01 ใช้สไตล์ isometric แล้ว
+
 ## 2026-12-26 — experiment(cam-iso) rev2: ปรับ prototype ให้เข้าใกล้ภาพอ้างอิงใบใหม่ (ยังไม่ต่อเข้าเกม)
 
 **คิวงานรอบนี้ (ต่อจาก `b962be1`):** เจ้าของถาม "ประมาณนี้ได้มั้ย" พร้อมภาพอ้างอิงใบใหม่ — คิว: (1) ink outline ต้นไม้/ปาล์ม/พุ่ม + ไม้ไผ่/ป่าไผ่ด้านหลัง (2) บ้านผนัง cream/หลังคาเทาอ่อน + โซลาร์, คูน้ำ/บ่อบัวทรง organic + บัว, ลานตากแห้งทรงPolygonal (3) เล้าไก่มุงจาก, ประตูมีหลังคา, รั้วรั้วสวนผัก/เรือนเพาะชำ, ต้นไม้ผล, ปาล์ม/ใบไม้มุมหน้า (4) ถ่ายภาพใหม่ + docs + commit/push · ไม่แตะ: `src/`, `package.json`, save/สมดุล

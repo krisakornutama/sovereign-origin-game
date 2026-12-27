@@ -5,6 +5,9 @@
 // fields) so old saves, QA and the run file stay consistent. SAVE_VERSION stays 1 and the save
 // key is unchanged. Storage is injectable ({ getItem, setItem, removeItem }) for tests.
 //
+// S59c: `uiDensity` ('full' | 'calm') is a device pref too, but it is NOT part of
+// DEVICE_SETTING_KEYS — it lives only in the prefs blob (never written to save.settings), so the
+// save schema stays untouched.
 // S55 (display) and S56 (accessibility) will add fields here; unknown keys are ignored so an
 // older build never chokes on a newer prefs blob.
 
@@ -23,6 +26,7 @@ export const DEFAULT_PREFS = Object.freeze({
   musicVolume: 1,
   ambienceVolume: 1,
   reduceMotion: false,
+  uiDensity: 'full',
 });
 
 /** The save.settings fields that belong to the device (not to the run). */
@@ -43,6 +47,7 @@ function validValue(key, value) {
   if (key === 'version') return value === PREFS_VERSION ? value : undefined;
   if (key === 'lang') return value === 'th' || value === 'en' ? value : undefined;
   if (key === 'muted' || key === 'reduceMotion') return typeof value === 'boolean' ? value : undefined;
+  if (key === 'uiDensity') return value === 'full' || value === 'calm' ? value : undefined;
   if (VOLUME_KEYS.includes(key)) {
     if (value === null || value === '' || value === undefined || typeof value === 'boolean') return undefined;
     const n = Number(value);

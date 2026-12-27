@@ -57,13 +57,14 @@ export function createLifeOps(container, ctx) {
           <button class="btn btn-cyan btn-sm" data-action="meditate" data-preview="meditate">${icon('activity')}${t('life.act.meditate')}</button>
           <button class="btn btn-amber btn-sm" data-action="study" data-preview="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
         </div>
+        <button class="btn btn-ghost btn-sm btn-block senses-open" data-action="open-senses" data-b="sensesBtn">${icon('focus')}${t('life.act.senses')}</button>
         <div class="act-preview hidden" data-b="actPreview" role="status" aria-live="polite"></div>
         <div class="life-hint c-amber hidden" data-b="lifeImpaired">${t('life.impaired')}</div>
         <div class="life-hint" data-b="studyHint">${t('life.wellbeing.hint')}</div>
       </div>
     </section>
 
-    <section class="card life-card">
+    <section class="card card--secondary life-card">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('life.ops.title')}</div>
@@ -99,7 +100,7 @@ export function createLifeOps(container, ctx) {
       </div>
     </section>
 
-    <section class="card life-card">
+    <section class="card card--secondary life-card">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('life.skills.title')}</div>
@@ -128,7 +129,7 @@ export function createLifeOps(container, ctx) {
       </div>
     </section>
 
-    <section class="card life-card">
+    <section class="card card--secondary life-card">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('life.node.title')}</div>
@@ -211,7 +212,7 @@ export function createLifeOps(container, ctx) {
       </div>
     </section>
 
-    <section class="card life-card">
+    <section class="card card--secondary life-card">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('life.ach.title')}</div>

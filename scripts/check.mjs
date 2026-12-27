@@ -1823,12 +1823,12 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(/export const SAVE_VERSION = 1;/.test(st54) && /export const SAVE_KEY = 'sovereign-origin-os\.save\.v1';/.test(st54), 'S54 state.js: SAVE_VERSION stays 1 and the save key is unchanged');
   ok(/const storedPrefs = readPrefs\(\);/.test(mn54) && /prefs = prefsFromSettings\(state\.settings\);/.test(mn54) && /applyPrefsToState\(state, prefs\);/.test(mn54) && /function writePrefs\(\)/.test(mn54) && /function openSettingsModal\(\)/.test(mn54) && /function syncSettingsModal\(\)/.test(mn54),
     'S54 main.js: boot loads/seeds device prefs, writePrefs mirrors, openSettingsModal/syncSettingsModal render the modal');
-  ok(/import \{ readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState \} from '\.\/settingsPrefs\.js';/.test(mn54) && /\.\.\.\(prefs \|\| loadPrefs\(\)\), autoLights: state\.settings\.autoLights/.test(mn54) && (mn54.match(/const keep = \{ \.\.\.\(prefs \|\| loadPrefs\(\)\)/g) || []).length === 2,
+  ok(/import \{ readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState, DEFAULT_PREFS \} from '\.\/settingsPrefs\.js';/.test(mn54) && /\.\.\.\(prefs \|\| loadPrefs\(\)\), autoLights: state\.settings\.autoLights/.test(mn54) && (mn54.match(/const keep = \{ \.\.\.\(prefs \|\| loadPrefs\(\)\)/g) || []).length === 2,
     'S54 main.js: confirmNewGame + titleSetupStart take device values from prefs (autoLights carried as a run setting)');
   ok(/S54: device prefs of THIS machine win over the file's device fields/.test(mn54) && /case 'open-settings': \/\/ S54/.test(mn54) && /case 'reset-settings':/.test(mn54) && /resetSettings\(\) \{[\s\S]{0,700}prefs = clampPrefs\(\{\}\);/.test(mn54),
     'S54 main.js: import applies device prefs over the file, dispatch open-settings / reset-settings, reset restores DEFAULT_PREFS');
-  ok(/S54: a modal opened over the title gate \(e\.g\. SETTINGS\) closes first/.test(mn54) && /e\.key === 'Tab' && shell && shell\.isModalOpen\(\)/.test(mn54) && /else if \(modalOpen\) actions\.closeModal\(\);\s*\n\s*else if \(titleOpen\) actions\.titleContinue\(\);/.test(mn54),
-    'S54 main.js: Esc closes a modal before the title resumes, Tab is trapped inside an open modal, gamepad back closes a modal first');
+  ok(/S54: a modal opened over the title gate \(e\.g\. SETTINGS\) closes first/.test(mn54) && /const trapSel = sceneLayer\.isOpen\(\) \? '#scene-layer' : shell && shell\.isModalOpen\(\) \? '#modal-root' : null;/.test(mn54) && /if \(e\.key === 'Tab' && trapSel\)/.test(mn54) && /else if \(modalOpen\) actions\.closeModal\(\);\s*\n\s*else if \(titleOpen\) actions\.titleContinue\(\);/.test(mn54),
+    'S54 main.js: Esc closes a modal before the title resumes, Tab is trapped inside the open layer (senses / modal), gamepad back closes a modal first');
   ok(/data-group="audio"/.test(su54) && /data-group="gameplay"/.test(su54) && /data-group="data"/.test(su54) && /export function settingsHtml\(state\)/.test(su54) && /export function syncSettingsUi\(root, state\)/.test(su54) && /export const AUDIO_ROWS = \[/.test(su54) && /data-input="\$\{r\.input\}"/.test(su54),
     'S54 ui/settings.js: settingsHtml + syncSettingsUi with AUDIO / GAMEPLAY / DATA groups and 4 audio rows');
   for (const act of ['toggle-mute', 'test-sound', 'set-lang', 'toggle-reduce-motion', 'toggle-auto-lights', 'restart-tutorial', 'export-save', 'import-save', 'reset-settings']) ok(su54.includes(`data-action="${act}"`), `S54 ui/settings.js: control data-action="${act}"`);
@@ -1842,6 +1842,42 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(/\.modal\.modal-settings \{/.test(cs54) && /\.settings-group \{/.test(cs54) && /\.settings-h \{/.test(cs54) && /\.settings \.set-toggle \{/.test(cs54), 'S54 components.css: settings modal width + group/heading/toggle styles');
   ok(sw54.includes("'./src/settingsPrefs.js'") && sw54.includes("'./src/ui/settings.js'"), 'S54 sw.js: PRECACHE lists src/settingsPrefs.js + src/ui/settings.js');
   ok(pkg54.scripts['qa:settings'] === 'node scripts/qa/run-settings.mjs' && existsSync(join(ROOT, 'scripts/qa/run-settings.mjs')) && existsSync(join(ROOT, 'tests/settingsPrefs.test.mjs')), 'S54 package.json: qa:settings wired + QA script + tests/settingsPrefs.test.mjs exist');
+}
+
+// ── S59a + S59c: SENSES overlay (หลับตาฟัง) + calm console (device pref uiDensity) ──
+{
+  const en59 = read('src/scenes/engine.js');
+  const sl59 = read('src/ui/sceneLayer.js');
+  const mn59 = read('src/main.js');
+  const ht59 = read('index.html');
+  const css59 = read('styles/scenes.css');
+  const sw59 = read('sw.js');
+  const pk59 = JSON.parse(read('package.json'));
+  const sp59 = read('src/settingsPrefs.js');
+  const su59 = read('src/ui/settings.js');
+  const sh59 = read('src/ui/shell.js');
+  const dm59 = read('src/ui/dom.js');
+  const lo59 = read('src/ui/lifeOps.js');
+  const i59 = read('src/i18n.js');
+  ok(/export const SENSES_VERSION = 1;/.test(en59) && /export const SENSES_ROUNDS = 3;/.test(en59) && /export function buildSensesPlan\(state, opts = \{\}\)/.test(en59) && /export function sensesPool\(state\)/.test(en59) && /export function sensesPeriod\(hour\)/.test(en59) && /\bdocument\b/.test(en59) === false && /\bwindow\b/.test(en59) === false && /setTimeout|setInterval/.test(en59) === false,
+    'S59a scenes/engine.js: pure Node-safe planner (3 rounds, pool by weather/hour/power, deterministic)');
+  ok(/export function createSceneLayer\(root, deps = \{\}\)/.test(sl59) && /data-action="senses-answer"/.test(sl59) && /scene\.senses\.doneSub/.test(sl59) && /SENSES_PREROLL_MS/.test(sl59) && /prefers-reduced-motion/.test(sl59) && /isOpen: \(\) => open/.test(sl59),
+    'S59a ui/sceneLayer.js: listen → ask → feedback → done, 3 label options, reduce motion, t() copy');
+  ok(/import \{ createSceneLayer \} from '\.\/ui\/sceneLayer\.js';/.test(mn59) && /  openSenses\(\) \{/.test(mn59) && /  closeSenses\(\) \{/.test(mn59) && /case 'open-senses'/.test(mn59) && /case 'senses-answer'/.test(mn59) && /case 'scene-close'/.test(mn59) && /const modalPaused = [^\n]*\|\| sceneLayer\.isOpen\(\);/.test(mn59) && (mn59.match(/!sceneLayer\.isOpen\(\) &&\s*\n\s*!titleVisible\(\)/g) || []).length === 4 && (mn59.match(/else if \(sceneOpen\) actions\.closeSenses\(\);/g) || []).length === 2 && /const trapSel = sceneLayer\.isOpen\(\) \? '#scene-layer'/.test(mn59) && /if \(sceneLayer\.isOpen\(\)\) \{\s*\n\s*if \(e\.key === 'Escape'\)/.test(mn59),
+    'S59a main.js: LIFE entry opens the overlay, loop pauses, auto-popups wait, Esc / gamepad back / Tab trap / click delegation wired');
+  ok(/<div id="scene-layer" class="scene-layer hidden" data-b="sceneLayer"/.test(ht59) && /data-b="sceneStage"/.test(ht59) && /data-b="sceneTimerBar"/.test(ht59) && /data-b="sceneClose"/.test(ht59) && /styles\/scenes\.css/.test(ht59) && /\.scene-layer \{/.test(css59) && /\.scene-fb\.is-ok \{/.test(css59) && /html\[data-reduce-motion='on'\] \.scene-rings/.test(css59),
+    'S59a index.html + styles/scenes.css: overlay markup (z 190) + paint + reduce-motion rules');
+  ok(/data-action="open-senses" data-b="sensesBtn"/.test(lo59) && /  focus: '</.test(dm59) && /data-action="toggle-density" data-b="densityBtn"/.test(sh59) && /data-action="toggle-density" data-b="settings-b-density"/.test(su59) && /card--secondary/.test(read('src/ui/command.js')) && /card--secondary/.test(read('src/ui/energy.js')) && /card--secondary/.test(read('src/ui/farm.js')) && /card--secondary/.test(read('src/ui/warRoom.js')) && /card--secondary/.test(read('src/ui/ai.js')) && /card--secondary/.test(lo59),
+    'S59c wiring: LIFE SENSES button, focus icon, topbar + settings calm toggles, secondary cards tagged in all six tab modules');
+  ok(/uiDensity: 'full',/.test(sp59) && /value === 'full' \|\| value === 'calm'/.test(sp59) && !/DEVICE_SETTING_KEYS = Object\.freeze\(\[[^\]]*uiDensity/.test(sp59) && /function applyDensity\(\)/.test(mn59) && /  toggleDensity\(\) \{/.test(mn59) && /case 'toggle-density'/.test(mn59) && /next\.uiDensity = prefs && prefs\.uiDensity \? prefs\.uiDensity : DEFAULT_PREFS\.uiDensity/.test(mn59) && /dataset\.density = 'calm'/.test(mn59) && /applyDensity\(\);\s*\n\s*lastSpeed/.test(mn59) && /applyDensity\(\);\s*\n\s*buildUI\(\)/.test(mn59),
+    'S59c settingsPrefs.js + main.js: uiDensity pref (not in DEVICE_SETTING_KEYS / save.settings), html[data-density], toggle + writePrefs keeps it, boot/reset apply it');
+  ok(/html\[data-density='calm'\] \.card--secondary \{\s*\n\s*display: none !important;/.test(css59), 'S59c scenes.css: calm console hides secondary cards only');
+  const need59 = ['top.calm','life.act.senses','settings.calmRow','toast.calm_on','toast.calm_off','scene.senses.kicker','scene.senses.title','scene.senses.desc','scene.senses.listen','scene.senses.ask','scene.senses.correct','scene.senses.wrong','scene.senses.doneTitle','scene.senses.doneSub','scene.senses.close','scene.senses.quit','scene.senses.muted','senses.sound.rain','senses.sound.thunder','senses.sound.wind','senses.sound.rooster','senses.sound.birds','senses.sound.owl','senses.sound.drip','senses.sound.fan','senses.sound.chickens','senses.sound.pour'];
+  const miss59 = need59.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i59));
+  ok(miss59.length === 0, `S59 i18n: senses + calm keys have TH + EN${miss59.length ? ` (missing: ${miss59.join(', ')})` : ''}`);
+  ok(sw59.includes("'./styles/scenes.css'") && sw59.includes("'./src/scenes/engine.js'") && sw59.includes("'./src/ui/sceneLayer.js'") && pk59.scripts['qa:scenes'] === 'node scripts/qa/run-scenes.mjs' && existsSync(join(ROOT, 'scripts/qa/run-scenes.mjs')) && existsSync(join(ROOT, 'tests/scenes.test.mjs')),
+    'S59 sw.js PRECACHE + package.json qa:scenes + QA script + tests/scenes.test.mjs exist');
+  ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S59 state.js: SAVE_VERSION stays 1');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

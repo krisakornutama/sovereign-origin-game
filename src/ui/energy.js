@@ -223,7 +223,7 @@ export function createEnergy(container, ctx) {
         </div>
       </section>
 
-      <section class="card">
+      <section class="card card--secondary">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('energy.chart.title')}</div>

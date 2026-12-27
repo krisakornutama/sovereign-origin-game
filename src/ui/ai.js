@@ -37,7 +37,7 @@ export function createAi(container, ctx) {
   const tiers = seed.aiTiers || [];
 
   container.innerHTML = `
-    <section class="card">
+    <section class="card card--secondary">
       <div class="card-head">
         <div class="card-head-main">
           <div class="card-title">${t('ai.tiers.title')}</div>

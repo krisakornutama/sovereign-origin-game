@@ -110,7 +110,7 @@ export function createCommand(container, ctx) {
           </div>
         </section>
 
-        <section class="card">
+        <section class="card card--secondary">
           <div class="card-head">
             <div class="card-head-main">
               <div class="card-title">${t('cmd.forecast.title')}</div>
@@ -137,7 +137,7 @@ export function createCommand(container, ctx) {
         <div class="card-body" data-b="feedBody"><div class="alert-list" data-b="feedList"></div></div>
       </section>
 
-      <section class="card dir-card" data-b="dirCard">
+      <section class="card card--secondary dir-card" data-b="dirCard">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('directive.title')}</div>
@@ -148,7 +148,7 @@ export function createCommand(container, ctx) {
         <div class="card-body"><div class="dir-body" data-b="dirBody"></div></div>
       </section>
 
-      <section class="card know-card">
+      <section class="card card--secondary know-card">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('cmd.knowledge.title')}</div>

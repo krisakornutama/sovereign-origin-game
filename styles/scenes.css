@@ -1,0 +1,307 @@
+/* styles/scenes.css — S59a OUTPOST LIFE ▸ SENSES overlay + S59c calm console.
+   Paint-only (gradients / borders / CSS animation, no external assets).
+   #scene-layer z-index 190: above #prologue (165), below toasts (220) and modals (300).
+   Reduce motion (OS preference + in-game setting) kills every animation below.
+   Calm console hides secondary cards; it never removes them from the DOM (tap the focus
+   button again to bring them back). */
+
+/* ── S59c: calm console ─────────────────────────────────────────────────────── */
+html[data-density='calm'] .card--secondary {
+  display: none !important;
+}
+.senses-open {
+  margin-top: 8px;
+}
+
+/* ── S59a: senses overlay ───────────────────────────────────────────────────── */
+.scene-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 4vh, 40px) clamp(14px, 4vw, 40px);
+  overflow: hidden;
+  color: var(--text);
+  background:
+    radial-gradient(ellipse 70% 58% at 50% 44%, #0a1222 0%, #05080f 58%, #020307 100%);
+}
+.scene-layer.hidden,
+.scene-note.hidden {
+  display: none !important;
+}
+
+.scene-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.scene-glow {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(64px);
+  opacity: 0.5;
+}
+.scene-glow.g1 {
+  width: 46vmax;
+  height: 46vmax;
+  left: -10vmax;
+  top: -12vmax;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.2), transparent 68%);
+  animation: scene-drift-a 26s ease-in-out infinite alternate;
+}
+.scene-glow.g2 {
+  width: 40vmax;
+  height: 40vmax;
+  right: -12vmax;
+  bottom: -10vmax;
+  background: radial-gradient(circle, rgba(25, 227, 160, 0.16), transparent 68%);
+  animation: scene-drift-b 32s ease-in-out infinite alternate;
+}
+.scene-glow.g3 {
+  width: 30vmax;
+  height: 30vmax;
+  left: 34%;
+  bottom: -14vmax;
+  background: radial-gradient(circle, rgba(255, 176, 32, 0.1), transparent 70%);
+  animation: scene-drift-a 38s ease-in-out infinite alternate-reverse;
+}
+@keyframes scene-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(4vmax, 3vmax, 0) scale(1.08); }
+}
+@keyframes scene-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-4vmax, -3vmax, 0) scale(1); }
+}
+
+.scene-inner {
+  position: relative;
+  z-index: 1;
+  width: min(720px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: scene-fade-in 0.5s var(--ease-out, ease-out) both;
+}
+@keyframes scene-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.scene-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.scene-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cyan-2);
+}
+.scene-step {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.scene-step:empty {
+  display: none;
+}
+.scene-title {
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+}
+.scene-desc {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.scene-timer {
+  width: min(420px, 70%);
+  height: 2px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+.scene-timer > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--cyan), var(--emerald));
+}
+
+.scene-stage {
+  width: 100%;
+  min-height: 168px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.scene-listen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.scene-rings {
+  position: relative;
+  display: block;
+  width: 124px;
+  height: 124px;
+}
+.scene-rings > i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50%;
+  border: 1px solid rgba(134, 236, 255, 0.34);
+  animation: scene-ring 3s var(--ease-out, ease-out) infinite;
+}
+.scene-rings > i:nth-child(2) {
+  animation-delay: 1s;
+}
+.scene-rings > i:nth-child(3) {
+  animation-delay: 2s;
+}
+@keyframes scene-ring {
+  0% { transform: scale(0.32); opacity: 0.85; }
+  100% { transform: scale(1); opacity: 0; }
+}
+.scene-listen-label {
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--cyan-2);
+}
+
+.scene-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.scene-q {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.scene-opts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: min(600px, 92%);
+}
+.scene-opt {
+  padding: 14px 10px;
+  font-size: 14px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.scene-opt:focus,
+.scene-opt:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.scene-fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  font-size: 16px;
+  border-radius: var(--radius, 10px);
+  border: 1px solid var(--line);
+  background: var(--slate);
+  color: var(--text-2);
+  animation: scene-fade-in 0.28s var(--ease-out, ease-out) both;
+}
+.scene-fb svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.scene-fb.is-ok {
+  color: var(--emerald-2);
+  border-color: rgba(25, 227, 160, 0.45);
+  background: var(--emerald-dim);
+}
+.scene-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.scene-done-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+.scene-done-sub {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.scene-note {
+  font-size: 12px;
+  color: var(--amber-2);
+}
+.scene-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .scene-opts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Reduce motion: no drifting glows, no pulsing rings, no fade-ins. */
+html[data-reduce-motion='on'] .scene-glow,
+html[data-reduce-motion='on'] .scene-rings > i,
+html[data-reduce-motion='on'] .scene-inner,
+html[data-reduce-motion='on'] .scene-fb {
+  animation: none !important;
+}
+html[data-reduce-motion='on'] .scene-layer,
+html[data-reduce-motion='on'] .scene-rings > i {
+  transition: none !important;
+}
+html[data-reduce-motion='on'] .scene-rings > i {
+  opacity: 0.45;
+  transform: scale(0.62);
+}
+html[data-reduce-motion='on'] .scene-rings > i:nth-child(2) {
+  transform: scale(0.8);
+  opacity: 0.3;
+}
+html[data-reduce-motion='on'] .scene-rings > i:nth-child(3) {
+  transform: scale(1);
+  opacity: 0.18;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-glow,
+  .scene-rings > i,
+  .scene-inner,
+  .scene-fb {
+    animation: none !important;
+  }
+}

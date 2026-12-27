@@ -39,7 +39,7 @@ export function createFarm(container, ctx) {
         </div>
       </section>
 
-      <section class="card">
+      <section class="card card--secondary">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('farm.runway.title')}</div>
@@ -106,7 +106,7 @@ export function createFarm(container, ctx) {
         </div>
       </section>
 
-      <section class="card">
+      <section class="card card--secondary">
         <div class="card-head">
           <div class="card-head-main">
             <div class="card-title">${t('farm.compost.title')}</div>

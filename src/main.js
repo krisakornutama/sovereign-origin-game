@@ -77,7 +77,7 @@ import { serializeExport, parseImport, mergeAchievements, exportFileName } from 
 import { createGamepadNav } from './gamepad.js';
 import { aboutHtml } from './ui/about.js';
 import { settingsHtml, syncSettingsUi } from './ui/settings.js';
-import { readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState } from './settingsPrefs.js';
+import { readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState, DEFAULT_PREFS } from './settingsPrefs.js';
 import { createShell, TABS } from './ui/shell.js';
 import { createCommand } from './ui/command.js';
 import { createEnergy } from './ui/energy.js';
@@ -92,6 +92,7 @@ import { normalizeDifficulty } from './difficulty.js';
 import { advanceTutorial, currentTutorialStep, endTutorial, isTutorialTabLocked, startTutorial, tutorialActive, tutorialAllowedTabs, tutorialStepDone } from './tutorial.js';
 import { esc } from './ui/dom.js';
 import { createPrologue } from './ui/prologue.js';
+import { createSceneLayer } from './ui/sceneLayer.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
 
 const TAB_FACTORIES = {
@@ -169,6 +170,14 @@ const decisionPopup = createDecisionPopup(typeof document !== 'undefined' ? docu
 const intruderAlert = createIntruderAlert(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 // Scope M: "The Origin Will" prologue overlay (pauses time while open).
 const prologue = createPrologue(typeof document !== 'undefined' ? document.getElementById('prologue') : null);
+// S59a: OUTPOST LIFE ▸ SENSES overlay (eyes-closed listening; pauses the loop while open).
+const sceneLayer = createSceneLayer(typeof document !== 'undefined' ? document.getElementById('scene-layer') : null, {
+  play: (cue) => {
+    if (audio) audio.play(cue);
+  },
+  isMuted: () => !!(state && state.settings && state.settings.muted),
+});
+let sensesSalt = 0; // varies the session plan within the same game-hour
 let pendingPrologueIncident = false; // defer the Incident Zero opening toast until the prologue closes
 let dismissedDecisionKey = null; // S22: signature of the situation the player closed with "decide later"
 let dismissedKnockKey = null; // S26: signature of the knock the player sent back with "decide later" (a new knock re-arms the popup)
@@ -224,6 +233,7 @@ function canAutoOpenAiReport() {
     document.visibilityState === 'visible' &&
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
+    !sceneLayer.isOpen() &&
     !titleVisible() &&
     !prologue.isOpen()
   );
@@ -260,6 +270,7 @@ function canAutoOpenKnock() {
     document.visibilityState === 'visible' &&
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
+    !sceneLayer.isOpen() &&
     !titleVisible() &&
     !prologue.isOpen() &&
     !tutorialActive(state)
@@ -293,6 +304,7 @@ function canAutoOpenIntruder() {
     document.visibilityState === 'visible' &&
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
+    !sceneLayer.isOpen() &&
     !titleVisible() &&
     !prologue.isOpen() &&
     !tutorialActive(state)
@@ -322,6 +334,7 @@ function canAutoOpenDecision() {
     document.visibilityState === 'visible' &&
     !(shell && shell.isModalOpen()) &&
     !modalKind &&
+    !sceneLayer.isOpen() &&
     !titleVisible() &&
     !prologue.isOpen() &&
     !tutorialActive(state)
@@ -365,7 +378,9 @@ function saveNow() {
 /** Mirror state.settings device fields into the global prefs store (localStorage). */
 function writePrefs() {
   if (!state) return null;
-  prefs = prefsFromSettings(state.settings);
+  const next = prefsFromSettings(state.settings);
+  next.uiDensity = prefs && prefs.uiDensity ? prefs.uiDensity : DEFAULT_PREFS.uiDensity;
+  prefs = clampPrefs(next);
   savePrefs(prefs);
   return prefs;
 }
@@ -460,6 +475,14 @@ function applyReduceMotion() {
   document.documentElement.dataset.reduceMotion = on ? 'on' : 'off';
   // S15b: reduce-motion also stops the looping audio beds (piano, rain, hum, auto-thunder).
   if (audio && state) audio.setMix(currentMix());
+}
+
+/** S59c: calm console — device pref uiDensity ('full' | 'calm') drives html[data-density]. */
+function applyDensity() {
+  const calm = !!(prefs && prefs.uiDensity === 'calm');
+  if (calm) document.documentElement.dataset.density = 'calm';
+  else delete document.documentElement.dataset.density;
+  if (shell && state) shell.update(state);
 }
 
 /** S15b: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion). */
@@ -1024,11 +1047,13 @@ function gamepadFocusables() {
   // The S13 title gate captures gamepad focus while it is open.
   const scope = prologue.isOpen()
     ? prologueRoot
-    : titleVisible()
-      ? document.getElementById('title')
-      : modalOpen
-        ? modalRoot
-        : document.querySelector('.tab.is-active');
+    : sceneLayer.isOpen()
+      ? document.getElementById('scene-layer')
+      : titleVisible()
+        ? document.getElementById('title')
+        : modalOpen
+          ? modalRoot
+          : document.querySelector('.tab.is-active');
   if (!scope) return [];
   const nodes = Array.from(scope.querySelectorAll('button, [role="button"], a[href]'));
   return nodes.filter((el) => {
@@ -1105,6 +1130,7 @@ function handleGamepadAction(act) {
   const modalOpen = shell.isModalOpen();
   const titleOpen = titleVisible();
   const prologueOpen = prologue.isOpen();
+  const sceneOpen = sceneLayer.isOpen();
   switch (act) {
     case 'confirm': {
       if (prologueOpen) {
@@ -1127,21 +1153,23 @@ function handleGamepadAction(act) {
       break;
     }
     case 'back':
-      // S54: a modal over the title gate (e.g. SETTINGS) closes before the gate resumes.
+      // S54/S59a: an overlay (senses scene / modal) closes before the title gate resumes.
       if (prologueOpen) prologue.skipAll();
+      else if (sceneOpen) actions.closeSenses();
       else if (modalOpen) actions.closeModal();
       else if (titleOpen) actions.titleContinue();
       else setGamepadFocus(null);
       break;
     case 'pause':
       if (prologueOpen) prologue.skipAll();
+      else if (sceneOpen) actions.closeSenses();
       else if (modalOpen) actions.closeModal();
       else if (titleOpen) actions.titleContinue();
       else actions.togglePause();
       break;
     case 'tabPrev':
     case 'tabNext': {
-      if (modalOpen || titleOpen || prologueOpen) return;
+      if (modalOpen || titleOpen || prologueOpen || sceneOpen) return;
       const ids = TABS.map((tb) => tb.id);
       const i = ids.indexOf(activeTab);
       const next = ids[(i + (act === 'tabNext' ? 1 : ids.length - 1)) % ids.length];
@@ -1556,12 +1584,48 @@ const actions = {
       audio.setAmbienceVolume(prefs.ambienceVolume);
     }
     applyReduceMotion();
+    applyDensity();
     buildUI();
     renderTitle();
     syncTitle(state);
     saveNow();
     if (modalKind === 'settings') openSettingsModal(); // rebuild the open modal in the reset language
     if (shell) shell.toast(t('settings.resetDone'), 'info');
+    audio.play('click');
+  },
+  /** S59a: open the eyes-closed listening overlay from LIFE (never over a modal / title / prologue). */
+  openSenses() {
+    if (!sceneLayer || sceneLayer.isOpen()) return;
+    if (!booted || !state || !shell || modalKind || shell.isModalOpen() || titleVisible() || prologue.isOpen()) return;
+    if (typeof shell.closeMixer === 'function') shell.closeMixer();
+    const qaListen = Number(QA_PARAMS.get('senses_listen'));
+    const qaFeedback = Number(QA_PARAMS.get('senses_feedback'));
+    const ok = sceneLayer.openSenses(state, {
+      salt: sensesSalt++,
+      listenMs: Number.isFinite(qaListen) && qaListen >= 100 ? qaListen : undefined,
+      feedbackMs: Number.isFinite(qaFeedback) && qaFeedback >= 100 ? qaFeedback : undefined,
+    });
+    if (!ok) return;
+    setGamepadFocus(null);
+    audio.play('click');
+    dirty = true;
+  },
+  /** S59a: leave the senses overlay (Esc / Close / gamepad B). The run state is untouched. */
+  closeSenses() {
+    if (!sceneLayer || !sceneLayer.isOpen()) return;
+    sceneLayer.close();
+    audio.play('click');
+    dirty = true;
+  },
+  /** S59c: calm console toggle (device pref; only the prefs blob and html[data-density] change). */
+  toggleDensity() {
+    if (!prefs) prefs = loadPrefs();
+    const next = prefs.uiDensity === 'calm' ? 'full' : 'calm';
+    prefs = clampPrefs({ ...prefs, uiDensity: next });
+    savePrefs(prefs);
+    applyDensity();
+    syncSettingsModal();
+    if (shell) shell.toast(t(next === 'calm' ? 'toast.calm_on' : 'toast.calm_off'), 'info');
     audio.play('click');
   },
   openAbout() {
@@ -2395,6 +2459,18 @@ function dispatchClick(action, el) {
     case 'reset-settings':
       actions.resetSettings();
       break;
+    case 'open-senses': // S59a: OUTPOST LIFE ▸ SENSES (eyes-closed listening)
+      actions.openSenses();
+      break;
+    case 'scene-close':
+      actions.closeSenses();
+      break;
+    case 'senses-answer':
+      sceneLayer.answer(el.dataset.id);
+      break;
+    case 'toggle-density': // S59c: calm console
+      actions.toggleDensity();
+      break;
     case 'toggle-reduce-motion':
       actions.toggleReduceMotion();
       break;
@@ -2727,10 +2803,11 @@ window.addEventListener('gamepaddisconnected', () => {
 
 document.addEventListener('keydown', (e) => {
   if (!booted) return;
-  // S54: keep keyboard focus inside an open modal (Tab / Shift+Tab cycle through its controls).
-  if (e.key === 'Tab' && shell && shell.isModalOpen()) {
+  // S54/S59a: keep keyboard focus inside the open layer (senses overlay first, then a modal).
+  const trapSel = sceneLayer.isOpen() ? '#scene-layer' : shell && shell.isModalOpen() ? '#modal-root' : null;
+  if (e.key === 'Tab' && trapSel) {
     const items = Array.from(
-      document.querySelectorAll('#modal-root button, #modal-root a[href], #modal-root input, #modal-root select, #modal-root textarea')
+      document.querySelectorAll(`${trapSel} button, ${trapSel} a[href], ${trapSel} input, ${trapSel} select, ${trapSel} textarea`)
     ).filter((el) => !el.disabled && !el.hidden && el.getClientRects().length > 0);
     if (items.length) {
       e.preventDefault();
@@ -2760,7 +2837,8 @@ document.addEventListener('keydown', (e) => {
     state.settings.ruleEditorOpen &&
     !titleVisible() &&
     !prologue.isOpen() &&
-    !(shell && shell.isModalOpen())
+    !(shell && shell.isModalOpen()) &&
+    !sceneLayer.isOpen()
   ) {
     e.preventDefault();
     actions.closeRuleEditor();
@@ -2781,6 +2859,15 @@ document.addEventListener('keydown', (e) => {
       if (onBtn) return; // let the focused prologue button activate itself
       e.preventDefault();
       prologue.advance();
+    }
+    return;
+  }
+
+  // S59a: the senses overlay owns the keyboard while open (Tab is handled above; Esc leaves).
+  if (sceneLayer.isOpen()) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      actions.closeSenses();
     }
     return;
   }
@@ -2862,7 +2949,7 @@ function loop(now) {
   // Any open modal (confirm dialogs included) or the S13 title gate pauses the
   // simulation so timers/countdowns cannot run out.
   // S13b: the basic tutorial freezes game time while it is open (player reads / acts).
-  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible() || tutorialActive(state) || prologue.isOpen();
+  const modalPaused = !!(shell && shell.isModalOpen()) || titleVisible() || tutorialActive(state) || prologue.isOpen() || sceneLayer.isOpen();
   if (state.status === 'playing' && state.settings.speed > 0 && !modalPaused) {
     acc += dt * state.settings.speed;
     let steps = 0;
@@ -3109,6 +3196,7 @@ async function boot() {
     audio.setAmbienceVolume(Number.isFinite(state.settings.ambienceVolume) ? state.settings.ambienceVolume : 1);
     audio.setMuted(!!state.settings.muted);
     applyReduceMotion();
+    applyDensity();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;
     if (state.status === 'victory' && state.endless) state.status = 'playing';
 

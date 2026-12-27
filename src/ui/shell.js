@@ -120,6 +120,7 @@ export function createShell({ actions }) {
     </div>
     <button class="icon-btn" data-action="toggle-mute" data-b="muteBtn" title="${t('top.mute')}">${icon('unmute')}</button>
     <button class="icon-btn" data-action="toggle-mixer" data-b="mixerBtn" title="${t('top.mixer')}" aria-label="${t('top.mixer')}" aria-haspopup="dialog" aria-expanded="false">${icon('sliders')}</button>
+    <button class="icon-btn" data-action="toggle-density" data-b="densityBtn" title="${t('top.calm')}" aria-label="${t('top.calm')}" aria-pressed="false">${icon('focus')}</button>
     <button class="icon-btn" data-action="open-settings" data-b="settingsBtn" title="${t('top.settings')}" aria-label="${t('top.settings')}" aria-haspopup="dialog">${icon('gear')}</button>
     <div class="speed-group lang-group" role="group" aria-label="${t('top.lang')}">
       <button class="speed-btn" data-action="set-lang" data-lang="th">TH</button>
@@ -172,6 +173,7 @@ export function createShell({ actions }) {
     stress: topbar.querySelector('[data-b="stress"]'),
     muteBtn: topbar.querySelector('[data-b="muteBtn"]'),
     mixerBtn: topbar.querySelector('[data-b="mixerBtn"]'),
+    densityBtn: topbar.querySelector('[data-b="densityBtn"]'),
     speedBtns: Array.from(topbar.querySelectorAll('.speed-btn[data-speed]')),
     langBtns: Array.from(topbar.querySelectorAll('.lang-btn, .lang-group .speed-btn')),
     railBtns: {},
@@ -191,6 +193,7 @@ export function createShell({ actions }) {
   let activeTab = 'command';
   let lastBadges = {};
   let lastMute = null;
+  let lastCalm = null; // S59c: calm console (device pref uiDensity)
 
   // ── S52: top-bar audio mixer popover (non-blocking — the game keeps running under it) ──
   // One shared panel in <body> (rebuilt safely when createShell re-runs on language switch / New Game).
@@ -292,6 +295,17 @@ export function createShell({ actions }) {
       refs.muteBtn.innerHTML = icon(state.settings.muted ? 'mute' : 'unmute');
       refs.muteBtn.classList.toggle('is-off', state.settings.muted);
       refs.muteBtn.title = state.settings.muted ? t('top.unmute') : t('top.mute');
+    }
+
+    // S59c: calm console (device pref uiDensity) — the button mirrors the html data attribute.
+    if (refs.densityBtn) {
+      const calm = !!(typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset.density === 'calm');
+      if (lastCalm !== calm) {
+        lastCalm = calm;
+        refs.densityBtn.classList.toggle('is-on', calm);
+        refs.densityBtn.setAttribute('aria-pressed', calm ? 'true' : 'false');
+        refs.densityBtn.title = t('top.calm');
+      }
     }
 
     // S52: the mixer popover follows state every frame (New Game / import / language switch included).

@@ -56,7 +56,7 @@ test('prefs: key + defaults (device fields only, SAVE_VERSION and save key uncha
   assert.equal(PREFS_VERSION, 1);
   assert.deepEqual(
     { ...DEFAULT_PREFS },
-    { version: 1, lang: 'th', muted: false, volume: 0.7, sfxVolume: 1, musicVolume: 1, ambienceVolume: 1, reduceMotion: false }
+    { version: 1, lang: 'th', muted: false, volume: 0.7, sfxVolume: 1, musicVolume: 1, ambienceVolume: 1, reduceMotion: false, uiDensity: 'full' }
   );
   assert.deepEqual([...DEVICE_SETTING_KEYS], ['lang', 'muted', 'volume', 'sfxVolume', 'musicVolume', 'ambienceVolume', 'reduceMotion']);
   for (const k of DEVICE_SETTING_KEYS) assert.equal(DEFAULT_PREFS[k], DEFAULT_SETTINGS[k], `default matches DEFAULT_SETTINGS.${k}`);
@@ -66,12 +66,12 @@ test('prefs: key + defaults (device fields only, SAVE_VERSION and save key uncha
 
 test('prefs: clampPrefs repairs bad values, clamps volumes and drops unknown keys', () => {
   const c = clampPrefs({ lang: 'fr', muted: 'yes', volume: 9, sfxVolume: -3, musicVolume: 'loud', ambienceVolume: null, reduceMotion: 1, display: 'x' });
-  assert.deepEqual(c, { version: 1, lang: 'th', muted: false, volume: 1, sfxVolume: 0, musicVolume: 1, ambienceVolume: 1, reduceMotion: false });
+  assert.deepEqual(c, { version: 1, lang: 'th', muted: false, volume: 1, sfxVolume: 0, musicVolume: 1, ambienceVolume: 1, reduceMotion: false, uiDensity: 'full' });
   assert.equal('display' in c, false);
   assert.equal(clampPrefs(null).lang, 'th');
   assert.equal(clampPrefs([1, 2]).volume, 0.7);
   const ok = clampPrefs({ lang: 'en', muted: true, volume: 0.45, sfxVolume: 0.4, musicVolume: 0.6, ambienceVolume: 0.8, reduceMotion: true });
-  assert.deepEqual(ok, { version: 1, lang: 'en', muted: true, volume: 0.45, sfxVolume: 0.4, musicVolume: 0.6, ambienceVolume: 0.8, reduceMotion: true });
+  assert.deepEqual(ok, { version: 1, lang: 'en', muted: true, volume: 0.45, sfxVolume: 0.4, musicVolume: 0.6, ambienceVolume: 0.8, reduceMotion: true, uiDensity: 'full' });
   assert.equal(clampPrefs({ version: 7 }).version, 1);
   const copy = { lang: 'en' };
   clampPrefs(copy);
@@ -80,7 +80,7 @@ test('prefs: clampPrefs repairs bad values, clamps volumes and drops unknown key
 
 test('prefs: mergePrefs — later valid layers win, invalid fields fall through, defaults fill the rest', () => {
   const m = mergePrefs({ lang: 'en', volume: 0.4, muted: true }, { lang: 'xx', volume: 0.9, reduceMotion: true }, null, { sfxVolume: 0.5, lang: 'th' });
-  assert.deepEqual(m, { version: 1, lang: 'th', muted: true, volume: 0.9, sfxVolume: 0.5, musicVolume: 1, ambienceVolume: 1, reduceMotion: true });
+  assert.deepEqual(m, { version: 1, lang: 'th', muted: true, volume: 0.9, sfxVolume: 0.5, musicVolume: 1, ambienceVolume: 1, reduceMotion: true, uiDensity: 'full' });
   assert.deepEqual(mergePrefs(), { ...DEFAULT_PREFS });
 });
 
@@ -101,7 +101,7 @@ test('prefs: injectable storage — read/load/save/clear, corrupt JSON and faili
   const arrayJson = memStorage({ [PREFS_KEY]: '[1,2,3]' });
   assert.equal(readPrefs(arrayJson), null);
   const partial = memStorage({ [PREFS_KEY]: JSON.stringify({ volume: 0.4, lang: 'en' }) });
-  assert.deepEqual(loadPrefs(partial), { version: 1, lang: 'en', muted: false, volume: 0.4, sfxVolume: 1, musicVolume: 1, ambienceVolume: 1, reduceMotion: false });
+  assert.deepEqual(loadPrefs(partial), { version: 1, lang: 'en', muted: false, volume: 0.4, sfxVolume: 1, musicVolume: 1, ambienceVolume: 1, reduceMotion: false, uiDensity: 'full' });
 
   assert.equal(readPrefs(throwingStorage), null);
   assert.deepEqual(loadPrefs(throwingStorage), { ...DEFAULT_PREFS });
@@ -122,7 +122,8 @@ test('prefs: prefsFromSettings picks only device fields and drops run settings',
   state.settings.aiReportAuto = false;
   state.settings.warView = 'map';
   const p = prefsFromSettings(state.settings);
-  assert.deepEqual(Object.keys(p).sort(), ['ambienceVolume', 'lang', 'musicVolume', 'muted', 'reduceMotion', 'sfxVolume', 'version', 'volume']);
+  assert.deepEqual(Object.keys(p).sort(), ['ambienceVolume', 'lang', 'musicVolume', 'muted', 'reduceMotion', 'sfxVolume', 'uiDensity', 'version', 'volume']);
+  assert.equal(p.uiDensity, 'full', 'S59c: uiDensity is a device pref (default full), not read from save.settings');
   assert.equal(p.lang, 'en');
   assert.equal(p.volume, 0.45);
   assert.equal(p.muted, true);
@@ -171,9 +172,9 @@ test('prefs: applyPrefsToState mirrors device fields, keeps run settings and SAV
 
 test('prefs: main.js wiring — prefs loaded at boot, mirrored on every device change, applied on New Game/import/reset', () => {
   const main = read('../src/main.js');
-  assert.match(main, /import \{ readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState \} from '\.\/settingsPrefs\.js';/);
+  assert.match(main, /import \{ readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState, DEFAULT_PREFS \} from '\.\/settingsPrefs\.js';/);
   assert.match(main, /const storedPrefs = readPrefs\(\);\s*\n\s*if \(storedPrefs\) prefs = clampPrefs\(storedPrefs\);\s*\n\s*else \{\s*\n\s*prefs = prefsFromSettings\(state\.settings\);\s*\n\s*savePrefs\(prefs\);/);
-  assert.match(main, /function writePrefs\(\) \{[\s\S]{0,200}prefs = prefsFromSettings\(state\.settings\);\s*\n\s*savePrefs\(prefs\);/);
+  assert.match(main, /function writePrefs\(\) \{[\s\S]{0,220}prefsFromSettings\(state\.settings\);\s*\n\s*next\.uiDensity = prefs && prefs\.uiDensity \? prefs\.uiDensity : DEFAULT_PREFS\.uiDensity;\s*\n\s*prefs = clampPrefs\(next\);\s*\n\s*savePrefs\(prefs\);/);
   const sigs = { toggleMute: 'toggleMute() {', setVolume: 'setVolume(pct) {', setSfxVolume: 'setSfxVolume(pct) {', setMusicVolume: 'setMusicVolume(pct) {', setAmbienceVolume: 'setAmbienceVolume(pct) {', toggleReduceMotion: 'toggleReduceMotion() {', setLang: 'setLang(lang) {' };
   for (const [fn, sig] of Object.entries(sigs)) {
     const at = main.indexOf(`  ${sig}`);
@@ -194,7 +195,7 @@ test('prefs: main.js wiring — prefs loaded at boot, mirrored on every device c
   const esc = main.slice(escAt, escAt + 520);
   assert.match(esc, /if \(shell && shell\.isModalOpen\(\)\) \{[\s\S]{0,80}actions\.closeModal\(\);/);
   assert.ok(esc.indexOf('shell.isModalOpen()') < esc.indexOf('titleVisible()'), 'modal close comes before title resume');
-  assert.match(main, /e\.key === 'Tab' && shell && shell\.isModalOpen\(\)/);
+  assert.match(main, /const trapSel = sceneLayer\.isOpen\(\) \? '#scene-layer' : shell && shell\.isModalOpen\(\) \? '#modal-root' : null;\s*\n\s*if \(e\.key === 'Tab' && trapSel\)/);
   assert.match(main, /extraHtml: settingsHtml\(state\),[\s\S]{0,160}cls: 'modal-settings'/);
 });
 

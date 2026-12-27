@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="./styles/prologue.css" />
     <link rel="stylesheet" href="./styles/notify.css" />
     <link rel="stylesheet" href="./styles/polish.css" />
+    <link rel="stylesheet" href="./styles/scenes.css" />
   </head>
   <body>
     <div id="app">
@@ -178,6 +179,25 @@
             <button type="button" class="btn btn-ghost btn-sm" data-action="prologue-skip" data-b="prologueSkip"></button>
             <button type="button" class="btn btn-primary btn-sm" data-action="prologue-advance" data-b="prologueNext"></button>
           </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scope S59a: OUTPOST LIFE ▸ SENSES overlay (z 190: above #prologue 165, below toasts 220 / modals 300) -->
+    <div id="scene-layer" class="scene-layer hidden" data-b="sceneLayer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="OUTPOST SENSES">
+      <div class="scene-shade" aria-hidden="true"><i class="scene-glow g1"></i><i class="scene-glow g2"></i><i class="scene-glow g3"></i></div>
+      <div class="scene-inner">
+        <div class="scene-head">
+          <span class="scene-kicker" data-b="sceneKicker"></span>
+          <span class="scene-step" data-b="sceneStep"></span>
+        </div>
+        <div class="scene-title" data-b="sceneTitle"></div>
+        <div class="scene-desc" data-b="sceneDesc"></div>
+        <div class="scene-timer" aria-hidden="true"><i data-b="sceneTimerBar"></i></div>
+        <div class="scene-stage" data-b="sceneStage" aria-live="polite"></div>
+        <div class="scene-note hidden" data-b="sceneNote"></div>
+        <div class="scene-foot">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="scene-close" data-b="sceneClose"></button>
         </div>
       </div>
     </div>

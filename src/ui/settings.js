@@ -31,6 +31,8 @@ export function settingsHtml(state) {
   const lang = st.lang === 'en' ? 'en' : 'th';
   const seed =
     state && state.meta && Number.isFinite(state.meta.worldSeed) ? formatSeedInt(state.meta.worldSeed) : '—';
+  // S59c: calm console is a device pref rendered on <html data-density="calm">.
+  const calm = typeof document !== 'undefined' && !!document.documentElement && document.documentElement.dataset.density === 'calm';
   return `
   <div class="settings" data-b="settingsRoot">
     <section class="settings-group" data-group="audio" aria-label="${esc(t('life.settings.audio'))}">
@@ -73,6 +75,10 @@ export function settingsHtml(state) {
       <div class="set-row">
         <span class="set-label">${esc(t('life.settings.autoLights'))}</span>
         <button class="btn btn-sm set-toggle${st.autoLights ? ' is-on' : ''}" data-action="toggle-auto-lights" data-b="settings-b-autolights" aria-pressed="${st.autoLights ? 'true' : 'false'}">${onOff(!!st.autoLights)}</button>
+      </div>
+      <div class="set-row">
+        <span class="set-label">${esc(t('settings.calmRow'))}</span>
+        <button class="btn btn-sm set-toggle${calm ? ' is-on' : ''}" data-action="toggle-density" data-b="settings-b-density" aria-pressed="${calm ? 'true' : 'false'}">${onOff(calm)}</button>
       </div>
       <div class="set-row">
         <span class="set-label">${esc(t('life.settings.tutorial'))}</span>
@@ -121,6 +127,7 @@ export function syncSettingsUi(root, state) {
   toggle('mute', !st.muted);
   toggle('motion', !!st.reduceMotion);
   toggle('autolights', !!st.autoLights);
+  toggle('density', typeof document !== 'undefined' && !!document.documentElement && document.documentElement.dataset.density === 'calm');
   for (const btn of root.querySelectorAll('[data-action="set-lang"]')) {
     const on = btn.dataset.lang === lang;
     btn.classList.toggle('is-active', on);

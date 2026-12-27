@@ -150,7 +150,7 @@ export function createWarRoom(container, ctx) {
         </div>
 
         <div class="war-right">
-          <section class="card">
+          <section class="card card--secondary">
             <div class="card-head">
               <div class="card-head-main">
                 <div class="card-title">${t('war.fanout.title')}</div>

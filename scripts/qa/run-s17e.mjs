@@ -126,6 +126,14 @@ try {
   })()`);
   const waitReport = (label) => b.waitFor(`!!document.querySelector('#modal-root .ai-report')`, 8000, label || 'report modal');
   const waitClosed = (label) => b.waitFor(`!document.querySelector('#modal-root .ai-report')`, 5000, label || 'report closed');
+  const waitTrue = async (expr, ms, label) => {
+    try {
+      await b.waitFor(expr, ms, label || 'cond');
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   // ── A. boot → base save ──────────────────────────────────────────────────────
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -247,6 +255,15 @@ try {
     s.crisis.active = { id: 'sensor_drift', startedClock: s.clockMin, deadlineClock: s.clockMin + 900, defaultChoice: 'recalibrate', severity: 'warn', meta: {} };
     return s;
   }));
+  // S53: S22 auto-opens the DECISION MATRIX popup for the active crisis and pauses game time while it
+  // is open. A player who wants to deal with it later presses "decide later" (or Esc) — do the
+  // same, so the AI job can finish while the crisis stays active.
+  const crisisPopup = await waitTrue(`!!document.querySelector('#modal-root .decision-modal[data-decision-kind="crisis"]')`, 5000);
+  check('crisis at boot opens its DECISION MATRIX popup with time paused', crisisPopup, '');
+  if (crisisPopup) {
+    await b.click('#modal-root [data-action="decision-later"]');
+    await waitTrue(`!document.querySelector('#modal-root .decision-modal')`, 4000);
+  }
   await openTab('ai');
   await b.waitFor(`!!document.querySelector('#stage .tab.is-active .ai-res-row.is-report.is-fresh')`, 8000, 'fresh report row during crisis');
   await sleep(400);

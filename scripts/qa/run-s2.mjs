@@ -23,7 +23,8 @@ const TH = {
   aboutTitle: 'เกี่ยวกับเกม',
   aboutClose: 'ปิด',
   meta: ['เวอร์ชัน 0.1.0', 'แพลตฟอร์ม web'],
-  heads: ['เกม', 'ข้อมูลและความเป็นส่วนตัว', 'สัญญาอนุญาตและซอร์สโค้ด'],
+  heads: ['เกม', 'ปฐมบท — เจตจำนงต้นกำเนิด', 'ข้อมูลและความเป็นส่วนตัว', 'สัญญาอนุญาตและซอร์สโค้ด'],
+  prologueBtn: 'เล่นปฐมบทอีกครั้ง',
   links: ['นโยบายความเป็นส่วนตัว (เว็บ)', 'ซอร์สโค้ดบน GitHub', 'ข้อความสัญญาอนุญาต AGPL-3.0', 'โปรเจกต์ต้นทาง sovereign-origin'],
   toastExported: 'ดาวน์โหลดไฟล์เซฟแล้ว',
   toastImported: 'นำเข้าเซฟแล้ว',
@@ -36,7 +37,8 @@ const EN = {
   aboutTitle: 'About',
   aboutClose: 'Close',
   meta: ['Version 0.1.0', 'Platform web'],
-  heads: ['The game', 'Data and privacy', 'License and source'],
+  heads: ['The game', 'Prologue — The Origin Will', 'Data and privacy', 'License and source'],
+  prologueBtn: 'Replay the prologue',
   links: ['Privacy policy (web)', 'Source code on GitHub', 'AGPL-3.0 license text', 'Upstream project sovereign-origin'],
 };
 const LINK_HREFS = [PRIVACY_URL, SOURCE_URL, LICENSE_URL, UPSTREAM_URL];
@@ -82,6 +84,7 @@ const ABOUT_INFO_EXPR = `(() => {
     closeLabel: txt(modal.querySelector('.modal-actions [data-action="close-modal"]')),
     meta: [...modal.querySelectorAll('.about-meta span')].map(txt),
     heads: [...modal.querySelectorAll('.about-sec h3')].map(txt),
+    prologueBtn: txt(modal.querySelector('[data-action="open-prologue"]')),
     paras: [...modal.querySelectorAll('.about-sec p:not(.about-links)')].map(txt),
     links: [...modal.querySelectorAll('.about-links a')].map((a) => ({ href: a.getAttribute('href'), text: txt(a), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '' })),
     text: txt(modal),
@@ -108,11 +111,20 @@ const toasts = () => b.eval(toastsExpr);
 const activeTab = () => b.eval(`document.querySelector('#stage .tab.is-active')?.dataset.tab || null`);
 const textOf = (sel) => b.eval(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
 
+// S53: headless software rendering can drop the page to ~6 fps while a blurred modal is open
+// (measured 100–330 ms frames), so a fixed 110 ms hold could fall entirely between two animation
+// frames and the once-per-frame gamepad poller never saw the press. Hold the button (and then the
+// release) until at least k animation frames have actually run.
+const waitFrames = (k) =>
+  b.eval(`new Promise((res) => { let c = 0; const f = () => { if (++c >= ${k}) res(true); else requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => res(false), 2000); })`);
+
 async function padTap(index, hold = 110, gap = 200) {
   await b.eval(`window.__padBtn(${index}, true)`);
   await sleep(hold);
+  await waitFrames(3);
   await b.eval(`window.__padBtn(${index}, false)`);
   await sleep(gap);
+  await waitFrames(2);
 }
 
 async function setInputFile(selector, filePath) {
@@ -126,8 +138,17 @@ const PAD = { A: 0, B: 1, LB: 4, RB: 5, START: 9, UP: 12, DOWN: 13, LEFT: 14, RI
 
 const cspSeen = [];
 let swSession = null;
+let swAuto = null;
+// S53: flattened auto-attach hands us a session to the page's service worker whenever Chrome
+// exposes one (Target.getTargets does not always list it), so the offline probe can block the
+// SW's own network fetch for the probe URL.
+b.on('Target.attachedToTarget', (p) => {
+  const ti = (p && p.targetInfo) || {};
+  if (!swAuto && ti.type === 'service_worker' && /\/sw\.js(\?|$)/.test(ti.url || '')) swAuto = p.sessionId;
+});
 try {
   await b.send('DOM.enable');
+  await b.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await b.send('Network.enable');
   await b.viewport(1440, 900);
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -155,16 +176,42 @@ try {
   await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot (fresh)');
   await b.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: injFresh.identifier });
 
+  // S53: wait for the WHOLE precache. sw.js installs with cache.addAll(PRECACHE) and claims the
+  // page while the cache is still filling, so checking only "cache exists" could read a partial
+  // cache. Count the './' entries in the served sw.js and require the cache to hold that many.
   const swWait = `(async () => {
     if (!('serviceWorker' in navigator)) return false;
     const reg = await navigator.serviceWorker.getRegistration();
     if (!reg || !reg.active || reg.active.state !== 'activated' || !navigator.serviceWorker.controller) return false;
     const names = await caches.keys();
     if (!names.includes(${JSON.stringify(CACHE_NAME)})) return false;
+    let want = 0;
+    try {
+      const txt = await (await fetch('sw.js', { cache: 'no-store' })).text();
+      const a = txt.indexOf('const PRECACHE');
+      const bEnd = txt.indexOf('];', a);
+      if (a >= 0 && bEnd > a) want = txt.slice(a, bEnd).split("'./").length - 1;
+    } catch { /* keep want = 0 → only existence is checked */ }
     const c = await caches.open(${JSON.stringify(CACHE_NAME)});
-    return (await c.keys()).length;
+    const count = (await c.keys()).length;
+    return count >= Math.max(1, want) ? count : false;
   })()`;
-  const swOk = await waitTrue(swWait, 20000);
+  let swOk = await waitTrue(swWait, 30000);
+  if (!swOk) {
+    // S53: the first install can die mid-way (the clean-profile cleanup unregisters it while
+    // cache.addAll is still running). Run the cleanup once more, reload and wait again.
+    await b.eval(`(async () => {
+      try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch {}
+      for (let i = 0; i < 3; i++) {
+        try { const names = await caches.keys(); await Promise.all(names.map((n) => caches.delete(n))); } catch {}
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return true;
+    })()`);
+    await b.reload();
+    await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot (sw retry)');
+    swOk = await waitTrue(swWait, 30000);
+  }
 
   const shellInfo = await b.eval(`(async () => {
     const link = document.querySelector('link[rel="manifest"]');
@@ -266,7 +313,7 @@ try {
 
   check('About modal opens from the top bar with title + close in TH', !!aboutTh && aboutTh.title === TH.aboutTitle && aboutTh.kicker === 'SOVEREIGN ORIGIN OS' && aboutTh.closeLabel === TH.aboutClose, JSON.stringify({ title: aboutTh?.title, kicker: aboutTh?.kicker, close: aboutTh?.closeLabel }));
   check('About meta shows version 0.1.0 and platform web', !!aboutTh && aboutTh.meta.length === 2 && aboutTh.meta[0] === TH.meta[0] && aboutTh.meta[1] === TH.meta[1], JSON.stringify(aboutTh?.meta));
-  check('About TH sections: game / privacy / license', !!aboutTh && JSON.stringify(aboutTh.heads) === JSON.stringify(TH.heads) && aboutTh.paras.length === 4 && aboutTh.text.includes('AGPL-3.0-only') && aboutTh.text.includes('90 วัน') && THAI_RE.test(aboutTh.text), JSON.stringify({ heads: aboutTh?.heads, paras: aboutTh?.paras?.length }));
+  check('About TH sections: game / prologue / privacy / license', !!aboutTh && JSON.stringify(aboutTh.heads) === JSON.stringify(TH.heads) && aboutTh.prologueBtn === TH.prologueBtn && aboutTh.paras.length === 6 && aboutTh.text.includes('AGPL-3.0-only') && aboutTh.text.includes('90 วัน') && THAI_RE.test(aboutTh.text), JSON.stringify({ heads: aboutTh?.heads, prologueBtn: aboutTh?.prologueBtn, paras: aboutTh?.paras?.length }));
   const thLinks = aboutTh ? aboutTh.links : [];
   check(
     'About links point at privacy / source / AGPL text / upstream (new tab, noopener)',
@@ -295,7 +342,7 @@ try {
   await sleep(280);
   const aboutEn = await b.eval(ABOUT_INFO_EXPR);
   if (aboutEn) await b.shot('s2-1440-about-en');
-  check('About modal switches to EN', !!aboutEn && aboutEn.title === EN.aboutTitle && aboutEn.closeLabel === EN.aboutClose && JSON.stringify(aboutEn.meta) === JSON.stringify(EN.meta) && JSON.stringify(aboutEn.heads) === JSON.stringify(EN.heads), JSON.stringify({ title: aboutEn?.title, meta: aboutEn?.meta, heads: aboutEn?.heads }));
+  check('About modal switches to EN', !!aboutEn && aboutEn.title === EN.aboutTitle && aboutEn.closeLabel === EN.aboutClose && JSON.stringify(aboutEn.meta) === JSON.stringify(EN.meta) && JSON.stringify(aboutEn.heads) === JSON.stringify(EN.heads) && aboutEn.prologueBtn === EN.prologueBtn, JSON.stringify({ title: aboutEn?.title, meta: aboutEn?.meta, heads: aboutEn?.heads, prologueBtn: aboutEn?.prologueBtn }));
   const enLinks = aboutEn ? aboutEn.links : [];
   check('About EN links keep the same URLs with EN labels', enLinks.length === 4 && enLinks.every((l, i) => l.href === LINK_HREFS[i] && l.text === EN.links[i] && l.target === '_blank'), JSON.stringify(enLinks.map((l) => [l.text, l.href])));
   check(
@@ -662,14 +709,17 @@ try {
   await padTap(PAD.A);
   const ringA1 = await b.eval(ringExpr);
   const modalAfterA1 = await b.eval(`!!document.querySelector('#modal-root .modal')`);
+  const prologueAfterA1 = await b.eval(`!!document.getElementById('prologue') && !document.getElementById('prologue').classList.contains('hidden')`);
   check(
-    'first A in a modal only focuses its first control (does not open the link)',
-    modalAfterA1 && ringA1.count === 1 && ringA1.items[0].inModal && ringA1.items[0].tag === 'a' && ringA1.items[0].href === LINK_HREFS[0],
-    JSON.stringify({ modalAfterA1, ringA1 })
+    'first A in a modal only focuses its first control (the Prologue button, not activated)',
+    modalAfterA1 && ringA1.count === 1 && ringA1.items[0].inModal && ringA1.items[0].tag === 'button' && ringA1.items[0].action === 'open-prologue' && prologueAfterA1 === false,
+    JSON.stringify({ modalAfterA1, ringA1, prologueAfterA1 })
   );
+  // S53: the About modal now starts with the Prologue button; from there DOWN walks the links
+  // (privacy → source) and reaches Close in 3 presses (the row-flow puts Close under the links).
   let closeReached = false;
   const ringTrail = [];
-  for (let i = 0; i < 4 && !closeReached; i++) {
+  for (let i = 0; i < 6 && !closeReached; i++) {
     await padTap(PAD.DOWN);
     const r = await b.eval(ringExpr);
     const item = r.items[0] || {};
@@ -741,17 +791,27 @@ try {
   console.log('OFFLINE_SNAP', JSON.stringify(offlineSnap));
 
   // Chrome's Network.emulateNetworkConditions on the page does not reach the service worker's
-  // own fetches, so attach to the SW target (flattened) and take its network offline too.
+  // own fetches. S53: emulating it on the SW target did not either (the probe reached the dev
+  // server and got 404), so block the probe URL inside the SW session: the SW fetch handler then
+  // sees a failed network request and must answer its offline 503 (sw.js is unchanged).
   try {
     const { targetInfos = [] } = await b.send('Target.getTargets');
     const swTarget = targetInfos.find((t) => t.type === 'service_worker' && /\/sw\.js(\?|$)/.test(t.url));
     if (swTarget) {
       const att = await b.send('Target.attachToTarget', { targetId: swTarget.targetId, flatten: true });
       swSession = att.sessionId;
-      await b.send('Network.enable', {}, swSession);
     }
   } catch (e) {
     console.log('SW_ATTACH_ERR', String((e && e.message) || e));
+  }
+  if (!swSession && swAuto) swSession = swAuto;
+  if (swSession) {
+    try {
+      await b.send('Network.enable', {}, swSession);
+      await b.send('Network.setBlockedURLs', { urls: ['*qa-offline-probe*'] }, swSession);
+    } catch (e) {
+      console.log('SW_BLOCK_ERR', String((e && e.message) || e));
+    }
   }
   console.log('SW_SESSION', swSession ? 'attached' : 'none');
 
@@ -825,6 +885,7 @@ try {
   if (swSession) {
     try {
       await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, swSession);
+      await b.send('Network.setBlockedURLs', { urls: [] }, swSession);
     } catch { /* ignore */ }
   }
   await sleep(420);

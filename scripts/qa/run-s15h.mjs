@@ -43,8 +43,12 @@ try {
     split.connect(anL, 0); split.connect(anR, 1);
     window.__h = { an, anL, anR, buf: new Float32Array(1024), bl: new Float32Array(1024), br: new Float32Array(1024) };
     // S36: keep nature beds + bird/owl callers out of the bus measurements.
+    // S53: also neutralise the bird/owl tick itself — its 3–8 s timer could fire inside a 120 ms
+    // click window and push the measured peak over the 0.5 ceiling (silent timer, QA only).
     a._applyNatureBeds = () => {};
     a._syncNature = () => {};
+    a._natureTick = () => {};
+    a._scheduleNature = () => {};
     if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
     for (const bed of [a.breezeBed, a.roofBed, a.cricketBed]) {
       if (bed && bed.g) { const now = a.ctx.currentTime; bed.g.gain.cancelScheduledValues(now); bed.g.gain.setValueAtTime(0, now); }

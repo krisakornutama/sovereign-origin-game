@@ -7,8 +7,11 @@
 // (static dim, no loops, one-shots still recorded, toggle re-arms the piano), no page scroll, no console errors.
 // Usage: start `npm run dev` (or set QA_URL), then `node scripts/qa/run-s15b.mjs`.
 // Screenshots → .qa/s15b-*.png.
+import { readFileSync } from 'node:fs';
 import { launch, sleep } from './cdp.mjs';
 import { setLang, t } from '../../src/i18n.js';
+import { hydrateState } from '../../src/state.js';
+import { rest6h, meditate, studySkill } from '../../src/simulation.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
@@ -156,6 +159,39 @@ try {
   await b.waitFor(saveExpr + ' !== null', 5000, 'first save');
   const s0 = await getSave();
   const base = JSON.parse(JSON.stringify(s0));
+  // S53: S41 stops REST / MEDITATE / STUDY when a timed decision is pending (visitor at the gate,
+  // knock, outpost side event, crisis). The old fixture always started at Day 1 12:00, where every
+  // worldSeed schedules a first visitor around 12:31–13:03: REST was cut short before the "rested"
+  // alert (the info cue under test) and MEDITATE ran while the visitor popup held the clock.
+  // Dry-run the pure sim on a copy of THIS save to pick a start where REST 6 h, then MEDITATE
+  // 20 min and STUDY 45 min all finish without an interruption (deterministic for any seed).
+  const quiet = (() => {
+    const blob = JSON.parse(readFileSync(new URL('../../data/seed/sovereign-origin.seed.json', import.meta.url), 'utf8'));
+    const prep = (clock, study = false) => {
+      const s = hydrateState(JSON.parse(JSON.stringify(base)), blob);
+      s.clockMin = clock; s.weather.current = 'SUNNY'; s.settings.speed = 0; s.status = 'playing';
+      s.operator.stress = study ? 15 : 25; s.operator.stamina = study ? 80 : 60; s.operator.hp = 92; s.operator.sleepDebtH = 0;
+      if (study) s.operator.studyCooldownUntil = 0;
+      return s;
+    };
+    for (let start = 6 * 60; start <= 2 * 1440 - 8 * 60; start += 30) {
+      const a = prep(start);
+      const evRest = rest6h(a, blob);
+      if (a.clockMin - start !== 360 || evRest.some((e) => e.type === 'toast' && e.code === 'wellbeing_woken')) continue;
+      const bMed = hydrateState(JSON.parse(JSON.stringify(a)), blob);
+      const m0 = bMed.clockMin;
+      meditate(bMed, blob);
+      if (bMed.clockMin - m0 !== 20) continue;
+      const c = prep(bMed.clockMin, true);
+      const c0 = c.clockMin;
+      studySkill(c, blob);
+      if (c.clockMin - c0 !== 45) continue;
+      return { rest: start, meditate: start + 360, study: start + 380 };
+    }
+    return null;
+  })();
+  if (!quiet) throw new Error('S15b QA: no quiet window for REST/MEDITATE/STUDY');
+  console.log('QUIET_WINDOW', JSON.stringify(quiet));
   const info0 = await mixInfo();
   check('fresh boot: QA debug handle present, AudioContext unlocked + created on first gesture, overlay idle (hidden, pointer-events none, z 130)',
     !!info0 && info0.hasDebug && info0.unlocked === true && info0.ctx === true && !!info0.overlay && info0.overlay.cls === 'mood-overlay' && info0.overlay.visibility === 'hidden' && info0.overlay.pe === 'none' && info0.overlay.z === '130',
@@ -254,7 +290,7 @@ try {
     JSON.stringify(seq));
 
   // ── E. REST / MEDITATE dim overlay + SFX (TH, 1440×900) ──────────────────────
-  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = 12 * 60; s.weather.current = 'SUNNY'; s.operator.stress = 25; s.operator.stamina = 60; s.settings.speed = 0; s.settings.lang = 'th'; s.settings.reduceMotion = false; return s; });
+  await withSave((s) => { Object.assign(s, JSON.parse(JSON.stringify(base))); s.clockMin = quiet.rest; s.weather.current = 'SUNNY'; s.operator.stress = 25; s.operator.stamina = 60; s.settings.speed = 0; s.settings.lang = 'th'; s.settings.reduceMotion = false; return s; });
   await openTab('life');
   const beforeRest = await hist();
   await b.click('#tab-life [data-action="rest"]');
@@ -294,7 +330,7 @@ try {
   // ── F. STUDY: book-open SFX + overlay only when the study really runs ────────
   await withSave((s) => {
     Object.assign(s, JSON.parse(JSON.stringify(base)));
-    s.clockMin = 12 * 60; s.weather.current = 'SUNNY'; s.settings.speed = 0; s.settings.lang = 'th'; s.settings.reduceMotion = false;
+    s.clockMin = quiet.study; s.weather.current = 'SUNNY'; s.settings.speed = 0; s.settings.lang = 'th'; s.settings.reduceMotion = false;
     s.operator.stress = 15; s.operator.stamina = 80; s.operator.hp = 92; s.operator.sleepDebtH = 0; s.operator.studyCooldownUntil = 0;
     return s;
   });

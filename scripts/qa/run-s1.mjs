@@ -81,6 +81,10 @@ try {
     s.food.kcalFresh = 0;
     s.meta.worldSeed = 0x0badf00d;
     s.stats.harvests = 1; // retro-grant first_harvest silently on boot
+    // S53: a real Day-90 save has already evaluated the S42 mid-game milestones on Day 20/40/60.
+    // Mark them evaluated so the victory tick does not fire a burst of "milestone missed" keep
+    // toasts that would fill the 2-slot toast stack and hide the later custom_rule unlock toast.
+    s.milestones = { evaluated: ['day20_routine', 'day40_steady', 'day60_stronghold'], history: [], done: 0, missed: 0 };
     s.settings.volume = 0.45; // keep the player's settings through the injected save
     s.settings.reduceMotion = true;
   });
@@ -146,6 +150,12 @@ try {
     set('metric1', 'BATT_SOC'); set('op1', '<'); set('val1', '30');
     set('metric2', 'NONE'); set('actionType', 'SHED_LOAD'); set('target', 'LIGHTS');
   })()`);
+  // S53: keep-toasts from an earlier tick (milestone / directive offers) last up to 6.5 s and a
+  // non-keep toast is dropped while both slots are held, so wait for them to clear like a player
+  // would before creating the rule that must show the unlock toast.
+  try {
+    await b.waitFor(`document.querySelectorAll('#toast-root .toast').length === 0`, 8000, 'toast stack clear');
+  } catch { /* still busy: the unlock check below reports the real visible stack */ }
   await b.click('[data-action="create-rule"]');
   await sleep(400);
   await b.click('[data-action="set-tab"][data-tab="life"]');

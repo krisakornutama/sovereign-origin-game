@@ -1907,6 +1907,27 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S59b state.js: SAVE_VERSION stays 1');
 }
 
+// ── S59 Phase 3: LIFE scenes spend relief on stress (small, once/day) + WAKE anchors 07:00 ──
+{
+  const ef3 = read('src/scenes/effects.js');
+  const st3 = read('src/state.js');
+  const mn3 = read('src/main.js');
+  const sl3 = read('src/ui/sceneLayer.js');
+  const sw3 = read('sw.js');
+  const pk3 = JSON.parse(read('package.json'));
+  const i3 = read('src/i18n.js');
+  ok(/export const SENSES_STRESS_RELIEF = 4;/.test(ef3) && /ROUTINE_STRESS_RELIEF = Object\.freeze\(\{ WAKE: 2, SHOWER: 1, KITCHEN: 1, GARDEN: 2, NIGHT: 2 \}\)/.test(ef3) && /export const WAKE_CLOCK_TARGET_MIN = 420;/.test(ef3) && /export function applySceneRelief\(state, kind\)/.test(ef3) && /export function sceneClockTarget\(state, sceneId\)/.test(ef3) && /export function hydrateLife\(raw\)/.test(ef3) && /\bdocument\b/.test(ef3) === false && /\bwindow\b/.test(ef3) === false && /setTimeout|setInterval/.test(ef3) === false,
+    'S59p3 scenes/effects.js: pure relief ledger (senses −4, WAKE 2 / SHOWER 1 / KITCHEN 1 / GARDEN 2 / NIGHT 2 once per game day) + WAKE 07:00 anchor');
+  ok(/import \{ defaultLifeState, hydrateLife \} from '\.\/scenes\/effects\.js';/.test(st3) && /life: defaultLifeState\(\),/.test(st3) && /raw\.life = hydrateLife\(raw\.life\);/.test(st3) && /export const SAVE_VERSION = 1;/.test(st3),
+    'S59p3 state.js: state.life ledger (default + hydrate for old saves), SAVE_VERSION stays 1');
+  ok(/import \{ applySceneRelief, sceneClockTarget \} from '\.\/scenes\/effects\.js';/.test(mn3) && /function applySceneOutcome\(info\)/.test(mn3) && /onFinish: \(info\) => applySceneOutcome\(info\),/.test(mn3) && /const r = applySceneRelief\(state, info\.id\);/.test(mn3) && /while \(state\.status === 'playing' && state\.clockMin < target && steps < 180\)/.test(mn3) && /shell\.toast\(t\('toast\.wake_0700'\), 'info'\)/.test(mn3),
+    'S59p3 main.js: finished scenes apply relief + WAKE steps the clock to 07:00 via stepMinute and toasts the result');
+  ok(/const onFinish = typeof deps\.onFinish === 'function'/.test(sl3) && /let finished = false;/.test(sl3) && /if \(info\) onFinish\(info\);/.test(sl3) && /if \(beatIdx >= routine\.beats\.length - 1\) finished = true;/.test(sl3),
+    'S59p3 ui/sceneLayer.js: onFinish fires only when the session/scene was finished (Esc early grants nothing)');
+  ok(sw3.includes("'./src/scenes/effects.js'") && pk3.scripts['sim:life'] === 'node scripts/sim/life-probe.mjs' && existsSync(join(ROOT, 'scripts/sim/life-probe.mjs')) && /'toast\.senses_relief'/.test(i3) && /'toast\.routine_relief'/.test(i3) && /'toast\.wake_0700'/.test(i3),
+    'S59p3 sw.js PRECACHE + package.json sim:life + probe script + i18n toasts exist');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

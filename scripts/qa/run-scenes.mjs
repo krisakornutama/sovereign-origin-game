@@ -96,7 +96,7 @@ try {
       const cards = Array.from(document.querySelectorAll('.tab.is-active .card'));
       return {
         prefs, prefsRaw,
-        save: save ? { clockMin: save.clockMin, worldSeed: save.meta && save.meta.worldSeed, saveVersion: save.meta && save.meta.saveVersion, settings: save.settings, energy: save.energy, resources: save.resources } : null,
+        save: save ? { clockMin: save.clockMin, worldSeed: save.meta && save.meta.worldSeed, saveVersion: save.meta && save.meta.saveVersion, settings: save.settings, energy: save.energy, resources: save.resources, stress: save.operator && Number.isFinite(save.operator.stress) ? save.operator.stress : null, relief: save.life && save.life.relief ? save.life.relief : null } : null,
         saveRaw,
         hm: (document.querySelector('[data-b="hm"]') || {}).textContent,
         lang: document.documentElement.lang,
@@ -255,7 +255,7 @@ try {
   const cuesPlayed = [cue1, r2.cue, r3.cue].every((c) => (d1.audioHistory || []).includes(c));
   check('all three round cues were played through the AudioEngine during the session', cuesPlayed, { cues: [cue1, r2.cue, r3.cue] });
   check(
-    'the overlay never touches the run: save (clock, seed, energy, resources, settings, version) is identical before opening and after the session; SAVE_VERSION 1; save.settings keys unchanged',
+    'while the overlay is open the run is untouched: save (clock, seed, energy, resources, settings) is identical before opening and on the done card (the outcome applies on close); SAVE_VERSION 1',
     beforeOpen.saveRaw === d1.saveRaw || (d1.save && beforeDone.save && beforeDone.save.clockMin === beforeOpen.save.clockMin && beforeDone.save.worldSeed === beforeOpen.save.worldSeed && JSON.stringify(beforeDone.save.energy) === JSON.stringify(beforeOpen.save.energy) && JSON.stringify(beforeDone.save.resources) === JSON.stringify(beforeOpen.save.resources) && JSON.stringify(beforeDone.save.settings) === JSON.stringify(beforeOpen.save.settings)) ,
     { clock: [beforeOpen.save.clockMin, d1.save.clockMin], identicalRaw: beforeOpen.saveRaw === d1.saveRaw }
   );
@@ -273,6 +273,15 @@ try {
     c1.scene.hidden === true && c1.scene.ariaHidden === 'true' && c1.scene.phase === null && c2.hm !== c1.hm,
     { hidden: c1.scene.hidden, hm: [c1.hm, c2.hm] }
   );
+  // S59 Phase 3: finishing all 3 rounds grants a small stress relief once per game day.
+  const sBefore = beforeOpen.save.stress;
+  const sAfter = c1.save && c1.save.stress;
+  const sDay = Math.floor(beforeOpen.save.clockMin / 1440) + 1;
+  check(
+    'closing a finished SENSES session applies the small relief once: stress −4 (clamped at 0, tiny sim drift allowed), life.relief.senses = game day, clock does not jump back and resumes from the same minute, seed/settings unchanged',
+    c1.save && sBefore != null && sAfter != null && (sBefore <= 4 ? sAfter === 0 : Math.abs(sBefore - sAfter - 4) <= 0.6) && c1.save.relief && c1.save.relief.senses === sDay && c1.save.clockMin >= beforeOpen.save.clockMin && c1.save.clockMin <= beforeOpen.save.clockMin + 15 && c1.save.worldSeed === beforeOpen.save.worldSeed && JSON.stringify(c1.save.settings) === JSON.stringify(beforeOpen.save.settings) && c1.save.saveVersion === 1,
+    { stress: [sBefore, sAfter], relief: c1.save && c1.save.relief, clock: [beforeOpen.save.clockMin, c1.save && c1.save.clockMin] }
+  );
   await b.click('[data-b="sensesBtn"]');
   await b.waitFor(`document.getElementById('scene-layer')?.dataset.phase === 'listen'`, 3000, 'reopen listen');
   await sleep(150);
@@ -284,9 +293,9 @@ try {
   await sleep(1100);
   const c4 = await snap();
   check(
-    'reopening uses a new salt (fresh session); Esc during "listen" closes the overlay and the clock runs again',
-    reopened.scene.salt !== d1.scene.salt && c3.scene.hidden === true && c3.scene.phase === null && c3.modalOpen === false && c4.hm !== c3.hm,
-    { salts: [d1.scene.salt, reopened.scene.salt], hm: [c3.hm, c4.hm] }
+    'reopening uses a new salt (fresh session); Esc during "listen" closes the overlay, the clock runs again and no second relief is granted',
+    reopened.scene.salt !== d1.scene.salt && c3.scene.hidden === true && c3.scene.phase === null && c3.modalOpen === false && c4.hm !== c3.hm && c4.save && c4.save.stress === c1.save.stress && c4.save.relief.senses === c1.save.relief.senses,
+    { salts: [d1.scene.salt, reopened.scene.salt], hm: [c3.hm, c4.hm], stress: [c1.save.stress, c4.save && c4.save.stress] }
   );
 
   // ── G. Tab focus trap inside the overlay ───────────────────────────────────────────────────

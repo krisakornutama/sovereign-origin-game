@@ -101,7 +101,7 @@ try {
       const bar = q('sceneTimerBar');
       const rt = rit && rq('ritualTitle');
       return {
-        save: save ? { clockMin: save.clockMin, worldSeed: save.meta && save.meta.worldSeed, saveVersion: save.meta && save.meta.saveVersion, settings: save.settings, energy: save.energy } : null,
+        save: save ? { clockMin: save.clockMin, worldSeed: save.meta && save.meta.worldSeed, saveVersion: save.meta && save.meta.saveVersion, settings: save.settings, energy: save.energy, stress: save.operator && Number.isFinite(save.operator.stress) ? save.operator.stress : null, relief: save.life && save.life.relief ? save.life.relief : null } : null,
         saveRaw,
         hm: (document.querySelector('[data-b="hm"]') || {}).textContent,
         lang: document.documentElement.lang,
@@ -255,10 +255,14 @@ try {
     w7.scene.hidden === true && w7.scene.phase === null && w8.hm !== w7.hm && w8.ritual.hidden === true,
     { closed: w7.scene.hidden, hm: [w7.hm, w8.hm], ritualHidden: w8.ritual.hidden }
   );
+  // S59 Phase 3: finishing WAKE before 07:00 anchors the morning (clock → 07:00) and grants −2 stress once.
+  const wPrev = beforeOpen.save;
+  const wakeDay = Math.floor(wPrev.clockMin / 1440) + 1;
+  const wakeTarget = Math.floor(wPrev.clockMin / 1440) * 1440 + 420;
   check(
-    'the routine scene never touches the run: save (clock, seed, energy, settings) is identical before opening and after closing; SAVE_VERSION 1; save.settings keys unchanged',
-    beforeOpen.saveRaw === w7.saveRaw || (beforeOpen.save.clockMin === w7.save.clockMin && beforeOpen.save.worldSeed === w7.save.worldSeed && JSON.stringify(beforeOpen.save.energy) === JSON.stringify(w7.save.energy) && JSON.stringify(beforeOpen.save.settings) === JSON.stringify(w7.save.settings)),
-    { clock: [beforeOpen.save.clockMin, w7.save.clockMin], sameRaw: beforeOpen.saveRaw === w7.saveRaw }
+    'finishing WAKE before 07:00 anchors the morning: clock becomes 07:00 of the same day (420), stress −2 once (clamped at 0, small drift from the 60 stepped minutes allowed), life.relief.WAKE = game day; seed/settings unchanged; SAVE_VERSION 1',
+    w7.save && wPrev.clockMin < wakeTarget && w7.save.clockMin === wakeTarget && w7.save.relief && w7.save.relief.WAKE === wakeDay && wPrev.stress != null && w7.save.stress != null && (wPrev.stress <= 2 ? w7.save.stress === 0 : Math.abs(wPrev.stress - w7.save.stress - 2) <= 0.6) && w7.save.worldSeed === wPrev.worldSeed && JSON.stringify(w7.save.settings) === JSON.stringify(wPrev.settings) && w7.save.saveVersion === 1,
+    { clock: [wPrev.clockMin, w7.save && w7.save.clockMin], target: wakeTarget, stress: [wPrev.stress, w7.save && w7.save.stress], relief: w7.save && w7.save.relief }
   );
   check('save.settings keys unchanged and SAVE_VERSION still 1', w7.save.saveVersion === 1 && Object.keys(w7.save.settings).sort().join(',') === SAVE_SETTING_KEYS, { v: w7.save.saveVersion, keys: Object.keys(w7.save.settings).sort().join(',') });
 
@@ -390,9 +394,9 @@ try {
   await sleep(1100);
   const n7 = await snap();
   check(
-    'the last beat closes the scene by itself after its hold, the clock runs again and the night invite stays hidden for the day',
-    n6.scene.hidden === true && n7.hm !== n6.hm && n7.ritual.hidden === true,
-    { hm: [n6.hm, n7.hm], ritual: n7.ritual.hidden }
+    'the last beat closes the scene by itself after its hold, the clock runs again, NIGHT grants its own −2 relief once and the night invite stays hidden for the day',
+    n6.scene.hidden === true && n7.hm !== n6.hm && n7.ritual.hidden === true && n7.save && n0.save.stress != null && n7.save.stress != null && (n0.save.stress <= 2 ? n7.save.stress === 0 : Math.abs(n0.save.stress - n7.save.stress - 2) <= 0.2) && n7.save.relief && n7.save.relief.NIGHT === 1,
+    { hm: [n6.hm, n7.hm], ritual: n7.ritual.hidden, stress: [n0.save.stress, n7.save && n7.save.stress], relief: n7.save && n7.save.relief }
   );
 
   // ── H. layout: invite card + routine overlay inside the viewport at 4 sizes ─────────────────

@@ -21,6 +21,21 @@ import {
 import { loadSeed } from '../src/seed.js';
 import { SAVE_VERSION, createInitialState } from '../src/state.js';
 import { hasKey, setLang, tIn, t } from '../src/i18n.js';
+import {
+  LIFE_EFFECT_VERSION,
+  SENSES_STRESS_RELIEF,
+  ROUTINE_STRESS_RELIEF,
+  WAKE_CLOCK_TARGET_MIN,
+  effectDay,
+  effectHour,
+  defaultLifeState,
+  hydrateLife,
+  reliefAmount,
+  reliefClaimed,
+  applySceneRelief,
+  sceneClockTarget,
+} from '../src/scenes/effects.js';
+import { hydrateState } from '../src/state.js';
 
 const seed = await loadSeed();
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -226,4 +241,144 @@ test('S59b wiring: main.js invite logic (never auto-opens, pauses while open, ke
   assert.equal(/state\.[a-zA-Z.\[\]]+\s*=[^=]/.test(body), false, 'openRoutine / dismissRitual never write state');
   assert.equal(/\bsaveNow\(|\bsaveState\(/.test(body), false, 'openRoutine / dismissRitual never save the run');
   assert.equal(SAVE_VERSION, 1);
+});
+
+
+test('effects: stress relief constants + once-per-game-day ledger (clamped at 0, no state drift)', () => {
+  assert.equal(LIFE_EFFECT_VERSION, 1);
+  assert.equal(SENSES_STRESS_RELIEF, 4);
+  assert.deepEqual({ ...ROUTINE_STRESS_RELIEF }, { WAKE: 2, SHOWER: 1, KITCHEN: 1, GARDEN: 2, NIGHT: 2 });
+  assert.equal(WAKE_CLOCK_TARGET_MIN, 420);
+  assert.equal(reliefAmount('senses'), 4);
+  assert.equal(reliefAmount('WAKE'), 2);
+  assert.equal(reliefAmount('GARDEN'), 2);
+  assert.equal(reliefAmount('SHOWER'), 1);
+  assert.equal(reliefAmount('NOPE'), 0);
+  assert.equal(effectDay(0), 1);
+  assert.equal(effectDay(1439), 1);
+  assert.equal(effectDay(1440), 2);
+  assert.equal(effectHour(0), 0);
+  assert.equal(effectHour(419), 6);
+  assert.equal(effectHour(1439), 23);
+  assert.deepEqual(defaultLifeState(), { relief: {} });
+
+  const st = createInitialState(seed);
+  assert.deepEqual(st.life, { relief: {} }, 'fresh run has an empty relief ledger');
+  st.clockMin = 8 * 60 + 30; // Day 1 08:30
+  st.operator.stress = 22;
+  const r1 = applySceneRelief(st, 'senses');
+  assert.equal(r1.ok, true);
+  assert.equal(r1.applied, 4);
+  assert.equal(st.operator.stress, 18);
+  assert.equal(st.life.relief.senses, 1);
+  assert.equal(reliefClaimed(st, 'senses'), true);
+  const r2 = applySceneRelief(st, 'senses');
+  assert.equal(r2.ok, false);
+  assert.equal(r2.already, true);
+  assert.equal(r2.applied, 0);
+  assert.equal(st.operator.stress, 18, 'same scene does not pay twice on the same day');
+  // A different scene still pays on the same day.
+  const r3 = applySceneRelief(st, 'WAKE');
+  assert.equal(r3.applied, 2);
+  assert.equal(st.operator.stress, 16);
+  // Next game day: SENSES pays again.
+  st.clockMin = 1440 + 8 * 60;
+  assert.equal(reliefClaimed(st, 'senses'), false);
+  const r4 = applySceneRelief(st, 'senses');
+  assert.equal(r4.applied, 4);
+  assert.equal(st.operator.stress, 12);
+  assert.equal(st.life.relief.senses, 2);
+  // Clamped at 0: stress 1 → −4 gives 1 applied, stress 0.
+  st.operator.stress = 1;
+  st.clockMin += 1440;
+  const r5 = applySceneRelief(st, 'GARDEN');
+  assert.equal(r5.applied, 1);
+  assert.equal(st.operator.stress, 0);
+  // Only operator.stress and life.relief change.
+  const before = { xp: st.operator.xp, hp: st.operator.hp, stamina: st.operator.stamina, clockMin: st.clockMin, food: JSON.stringify(st.food) };
+  st.clockMin += 1440;
+  applySceneRelief(st, 'senses');
+  assert.equal(st.operator.xp, before.xp);
+  assert.equal(st.operator.hp, before.hp);
+  assert.equal(st.operator.stamina, before.stamina);
+  assert.equal(st.clockMin, before.clockMin + 1440);
+  assert.equal(JSON.stringify(st.food), before.food);
+  // Unknown kind / missing operator are no-ops.
+  assert.equal(applySceneRelief(st, 'NOPE').applied, 0);
+  assert.equal(applySceneRelief(null, 'senses').applied, 0);
+  assert.equal(SAVE_VERSION, 1);
+});
+
+test('effects: WAKE anchors the morning to 07:00 only between 05:00 and 06:59 (never rewinds)', () => {
+  const mk = (clockMin) => ({ clockMin, weather: { current: 'SUNNY' }, energy: { inverter: { blackout: false } } });
+  assert.equal(sceneClockTarget(mk(5 * 60 + 1), 'WAKE'), 420, '05:01 → 07:00 same day');
+  assert.equal(sceneClockTarget(mk(6 * 60 + 59), 'WAKE'), 420, '06:59 → 07:00 same day');
+  assert.equal(sceneClockTarget(mk(6 * 60), 'WAKE'), 420);
+  assert.equal(sceneClockTarget(mk(6 * 60 + 30), 'SHOWER'), null, 'only WAKE moves the clock');
+  assert.equal(sceneClockTarget(mk(6 * 60 + 30), 'NIGHT'), null);
+  assert.equal(sceneClockTarget(mk(7 * 60), 'WAKE'), null, '07:00 or later stays put (no rewind)');
+  assert.equal(sceneClockTarget(mk(10 * 60), 'WAKE'), null);
+  assert.equal(sceneClockTarget(mk(4 * 60 + 50), 'WAKE'), null, 'before 05:00 is not a morning scene');
+  assert.equal(sceneClockTarget(mk(2 * 1440 + 6 * 60 + 15), 'WAKE'), 2 * 1440 + 420, 'day 3 06:15 → day 3 07:00');
+  assert.equal(sceneClockTarget(mk(23 * 60), 'WAKE'), null);
+  assert.equal(sceneClockTarget(null, 'WAKE'), null);
+  assert.equal(sceneClockTarget({ clockMin: NaN }, 'WAKE'), null);
+});
+
+test('effects: hydrateLife repairs the ledger and old saves hydrate with an empty one (SAVE_VERSION 1)', () => {
+  assert.deepEqual(hydrateLife(undefined), { relief: {} });
+  assert.deepEqual(hydrateLife(null), { relief: {} });
+  assert.deepEqual(hydrateLife({ relief: null }), { relief: {} });
+  assert.deepEqual(hydrateLife({ relief: [1, 2] }), { relief: {} });
+  assert.deepEqual(hydrateLife({ relief: { senses: 3, WAKE: 'x', NIGHT: -2, BAD: NaN, __proto__x: 1, toolongtoolongtoolongtoolongkey: 2 } }), { relief: { senses: 3 } });
+  const state = createInitialState(seed);
+  const raw = JSON.parse(JSON.stringify(state));
+  delete raw.life; // simulate a save written before Phase 3
+  const hyd = hydrateState(raw, seed);
+  assert.deepEqual(hyd.life, { relief: {} });
+  assert.equal(hyd.meta.saveVersion, 1);
+  raw.life = { relief: { senses: 5, WAKE: 4 } };
+  const hyd2 = hydrateState(JSON.parse(JSON.stringify(raw)), seed);
+  assert.deepEqual(hyd2.life, { relief: { senses: 5, WAKE: 4 } }, 'existing ledger survives a reload');
+});
+
+test('S59 Phase 3 wiring: sceneLayer onFinish, main outcome (relief + 07:00 via stepMinute), state ledger, i18n, SW, probe', () => {
+  const sl = read('../src/ui/sceneLayer.js');
+  assert.match(sl, /const onFinish = typeof deps\.onFinish === 'function' \? deps\.onFinish : \(\) => \{\};/);
+  assert.match(sl, /let finished = false;/);
+  assert.match(sl, /function finish\(\) \{\s*\n\s*clearTimers\(\);\s*\n\s*finished = true;/);
+  assert.match(sl, /if \(beatIdx >= routine\.beats\.length - 1\) finished = true;/);
+  assert.match(sl, /const info = finished \? \{ mode, id: routine \? routine\.id : 'senses' \} : null;/);
+  assert.match(sl, /if \(info\) onFinish\(info\);/);
+  assert.equal((sl.match(/finished = false;/g) || []).length >= 3, true, 'reset on open + close');
+
+  const main = read('../src/main.js');
+  assert.match(main, /import \{ applySceneRelief, sceneClockTarget \} from '\.\/scenes\/effects\.js';/);
+  assert.match(main, /onFinish: \(info\) => applySceneOutcome\(info\),/);
+  assert.match(main, /function applySceneOutcome\(info\) \{[\s\S]{0,700}applySceneRelief\(state, 'senses'\)/);
+  assert.match(main, /const r = applySceneRelief\(state, info\.id\);/);
+  assert.match(main, /if \(info\.id === 'WAKE'\) \{\s*\n\s*const target = sceneClockTarget\(state, 'WAKE'\);/);
+  assert.match(main, /while \(state\.status === 'playing' && state\.clockMin < target && steps < 180\) \{\s*\n\s*const ev = stepMinute\(state, seed\);/);
+  assert.match(main, /shell\.toast\(t\('toast\.senses_relief', \{ n: Math\.round\(r\.applied\) \}\), 'info'\)/);
+  assert.match(main, /shell\.toast\(t\('toast\.wake_0700'\), 'info'\)/);
+
+  const state = read('../src/state.js');
+  assert.match(state, /import \{ defaultLifeState, hydrateLife \} from '\.\/scenes\/effects\.js';/);
+  assert.match(state, /life: defaultLifeState\(\),/);
+  assert.match(state, /raw\.life = hydrateLife\(raw\.life\);/);
+  assert.match(state, /export const SAVE_VERSION = 1;/);
+
+  const i18n = read('../src/i18n.js');
+  for (const k of ['toast.senses_relief', 'toast.routine_relief', 'toast.wake_0700']) assert.ok(i18n.includes("'" + k + "':"), k + ' exists');
+
+  const sw = read('../sw.js');
+  assert.ok(sw.includes("'./src/scenes/effects.js'"), 'SW PRECACHE lists src/scenes/effects.js');
+  const pkg = JSON.parse(read('../package.json'));
+  assert.equal(pkg.scripts['sim:life'], 'node scripts/sim/life-probe.mjs');
+  const probe = read('../scripts/sim/life-probe.mjs');
+  assert.match(probe, /import \{ applySceneRelief, sceneClockTarget \} from '\.\.\/\.\.\/src\/scenes\/effects\.js';/);
+  assert.match(probe, /const MODES = \['steward', 'life-senses', 'life-routine', 'life-all'\];/);
+  assert.match(probe, /applySceneRelief\(state, 'WAKE'\)/);
+  assert.match(probe, /applySceneRelief\(state, 'senses'\)/);
+  assert.equal(/[\u0E00-\u0E7F]/.test(read('../src/scenes/effects.js').replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in effects.js');
 });

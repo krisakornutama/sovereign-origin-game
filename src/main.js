@@ -94,6 +94,7 @@ import { esc } from './ui/dom.js';
 import { createPrologue } from './ui/prologue.js';
 import { createSceneLayer } from './ui/sceneLayer.js';
 import { routineForHour } from './scenes/life.js';
+import { applySceneRelief, sceneClockTarget } from './scenes/effects.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
 
 const TAB_FACTORIES = {
@@ -177,6 +178,7 @@ const sceneLayer = createSceneLayer(typeof document !== 'undefined' ? document.g
     if (audio) audio.play(cue);
   },
   isMuted: () => !!(state && state.settings && state.settings.muted),
+  onFinish: (info) => applySceneOutcome(info),
 });
 let sensesSalt = 0; // varies the session plan within the same game-hour
 let ritualDismissed = { wake: 0, night: 0 }; // S59b: day number the morning / evening invite was opened or skipped
@@ -539,6 +541,43 @@ function syncRitual() {
   if (dismissBtn) {
     dismissBtn.dataset.kind = want;
     dismissBtn.textContent = t('ritual.dismiss');
+  }
+}
+
+/**
+ * S59 Phase 3: small gameplay outcome of a FINISHED scene (Esc before the end gives nothing).
+ * SENSES −4 stress once per game day; each routine scene −1..−2 once per game day; finishing
+ * WAKE at 05:00–06:59 moves the clock to 07:00 by stepping the simulation minute by minute
+ * (the state ends up exactly as if that hour had passed normally).
+ */
+function applySceneOutcome(info) {
+  if (!state || state.status !== 'playing' || !info) return;
+  if (info.mode === 'senses') {
+    const r = applySceneRelief(state, 'senses');
+    if (r.applied > 0 && shell) shell.toast(t('toast.senses_relief', { n: Math.round(r.applied) }), 'info');
+    dirty = true;
+    saveNow();
+    return;
+  }
+  if (info.mode === 'routine') {
+    const r = applySceneRelief(state, info.id);
+    if (r.applied > 0 && shell) shell.toast(t('toast.routine_relief', { n: Math.round(r.applied * 10) / 10 }), 'info');
+    if (info.id === 'WAKE') {
+      const target = sceneClockTarget(state, 'WAKE');
+      if (target != null) {
+        const evs = [];
+        let steps = 0;
+        while (state.status === 'playing' && state.clockMin < target && steps < 180) {
+          const ev = stepMinute(state, seed);
+          if (ev.length) evs.push(...ev);
+          steps += 1;
+        }
+        if (evs.length) processEvents(evs);
+        if (shell) shell.toast(t('toast.wake_0700'), 'info');
+      }
+    }
+    dirty = true;
+    saveNow();
   }
 }
 

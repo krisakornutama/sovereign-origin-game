@@ -73,6 +73,7 @@ const PRECACHE = [
   './src/seed.js',
   './src/settingsPrefs.js',
   './src/scenes/engine.js',
+  './src/scenes/effects.js',
   './src/scenes/life.js',
   './src/ui/sceneLayer.js',
   './src/simulation.js',

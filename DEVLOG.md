@@ -2,6 +2,36 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-27 — feat(s59p3): ฉากชีวิต + หลับตาฟัง มีผลกับ stress เล็กน้อย และฉากเช้าตั้งเวลา 07:00 จริง
+
+**คิวงาน:** เจ้าของขอ "ทดลองให้ฉากชีวิตและหลับตาฟังมีผลกับ stress เล็กน้อย และฉากเช้าตั้งเวลา 07:00 จริง พร้อม balance probe ใหม่และรายงานตัวเลข sim เทียบเดิมก่อนสรุป" (Phase 3 ของ `docs/ATMOSPHERE_PLAN.md`)
+
+**ทำอะไร:**
+- `src/scenes/effects.js` (ใหม่, pure + Node-safe ไม่มี import/DOM/timer): `LIFE_EFFECT_VERSION = 1`, `SENSES_STRESS_RELIEF = 4`, `ROUTINE_STRESS_RELIEF = { WAKE: 2, SHOWER: 1, KITCHEN: 1, GARDEN: 2, NIGHT: 2 }`, `WAKE_CLOCK_TARGET_MIN = 420` (07:00), `RELIEF_KINDS`; `applySceneRelief(state, kind)` ลด `state.operator.stress` ครั้งเดียวต่อเกม-วันต่อฉาก (clamp 0..100, บันทึกวันที่ใน `state.life.relief[kind] = day`, คืน `{ok, applied, stressBefore, stressAfter, day, already, amount}`); `reliefAmount`, `reliefClaimed`, `effectDay`, `effectHour`; `sceneClockTarget(state, sceneId)` → เป้า 07:00 ของวันเดียวกัน เฉพาะ `WAKE` และเฉพาะเวลา 05:00–06:59 (ไม่ย้อนเวลา); `defaultLifeState()` + `hydrateLife(raw)` (เซฟเก่าได้ ledger ว่าง, คีย์นอก `RELIEF_KINDS` ถูกตัด)
+- `src/state.js`: `createInitialState` เพิ่ม `life: defaultLifeState()` หลัง `origin`; `hydrateState` เรียก `raw.life = hydrateLife(raw.life)` — **`SAVE_VERSION` ยังเป็น 1**
+- `src/ui/sceneLayer.js`: ธง `finished` (true เมื่อ `finish()` ถึงการ์ดจบของ SENSES หรือ `showBeat()` แสดงจังหวะสุดท้ายของ routine; reset ตอน open/close); deps `onFinish(info)` ถูกเรียกใน `close()` เมื่อ `finished` เท่านั้น (`info = { mode, id: routine ? routine.id : 'senses' }`) — กด Esc กลางทางไม่ได้อะไร
+- `src/main.js`: import `{ applySceneRelief, sceneClockTarget }`; ส่ง `onFinish: (info) => applySceneOutcome(info)` เข้า `createSceneLayer`; `applySceneOutcome(info)` — SENSES → relief + toast `toast.senses_relief`; routine → relief + toast `toast.routine_relief` + ถ้าเป็น `WAKE` และมีเป้า → วน `stepMinute(state, seed)` ≤ 180 ก้าวจนถึง 07:00 เก็บ event แล้ว `processEvents(evs)` + toast `toast.wake_0700`; จากนั้น `dirty = true; saveNow();` (สถานะของเกมเหมือนเวลาเดินผ่านหนึ่งชั่วโมงจริง)
+- `src/i18n.js`: `toast.senses_relief` (TH `หลับตาฟัง: ความเครียด −{n}` / EN `SENSES: stress −{n}`), `toast.routine_relief` (TH `ชีวิตประจำวัน: ความเครียด −{n}` / EN `Daily life: stress −{n}`), `toast.wake_0700` (TH `07:00 — เช้าวันใหม่เริ่มแล้ว` / EN `07:00 — the morning begins`)
+- `sw.js`: precache `./src/scenes/effects.js`
+- `scripts/sim/life-probe.mjs` (ใหม่) + `npm run sim:life`: balance probe แยก (ไม่แตะ 4 กลยุทธ์หลักของ `npm run sim`) ใช้ steward policy เดียวกับ `scripts/balance-sim.mjs` (รวม `backup_corrupt → rebuild`), โหมด `steward` (ไม่มีฉาก = ต้องตรง baseline เดิม), `life-senses` (SENSES 13:00 ทุกวัน), `life-routine` (WAKE 05–06 + SHOWER 11 + GARDEN 16 + KITCHEN 20 + NIGHT 23 ทุกวัน, WAKE กระโดดเวลาแบบ `stepMinute` จริง), `life-all`; ตรวจว่าแถว `steward` ตรง canonical (89.75 วัน, runway 90.3d, hp 99, stress 10, harvest 19, spoiled 0, blackout 0) ไม่งั้น exit 1
+- tests/QA: `tests/routine.test.mjs` +4 tests (546 ทั้งหมด: relief นับครั้งเดียวต่อวัน/clamp/ไม่แตะ field อื่น, กติกา 07:00, hydrate ledger + เซฟเก่า, wiring ครบ + ไม่มี Thai ใน effects.js); `scripts/check.mjs` เพิ่มบล็อก S59p3 (931 checks); `scripts/qa/run-scenes.mjs` เปลี่ยน check เดิมเป็น "ตอนเปิด overlay ยังไม่แตะเซฟ" + check ใหม่ stress −4 / `life.relief.senses` / นาฬิกาไม่ย้อน + Esc รอบสองไม่ได้ relief ซ้ำ; `scripts/qa/run-routine.mjs` check ใหม่ WAKE → clock 420 / stress −2 / `life.relief.WAKE` (คลาดเคลื่อนจาก 60 ก้าวเล็กน้อยยอมรับได้) + NIGHT → −2 / `life.relief.NIGHT`
+
+**ผล sim (90 วัน, seed เดิม) — `npm run sim:life`:**
+
+| โหมด | วัน | สถานะ | runway | hp | stress จบ (ต่ำ..สูง) | harvest | spoiled | blackout | crises (แก้/เริ่ม) | relief รวม | WAKE→07:00 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| steward (ไม่ใช้ฉาก = canonical) | 89.8/90 | victory | 90.3d | 99 | 10 (0..41.3) | 19 | 0 | 0 | 181/181 | 0 | 0 |
+| life-senses | 89.8/90 | victory | 90.3d | 99 | 10 (0..41.3) | 19 | 0 | 0 | 181/181 | 81.9 | 0 |
+| life-routine | 89.8/90 | victory | 90.3d | 99 | 3 (0..40.3) | 19 | 0 | 0 | 181/179 | 286.9 | 90 |
+| life-all | 89.8/90 | victory | 90.3d | 99 | 2 (0..40.3) | 19 | 0 | 0 | 181/179 | 400.4 | 90 |
+
+- เทียบเดิม: `npm run sim` baseline ไม่เปลี่ยน — idle 5.1/90 BURNOUT 38.1d · steward 89.8/90 runway 90.3d · farmer 90.0/90 15.4d · careless 2.5/90 BURNOUT 28.3d; `npm run sim:s16` careful 89.8/90 · trusting 89.8/90 (เท่าเดิม)
+- สรุปผล: ผลเล็กน้อยจริง — SENSES −4/วันคนเดียวไม่เปลี่ยนสถานะ/runway/peak (stress จบเท่าเดิม 10 เพราะนโยบาย steward meditate ที่ >60 อยู่แล้ว) แต่ช่วยได้ 81.9 หน่วยตลอด 90 วัน; life-routine และ life-all ลด stress จบ 10 → 3 / 2 และ peak 41.3 → 40.3 (crises เริ่ม 181 เท่าเดิม, handled 179 vs 181 เพราะ crisis บางครั้งถูกจัดการเหลื่อมเวลาไป) — **ไม่มีการเปลี่ยน days/runway/hp/harvest/spoiled/blackout** จึงไม่กระทบสมดุลหลัก; ยังไม่ปรับตัวเลขใด ๆ ในรอบนี้ (รอเจ้าของดูตัวเลขก่อน)
+
+**ตรวจ:** `npm test` 546/546 · `npm run check` 931/931 · `npm run sim` PASS (baseline เดิม) · `npm run sim:s16` PASS · `npm run sim:life` PASS baseline ตรง canonical · `qa:scenes` 39/39 · `qa:routine` 28/28 · regression: `qa:settings` 43/43 · `qa:title` 23/23 · `qa:mixer-popover` 17/17 · `qa:layout` exit 0 · `qa:s15b` 27/27 (รอบแรกรันชนกับ process ที่ถูก runner restart ตัด ผ่านรอบสอง)
+
+**ข้อจำกัด:** เอเจนต์ไม่ได้ยินเสียงจริง (ตรวจผ่าน AudioEngine history/cue ในเทสต์เท่านั้น); ตัวเลข sim เป็นแบบจำลอง steward policy ไม่ใช่ผู้เล่นจริง
+
 ## 2026-12-27 — feat(s59b): ฉากชีวิต (WAKE/SHOWER/KITCHEN/GARDEN/NIGHT) + จังหวะเช้า/ค่ำ
 
 **คิวงาน:** เจ้าของบอกว่า "ยังไม่รู้สึกถึงบรรยากาศเกม/ความน่าสนใจ" และขอ "ที่พัก" ในเกม → ผมวิเคราะห์ปัจจัยที่ทำให้อยากกลับมาเล่น + เสนอ 3 ทาง เจ้าของเลือก **ฉากชีวิต + จังหวะเช้า/ค่ำ (S59b)** ตามแผน `docs/ATMOSPHERE_PLAN.md` §3.2.

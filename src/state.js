@@ -18,6 +18,7 @@ import { defaultHomeState, hydrateHome } from './homeEvents.js';
 import { defaultVisitorState, hydrateVisitors } from './visitors.js';
 import { defaultOutpostState, hydrateOutpost } from './outpostEvents.js';
 import { defaultOriginState, hydrateOrigin } from './originStory.js';
+import { defaultLifeState, hydrateLife } from './scenes/effects.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -322,6 +323,8 @@ export function createInitialState(seed, opts = {}) {
     outpost: defaultOutpostState(),
     // Scope M: The Origin Will — prologue seen flag + predecessor archive beats read so far.
     origin: defaultOriginState(),
+    // S59 Phase 3: daily stress-relief ledger for OUTPOST LIFE scenes (once per scene per game day).
+    life: defaultLifeState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -467,6 +470,8 @@ export function hydrateState(raw, seed) {
     clockMin: raw.clockMin,
     crises: raw.stats && raw.stats.crises,
   });
+  // S59 Phase 3: life-scene relief ledger (old saves → empty ledger; SAVE_VERSION stays 1).
+  raw.life = hydrateLife(raw.life);
   return raw;
 }
 

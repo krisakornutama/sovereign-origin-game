@@ -1242,6 +1242,9 @@ const DICT = {
   'settings.calmRow': ['โหมดโฟกัส (ซ่อนการ์ดรอง)', 'Focus mode (hide secondary cards)'],
   'toast.calm_on': ['โหมดโฟกัส: ซ่อนการ์ดรองแล้ว', 'Focus mode: secondary cards hidden'],
   'toast.calm_off': ['โหมดเต็ม: แสดงการ์ดทั้งหมด', 'Full mode: all cards shown'],
+  'toast.senses_relief': ['หลับตาฟัง: ความเครียด −{n}', 'SENSES: stress −{n}'],
+  'toast.routine_relief': ['ชีวิตประจำวัน: ความเครียด −{n}', 'Daily life: stress −{n}'],
+  'toast.wake_0700': ['07:00 — เช้าวันใหม่เริ่มแล้ว', '07:00 — the morning begins'],
   // ── S59a: SENSES (close your eyes and listen) ─────────────────
   'scene.senses.kicker': ['OUTPOST · หลับตาฟัง', 'OUTPOST · SENSES'],
   'scene.senses.title': ['หลับตาลง แล้วฟัง', 'Close your eyes and listen'],

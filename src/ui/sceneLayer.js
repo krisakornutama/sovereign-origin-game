@@ -14,6 +14,7 @@ import { buildRoutine } from '../scenes/life.js';
 export function createSceneLayer(root, deps = {}) {
   const play = typeof deps.play === 'function' ? deps.play : () => {};
   const isMuted = typeof deps.isMuted === 'function' ? deps.isMuted : () => false;
+  const onFinish = typeof deps.onFinish === 'function' ? deps.onFinish : () => {};
 
   let open = false;
   let mode = null; // 'senses' | 'routine'
@@ -25,6 +26,7 @@ export function createSceneLayer(root, deps = {}) {
   let correct = 0;
   let timers = [];
   let lastFocus = null;
+  let finished = false; // S59 Phase 3: reached the end (done card / last beat) — onFinish fires on close
 
   const el = (name) => (root ? root.querySelector(`[data-b="${name}"]`) : null);
   const reduced = () => {
@@ -180,6 +182,7 @@ export function createSceneLayer(root, deps = {}) {
 
   function finish() {
     clearTimers();
+    finished = true;
     phase = 'done';
     paint();
     renderDone();
@@ -238,6 +241,7 @@ export function createSceneLayer(root, deps = {}) {
     if (!open || mode !== 'routine' || !routine) return;
     const b = routine.beats[beatIdx];
     phase = 'beat';
+    if (beatIdx >= routine.beats.length - 1) finished = true;
     paint();
     renderBeat();
     for (const cue of b.cues) play(cue);
@@ -280,6 +284,7 @@ export function createSceneLayer(root, deps = {}) {
     });
     roundIdx = 0;
     correct = 0;
+    finished = false;
     phase = 'idle';
     showRoot();
     root.dataset.salt = String(plan.salt);
@@ -298,6 +303,7 @@ export function createSceneLayer(root, deps = {}) {
     routine = buildRoutine(state, { id: sceneId, holdMs: opts.holdMs });
     beatIdx = 0;
     correct = 0;
+    finished = false;
     phase = 'beat';
     showRoot();
     root.dataset.routine = routine.id;
@@ -310,6 +316,7 @@ export function createSceneLayer(root, deps = {}) {
 
   function close() {
     if (!open || !root) return false;
+    const info = finished ? { mode, id: routine ? routine.id : 'senses' } : null;
     clearTimers();
     open = false;
     mode = null;
@@ -339,6 +346,8 @@ export function createSceneLayer(root, deps = {}) {
       /* element gone */
     }
     lastFocus = null;
+    finished = false;
+    if (info) onFinish(info);
     return true;
   }
 

@@ -2,6 +2,21 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-27 — docs(atmosphere): แผนชั้นบรรยากาศและประสาทสัมผัส — ฉากชีวิตประจำวัน + โหมดหลับตาฟัง (ข้อเสนอ S59)
+
+**คิวงาน:** เจ้าของบอกว่าเกมยัดทุกอย่างในจอเดียว ข้อมูลแน่นเกินไป → อยากได้ "ตัวสมรู้สึก" ที่รู้ได้จากการหลับตาฟัง (เสียงชีวิตจริง/ธรรมชาติ) + "อีกฉากหนึ่ง" ที่เป็นบรรยากาศ/อารมณ์แบบชีวิตจริง (อาบน้ำก่อนทำงาน, ตื่นเช้า 7 โมง) ทำนอง *The Operator* → วิเคราะห์และวางแผน (เอกสารเท่านั้น)
+
+**ทำอะไร:**
+- ค้นข้อมูล *The Operator* (Bureau 81, 2024): OS จำลอง FDI, แอปเครื่องมือ, สายเอเจนต์+บทสนทนา, **ช่วงพักเป็นภาพเบลอ out-of-focus ที่ขับด้วยเสียง**, คลิก/เสียง ambiente ตลอด, คำวิจารณ์ (เครื่องมือใช้ครั้งเดียว, ตัวละครโผล่มาเฉลยก่อน, เกมตรงไปตรงมา)
+- ตรวจสถานะเกมจริง: COMMAND 1280×800 = 8 บล็อก + 5 ชิปสถานะล่าง + topbar 9 ปุ่ม; LIFE 6 การ์ด; 1× = 280 ms/นาทีเกม (90 วิจริง ≈ 5.4 ชม.เกม) → ฉากต้องหยุดเวลา; asleep 22:00–06:00, เริ่ม Day 1 06:00, ยังไม่มี wake/shower ในโค้ด; `#mood-overlay` สั้น 2.4–2.8 วิ; `audio.js` + `weatherAudio.js` (1,038 บรรทัด) มี bed ลม/ฝน/hum/ธรรมชาติ + cue 60+ (rooster, chickens, dogBark, birds, owl, drip, pour, valve, windGust, rain*, thunder*, knock, gateLatch, fanRattle, radioStatic) → วัตถุดิบเสียงสำหรับฉากมีเกือบครบ
+- เขียน `docs/ATMOSPHERE_PLAN.md`: (1) บทเรียนจาก The Operator 5 ข้อ + สิ่งที่ไม่ควรลอก; (2) วินิจฉัยความแน่นพร้อมข้อมูลจริง; (3) แนวคิดชั้นที่สอง "OUTPOST LIFE" — **โหมดหลับตาฟัง** (ฉากดำ+เบลอ, เสียงประกอบจาก state, ฟัง 60 วิ + ทายเสียง 3 จังหวะแบบไม่มีการแพ้) + **ฉากกิจวัตร** (WAKE 07:00 / SHOWER / KITCHEN / GARDEN ตามอากาศ / NIGHT — เชิญวันละครั้ง ไม่บังคับ ข้ามได้) + **Calm console** (ปุ่มซ่อนการ์ดรอง + pref `uiDensity`); (4) สถาปัตยกรรม (`src/scenes/engine.js` pure, `src/ui/sceneLayer.js`, `styles/scenes.css`, `src/scenes/life.js`, `senses.js`; no save fields/bump; overlay precedence prologue > title > modal > scene > tutorial; loop pause; gamepad/Esc; i18n TH/EN; reduce motion); (5) เฟส S59a (framework+Senses) → S59b (routine scenes) → S59c (Calm console) + Phase 3 gameplay (ต้อง balance probe, ต้องอนุมัติ) + Phase 4 เสียงอัดจริง (ทางเลือก); (6) ความเสี่ยง + สิ่งที่ไม่ทำ; (7) คำถาม 7 ข้อให้เจ้าของเลือก
+
+**หลักฐาน:** ไฟล์ใหม่ `docs/ATMOSPHERE_PLAN.md`; อัปเดต `DEVLOG.md`, `STATUS.md`, `QUEUE.md`; **ไม่ได้แตะ `src/`, `styles/`, `tests/`, `scripts/`, `index.html`, `sw.js`, `package.json`** — ไม่มีอะไรเปลี่ยน runtime จึงไม่ได้รัน test/QA/sim ใหม่ (อ้างผลล่าสุด S54 commit `1f19e3b`: `npm test` 524/524 · `check` 908/908 · `sim`/`sim:s16` PASS เลขเดิม · `qa:settings` 43/43)
+
+**ปัญหาที่พบ:** เอกสารรอบแรกมีอักขระปนภาษาอื่นหลุดมา (จีน/รัสเซีย/เบงกาลี) → ตรวจและแก้ให้เหลือไทย/อังกฤษทั้งหมดแล้ว; ตัวเลขเวลาที่คำนวณได้ (1× = 280 ms/นาที) เป็นข้อจำกัดสำคัญที่ต้องออกแบบฉากให้หยุดเวลา
+
+**ต่อไป:** รอเจ้าของตอบคำถาม 7 ข้อใน `docs/ATMOSPHERE_PLAN.md` §8 (แนะนำ: S55→S56→S57 ตามแผนเดิม แล้ว S59a+S59c → S59b; ถ้าอยากเห็นจอโล่งไว ทำ S59a+S59c ก่อนได้); ยังไม่เริ่มโค้ดฉาก/โหมดหลับตาฟัง
+
 ## 2026-12-27 — feat(s54): Settings Phase 1 — device prefs กลาง + modal SETTINGS (ปุ่ม gear บน topbar + ปุ่มใน title panel)
 
 **คิวงานรอบนี้ (ต่อจาก `fix(qa)` `72ea7d7`, `docs/NEXT_PLAN.md` §S54 + `docs/SETTINGS_PLAN.md` Phase 1):** เจ้าของเลือก A/A — prefs กลาง `sovereign-origin-os.prefs.v1` + mirror ลง `save.settings`, modal เดียว + ปุ่ม gear บน topbar (LIFE ▸ SYSTEM SETTINGS คงอยู่และ sync ค่าเดียวกัน) — `SAVE_VERSION` คง 1 และ save key เดิม

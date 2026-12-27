@@ -119,6 +119,7 @@ export function createShell({ actions }) {
       ${[0, 1, 2, 4].map((s) => `<button class="speed-btn" data-action="set-speed" data-speed="${s}">${speedLabel(s)}</button>`).join('')}
     </div>
     <button class="icon-btn" data-action="toggle-mute" data-b="muteBtn" title="${t('top.mute')}">${icon('unmute')}</button>
+    <button class="icon-btn" data-action="toggle-mixer" data-b="mixerBtn" title="${t('top.mixer')}" aria-label="${t('top.mixer')}" aria-haspopup="dialog" aria-expanded="false">${icon('sliders')}</button>
     <div class="speed-group lang-group" role="group" aria-label="${t('top.lang')}">
       <button class="speed-btn" data-action="set-lang" data-lang="th">TH</button>
       <button class="speed-btn" data-action="set-lang" data-lang="en">EN</button>
@@ -169,6 +170,7 @@ export function createShell({ actions }) {
     hp: topbar.querySelector('[data-b="hp"]'),
     stress: topbar.querySelector('[data-b="stress"]'),
     muteBtn: topbar.querySelector('[data-b="muteBtn"]'),
+    mixerBtn: topbar.querySelector('[data-b="mixerBtn"]'),
     speedBtns: Array.from(topbar.querySelectorAll('.speed-btn[data-speed]')),
     langBtns: Array.from(topbar.querySelectorAll('.lang-btn, .lang-group .speed-btn')),
     railBtns: {},
@@ -188,6 +190,57 @@ export function createShell({ actions }) {
   let activeTab = 'command';
   let lastBadges = {};
   let lastMute = null;
+
+  // ── S52: top-bar audio mixer popover (non-blocking — the game keeps running under it) ──
+  // One shared panel in <body> (rebuilt safely when createShell re-runs on language switch / New Game).
+  const MIXER_ROWS = [
+    { input: 'volume', val: 'mixerMasterVal', key: 'life.settings.volume', dflt: 0.7 },
+    { input: 'sfxVolume', val: 'mixerSfxVal', key: 'life.settings.sfxVolume', dflt: 1 },
+    { input: 'musicVolume', val: 'mixerMusicVal', key: 'life.settings.musicVolume', dflt: 1 },
+    { input: 'ambienceVolume', val: 'mixerAmbVal', key: 'life.settings.ambienceVolume', dflt: 1 },
+  ];
+  document.getElementById('mixer-pop')?.remove();
+  const mixerPop = document.createElement('div');
+  mixerPop.id = 'mixer-pop';
+  mixerPop.className = 'mixer-pop hidden';
+  mixerPop.setAttribute('role', 'dialog');
+  mixerPop.setAttribute('aria-label', t('mixer.title'));
+  mixerPop.innerHTML = `
+    <div class="mixer-head">
+      <span class="mixer-title">${t('mixer.title')}</span>
+      <button class="icon-btn mixer-close" data-action="close-mixer" title="${t('top.mixer')}" aria-label="${t('top.mixer')}">${icon('x')}</button>
+    </div>
+    <div class="mixer-rows">
+      ${MIXER_ROWS.map(
+        (r) => `
+      <label class="set-row" for="mixer-${r.input}">
+        <span class="set-label">${t(r.key)}</span>
+        <input class="set-range" id="mixer-${r.input}" type="range" min="0" max="100" step="5" value="${Math.round(r.dflt * 100)}" data-input="${r.input}" aria-label="${t(r.key)}" />
+        <b class="set-val" data-b="${r.val}">${Math.round(r.dflt * 100)}%</b>
+      </label>`
+      ).join('')}
+    </div>
+    <div class="mixer-foot">${t('mixer.hint')}</div>
+  `;
+  document.body.appendChild(mixerPop);
+  const mixerRefs = {};
+  for (const r of MIXER_ROWS) {
+    mixerRefs[r.input] = {
+      input: mixerPop.querySelector(`[data-input="${r.input}"]`),
+      val: mixerPop.querySelector(`[data-b="${r.val}"]`),
+    };
+  }
+  let mixerOpen = false;
+  function setMixerOpen(open) {
+    if (!mixerPop) return;
+    mixerOpen = !!open;
+    mixerPop.classList.toggle('hidden', !mixerOpen);
+    refs.mixerBtn?.classList.toggle('is-on', mixerOpen);
+    refs.mixerBtn?.setAttribute('aria-expanded', mixerOpen ? 'true' : 'false');
+  }
+  function closeMixer() {
+    setMixerOpen(false);
+  }
 
   function setActiveTab(id) {
     activeTab = id;
@@ -238,6 +291,16 @@ export function createShell({ actions }) {
       refs.muteBtn.innerHTML = icon(state.settings.muted ? 'mute' : 'unmute');
       refs.muteBtn.classList.toggle('is-off', state.settings.muted);
       refs.muteBtn.title = state.settings.muted ? t('top.unmute') : t('top.mute');
+    }
+
+    // S52: the mixer popover follows state every frame (New Game / import / language switch included).
+    for (const r of MIXER_ROWS) {
+      const el = mixerRefs[r.input];
+      if (!el || !el.input || !el.val) continue;
+      const raw = state.settings[r.input];
+      const pct = Math.round((Number.isFinite(raw) ? raw : r.dflt) * 100);
+      if (Number(el.input.value) !== pct) el.input.value = String(pct);
+      if (el.val.textContent !== `${pct}%`) el.val.textContent = `${pct}%`;
     }
 
     // badges
@@ -350,6 +413,7 @@ export function createShell({ actions }) {
 
   function openModal({ kicker = '', title = '', desc = '', tone = '', stats = [], actions: modalActions = [], extraHtml = '' }) {
     if (!modalRoot) return;
+    closeMixer(); // S52: a modal layer opens above the popover — put the mixer away
     const statsHtml = stats.length
       ? `<div class="modal-stats">${stats
           .map((s) => `<div class="modal-stat"><span>${esc(s.label)}</span><b class="${s.cls || ''}">${esc(s.value)}</b></div>`)
@@ -384,7 +448,33 @@ export function createShell({ actions }) {
     return !!(modalRoot && modalRoot.firstChild);
   }
 
+  // S52: clicking outside the popover (or pressing Esc) closes it through setMixerOpen so the
+  // button state and the internal flag stay in sync. Stale listeners from a rebuilt shell only
+  // touch their own (removed) nodes, which is a harmless no-op.
+  document.addEventListener('pointerdown', (e) => {
+    if (!mixerOpen) return;
+    if (e.target && e.target.closest && (e.target.closest('#mixer-pop') || e.target.closest('[data-action="toggle-mixer"]'))) return;
+    setMixerOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const pop = document.getElementById('mixer-pop');
+    if (pop && !pop.classList.contains('hidden')) closeMixer();
+  });
+
   setActiveTab(activeTab);
 
-  return { update, setActiveTab, getActiveTab: () => activeTab, toast, openModal, closeModal, isModalOpen };
+  return {
+    update,
+    setActiveTab,
+    getActiveTab: () => activeTab,
+    toast,
+    openModal,
+    closeModal,
+    isModalOpen,
+    // S52: mixer popover controls (main.js dispatchClick → toggle-mixer / close-mixer).
+    toggleMixer: () => setMixerOpen(!mixerOpen),
+    closeMixer,
+    isMixerOpen: () => mixerOpen,
+  };
 }

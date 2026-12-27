@@ -1140,7 +1140,8 @@ function confirmNewGame() {
     muted: state.settings.muted,
     volume: state.settings.volume,
     sfxVolume: state.settings.sfxVolume,
-    bgmVolume: state.settings.bgmVolume,
+    musicVolume: state.settings.musicVolume,
+    ambienceVolume: state.settings.ambienceVolume,
     reduceMotion: state.settings.reduceMotion,
     autoLights: state.settings.autoLights,
   };
@@ -1156,7 +1157,8 @@ function confirmNewGame() {
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
   state.settings.sfxVolume = keep.sfxVolume;
-  state.settings.bgmVolume = keep.bgmVolume;
+  state.settings.musicVolume = keep.musicVolume;
+  state.settings.ambienceVolume = keep.ambienceVolume;
   state.settings.reduceMotion = keep.reduceMotion;
   state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
@@ -1164,7 +1166,8 @@ function confirmNewGame() {
   audio.setMuted(keep.muted);
   audio.setVolume(keep.volume);
   audio.setSfxVolume(keep.sfxVolume);
-  audio.setBgmVolume(keep.bgmVolume);
+  audio.setMusicVolume(keep.musicVolume);
+  audio.setAmbienceVolume(keep.ambienceVolume);
   applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
@@ -1216,7 +1219,8 @@ function titleSetupStart() {
     muted: state.settings.muted,
     volume: state.settings.volume,
     sfxVolume: state.settings.sfxVolume,
-    bgmVolume: state.settings.bgmVolume,
+    musicVolume: state.settings.musicVolume,
+    ambienceVolume: state.settings.ambienceVolume,
     reduceMotion: state.settings.reduceMotion,
     autoLights: state.settings.autoLights,
   };
@@ -1231,7 +1235,8 @@ function titleSetupStart() {
   state.settings.muted = keep.muted;
   state.settings.volume = keep.volume;
   state.settings.sfxVolume = keep.sfxVolume;
-  state.settings.bgmVolume = keep.bgmVolume;
+  state.settings.musicVolume = keep.musicVolume;
+  state.settings.ambienceVolume = keep.ambienceVolume;
   state.settings.reduceMotion = keep.reduceMotion;
   state.settings.autoLights = keep.autoLights;
   state.settings.speed = 1;
@@ -1239,7 +1244,8 @@ function titleSetupStart() {
   audio.setMuted(keep.muted);
   audio.setVolume(keep.volume);
   audio.setSfxVolume(keep.sfxVolume);
-  audio.setBgmVolume(keep.bgmVolume);
+  audio.setMusicVolume(keep.musicVolume);
+  audio.setAmbienceVolume(keep.ambienceVolume);
   applyReduceMotion();
   lastSpeed = 1;
   acc = 0;
@@ -1368,12 +1374,21 @@ const actions = {
     dirty = true;
     saveNow();
   },
-  /** S27: background music + ambience beds (piano, hum, rain/wind) from the background slider. */
-  setBgmVolume(pct) {
+  /** S52: background music (piano BGM loop + procedural piano) from the music slider. */
+  setMusicVolume(pct) {
     const n = Math.max(0, Math.min(100, Number(pct)));
     if (!Number.isFinite(n)) return;
-    state.settings.bgmVolume = Math.round(n) / 100;
-    if (audio) audio.setBgmVolume(state.settings.bgmVolume);
+    state.settings.musicVolume = Math.round(n) / 100;
+    if (audio) audio.setMusicVolume(state.settings.musicVolume);
+    dirty = true;
+    saveNow();
+  },
+  /** S52: outdoor ambience (hum, rain/wind/nature beds, thunder, dawn wildlife) from the ambience slider. */
+  setAmbienceVolume(pct) {
+    const n = Math.max(0, Math.min(100, Number(pct)));
+    if (!Number.isFinite(n)) return;
+    state.settings.ambienceVolume = Math.round(n) / 100;
+    if (audio) audio.setAmbienceVolume(state.settings.ambienceVolume);
     dirty = true;
     saveNow();
   },
@@ -1462,7 +1477,8 @@ const actions = {
       audio.setMuted(!!state.settings.muted);
       audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
       audio.setSfxVolume(Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1);
-      audio.setBgmVolume(Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1);
+      audio.setMusicVolume(Number.isFinite(state.settings.musicVolume) ? state.settings.musicVolume : 1);
+      audio.setAmbienceVolume(Number.isFinite(state.settings.ambienceVolume) ? state.settings.ambienceVolume : 1);
     }
     applyReduceMotion();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;
@@ -2289,6 +2305,12 @@ function dispatchClick(action, el) {
     case 'toggle-mute':
       actions.toggleMute();
       break;
+    case 'toggle-mixer': // S52: top-bar audio mixer popover (non-blocking)
+      if (shell) shell.toggleMixer();
+      break;
+    case 'close-mixer':
+      if (shell) shell.closeMixer();
+      break;
     case 'toggle-reduce-motion':
       actions.toggleReduceMotion();
       break;
@@ -2585,7 +2607,8 @@ document.addEventListener('input', (e) => {
   if (!el) return;
   if (el.dataset.input === 'volume') actions.setVolume(el.value);
   else if (el.dataset.input === 'sfxVolume') actions.setSfxVolume(el.value);
-  else if (el.dataset.input === 'bgmVolume') actions.setBgmVolume(el.value);
+  else if (el.dataset.input === 'musicVolume') actions.setMusicVolume(el.value);
+  else if (el.dataset.input === 'ambienceVolume') actions.setAmbienceVolume(el.value);
 });
 
 document.addEventListener('change', (e) => {
@@ -2964,7 +2987,8 @@ async function boot() {
     audio = new AudioEngine();
     audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);
     audio.setSfxVolume(Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1);
-    audio.setBgmVolume(Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1);
+    audio.setMusicVolume(Number.isFinite(state.settings.musicVolume) ? state.settings.musicVolume : 1);
+    audio.setAmbienceVolume(Number.isFinite(state.settings.ambienceVolume) ? state.settings.ambienceVolume : 1);
     audio.setMuted(!!state.settings.muted);
     applyReduceMotion();
     lastSpeed = state.settings.speed > 0 ? state.settings.speed : 1;

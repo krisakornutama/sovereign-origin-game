@@ -32,9 +32,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   presetsOpen: false,
   aiReportAuto: true,
   volume: 0.7,
-  // S27: SYSTEM SETTINGS audio mixer — effect sounds and background music/ambience (0..1).
+  // S27/S52: SYSTEM SETTINGS audio mixer — effect sounds / background music / outdoor ambience (0..1).
+  // S27 saves only had the combined bgmVolume; hydrateState seeds both new faders from it.
   sfxVolume: 1,
-  bgmVolume: 1,
+  musicVolume: 1,
+  ambienceVolume: 1,
   reduceMotion: false,
   autoLights: false,
   warView: 'ops',
@@ -426,11 +428,17 @@ export function hydrateState(raw, seed) {
   if (typeof raw.settings.aiReportAuto !== 'boolean') raw.settings.aiReportAuto = true;
   if (!Number.isFinite(raw.settings.volume)) raw.settings.volume = DEFAULT_SETTINGS.volume;
   raw.settings.volume = Math.min(1, Math.max(0, raw.settings.volume));
-  // S27: older saves get full SFX / background volumes; invalid values are clamped to 0..1.
+  // S27/S52: older saves get full SFX / music / ambience volumes; invalid values are clamped to 0..1.
+  // S27 saves only had the combined bgmVolume — it seeds BOTH new faders so a saved 30% background
+  // level keeps its perceived loudness instead of snapping back to 100% (no SAVE_VERSION bump).
   if (!Number.isFinite(raw.settings.sfxVolume)) raw.settings.sfxVolume = DEFAULT_SETTINGS.sfxVolume;
   raw.settings.sfxVolume = Math.min(1, Math.max(0, raw.settings.sfxVolume));
-  if (!Number.isFinite(raw.settings.bgmVolume)) raw.settings.bgmVolume = DEFAULT_SETTINGS.bgmVolume;
-  raw.settings.bgmVolume = Math.min(1, Math.max(0, raw.settings.bgmVolume));
+  const legacyBgm = Number.isFinite(raw.settings.bgmVolume) ? Math.min(1, Math.max(0, raw.settings.bgmVolume)) : null;
+  if (!Number.isFinite(raw.settings.musicVolume)) raw.settings.musicVolume = legacyBgm ?? DEFAULT_SETTINGS.musicVolume;
+  if (!Number.isFinite(raw.settings.ambienceVolume)) raw.settings.ambienceVolume = legacyBgm ?? DEFAULT_SETTINGS.ambienceVolume;
+  raw.settings.musicVolume = Math.min(1, Math.max(0, raw.settings.musicVolume));
+  raw.settings.ambienceVolume = Math.min(1, Math.max(0, raw.settings.ambienceVolume));
+  delete raw.settings.bgmVolume; // S52: replaced by musicVolume + ambienceVolume
   if (typeof raw.settings.reduceMotion !== 'boolean') raw.settings.reduceMotion = false;
   if (typeof raw.settings.autoLights !== 'boolean') raw.settings.autoLights = false;
   if (raw.settings.warView !== 'cyber' && raw.settings.warView !== 'ops') raw.settings.warView = 'ops';

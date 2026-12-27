@@ -66,6 +66,15 @@
 //   - two category sub-buses (sfxBus / bgmBus) sit between the voices/beds and mixBus; each
 //     reverb send has a matching category gain (revSfxSend / revBgmSend), so a category slider
 //     scales its dry sound and its wet tail together. Master volume/mute stay after mixBus.
+// S52 four-channel mixer (audio-only — same cues, API, profile shape, master chain):
+//   - the old combined bgmBus splits into musicBus (piano BGM loop + procedural piano) and
+//     ambienceBus (hum, rain/wind/nature beds, thunder/rain/gust one-shots, dawn wildlife and
+//     bird/owl calls), so SYSTEM SETTINGS / the top-bar mixer popover get four independent
+//     sliders: master, SFX, music and ambience (owner request: separate music / ambience /
+//     effect volume faders).
+//   - each category keeps its own hall-send gain (revSfxSend / revMusicSend / revAmbSend) so a
+//     slider scales that category's dry sound and its reverb tail together. settings.bgmVolume
+//     from S27 saves seeds both new faders (state.js hydrate), so perceived loudness is unchanged.
 import { renderThunder, renderRainBed, renderRainOneShot, renderWindBed, renderWindGust } from './weatherAudio.js';
 import { renderBreezeBed, renderRoofRainBed, renderCricketsBed, renderBirdCall } from './weatherAudio.js';
 import { SAMPLE_URLS, decodeSample } from './audioSamples.js';
@@ -400,9 +409,11 @@ export class AudioEngine {
     this.master = null;
     this.mixBus = null;
     this.sfxBus = null;
-    this.bgmBus = null;
+    this.musicBus = null;
+    this.ambienceBus = null;
     this.revSfxSend = null;
-    this.revBgmSend = null;
+    this.revMusicSend = null;
+    this.revAmbSend = null;
     this.bus = null;
     this.glue = null;
     this.eq = null;
@@ -421,10 +432,11 @@ export class AudioEngine {
     this.profile = mixProfile();
     this.muted = false;
     this.volume = 0.7;
-    // S27: category volumes 0..1 (SFX slider / background slider); default full so the existing
-    // balance is unchanged until the player moves a slider in SYSTEM SETTINGS.
+    // S27/S52: category volumes 0..1 (SFX / music / ambience sliders); default full so the existing
+    // balance is unchanged until the player moves a slider in SYSTEM SETTINGS or the top-bar mixer.
     this.sfxVolume = 1;
-    this.bgmVolume = 1;
+    this.musicVolume = 1;
+    this.ambienceVolume = 1;
     this.unlocked = false;
     this.pianoBgm = null;
     this.pianoTimer = 0;
@@ -568,23 +580,33 @@ export class AudioEngine {
     if (this.sfxVolume > 0) this._resumeContext();
   }
 
-  /** S27: background music + ambience beds (piano, hum, rain/wind) 0..1. */
-  setBgmVolume(volume) {
+  /** S52: background music (piano BGM loop + procedural piano) 0..1. */
+  setMusicVolume(volume) {
     const v = Number(volume);
-    this.bgmVolume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+    this.musicVolume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
     this._applyCategoryGains();
-    if (this.bgmVolume > 0) this._resumeContext();
+    if (this.musicVolume > 0) this._resumeContext();
   }
 
-  /** S27: push the category volumes onto the SFX/BGM buses and their hall sends. */
+  /** S52: outdoor ambience (hum, rain/wind/nature beds, thunder, dawn wildlife) 0..1. */
+  setAmbienceVolume(volume) {
+    const v = Number(volume);
+    this.ambienceVolume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+    this._applyCategoryGains();
+    if (this.ambienceVolume > 0) this._resumeContext();
+  }
+
+  /** S27/S52: push the category volumes onto their buses and hall sends. */
   _applyCategoryGains() {
     if (!this.ctx) return;
     try {
       const now = this.ctx.currentTime;
       if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
-      if (this.bgmBus) this.bgmBus.gain.setTargetAtTime(this.bgmVolume, now, 0.03);
+      if (this.musicBus) this.musicBus.gain.setTargetAtTime(this.musicVolume, now, 0.03);
+      if (this.ambienceBus) this.ambienceBus.gain.setTargetAtTime(this.ambienceVolume, now, 0.03);
       if (this.revSfxSend) this.revSfxSend.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
-      if (this.revBgmSend) this.revBgmSend.gain.setTargetAtTime(this.bgmVolume, now, 0.03);
+      if (this.revMusicSend) this.revMusicSend.gain.setTargetAtTime(this.musicVolume, now, 0.03);
+      if (this.revAmbSend) this.revAmbSend.gain.setTargetAtTime(this.ambienceVolume, now, 0.03);
     } catch {
       /* optional */
     }
@@ -605,14 +627,17 @@ export class AudioEngine {
       // control the whole signal, wet tail included.
       this.mixBus = ctx.createGain();
       this.mixBus.gain.value = 1;
-      // S27: category sub-buses between voices/beds and mixBus (SFX vs background); the master
-      // gain/mute stays after mixBus so the top-bar mute button always wins.
+      // S27/S52: category sub-buses between voices/beds and mixBus (sfx / music / ambience); the
+      // master gain/mute stays after mixBus so the top-bar mute button always wins.
       this.sfxBus = ctx.createGain();
       this.sfxBus.gain.value = this.sfxVolume;
-      this.bgmBus = ctx.createGain();
-      this.bgmBus.gain.value = this.bgmVolume;
+      this.musicBus = ctx.createGain();
+      this.musicBus.gain.value = this.musicVolume;
+      this.ambienceBus = ctx.createGain();
+      this.ambienceBus.gain.value = this.ambienceVolume;
       this.sfxBus.connect(this.mixBus);
-      this.bgmBus.connect(this.mixBus);
+      this.musicBus.connect(this.mixBus);
+      this.ambienceBus.connect(this.mixBus);
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : BASE_GAIN * this.volume;
       this.mixBus.connect(this.master);
@@ -660,14 +685,17 @@ export class AudioEngine {
         this.glue = glue;
         this.bus = comp;
         this._startReverb();
-        // S27: the shared hall accepts two category sends whose gain follows the sliders.
+        // S27/S52: the shared hall accepts one category send per mixer channel (gain follows the slider).
         this.revSfxSend = ctx.createGain();
         this.revSfxSend.gain.value = this.sfxVolume;
-        this.revBgmSend = ctx.createGain();
-        this.revBgmSend.gain.value = this.bgmVolume;
+        this.revMusicSend = ctx.createGain();
+        this.revMusicSend.gain.value = this.musicVolume;
+        this.revAmbSend = ctx.createGain();
+        this.revAmbSend.gain.value = this.ambienceVolume;
         if (this.reverbIn) {
           this.revSfxSend.connect(this.reverbIn);
-          this.revBgmSend.connect(this.reverbIn);
+          this.revMusicSend.connect(this.reverbIn);
+          this.revAmbSend.connect(this.reverbIn);
         }
       } catch {
         this.master.connect(ctx.destination);
@@ -684,7 +712,7 @@ export class AudioEngine {
     return this.ctx;
   }
 
-  /** S15h: per-voice output — dry into the category bus (SFX default / 'bgm'), plus an optional send into the shared convolution reverb. */
+  /** S15h: per-voice output — dry into the category bus ('sfx' default / 'music' / 'amb'), plus an optional send into the shared convolution reverb. */
   _out(node, send = 0, pan = 0, bus = 'sfx') {
     const ctx = this.ctx;
     if (!ctx || !node) return;
@@ -699,14 +727,14 @@ export class AudioEngine {
         /* stereo is optional */
       }
     }
-    const target = (bus === 'bgm' ? this.bgmBus : this.sfxBus) || this.mixBus || this.master;
+    const target = (bus === 'music' ? this.musicBus : bus === 'amb' ? this.ambienceBus : this.sfxBus) || this.mixBus || this.master;
     tail.connect(target);
     if (send > 0 && this.reverbIn) {
       try {
         const s = ctx.createGain();
         s.gain.value = Math.min(1, send);
         tail.connect(s);
-        const sendTo = (bus === 'bgm' ? this.revBgmSend : this.revSfxSend) || this.reverbIn;
+        const sendTo = (bus === 'music' ? this.revMusicSend : bus === 'amb' ? this.revAmbSend : this.revSfxSend) || this.reverbIn;
         s.connect(sendTo);
       } catch {
         /* reverb is optional */
@@ -795,7 +823,7 @@ export class AudioEngine {
    * Play a recorded sample if it is already decoded. Returns false (and starts loading) when the
    * buffer is still loading / missing so the caller can fall back to the synthesised voice.
    */
-  _playSample(key, gain = 0.5, { send = 0.2, pan = 0, rate = 1, when = 0 } = {}) {
+  _playSample(key, gain = 0.5, { send = 0.2, pan = 0, rate = 1, when = 0, bus = 'sfx' } = {}) {
     const ctx = this._ctx();
     if (!ctx) return false;
     const buf = this.samples && this.samples[key];
@@ -804,7 +832,7 @@ export class AudioEngine {
       return false;
     }
     this.lastSample = key;
-    this._playBuffer(buf, when, gain, { pan, send, rate });
+    this._playBuffer(buf, when, gain, { pan, send, rate, bus });
     return true;
   }
 
@@ -846,9 +874,10 @@ export class AudioEngine {
   /**
    * S15i: formant voice call — glottal saw through three parallel band-pass "vocal tract" formants
    * plus a low body path, driven by a curved pitch contour (vocalContour) with optional flutter.
-   * This turns rooster/chicken cues from raw saw slides into animal voices.
+   * This turns rooster/chicken cues from raw saw slides into animal voices. S52: dawn wildlife is
+   * ambience by default (bus option overrides).
    */
-  _voiceCall(points, { dur = 0.2, gain = 0.1, when = 0, formants = [[720, 0.17, 5], [1250, 0.09, 6], [2600, 0.04, 5]], jitter = 0.014, flutter = null, breath = 0.0, pan = 0, send = 0.35 } = {}) {
+  _voiceCall(points, { dur = 0.2, gain = 0.1, when = 0, formants = [[720, 0.17, 5], [1250, 0.09, 6], [2600, 0.04, 5]], jitter = 0.014, flutter = null, breath = 0.0, pan = 0, send = 0.35, bus = 'amb' } = {}) {
     const ctx = this._ctx();
     if (!ctx) return;
     try {
@@ -910,13 +939,13 @@ export class AudioEngine {
         fl.start(t0);
         fl.stop(t0 + length + 0.05);
       }
-      this._out(tail, send, pan);
+      this._out(tail, send, pan, bus);
       osc.start(t0);
       osc.stop(t0 + length + 0.05);
       if (breath > 0) {
         this._noise({
           dur: Math.min(0.3, length * 1.15), gain: breath, freq: 1700 * fScale, q: 0.9, type: 'bandpass',
-          when: Math.max(0, when), attack: 0.02, hold: Math.min(0.12, length * 0.5), send, pan: pan * 0.6,
+          when: Math.max(0, when), attack: 0.02, hold: Math.min(0.12, length * 0.5), send, pan: pan * 0.6, bus,
         });
       }
     } catch {
@@ -929,7 +958,7 @@ export class AudioEngine {
    * detuned mode twins for slow beating, soft mallet/contact noise and a rounded attack. Replaces
    * raw saw/square pips with a physical, slightly imperfect struck tone. Mono buffer at 24 kHz.
    */
-  _modalTone(freq, { when = 0, gain = 0.1, dur = 0.4, modes = null, attack = 0.003, mallet = 0.1, malletFreq = 2600, beat = 1.6, send = 0.25, pan = 0, rate = 1 } = {}) {
+  _modalTone(freq, { when = 0, gain = 0.1, dur = 0.4, modes = null, attack = 0.003, mallet = 0.1, malletFreq = 2600, beat = 1.6, send = 0.25, pan = 0, rate = 1, bus = 'sfx' } = {}) {
     const ctx = this._ctx();
     if (!ctx) return;
     const f = Math.max(20, Number(freq) || 440);
@@ -975,7 +1004,7 @@ export class AudioEngine {
       for (let k = 0; k < len; k++) d0[k] *= sc;
       for (let k = 0; k < fade; k++) d0[len - 1 - k] *= k / fade;
     }, false, RENDER_SR);
-    this._playBuffer(buf, when, gain, { pan, send, rate: rate * (this._sfx.freqScale || 1) });
+    this._playBuffer(buf, when, gain, { pan, send, rate: rate * (this._sfx.freqScale || 1), bus });
   }
 
   /**
@@ -1091,8 +1120,8 @@ export class AudioEngine {
       ret.gain.value = REVERB.return;
       send.connect(conv);
       conv.connect(ret);
-      // S27: the wet return rejoins at mixBus (which feeds master); its send level follows the
-      // SFX/BGM sliders through revSfxSend / revBgmSend, so a category slider scales its tail too.
+      // S27/S52: the wet return rejoins at mixBus (which feeds master); its send level follows the
+      // mixer sliders through revSfxSend / revMusicSend / revAmbSend, so a slider scales its tail too.
       ret.connect(this.mixBus || this.master);
       this.reverbIn = send;
       this.reverbConv = conv;
@@ -1109,7 +1138,7 @@ export class AudioEngine {
       const ctx = this.ctx;
       const g = ctx.createGain();
       g.gain.value = 0.0;
-      g.connect(this.bgmBus || this.mixBus || this.master);
+      g.connect(this.ambienceBus || this.mixBus || this.master);
       const o1 = ctx.createOscillator();
       o1.type = 'sine';
       o1.frequency.value = 54;
@@ -1156,8 +1185,9 @@ export class AudioEngine {
     return { src, tail };
   }
 
-  /** S18c: copy one rendered stereo weather spec into an AudioBuffer and play it through the bus. */
-  _playWeather(spec, gain = 0.5, { send = 0.2 } = {}) {
+  /** S18c: copy one rendered stereo weather spec into an AudioBuffer and play it through the bus.
+   *  S52: rendered weather voices (thunder / rain / gust / birds) are ambience by default. */
+  _playWeather(spec, gain = 0.5, { send = 0.2, bus = 'amb' } = {}) {
     const ctx = this._ctx();
     if (!ctx || !spec || !Array.isArray(spec.channels)) return;
     try {
@@ -1165,7 +1195,7 @@ export class AudioEngine {
       const buf = ctx.createBuffer(2, L.length, spec.sampleRate || 24000);
       buf.getChannelData(0).set(L);
       buf.getChannelData(1).set(R);
-      this._playBuffer(buf, 0, gain, { send });
+      this._playBuffer(buf, 0, gain, { send, bus });
     } catch {
       /* weather voice is optional */
     }
@@ -1189,7 +1219,7 @@ export class AudioEngine {
       L.tail.connect(lp);
       R.tail.connect(lp);
       lp.connect(g);
-      g.connect(this.bgmBus || this.mixBus || this.master);
+      g.connect(this.ambienceBus || this.mixBus || this.master);
       L.src.start();
       R.src.start();
       this.rainBed = { g, src: L.src, srcR: R.src, filter: lp };
@@ -1240,7 +1270,7 @@ export class AudioEngine {
       L.tail.connect(bp1);
       R.tail.connect(bp1);
       bp1.connect(g);
-      g.connect(this.bgmBus || this.mixBus || this.master);
+      g.connect(this.ambienceBus || this.mixBus || this.master);
       L.src.start();
       R.src.start();
       this.windBed = { g, src: L.src, srcR: R.src, amp: g, bp1 };
@@ -1278,7 +1308,7 @@ export class AudioEngine {
         g.gain.value = 0;
         L.tail.connect(g);
         R.tail.connect(g);
-        g.connect(this.bgmBus || this.mixBus || this.master);
+        g.connect(this.ambienceBus || this.mixBus || this.master);
         L.src.start();
         R.src.start();
         return { g, src: L.src, srcR: R.src, spec };
@@ -1419,7 +1449,7 @@ export class AudioEngine {
    * Falls back to a direct connection when the context has no biquad filters (unit-test mocks).
    */
   _connectPianoBgm(ctx, g) {
-    const bus = this.bgmBus || this.mixBus || this.master;
+    const bus = this.musicBus || this.mixBus || this.master;
     try {
       if (typeof ctx.createBiquadFilter === 'function') {
         const hp = ctx.createBiquadFilter();
@@ -1611,14 +1641,15 @@ export class AudioEngine {
     const buf = this._pianoBuffer(freq, dur, vel);
     if (!buf) return;
     const when = Math.max(0, Number(t0) - ctx.currentTime);
-    this._playBuffer(buf, when, gain * 2.0 * vel, { pan, send: 0.42, rate: 1 + (Math.random() - 0.5) * 0.0018, bus: 'bgm' });
+    this._playBuffer(buf, when, gain * 2.0 * vel, { pan, send: 0.42, rate: 1 + (Math.random() - 0.5) * 0.0018, bus: 'music' });
   }
 
   /**
    * S15h oscillator voice. Extra options: hold (sustain plateau in seconds), filter {type,freq,q,to},
-   * detune (cents), vibrato {rate,depth} (depth in Hz), send (reverb 0..1), pan (-1..1).
+   * detune (cents), vibrato {rate,depth} (depth in Hz), send (reverb 0..1), pan (-1..1),
+   * bus ('sfx' default / 'music' / 'amb' — S52 mixer channel).
    */
-  _tone({ freq = 440, dur = 0.09, type = 'sine', gain = 0.16, when = 0, slideTo = null, attack = 0.005, hold = 0, filter = null, detune = 0, vibrato = null, send = 0, pan = 0 }) {
+  _tone({ freq = 440, dur = 0.09, type = 'sine', gain = 0.16, when = 0, slideTo = null, attack = 0.005, hold = 0, filter = null, detune = 0, vibrato = null, send = 0, pan = 0, bus = 'sfx' }) {
     const ctx = this._ctx();
     if (!ctx) return;
     const fScale = this._sfx.freqScale || 1;
@@ -1664,16 +1695,17 @@ export class AudioEngine {
         /* vibrato is optional */
       }
     }
-    this._out(tail, send, pan);
+    this._out(tail, send, pan, bus);
     osc.start(t0);
     osc.stop(t0 + dur + 0.04);
   }
 
   /**
    * S15h filtered-noise voice. Extra options: attack (rise seconds), hold (plateau seconds),
-   * send (reverb 0..1), pan (-1..1). Great for foley, weather and impacts.
+   * send (reverb 0..1), pan (-1..1), bus ('sfx' default / 'music' / 'amb' — S52 mixer channel).
+   * Great for foley, weather and impacts.
    */
-  _noise({ dur = 0.35, gain = 0.1, freq = 1400, q = 0.8, type = 'bandpass', when = 0, sweepTo = null, attack = null, hold = 0, send = 0, pan = 0 }) {
+  _noise({ dur = 0.35, gain = 0.1, freq = 1400, q = 0.8, type = 'bandpass', when = 0, sweepTo = null, attack = null, hold = 0, send = 0, pan = 0, bus = 'sfx' }) {
     const ctx = this._ctx();
     if (!ctx) return;
     const gScale = this._sfx.gainScale || 1;
@@ -1699,13 +1731,13 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(filter);
     filter.connect(g);
-    this._out(g, send, pan);
+    this._out(g, send, pan, bus);
     src.start(t0);
     src.stop(t0 + dur + 0.03);
   }
 
   /** S15h: 2-operator FM voice (modulator → carrier frequency) — metallic/glassy attacks. */
-  _fm({ freq = 880, ratio = 3.5, index = 2.4, dur = 1.0, gain = 0.1, when = 0, attack = 0.004, send = 0.35, pan = 0 }) {
+  _fm({ freq = 880, ratio = 3.5, index = 2.4, dur = 1.0, gain = 0.1, when = 0, attack = 0.004, send = 0.35, pan = 0, bus = 'sfx' }) {
     const ctx = this._ctx();
     if (!ctx) return;
     const fScale = this._sfx.freqScale || 1;
@@ -1728,7 +1760,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * gScale), t0 + Math.max(0.002, Math.min(attack, dur * 0.4)));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     car.connect(g);
-    this._out(g, send, pan);
+    this._out(g, send, pan, bus);
     car.start(t0);
     mod.start(t0);
     car.stop(t0 + dur + 0.04);
@@ -1740,7 +1772,7 @@ export class AudioEngine {
    * slow-beating pairs, individual decay rates, faint stereo fan on the upper modes and a short
    * felt-mallet click. Slight random detune/timing keeps repeated strikes from being clones.
    */
-  _bell(freq, { when = 0, gain = 0.1, dur = 1.4, send = 0.45, pan = 0 } = {}) {
+  _bell(freq, { when = 0, gain = 0.1, dur = 1.4, send = 0.45, pan = 0, bus = 'sfx' } = {}) {
     const ctx = this._ctx();
     if (!ctx) return;
     const f = Math.max(20, Number(freq) || 440);
@@ -1795,14 +1827,15 @@ export class AudioEngine {
       pan: Math.max(-1, Math.min(1, pan + (Math.random() - 0.5) * 0.04)),
       send,
       rate: (this._sfx.freqScale || 1) * (1 + (Math.random() - 0.5) * 0.002),
+      bus,
     });
   }
 
   /** S15h: subtractive pluck — a filtered saw bloom plus an octave triangle for body. */
-  _pluck(freq, { when = 0, gain = 0.08, dur = 0.35, cutoff = 3800, cutoffTo = 500, q = 1.4, send = 0.25, pan = 0 } = {}) {
-    this._tone({ freq, dur, type: 'sawtooth', gain, when, attack: 0.004, filter: { type: 'lowpass', freq: cutoff, q, to: cutoffTo }, send, pan });
-    this._tone({ freq: freq * 2, dur: dur * 0.6, type: 'triangle', gain: gain * 0.34, when, attack: 0.003, send, pan });
-    this._tone({ freq: freq * 0.5, dur: dur * 1.1, type: 'sine', gain: gain * 0.4, when, attack: 0.006, send: send * 0.6, pan });
+  _pluck(freq, { when = 0, gain = 0.08, dur = 0.35, cutoff = 3800, cutoffTo = 500, q = 1.4, send = 0.25, pan = 0, bus = 'sfx' } = {}) {
+    this._tone({ freq, dur, type: 'sawtooth', gain, when, attack: 0.004, filter: { type: 'lowpass', freq: cutoff, q, to: cutoffTo }, send, pan, bus });
+    this._tone({ freq: freq * 2, dur: dur * 0.6, type: 'triangle', gain: gain * 0.34, when, attack: 0.003, send, pan, bus });
+    this._tone({ freq: freq * 0.5, dur: dur * 1.1, type: 'sine', gain: gain * 0.4, when, attack: 0.006, send: send * 0.6, pan, bus });
   }
 
   // ── S15b sound recipes ──────────────────────────────────────────────────────
@@ -1984,9 +2017,9 @@ export class AudioEngine {
     const g = 0.13 * vol;
     const F = [[760, 0.17, 5.5], [1380, 0.095, 6.5], [2650, 0.045, 5.5]];
     const call = (points, dur, when, gain = g, pan = 0) => {
-      this._voiceCall(points, { dur, gain, when: delay + when, formants: F, jitter: 0.016, flutter: { rate: 24, depth: 0.08 }, pan, send: 0.38 });
-      this._tone({ freq: points[0][1] / 2, dur: dur * 0.8, type: 'triangle', gain: gain * 0.18, when: delay + when, slideTo: points[points.length - 1][1] / 2, attack: 0.02, filter: { type: 'lowpass', freq: 900, q: 0.7 }, send: 0.3, pan: -pan });
-      this._noise({ dur: 0.035, gain: gain * 0.28, freq: 2100, q: 1.1, type: 'bandpass', when: delay + when, attack: 0.003, send: 0.2, pan });
+      this._voiceCall(points, { dur, gain, when: delay + when, formants: F, jitter: 0.016, flutter: { rate: 24, depth: 0.08 }, pan, send: 0.38, bus: 'amb' });
+      this._tone({ freq: points[0][1] / 2, dur: dur * 0.8, type: 'triangle', gain: gain * 0.18, when: delay + when, slideTo: points[points.length - 1][1] / 2, attack: 0.02, filter: { type: 'lowpass', freq: 900, q: 0.7 }, send: 0.3, pan: -pan, bus: 'amb' });
+      this._noise({ dur: 0.035, gain: gain * 0.28, freq: 2100, q: 1.1, type: 'bandpass', when: delay + when, attack: 0.003, send: 0.2, pan, bus: 'amb' });
     };
     call([[0, 600], [0.45, 760], [1, 640]], 0.14, 0, g, -0.04);
     call([[0, 640], [0.5, 760], [1, 690]], 0.11, 0.17, g, 0.04);
@@ -1994,7 +2027,7 @@ export class AudioEngine {
     call([[0, 760], [0.5, 1000], [1, 880]], 0.24, 0.55, g, 0.03);
     call([[0, 840], [0.55, 1060], [1, 960]], 0.28, 0.83, g * 1.04, 0);
     call([[0, 980], [0.32, 1180], [0.68, 960], [1, 480]], 0.74, 1.16, g * 1.15, 0);
-    this._noise({ dur: 0.5, gain: 0.015 * vol, freq: 1800, q: 1.2, when: delay + 1.2, send: 0.3 });
+    this._noise({ dur: 0.5, gain: 0.015 * vol, freq: 1800, q: 1.2, when: delay + 1.2, send: 0.3, bus: 'amb' });
   }
 
   /** S15i hens: formant clucks with high vocal-tract resonances, curved pitch drops and beak ticks. */
@@ -2009,8 +2042,8 @@ export class AudioEngine {
       [[[0, 1500], [0.35, 1640], [1, 1180]], 0.06, 0.63, 0.1],
     ];
     for (const [points, dur, when, pan] of clucks) {
-      this._voiceCall(points, { dur, gain: 0.22, when, formants: F, jitter: 0.02, flutter: { rate: 32, depth: 0.1 }, pan, send: 0.32 });
-      this._noise({ dur: 0.018, gain: 0.03, freq: 3400, q: 1.5, when, attack: 0.002, send: 0.15, pan });
+      this._voiceCall(points, { dur, gain: 0.22, when, formants: F, jitter: 0.02, flutter: { rate: 32, depth: 0.1 }, pan, send: 0.32, bus: 'amb' });
+      this._noise({ dur: 0.018, gain: 0.03, freq: 3400, q: 1.5, when, attack: 0.002, send: 0.15, pan, bus: 'amb' });
     }
   }
 
@@ -2060,9 +2093,9 @@ export class AudioEngine {
     const sky = this.profile && this.profile.sky;
     const gustBase = sky === 'storm' ? 0.46 : sky === 'heavy' ? 0.29 : 0.36;
     const gustGain = gustBase * Math.max(0, Number(vol) || 0);
-    if (this._playSample('wind-gust', gustGain, { send: 0.22 })) return;
+    if (this._playSample('wind-gust', gustGain, { send: 0.22, bus: 'amb' })) return;
     const spec = renderWindGust({ seed: (Math.random() * 0xffffffff) >>> 0 });
-    this._playWeather(spec, gustGain, { send: 0.22 });
+    this._playWeather(spec, gustGain, { send: 0.22, bus: 'amb' });
   }
 
   /** Rest: a warm detuned pad descending to a low C, with a breath of air and a hall tail. */
@@ -2120,9 +2153,9 @@ export class AudioEngine {
     const k = kind === 'near' || kind === 'distant' || kind === 'roll' ? kind : 'roll';
     // Headroom (measured 2026-12-24): storm thunder peaks touched -0.6 dBFS on the bus; trimmed ~2.5 dB.
     const cfg = k === 'near' ? { gain: 0.5, send: 0.36 } : k === 'distant' ? { gain: 0.32, send: 0.5 } : { gain: 0.42, send: 0.42 };
-    if (this._playSample(`thunder-${k}`, cfg.gain, { send: cfg.send })) return;
+    if (this._playSample(`thunder-${k}`, cfg.gain, { send: cfg.send, bus: 'amb' })) return;
     const spec = renderThunder(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
-    this._playWeather(spec, cfg.gain, { send: cfg.send });
+    this._playWeather(spec, cfg.gain, { send: cfg.send, bus: 'amb' });
   }
 
   /** Short band-passed droplets for rain texture. */
@@ -2142,9 +2175,9 @@ export class AudioEngine {
     // S24: short onset accent only — the rain bed's slow ramp (light -> heavy) carries the rain,
     // so the start swell must not drown the first seconds and leave the bed feeling silent after.
     const cfg = k === 'light' ? { gain: 0.2, send: 0.14 } : k === 'storm' ? { gain: 0.28, send: 0.16 } : { gain: 0.24, send: 0.14 };
-    if (this._playSample(`rain-${k}`, cfg.gain, { send: cfg.send })) return;
+    if (this._playSample(`rain-${k}`, cfg.gain, { send: cfg.send, bus: 'amb' })) return;
     const spec = renderRainOneShot(k, { seed: (Math.random() * 0xffffffff) >>> 0 });
-    this._playWeather(spec, cfg.gain, { send: cfg.send });
+    this._playWeather(spec, cfg.gain, { send: cfg.send, bus: 'amb' });
   }
 
   /** Job done: warm two-note marimba/bell with a soft sub. */

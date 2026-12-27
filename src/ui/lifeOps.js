@@ -174,10 +174,15 @@ export function createLifeOps(container, ctx) {
             <input class="set-range" id="set-sfx" type="range" min="0" max="100" step="5" value="100" data-input="sfxVolume" aria-label="${t('life.settings.sfxVolume')}" />
             <b class="set-val" data-b="setSfxVal">100%</b>
           </label>
-          <label class="set-row" for="set-bgm">
-            <span class="set-label">${t('life.settings.bgmVolume')}</span>
-            <input class="set-range" id="set-bgm" type="range" min="0" max="100" step="5" value="100" data-input="bgmVolume" aria-label="${t('life.settings.bgmVolume')}" />
-            <b class="set-val" data-b="setBgmVal">100%</b>
+          <label class="set-row" for="set-music">
+            <span class="set-label">${t('life.settings.musicVolume')}</span>
+            <input class="set-range" id="set-music" type="range" min="0" max="100" step="5" value="100" data-input="musicVolume" aria-label="${t('life.settings.musicVolume')}" />
+            <b class="set-val" data-b="setMusicVal">100%</b>
+          </label>
+          <label class="set-row" for="set-ambience">
+            <span class="set-label">${t('life.settings.ambienceVolume')}</span>
+            <input class="set-range" id="set-ambience" type="range" min="0" max="100" step="5" value="100" data-input="ambienceVolume" aria-label="${t('life.settings.ambienceVolume')}" />
+            <b class="set-val" data-b="setAmbVal">100%</b>
           </label>
         </div>
         <div class="set-row set-row-sound">
@@ -272,8 +277,10 @@ export function createLifeOps(container, ctx) {
     setVolVal: $('[data-b="setVolVal"]'),
     setSfx: $('[data-input="sfxVolume"]'),
     setSfxVal: $('[data-b="setSfxVal"]'),
-    setBgm: $('[data-input="bgmVolume"]'),
-    setBgmVal: $('[data-b="setBgmVal"]'),
+    setMusic: $('[data-input="musicVolume"]'),
+    setMusicVal: $('[data-b="setMusicVal"]'),
+    setAmb: $('[data-input="ambienceVolume"]'),
+    setAmbVal: $('[data-b="setAmbVal"]'),
     setMotionBtn: $('[data-b="setMotionBtn"]'),
     setAutoLightsBtn: $('[data-b="setAutoLightsBtn"]'),
     achSub: $('[data-b="achSub"]'),
@@ -552,13 +559,16 @@ export function createLifeOps(container, ctx) {
     const volPct = Math.round((Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7) * 100);
     if (Number(refs.setVol.value) !== volPct) refs.setVol.value = String(volPct);
     refs.setVolVal.textContent = `${volPct}%`;
-    // S27: SFX + background sliders (0..100, default 100%).
+    // S27/S52: SFX + music + ambience sliders (0..100, default 100%).
     const sfxPct = Math.round((Number.isFinite(state.settings.sfxVolume) ? state.settings.sfxVolume : 1) * 100);
     if (Number(refs.setSfx.value) !== sfxPct) refs.setSfx.value = String(sfxPct);
     refs.setSfxVal.textContent = `${sfxPct}%`;
-    const bgmPct = Math.round((Number.isFinite(state.settings.bgmVolume) ? state.settings.bgmVolume : 1) * 100);
-    if (Number(refs.setBgm.value) !== bgmPct) refs.setBgm.value = String(bgmPct);
-    refs.setBgmVal.textContent = `${bgmPct}%`;
+    const musicPct = Math.round((Number.isFinite(state.settings.musicVolume) ? state.settings.musicVolume : 1) * 100);
+    if (Number(refs.setMusic.value) !== musicPct) refs.setMusic.value = String(musicPct);
+    refs.setMusicVal.textContent = `${musicPct}%`;
+    const ambPct = Math.round((Number.isFinite(state.settings.ambienceVolume) ? state.settings.ambienceVolume : 1) * 100);
+    if (Number(refs.setAmb.value) !== ambPct) refs.setAmb.value = String(ambPct);
+    refs.setAmbVal.textContent = `${ambPct}%`;
     const rm = !!state.settings.reduceMotion;
     refs.setMotionBtn.textContent = rm ? t('life.settings.motionOn') : t('life.settings.motionOff');
     refs.setMotionBtn.classList.toggle('is-on', rm);

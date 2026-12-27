@@ -113,7 +113,7 @@ test('audioSamples: _playSample uses a decoded buffer and marks lastSample; miss
   assert.equal(a.lastSample, 'siren');
   assert.equal(played.buf, a.samples.siren);
   assert.equal(played.gain, 0.35);
-  assert.deepEqual(played.opts, { pan: 0, send: 0.2, rate: 1 });
+  assert.deepEqual(played.opts, { pan: 0, send: 0.2, rate: 1, bus: 'sfx' });
   let loadCalled = 0;
   a._loadSample = () => { loadCalled++; return Promise.resolve(null); };
   assert.equal(a._playSample('thunder-near', 0.66), false);
@@ -165,9 +165,9 @@ test('audioSamples: audio.js keeps the synthesised fallbacks behind every record
   ]) {
     assert.ok(src.includes(needle), `audio.js missing ${needle}`);
   }
-  assert.match(src, /if \(this\._playSample\(`thunder-\$\{k\}`, cfg\.gain, \{ send: cfg\.send \}\)\) return;[\s\S]{0,160}renderThunder\(k, \{ seed:/);
-  assert.match(src, /if \(this\._playSample\(`rain-\$\{k\}`, cfg\.gain, \{ send: cfg\.send \}\)\) return;[\s\S]{0,160}renderRainOneShot\(k, \{ seed:/);
-  assert.match(src, /if \(this\._playSample\('wind-gust', gustGain, \{ send: 0\.22 \}\)\) return;[\s\S]{0,200}renderWindGust\(\{ seed:/);
+  assert.match(src, /if \(this\._playSample\(`thunder-\$\{k\}`, cfg\.gain, \{ send: cfg\.send, bus: 'amb' \}\)\) return;[\s\S]{0,160}renderThunder\(k, \{ seed:/);
+  assert.match(src, /if \(this\._playSample\(`rain-\$\{k\}`, cfg\.gain, \{ send: cfg\.send, bus: 'amb' \}\)\) return;[\s\S]{0,160}renderRainOneShot\(k, \{ seed:/);
+  assert.match(src, /if \(this\._playSample\('wind-gust', gustGain, \{ send: 0\.22, bus: 'amb' \}\)\) return;[\s\S]{0,200}renderWindGust\(\{ seed:/);
   assert.match(src, /if \(this\._playSample\('siren', 0\.35, \{ send: 0\.2 \}\)\) return;[\s\S]{0,600}_playBuffer\(buf, 0, 0\.19, \{ send: 0\.2 \}\);/);
   assert.match(src, /if \(this\._playSample\('intrusion-siren', 0\.18, \{ send: 0\.25 \}\)\) return;[\s\S]{0,600}_playBuffer\(buf, 0, 0\.1, \{ send: 0\.25 \}\);/);
   assert.match(src, /if \(this\._playSample\('freezer-siren', 0\.12, \{ send: 0\.24 \}\)\) return;[\s\S]{0,600}_playBuffer\(buf, 0, 0\.078, \{ send: 0\.24 \}\);/);

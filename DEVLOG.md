@@ -2,6 +2,28 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-27 — docs(next): แผนพัฒนาต่อ S53–S58 หลังเจ้าของยืนยันได้ยินเสียง (S52)
+
+**คิวงานรอบนี้ (ต่อจาก `feat(s52)` `bb9a69e`):** เจ้าของแจ้ง "วางแผนพัฒนาต่อ ผมได้ยินเสียงแล้ว" — คิว: (1) ยืนยันสถานะ live ของ S52 (Pages run) (2) ทบทวนเอกสารแผน/ค้างเดิม (`docs/SETTINGS_PLAN.md`, `docs/STEAM_LAUNCH_CHECKLIST.md`, `QUEUE.md`, `STATUS.md`, `DEVLOG.md` ล่าสุด) (3) เขียนแผนพัฒนาต่อเป็นเอกสาร `docs/NEXT_PLAN.md` พร้อมลำดับและคำถามให้เจ้าของเลือก (4) อัปเดต QUEUE/STATUS/DEVLOG แล้ว commit + push · **ไม่แตะ:** โค้ดเกม `src/`, `styles/`, `tests/`, `scripts/`, `desktop/`, `sw.js`, `SAVE_VERSION` (คง 1), logic/สมดุล/state
+
+**ทำอะไร:**
+- บันทึกว่าเจ้าของยืนยันได้ยินเสียงจริงหลัง S52 ขึ้น live (GitHub Pages run `52122176909` success สำหรับ `bb9a69e`, ตรวจไฟล์ live: `mixer-pop`/`toggle-mixer` ใน `src/ui/shell.js`, `เสียงบรรยากาศ` ใน `src/i18n.js`, `musicBus`/`ambienceBus` ใน `src/audio.js`) — ข้อจำกัด "agent ฟังเสียงไม่ได้" ยังจริงสำหรับ agent แต่ฝั่งผู้เล่นผ่านแล้ว
+- เขียน `docs/NEXT_PLAN.md` (152 บรรทัด): สรุปสถานะ ณ `bb9a69e` + แผน 6 เฟส:
+  - **S53 — เก็บฐาน QA ให้เขียวทั้งชุด (ทำก่อน, ไม่ต้องรอคำตอบ):** `run-s2` (About มี 4 หัวข้อรวม `about.prologue.h` + ปุ่ม `open-prologue` เป็นปุ่มแรก → heads/paras/focus/gamepad ring เดิมค้าง; SW controller/precache/offline flake ต้องรอ `serviceWorker.ready` ก่อนวัด), `run-s1` (milestone toast), `run-s15b` (visitor popup หยุดเวลา), `run-s15h` (timer นก S36 กวนการวัดคลิก), `run-s17e` (crisis popup) — แก้เฉพาะ `scripts/qa/*` เว้นพบบั๊กเกมจริงค่อยแก้ที่ต้นเหตุพร้อม test; อัปเดตรายการ QA มาตรฐานให้รวม `qa:mixer`/`qa:mixer-popover`
+  - **S54 — Settings Phase 1:** `src/settingsPrefs.js` (prefs `sovereign-origin-os.prefs.v1` + mirror `save.settings`, `SAVE_VERSION` คง 1, migrate/corrupt-safe), `src/ui/settings.js` modal เดียว (AUDIO/GAMEPLAY/DATA; หยุดเวลา/focus trap/Esc/TH-EN), ปุ่ม gear `open-settings` บน topbar + ปุ่มใน title, LIFE ▸ SYSTEM SETTINGS sync ค่าเดิม, `tests/settingsPrefs.test.mjs`, `qa:settings` ใหม่, อัปเดต QA เดิม
+  - **S55 — Settings Phase 2:** Web fullscreen + Electron จำ window bounds/maximized/fullscreen/zoom (`<userData>/window-state.json`, IPC `settings:getDisplay/applyDisplay`, `setZoomFactor` 100–150%), QA 1024×640 + 1366×768 + DPI, `desktop` smoke
+  - **S56 — Settings Phase 4 (Accessibility):** reduce flashes, high contrast/colorblind-safe accent, text size S–M–L, controls reference (คีย์ลัด+เกมแพด), reset settings แยก reset run
+  - **S57 — Audio polish รอบ 2:** คีย์ลัด `M` = mute (ไม่ชน input), ปรับ default สมดุลตามที่เจ้าของฟัง (ถ้าต้องการ), sound caption ทางเลือก
+  - **S58 — เนื้อหาเชิงลึก Day 10–90 (ถ้าต้องการ):** S58a เล่าเรื่อง/บรรยากาศไม่กระทบ sim, S58b event/decision/เงื่อนไขจบเพิ่ม — กระทบเลข sim ต้องมี balance probe + เจ้าของอนุมัติ baseline ใหม่
+  - ตารางลำดับ S53 → S54 → S55 → S56 → S57 → S58, ตารางงาน Steam M4/M5 ที่เจ้าของต้องทำ (Steamworks/ค่า 100 USD/tax/bank/ทนาย/trailer/อนุมัติข้อความร้าน+ราคา/EA-vs-1.0/AI disclosure), และคำถาม 7 ข้อให้เจ้าของตอบสั้น ๆ (ถ้าไม่ตอบใช้ตัวเลือก A ที่แนะนำ)
+- อัปเดต `QUEUE.md` (หมายเหตุแผนล่าสุดในหัวข้องานด่วน + แถวบันทึกการส่งมอบ), `STATUS.md` (blockquote ใหม่บนสุด), `docs/SETTINGS_PLAN.md` ไม่แก้เพิ่ม (มีหมายเหตุหลัง S52 แล้ว)
+
+**หลักฐาน:** สร้าง `docs/NEXT_PLAN.md` (CRLF 151 บรรทัด, สแกนไม่พบอักษร CJK/เกาหลี/เวียดนามหลุด — เจออักษรเกาหลีหลุดระหว่างร่าง 1 จุดแก้เป็น "วิธี" แล้ว) · `git diff --stat` รอบนี้เฉพาะเอกสาร (`docs/NEXT_PLAN.md`, `QUEUE.md`, `STATUS.md`, `DEVLOG.md`) · ไม่มีไฟล์โค้ด/เทสต์/QA เปลี่ยน · ไม่ได้รัน `npm test`/`check`/`sim`/QA ใหม่ (ไม่มี runtime เปลี่ยน; อ้างผลรอบ S52: test 515/515, check 884/884, sim + sim:s16 PASS, `qa:mixer` 11/11, `qa:mixer-popover` 17/17)
+
+**ปัญหาที่พบ / ข้อจำกัด:** ข้อตกค้างที่ HEAD มี 4 ตัว (`qa:s1` 25/26, `qa:s2` 55–56/59, `qa:s15b` 25–27/27, `qa:s17e` เดิม) ส่วนใหญ่เป็นสคริปต์ QA ค้างจากฟีเจอร์ใหม่ (About เพิ่ม Prologue, focus order เปลี่ยน) ไม่ใช่บั๊กเกม — ตั้งเป็น S53; Steam ยังติดที่เจ้าของ/ทรัพยากรภายนอก; ยังไม่มีข้อใดใน S53–S58 เริ่มโค้ด
+
+**ต่อไป:** รอเจ้าของตอบคำถามใน `docs/NEXT_PLAN.md` §4 (หรือสั่ง "เริ่ม S53" / "ใช้ตัวเลือก A") → เริ่ม S53 แล้วต่อ S54 ตามกฎ commit+push ทุกเฟส
+
 ## 2026-12-26 — feat(s52): มิกเซอร์ 4 ช่อง (master / SFX / music / ambience) + ปุ่มเปิดจาก topbar
 
 **คิวงานรอบนี้ (ต่อจาก `docs(s48)` `292a6ff`):** เจ้าของแจ้งว่าหาปุ่มเสียง/ปรับระดับเสียงในเว็บจริงไม่เจอ (~5 รอบ) และตอบ 3 ข้อ: (1) อยากได้ 4 ช่อง — master / SFX / music (เปียโน) / ambience (ฝน ลม hum ธรรมชาติ ฟ้าร้อง สัตว์) (2) อยากให้มีปุ่มบน topbar เปิดป๊อปอัปแบบไม่บล็อกเกม (ยังไม่ทำ S48 settings modal) และคงสไลเดอร์ไว้ใน LIFE ▸ SYSTEM SETTINGS (3) อนุมัติให้แก้ QA scripts/tests เดิม · ไม่แตะ: logic/สมดุลเกม/ปุ่ม mute/reduce-motion, `SAVE_VERSION` (คง 1), save keys, ชื่อ SW cache (`sovereign-origin-os-v1`), dependency ใหม่/raster

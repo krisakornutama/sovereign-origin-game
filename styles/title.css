@@ -333,6 +333,57 @@
 .title-set-btn {
   min-width: 64px;
 }
+/* ── S60: welcome-back card (title gate, existing run only) ─────────────── */
+.title-welcome {
+  width: min(460px, 88vw);
+  margin-top: 14px;
+  padding: 10px 14px 11px;
+  border: 1px solid rgba(103, 232, 249, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(13, 27, 58, 0.9), rgba(5, 10, 26, 0.94));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(34, 211, 238, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.title-welcome.hidden { display: none; }
+.title-welcome-kicker {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: #86ecff;
+}
+.title-welcome-title {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #e6f6ff;
+}
+.title-welcome-line {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #c9dcf5;
+}
+.title-welcome-line.hidden { display: none; }
+.title-welcome-goal {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(103, 232, 249, 0.18);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #ffe3a3;
+}
+.title-welcome-goal.hidden { display: none; }
+.title-welcome-session {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  color: #9db8dc;
+}
+.title-welcome-session.hidden { display: none; }
 .title-hint {
   margin-top: 16px;
   font-size: 10.5px;

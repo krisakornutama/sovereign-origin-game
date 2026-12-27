@@ -4,8 +4,9 @@
 // settings row (language / audio / reduce motion) with the live game state.
 // The simulation pauses while the gate is open (main.js checks titleVisible()).
 
-import { t } from '../i18n.js';
+import { t, hasKey } from '../i18n.js';
 import { DIFFICULTY_IDS } from '../difficulty.js';
+import { welcomeBack, sessionLine } from '../returnHook.js';
 
 function el() {
   return typeof document === 'undefined' ? null : document.getElementById('title');
@@ -13,6 +14,8 @@ function el() {
 
 /** True while the gate was opened for a brand-new run (nothing to confirm when starting). */
 let gateFresh = false;
+/** S60: last session baseline passed by main.js (kept across plain refresh syncs). */
+let lastSession = null;
 
 export function titleVisible() {
   const node = el();
@@ -97,7 +100,8 @@ export function renderTitleSetup({ difficulty = 'normal' } = {}) {
 }
 
 /** Sync the settings row + continue button with the live state (called from refresh). */
-export function syncTitle(state) {
+export function syncTitle(state, session) {
+  if (session !== undefined) lastSession = session;
   const node = el();
   if (!node || !state || !titleVisible()) return;
   const lang = state.settings.lang || 'th';
@@ -111,6 +115,58 @@ export function syncTitle(state) {
   }
   const motion = node.querySelector('[data-b="titleMotion"]');
   if (motion) motion.textContent = state.settings.reduceMotion ? t('life.settings.motionOn') : t('life.settings.motionOff');
+  renderWelcome(state, lastSession);
+}
+
+/**
+ * S60: welcome-back card (day, yesterday's weather, tonight's visitors, today's goal, one-line
+ * session summary). Hidden on a fresh gate, a finished run, or when there is nothing to show.
+ * session is the in-memory baseline from main.js; never written to the save.
+ */
+function renderWelcome(state, session) {
+  const node = el();
+  if (!node) return;
+  const box = node.querySelector('[data-b="titleWelcome"]');
+  if (!box) return;
+  const model = gateFresh ? null : welcomeBack(state);
+  if (!model) {
+    box.classList.add('hidden');
+    return;
+  }
+  const set = (key, text) => {
+    const target = box.querySelector('[data-b="' + key + '"]');
+    if (target) target.textContent = text;
+  };
+  box.dataset.day = String(model.day);
+  set('welcomeKicker', t('welcome.kicker'));
+  set('welcomeTitle', t('welcome.title', { day: model.day, total: model.totalDays }));
+  const wKey = model.yesterday ? 'weather.' + model.yesterday : '';
+  const wLabel = wKey && hasKey(wKey) ? t(wKey) : '';
+  set('welcomeWeather', wLabel ? t('welcome.yesterday', { weather: wLabel }) : t('welcome.yesterdayNone'));
+  const guestEl = box.querySelector('[data-b="welcomeGuest"]');
+  if (guestEl) {
+    if (model.guests == null) guestEl.classList.add('hidden');
+    else {
+      guestEl.classList.remove('hidden');
+      guestEl.textContent = model.guests === 0 ? t('welcome.tonightNone') : model.guests === 1 ? t('welcome.tonightOne') : t('welcome.tonightMany', { n: model.guests });
+    }
+  }
+  const goalEl = box.querySelector('[data-b="welcomeGoal"]');
+  if (goalEl) {
+    if (!model.goal) goalEl.classList.add('hidden');
+    else {
+      goalEl.classList.remove('hidden');
+      const txt = t(model.goal.key, { target: model.goal.target }) + (model.goal.done ? ' · ' + t('goal.done') : '');
+      goalEl.textContent = t('welcome.goal', { goal: txt });
+    }
+  }
+  const sEl = box.querySelector('[data-b="welcomeSession"]');
+  if (sEl) {
+    const line = sessionLine(state, session, t);
+    sEl.textContent = line;
+    sEl.classList.toggle('hidden', !line);
+  }
+  box.classList.remove('hidden');
 }
 
 /**

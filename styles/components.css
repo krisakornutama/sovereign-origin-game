@@ -813,6 +813,13 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 .meter-val { font-family: var(--font-mono); font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
 .act-row { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .act-row .btn { flex: 1 1 0; padding: 0 6px; }
+.life-goal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 8px; border: 1px solid rgba(103, 232, 249, 0.2); border-radius: 8px; background: rgba(8, 17, 40, 0.55); }
+.life-goal.hidden { display: none; }
+.life-goal.is-done { border-color: rgba(52, 211, 153, 0.45); }
+.life-goal-label { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #86ecff; }
+.life-goal-text { font-size: 11px; line-height: 1.45; color: #c9dcf5; }
+.life-goal-done { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #34d399; }
+.life-goal-done.hidden { display: none; }
 .life-hint { font-family: var(--font-mono); font-size: 10px; line-height: 1.5; color: var(--text-faint); letter-spacing: 0; }
 .cont-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .cont-tile { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 0; background: var(--panel-2); min-width: 0; }

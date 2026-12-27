@@ -1928,6 +1928,38 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S59p3 sw.js PRECACHE + package.json sim:life + probe script + i18n toasts exist');
 }
 
+// ── S60 return hook: title welcome-back card + one daily goal + one-line session summary ──
+{
+  const rh60 = read('src/returnHook.js');
+  const rh60c = rh60.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const ti60 = read('src/ui/title.js');
+  const lo60 = read('src/ui/lifeOps.js');
+  const mn60 = read('src/main.js');
+  const html60 = read('index.html');
+  const css60 = read('styles/title.css');
+  const comp60 = read('styles/components.css');
+  const i60 = read('src/i18n.js');
+  const sw60 = read('sw.js');
+  const pkg60 = JSON.parse(read('package.json'));
+  const q60 = existsSync(join(ROOT, 'scripts/qa/run-return.mjs')) ? read('scripts/qa/run-return.mjs') : '';
+  ok(/export const RETURN_HOOK_VERSION = 1;/.test(rh60) && /export const GOAL_IDS = Object\.freeze\(\['battery', 'water', 'stress', 'rested', 'food'\]\)/.test(rh60) && /export function yesterdayWeather\(state\)/.test(rh60) && /export function tonightGuestCount\(state\)/.test(rh60) && /export function dailyGoal\(state\)/.test(rh60) && /export function sessionBaseline\(state\)/.test(rh60) && /export function sessionLine\(state, base, tr\)/.test(rh60) && /export function welcomeBack\(state\)/.test(rh60) && !/\bdocument\b|\bwindow\b|localStorage|setTimeout|setInterval|Math\.random|Date\.now/.test(rh60c),
+    'S60 returnHook.js: pure Node-safe welcome-back model, one daily goal (urgent override + day rotation), session baseline + one-line summary');
+  ok(html60.includes('data-b="titleWelcome"') && /class="title-welcome hidden"/.test(html60) && html60.indexOf('data-b="titleWelcome"') > html60.indexOf('class="title-actions"') && html60.indexOf('data-b="titleWelcome"') < html60.indexOf('data-b="titleSetup"') && /\.title-welcome \{/.test(css60) && /\.title-welcome-goal \{/.test(css60),
+    'S60 index.html + title.css: hidden welcome-back card between the title action row and the setup panel');
+  ok(/import \{ welcomeBack, sessionLine \} from '\.\.\/returnHook\.js';/.test(ti60) && /export function syncTitle\(state, session\)/.test(ti60) && /if \(session !== undefined\) lastSession = session;/.test(ti60) && /function renderWelcome\(state, session\)/.test(ti60) && /const model = gateFresh \? null : welcomeBack\(state\);/.test(ti60) && /sessionLine\(state, session, t\)/.test(ti60) && /hasKey\(wKey\) \? t\(wKey\)/.test(ti60),
+    'S60 ui/title.js: syncTitle renders the welcome card (hidden on fresh gate / finished run) and the session line');
+  ok(/import \{ dailyGoal \} from '\.\.\/returnHook\.js';/.test(lo60) && lo60.includes('data-b="dailyGoal"') && /const goal = dailyGoal\(state\);/.test(lo60) && /refs\.goalDone\.classList\.toggle\('hidden', !goal\.done\);/.test(lo60) && /\.life-goal \{/.test(comp60) && /\.life-goal\.is-done \{/.test(comp60),
+    'S60 ui/lifeOps.js + components.css: one daily-goal row in the LIFE wellbeing card with a done badge');
+  ok(/let sessionBase = null;/.test(mn60) && /function resetSessionBase\(\)/.test(mn60) && (mn60.match(/syncTitle\(state, sessionBase\);/g) || []).length >= 2 && /booted = true;\n\s*resetSessionBase\(\);/.test(mn60) && /resetSessionBase\(\);\n    saveNow\(\);\n    if \(state\.status !== 'playing'\) showEndModal\(\);\n    if \(shell\) shell\.toast\(t\('toast\.save_imported'\)/.test(mn60),
+    'S60 main.js: in-memory session baseline (boot, new game, fresh start, save import) passed into every syncTitle call');
+  const need60 = ['welcome.kicker', 'welcome.title', 'welcome.yesterday', 'welcome.yesterdayNone', 'welcome.tonightNone', 'welcome.tonightOne', 'welcome.tonightMany', 'welcome.goal', 'goal.label', 'goal.done', 'goal.battery', 'goal.water', 'goal.stress', 'goal.rested', 'goal.food', 'session.line', 'session.day', 'session.hours', 'session.minutes', 'session.harvest', 'session.crisis'];
+  const miss60 = need60.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i60));
+  ok(miss60.length === 0, `i18n: S60 welcome / goal / session keys have TH + EN${miss60.length ? ` (missing: ${miss60.join(', ')})` : ''}`);
+  ok(sw60.includes("'./src/returnHook.js'") && pkg60.scripts['qa:return'] === 'node scripts/qa/run-return.mjs' && existsSync(join(ROOT, 'tests/returnHook.test.mjs')) && existsSync(join(ROOT, 'scripts/qa/run-return.mjs')), 'S60 sw.js PRECACHE + package.json qa:return + tests/returnHook.test.mjs + QA script exist');
+  ok(/profile-return/.test(q60) && /s60-title-welcome/.test(q60) && /s60-title-welcome-day37/.test(q60) && /1280, 800/.test(q60) && /1920, 1080/.test(q60) && /appErrors/.test(q60) && /เป้าหมายวันนี้/.test(q60), 'qa:return covers the fresh gate, LIFE goal row, session line, EN re-render, day-37 save, three layouts and errors');
+  ok(!/returnHook|welcomeBack|dailyGoal|sessionBaseline/.test(read('src/simulation.js')) && !/returnHook|welcomeBack|dailyGoal|sessionBaseline/.test(read('src/state.js')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/balance-sim.mjs')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/balance-s16.mjs')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/sim/life-probe.mjs')) && pkg60.scripts['sim'] === 'node scripts/balance-sim.mjs' && /export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S60 is UI-only: simulation.js, state.js, save format (SAVE_VERSION 1) and the sim probes are untouched');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

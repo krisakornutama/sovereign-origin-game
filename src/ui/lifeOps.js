@@ -11,6 +11,7 @@ import { ACHIEVEMENTS, achievementStars, isUnlocked, unlockedCount } from '../ac
 import { icon, esc, statusClass, levelClass } from './dom.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 import { renderWhy } from './why.js';
+import { dailyGoal } from '../returnHook.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
 const SKILL_ICON = { solar: 'energy', soil: 'farm', cold: 'snow', crisis: 'critical' };
@@ -27,6 +28,11 @@ export function createLifeOps(container, ctx) {
         <div class="card-tools"><span class="life-arc" data-b="stressArc" title="${esc(t('life.stress'))}">${arcGaugeSvg()}<b class="life-arc-val" data-b="stressArcVal">–</b></span></div>
       </div>
       <div class="card-body">
+        <div class="life-goal" data-b="dailyGoal" role="note">
+          <span class="life-goal-label" data-b="goalLabel"></span>
+          <span class="life-goal-text" data-b="goalText"></span>
+          <span class="life-goal-done hidden" data-b="goalDone"></span>
+        </div>
         <div class="meter-row">
           <span class="meter-label">${t('life.hp')}</span>
           <div class="bar"><div class="bar-fill is-emerald" data-b="mHpBar" style="width:0%"></div><i class="bar-ghost" data-b="ghostHp"></i></div>
@@ -256,6 +262,10 @@ export function createLifeOps(container, ctx) {
     studyBtnLabel: $('[data-b="studyBtnLabel"]'),
     studyHint: $('[data-b="studyHint"]'),
     lifeImpaired: $('[data-b="lifeImpaired"]'),
+    dailyGoal: $('[data-b="dailyGoal"]'),
+    goalLabel: $('[data-b="goalLabel"]'),
+    goalText: $('[data-b="goalText"]'),
+    goalDone: $('[data-b="goalDone"]'),
     studyLog: $('[data-b="studyLog"]'),
     opsUptime: $('[data-b="opsUptime"]'),
     opsHealth: $('[data-b="opsHealth"]'),
@@ -472,6 +482,20 @@ export function createLifeOps(container, ctx) {
 
     // Impaired operator (stress > 70 or sleep debt > 4h): repair work takes 40% longer, focus drops.
     refs.lifeImpaired.classList.toggle('hidden', !isOperationallyImpaired(state));
+
+    // S60: one goal for today — derived from the live state, never saved, done badge follows the check.
+    const goal = dailyGoal(state);
+    if (goal) {
+      refs.dailyGoal.classList.remove('hidden');
+      refs.dailyGoal.dataset.goal = goal.id;
+      refs.dailyGoal.classList.toggle('is-done', !!goal.done);
+      refs.goalLabel.textContent = t('goal.label');
+      refs.goalText.textContent = t(goal.key, { target: goal.target });
+      refs.goalDone.textContent = t('goal.done');
+      refs.goalDone.classList.toggle('hidden', !goal.done);
+    } else {
+      refs.dailyGoal.classList.add('hidden');
+    }
 
     // ── system ops ──
     for (const c of CONTAINER_ORDER) {

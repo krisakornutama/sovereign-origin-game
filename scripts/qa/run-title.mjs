@@ -40,6 +40,10 @@ try {
         setText: (btn('[data-b="titleSettings"]')?.textContent || '').trim(),
         subLen: (btn('[data-b="titleSub"]')?.textContent || '').trim().length,
         silPaths: t.querySelectorAll('.title-art .title-silhouette path, .title-art .title-silhouette line').length,
+        welcomeHidden: btn('[data-b="titleWelcome"]') ? btn('[data-b="titleWelcome"]').classList.contains('hidden') : null,
+        welcomeTitle: (btn('[data-b="welcomeTitle"]')?.textContent || '').trim(),
+        welcomeGoal: (btn('[data-b="welcomeGoal"]')?.textContent || '').trim(),
+        welcomeSessionHidden: btn('[data-b="welcomeSession"]') ? btn('[data-b="welcomeSession"]').classList.contains('hidden') : null,
       };
     })()`);
   const bootState = () =>
@@ -100,6 +104,7 @@ try {
   const tC = await titleState();
   check('fresh run: title gate shows NEW GAME (enabled), disabled CONTINUE, SETTINGS and the silhouette art', tC && tC.vis && tC.fresh && tC.contDisabled === true && tC.panelHidden === true && tC.newText.length > 0 && tC.setText.length > 0 && tC.silPaths >= 12, JSON.stringify(tC));
   check('fresh run title fits 1440×900 with no page scroll', docOK(await layout()), JSON.stringify(await layout()));
+  check('fresh run: the S60 welcome-back card stays hidden on the title gate', tC && tC.welcomeHidden === true && tC.welcomeTitle === '', JSON.stringify({ hidden: tC && tC.welcomeHidden, title: tC && tC.welcomeTitle }));
   await b.shot('title-fresh');
   await b.click('[data-action="title-settings"]');
   const tPanel = await b.eval(`!document.querySelector('[data-b="titlePanel"]')?.classList.contains('hidden') && !!document.querySelector('[data-b="titlePanel"] [data-action="set-lang"][data-lang="th"]') && !!document.querySelector('[data-b="titlePanel"] [data-action="toggle-mute"]') && !!document.querySelector('[data-b="titlePanel"] [data-action="toggle-reduce-motion"]')`);
@@ -146,6 +151,7 @@ try {
   await b.waitFor(`!document.getElementById('title')?.classList.contains('hidden') === true`, 5000, 'title (title1)');
   const tE = await titleState();
   check('?title=1 over an existing save: gate open with CONTINUE enabled', tE && tE.vis && tE.contDisabled === false, JSON.stringify(tE));
+  check('?title=1 over an existing save: the S60 welcome-back card shows the day title + today\'s goal (fresh boot → session line hidden)', tE && tE.welcomeHidden === false && /^วันที่ \d+ จาก 90$/.test(tE.welcomeTitle) && /^วันนี้: /.test(tE.welcomeGoal) && tE.welcomeSessionHidden === true, JSON.stringify({ title: tE.welcomeTitle, goal: tE.welcomeGoal, sessionHidden: tE.welcomeSessionHidden }));
   // Section D paused the clock (that's how its save was written) — restore normal speed;
   // the gate itself must keep the sim frozen until the player resumes.
   await b.click('[data-action="set-speed"][data-speed="1"]');

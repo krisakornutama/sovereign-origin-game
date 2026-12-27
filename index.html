@@ -122,6 +122,15 @@
           <button class="btn btn-ghost title-btn" data-action="title-settings" data-b="titleSettings"></button>
           <button class="btn btn-ghost title-btn title-btn-prologue" data-action="open-prologue" data-b="titlePrologue"></button>
         </div>
+        <!-- S60 return hook: welcome-back card for an existing run (day, yesterday, tonight, goal, session line) -->
+        <div class="title-welcome hidden" data-b="titleWelcome" role="note">
+          <div class="title-welcome-kicker" data-b="welcomeKicker"></div>
+          <div class="title-welcome-title" data-b="welcomeTitle"></div>
+          <div class="title-welcome-line" data-b="welcomeWeather"></div>
+          <div class="title-welcome-line" data-b="welcomeGuest"></div>
+          <div class="title-welcome-goal" data-b="welcomeGoal"></div>
+          <div class="title-welcome-session" data-b="welcomeSession"></div>
+        </div>
         <div class="title-setup hidden" data-b="titleSetup">
           <div class="setup-label" data-b="setupDiffLabel"></div>
           <div class="setup-grid diff-grid" role="group" aria-label="difficulty">

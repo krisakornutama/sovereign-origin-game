@@ -2,6 +2,31 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-27 — feat(s60): การ์ดต้อนรับกลับที่ title, เป้าหมายประจำวัน 1 ข้อ, สรุปท้ายเซสชัน 1 บรรทัด
+
+**คิวงาน:** เจ้าของขอ "ทำข้อ 2 ต่อจากที่เสนอไว้: การ์ดต้อนรับกลับที่หน้า title, เป้าหมายประจำวัน 1 ข้อ, และสรุปท้ายเซสชัน 1 บรรทัด โดยไม่แตะ sim หรือของเดิม" (ข้อ 2 จากตัวเลือกในแผน `docs/ATMOSPHERE_PLAN.md` — Hook ให้กลับมาเล่น)
+
+**ทำอะไร (UI/ข้อมูลอ่านอย่างเดียว ไม่แตะ sim / state / save):**
+- `src/returnHook.js` (ใหม่, pure + Node-safe, import แค่ `visitorSchedule`): `welcomeBack(state)` → `{day, totalDays: 90, yesterday, guests, goal}` (เฉพาะรันที่ `status === 'playing'`); `yesterdayWeather(state)` อ่านอากาศ `main` ของวันก่อนจาก `state.weather.days` (ไม่มี/วันที่ 1 → null); `tonightGuestCount(state)` นับแขกที่จะมาถึงตั้งแต่ 18:00 (หรือตอนนี้ถ้าเลย 18:00 แล้ว) ถึงเที่ยงคืนของวันเกมปัจจุบัน จาก `visitorSchedule(worldSeed, day)` แบบ deterministic (ไม่รู้ seed → null); `dailyGoal(state)` → เป้าหมายเดียวของวัน: ถ้ามีเรื่องด่วนเลือกเรื่องนั้นก่อน (stress ≥ 60 → `stress`, แบต < 30% → `battery`, น้ำ < 35% → `water`, อาหาร < 14 วัน → `food`, หนี้การนอน ≥ 3.5 ชม. → `rested`) ไม่งั้นวนตามวัน (`GOAL_IDS` battery/water/stress/rested/food, เป้า 40% / 60% / 25 / 2 ชม. / 45 วัน) + `goalCheck(state, id)` คืน `{done, cur}`; `sessionBaseline(state)` / `sessionDelta(state, base)` / `sessionLine(state, base, tr)` → สรุป 1 บรรทัด: วันที่ from → to, เวลาเดิน (นาที/ชั่วโมง), เก็บเกี่ยว +n, ผ่านวิกฤต +n (ว่างถ้ายังไม่มีความคืบหน้า) — **ไม่มีการเขียน state และไม่เก็บ goal/session ลงเซฟ**
+- หน้า title (`index.html` + `styles/title.css` + `src/ui/title.js`): การ์ด `[data-b="titleWelcome"]` อยู่ระหว่างแถวปุ่มกับแผงตั้งค่า เริ่มด้วย `hidden`; `renderWelcome()` แสดงเฉพาะตอนมีเซฟที่ยังเล่นอยู่และไม่ใช่ประตู fresh run (มี kicker "ยินดีต้อนรับกลับ", "วันที่ 37 จาก 90", "เมื่อวาน: ฝนหนัก", "คืนนี้: มีแขกผ่านมา n คน / ไม่มีแขกตามกำหนด", "วันนี้: <goal>[ · สำเร็จแล้ว]", บรรทัดสรุปเซสชันถ้ามี) — เปลี่ยนภาษาที่แผง title แล้วการ์ดเปลี่ยนตาม (TH/EN); `syncTitle(state, session)` จำ `lastSession` ไว้ให้ refresh ตามปกติไม่ลบสรุปเซสชัน
+- ในเกม (`src/ui/lifeOps.js` + `styles/components.css`): แถว `[data-b="dailyGoal"]` บรรทัดเดียวบนสุดของ body การ์ด wellbeing ในแท็บ LIFE — ป้าย "เป้าหมายวันนี้", ข้อความเป้าหมายพร้อมตัวเลขเป้า, ป้าย "สำเร็จแล้ว" + ขอบเขียวเมื่อทำครบ (`data-goal=<id>`)
+- `src/main.js`: `sessionBase` (ในหน่วยความจำเท่านั้น) + `resetSessionBase()` เก็บค่าตั้งต้น `{clockMin, harvests, crisesHandled}` ตอน boot, ตอนเริ่มเกมใหม่ (confirm new game / title setup start) และตอน import เซฟ; ส่งเข้า `syncTitle(state, sessionBase)` ที่ `openTitle` และตอน boot (refresh รายเฟรมยังเรียก `syncTitle(state)` เดิม); เพิ่ม `state: () => state` ใน `window.OUTPOST_DEBUG` (read-only handle สำหรับ QA ตรวจ goal)
+- `src/i18n.js`: เพิ่ม 21 คีย์ TH/EN (`welcome.*` 8, `goal.*` 7, `session.*` 6) — ไม่แตะคีย์เดิม
+- `sw.js`: precache `./src/returnHook.js`; `package.json`: เพิ่ม `qa:return`
+- tests/QA: `tests/returnHook.test.mjs` (ใหม่ 7 tests: purity, วัน/อากาศเมื่อวาน/แขกคืนนี้ตรง `visitorSchedule`, กติกา goal ด่วน+วนวัน+เกณฑ์ผ่าน, สรุปเซสชัน TH/EN 1 บรรทัด, `welcomeBack`, i18n ครบ, wiring + ไม่มี sim/state/save import returnHook); `scripts/check.mjs` เพิ่มบล็อก S60 (940 checks); `scripts/qa/run-return.mjs` (ใหม่, `npm run qa:return`, server 5205 / CDP 9405 / profile-return, 15 checks: fresh gate ซ่อนการ์ด, แถว goal ใน LIFE ตรง state จริง, การ์ด + สรุปเซสชันหลังเล่น, เปิด title ไม่เขียนเซฟ, เปลี่ยน EN แล้วการ์ดเปลี่ยน, เซฟวันที่ 37 เมื่อวานฝนหนัก → "วันที่ 37 จาก 90 / เมื่อวาน: ฝนหนัก", layout 1440/1280/1920, ไม่มี console error); `scripts/qa/run-title.mjs` +2 checks (23 → 25): fresh run ซ่อนการ์ด, `?title=1` เหนือเซฟเดิมแสดงการ์ด (ไม่มีบรรทัดเซสชันตอน boot สด)
+
+**หลักฐาน (รันจริง):**
+- `npm test` → 553/553 ผ่าน (จาก 546 + 7 tests ใหม่)
+- `npm run check` → 940/940 ผ่าน (จาก 931 + 9 checks S60)
+- `npm run qa:return` → 15/15 ผ่าน (ครั้งแรกพลาดเพราะรอ prologue ผิดจังหวะ + `window.state` ไม่มีในหน้าเว็บ → แก้ QA ให้รอ prologue แสดงก่อนกดข้าม, อ่าน state ผ่าน `OUTPOST_DEBUG.state()`, และ staging เซฟวันที่ 37 บนหน้า manifest เพื่อไม่ให้ unload autosave เขียนทับ)
+- `npm run qa:title` → 25/25 ผ่าน · `npm run qa:layout` → exit 0 · `npm run qa:settings` → 43/43 ผ่าน
+- `node scripts/balance-sim.mjs` → baseline เดิมทุกตัว: idle 5.1/90 BURNOUT 38.1d · steward 89.8/90 runway 90.3d · farmer 90.0/90 15.4d · careless 2.5/90 BURNOUT 28.3d
+- ไม่ได้รันซ้ำ `npm run sim:s16` / `npm run sim:life` (ไม่ได้แตะไฟล์ sim/probe; check ยืนยันว่าไม่มีไฟล์เหล่านี้ import returnHook)
+
+**ไม่ได้ตรวจ:** ไม่ได้เปิดดูภาพหน้าจอ `.qa/s60-*.png` ด้วยตา (ตรวจแค่ค่า layout/ข้อความใน DOM ผ่าน QA); ไม่มีเสียงใหม่ในรอบนี้จึงไม่ได้ตรวจเสียง
+**ปัญหาที่พบ:** 1) check.mjs สแกน `t('weather.')` เป็นคีย์literal → เปลี่ยนเป็นสร้างคีย์ในตัวแปร + `hasKey()` ก่อนเรียก `t(wk)`; 2) ข้อความในการ์ด welcome ต้องไม่ทำให้ `syncTitle(state)` รายเฟรมลบสรุปเซสชัน → title.js จำ `lastSession` เอง; 3) `window.state` ไม่ถูก expose → ใช้ `OUTPOST_DEBUG.state()` แทน
+**ต่อไป:** ข้อ 3 (ปรับความยาว/จังหวะ 90 วัน — ต้องทำ balance probe ใหม่) หรือ ข้อ 4 (ผู้มาเยือนมีความจำ) ตามที่เจ้าของเลือก; ยังไม่ได้ดูภาพการ์ดจริงบนมือถือ
+
 ## 2026-12-27 — feat(s59p3): ฉากชีวิต + หลับตาฟัง มีผลกับ stress เล็กน้อย และฉากเช้าตั้งเวลา 07:00 จริง
 
 **คิวงาน:** เจ้าของขอ "ทดลองให้ฉากชีวิตและหลับตาฟังมีผลกับ stress เล็กน้อย และฉากเช้าตั้งเวลา 07:00 จริง พร้อม balance probe ใหม่และรายงานตัวเลข sim เทียบเดิมก่อนสรุป" (Phase 3 ของ `docs/ATMOSPHERE_PLAN.md`)

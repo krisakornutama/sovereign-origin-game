@@ -111,6 +111,7 @@ const PRECACHE = [
   './src/ui/warRoom.js',
   './src/ui/bootIntro.js',
   './src/ui/title.js',
+  './src/returnHook.js',
   './src/ui/tutorial.js',
 ];
 

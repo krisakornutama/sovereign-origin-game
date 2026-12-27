@@ -544,6 +544,18 @@ function syncRitual() {
   }
 }
 
+/** S60: in-memory baseline of the current play session (for the one-line end-of-session summary). */
+let sessionBase = null;
+function resetSessionBase() {
+  sessionBase = state
+    ? {
+        clockMin: Number.isFinite(state.clockMin) ? state.clockMin : 0,
+        harvests: (state.stats && Number(state.stats.harvests)) || 0,
+        crisesHandled: (state.stats && Number(state.stats.crisesHandled)) || 0,
+      }
+    : null;
+}
+
 /**
  * S59 Phase 3: small gameplay outcome of a FINISHED scene (Esc before the end gives nothing).
  * SENSES −4 stress once per game day; each routine scene −1..−2 once per game day; finishing
@@ -1340,6 +1352,7 @@ function confirmNewGame() {
   runStarted = true;
   saveNow();
   audio.play('click');
+  resetSessionBase();
   // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
   enterRunIntro(true);
 }
@@ -1410,6 +1423,7 @@ function titleSetupStart() {
   runStarted = true;
   saveNow();
   audio.play('boot');
+  resetSessionBase();
   // Scope M: fresh run — show the Origin Will prologue first (Incident Zero toast waits for it).
   enterRunIntro(true);
   dirty = true;
@@ -1430,7 +1444,7 @@ function openTitle() {
   if (!booted || !state || modalKind) return;
   audio.play('click');
   showTitle({ freshRun: false });
-  syncTitle(state);
+  syncTitle(state, sessionBase); // S60: welcome card + one-line session summary
 }
 
 // ── S4 cyber-defense bench helpers ───────────────────────────────────────────
@@ -1652,6 +1666,7 @@ const actions = {
     if (shell) shell.closeModal();
     buildUI();
     updateAll();
+    resetSessionBase();
     saveNow();
     if (state.status !== 'playing') showEndModal();
     if (shell) shell.toast(t('toast.save_imported'), 'info');
@@ -1683,7 +1698,7 @@ const actions = {
     applyDensity();
     buildUI();
     renderTitle();
-    syncTitle(state);
+    syncTitle(state, sessionBase);
     saveNow();
     if (modalKind === 'settings') openSettingsModal(); // rebuild the open modal in the reset language
     if (shell) shell.toast(t('settings.resetDone'), 'info');
@@ -1778,7 +1793,7 @@ const actions = {
     audio.play('click');
     buildUI();
     renderTitle();
-    syncTitle(state);
+    syncTitle(state, sessionBase);
     writePrefs();
     saveNow();
     if (modalKind === 'settings') openSettingsModal(); // rebuild the open modal in the new language
@@ -3348,6 +3363,7 @@ async function boot() {
     // S15b: read-only debug handle for QA (audio cue history, current mix profile, event → audio bridge).
     window.OUTPOST_DEBUG = Object.freeze({
       audio: () => audio,
+      state: () => state, // S60: read-only QA access to the live state (goal done checks)
       mix: () => (state ? currentMix() : null),
       events: (list) => {
         if (Array.isArray(list)) processEvents(list);
@@ -3356,6 +3372,7 @@ async function boot() {
         modules.warroom && typeof modules.warroom.visionLayout === 'function' ? modules.warroom.visionLayout() : null,
     });
     booted = true;
+    resetSessionBase();
     updateAll();
     if (state.status !== 'playing') showEndModal();
     // S13 cinematic boot: reveal the system-check log for ~1.7 s (click / any key skips,
@@ -3376,7 +3393,7 @@ async function boot() {
     runStarted = !(wantTitle && freshRun);
     if (wantTitle) {
       showTitle({ freshRun });
-      syncTitle(state);
+      syncTitle(state, sessionBase); // S60: baseline captured at boot (fresh gate hides the card)
     } else {
       // Scope M: fresh non-title boots show the prologue first (Incident Zero toast waits).
       enterRunIntro(freshRun);

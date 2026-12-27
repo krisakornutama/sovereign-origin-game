@@ -15,6 +15,7 @@ import { rest6h, meditate, studySkill } from '../../src/simulation.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const PREFS_KEY = 'sovereign-origin-os.prefs.v1';
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -109,7 +110,9 @@ try {
     const save = await getSave();
     const next = mutator(JSON.parse(JSON.stringify(save)));
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    // S54: device prefs (localStorage) win over the save's device fields — drop them so this crafted
+    // fixture's settings (lang / reduceMotion / volume) seed the prefs on the next boot.
+    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); localStorage.removeItem(${JSON.stringify(PREFS_KEY)}); } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(260);

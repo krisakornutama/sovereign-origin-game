@@ -1801,6 +1801,49 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(existsSync(join(ROOT, 'tests/audioMixer.test.mjs')) && /setMusicVolume/.test(read('tests/audioMixer.test.mjs')) && /bgmVolume.*0\.3|bgmVolume.*0\.35/.test(read('tests/audioMixer.test.mjs')), 'S52 tests/audioMixer.test.mjs covers the four channels + legacy migration');
 }
 
+// ── S54: Settings Phase 1 — global device prefs + SETTINGS modal (topbar gear / title panel) ──
+{
+  const sp54 = read('src/settingsPrefs.js');
+  const su54 = read('src/ui/settings.js');
+  const mn54 = read('src/main.js');
+  const sh54 = read('src/ui/shell.js');
+  const ti54 = read('src/ui/title.js');
+  const ht54 = read('index.html');
+  const dm54 = read('src/ui/dom.js');
+  const i54 = read('src/i18n.js');
+  const st54 = read('src/state.js');
+  const sw54 = read('sw.js');
+  const cs54 = read('styles/components.css');
+  const pkg54 = JSON.parse(read('package.json'));
+  ok(/export const PREFS_KEY = 'sovereign-origin-os\.prefs\.v1';/.test(sp54) && /export const PREFS_VERSION = 1;/.test(sp54) && /lang: 'th',/.test(sp54) && /muted: false,/.test(sp54) && /volume: 0\.7,/.test(sp54) && /reduceMotion: false,/.test(sp54), 'S54 settingsPrefs.js: PREFS_KEY + DEFAULT_PREFS (th, unmuted, 0.7 / 1 / 1 / 1, no reduce motion)');
+  ok(/export function clampPrefs\(raw\)/.test(sp54) && /export function mergePrefs\(\.\.\.parts\)/.test(sp54) && /export function readPrefs\(storage = defaultStorage\(\)\)/.test(sp54) && /export function loadPrefs\(storage = defaultStorage\(\)\)/.test(sp54) && /export function savePrefs\(prefs, storage = defaultStorage\(\)\)/.test(sp54) && /export function clearPrefs\(storage = defaultStorage\(\)\)/.test(sp54),
+    'S54 settingsPrefs.js: read/load/save/clear/merge/clamp with injectable storage');
+  ok(/export function prefsFromSettings\(settings\)/.test(sp54) && /export function applyPrefsToState\(state, prefs\)/.test(sp54) && /DEVICE_SETTING_KEYS = Object\.freeze\(\[/.test(sp54) && /\bdocument\b/.test(sp54) === false && /\bwindow\b/.test(sp54) === false,
+    'S54 settingsPrefs.js: prefsFromSettings + applyPrefsToState, pure + Node-safe (no DOM)');
+  ok(/export const SAVE_VERSION = 1;/.test(st54) && /export const SAVE_KEY = 'sovereign-origin-os\.save\.v1';/.test(st54), 'S54 state.js: SAVE_VERSION stays 1 and the save key is unchanged');
+  ok(/const storedPrefs = readPrefs\(\);/.test(mn54) && /prefs = prefsFromSettings\(state\.settings\);/.test(mn54) && /applyPrefsToState\(state, prefs\);/.test(mn54) && /function writePrefs\(\)/.test(mn54) && /function openSettingsModal\(\)/.test(mn54) && /function syncSettingsModal\(\)/.test(mn54),
+    'S54 main.js: boot loads/seeds device prefs, writePrefs mirrors, openSettingsModal/syncSettingsModal render the modal');
+  ok(/import \{ readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState \} from '\.\/settingsPrefs\.js';/.test(mn54) && /\.\.\.\(prefs \|\| loadPrefs\(\)\), autoLights: state\.settings\.autoLights/.test(mn54) && (mn54.match(/const keep = \{ \.\.\.\(prefs \|\| loadPrefs\(\)\)/g) || []).length === 2,
+    'S54 main.js: confirmNewGame + titleSetupStart take device values from prefs (autoLights carried as a run setting)');
+  ok(/S54: device prefs of THIS machine win over the file's device fields/.test(mn54) && /case 'open-settings': \/\/ S54/.test(mn54) && /case 'reset-settings':/.test(mn54) && /resetSettings\(\) \{[\s\S]{0,700}prefs = clampPrefs\(\{\}\);/.test(mn54),
+    'S54 main.js: import applies device prefs over the file, dispatch open-settings / reset-settings, reset restores DEFAULT_PREFS');
+  ok(/S54: a modal opened over the title gate \(e\.g\. SETTINGS\) closes first/.test(mn54) && /e\.key === 'Tab' && shell && shell\.isModalOpen\(\)/.test(mn54) && /else if \(modalOpen\) actions\.closeModal\(\);\s*\n\s*else if \(titleOpen\) actions\.titleContinue\(\);/.test(mn54),
+    'S54 main.js: Esc closes a modal before the title resumes, Tab is trapped inside an open modal, gamepad back closes a modal first');
+  ok(/data-group="audio"/.test(su54) && /data-group="gameplay"/.test(su54) && /data-group="data"/.test(su54) && /export function settingsHtml\(state\)/.test(su54) && /export function syncSettingsUi\(root, state\)/.test(su54) && /export const AUDIO_ROWS = \[/.test(su54) && /data-input="\$\{r\.input\}"/.test(su54),
+    'S54 ui/settings.js: settingsHtml + syncSettingsUi with AUDIO / GAMEPLAY / DATA groups and 4 audio rows');
+  for (const act of ['toggle-mute', 'test-sound', 'set-lang', 'toggle-reduce-motion', 'toggle-auto-lights', 'restart-tutorial', 'export-save', 'import-save', 'reset-settings']) ok(su54.includes(`data-action="${act}"`), `S54 ui/settings.js: control data-action="${act}"`);
+  ok(/data-action="open-settings" data-b="settingsBtn" title="\$\{t\('top\.settings'\)\}" aria-label="\$\{t\('top\.settings'\)\}"/.test(sh54) && /function openModal\(\{[\s\S]{0,160}cls = '' \}\)/.test(sh54) && /  gear: '<circle cx="12" cy="12" r="3"\/>/.test(dm54),
+    'S54 shell.js + dom.js: topbar gear button (open-settings) with icon/label, openModal accepts an extra class');
+  ok(/data-action="title-settings" data-b="titleSettings"[\s\S]{0,3000}data-b="titlePanel"[\s\S]{0,1400}data-action="open-settings" data-b="titleOpenSettings"/.test(ht54) && /set\('titleOpenSettings', t\('settings\.open'\)\);/.test(ti54),
+    'S54 index.html + title.js: title panel has the Open all settings button (opens the same modal)');
+  const need54 = ['top.settings', 'settings.open', 'settings.title', 'settings.close', 'settings.desc', 'settings.audio.h', 'settings.game.h', 'settings.data.h', 'settings.muteRow', 'settings.saveRow', 'settings.resetRow', 'settings.reset', 'settings.resetHint', 'settings.resetDone'];
+  const miss54 = need54.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i54));
+  ok(miss54.length === 0, `S54 i18n: settings keys have TH + EN${miss54.length ? ` (missing: ${miss54.join(', ')})` : ''}`);
+  ok(/\.modal\.modal-settings \{/.test(cs54) && /\.settings-group \{/.test(cs54) && /\.settings-h \{/.test(cs54) && /\.settings \.set-toggle \{/.test(cs54), 'S54 components.css: settings modal width + group/heading/toggle styles');
+  ok(sw54.includes("'./src/settingsPrefs.js'") && sw54.includes("'./src/ui/settings.js'"), 'S54 sw.js: PRECACHE lists src/settingsPrefs.js + src/ui/settings.js');
+  ok(pkg54.scripts['qa:settings'] === 'node scripts/qa/run-settings.mjs' && existsSync(join(ROOT, 'scripts/qa/run-settings.mjs')) && existsSync(join(ROOT, 'tests/settingsPrefs.test.mjs')), 'S54 package.json: qa:settings wired + QA script + tests/settingsPrefs.test.mjs exist');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

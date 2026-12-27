@@ -19,6 +19,7 @@ import { loadSeed } from '../../src/seed.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const PREFS_KEY = 'sovereign-origin-os.prefs.v1';
 const seed = await loadSeed();
 const results = [];
 function check(name, cond, detail = '') {
@@ -51,7 +52,9 @@ try {
   async function withSave(mutator) {
     const next = mutator(JSON.parse(JSON.stringify(base)));
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    // S54: device prefs (localStorage) win over the save's device fields — drop them so this crafted
+    // fixture's settings (lang / reduceMotion) seed the prefs on the next boot.
+    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); localStorage.removeItem(${JSON.stringify(PREFS_KEY)}); } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(200);
@@ -311,7 +314,7 @@ try {
   // ── I. reload after a seen report → no replay ────────────────────────────────
   const seenSave = JSON.parse(JSON.stringify(s2)); // forecast report seen + closed at 4× → make it a clean saved state
   await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-  await b.eval(`(() => { try { const s = ${JSON.stringify(JSON.stringify(seenSave))}; const o = JSON.parse(s); o.settings.speed = 0; o.tutorial.active = false; o.tutorial.mode = 'off'; localStorage.setItem(${JSON.stringify(SAVE_KEY)}, JSON.stringify(o)); } catch { return false; } return true; })()`);
+  await b.eval(`(() => { try { const s = ${JSON.stringify(JSON.stringify(seenSave))}; const o = JSON.parse(s); o.settings.speed = 0; o.tutorial.active = false; o.tutorial.mode = 'off'; localStorage.setItem(${JSON.stringify(SAVE_KEY)}, JSON.stringify(o)); localStorage.removeItem(${JSON.stringify(PREFS_KEY)}); } catch { return false; } return true; })()`);
   await b.goto(BASE);
   await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'reload seen');
   await sleep(450);

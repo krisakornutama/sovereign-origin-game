@@ -120,6 +120,7 @@ export function createShell({ actions }) {
     </div>
     <button class="icon-btn" data-action="toggle-mute" data-b="muteBtn" title="${t('top.mute')}">${icon('unmute')}</button>
     <button class="icon-btn" data-action="toggle-mixer" data-b="mixerBtn" title="${t('top.mixer')}" aria-label="${t('top.mixer')}" aria-haspopup="dialog" aria-expanded="false">${icon('sliders')}</button>
+    <button class="icon-btn" data-action="open-settings" data-b="settingsBtn" title="${t('top.settings')}" aria-label="${t('top.settings')}" aria-haspopup="dialog">${icon('gear')}</button>
     <div class="speed-group lang-group" role="group" aria-label="${t('top.lang')}">
       <button class="speed-btn" data-action="set-lang" data-lang="th">TH</button>
       <button class="speed-btn" data-action="set-lang" data-lang="en">EN</button>
@@ -411,7 +412,7 @@ export function createShell({ actions }) {
     toastMeta.set(el, { count: 1, timer: scheduleDismiss(el, ms) });
   }
 
-  function openModal({ kicker = '', title = '', desc = '', tone = '', stats = [], actions: modalActions = [], extraHtml = '' }) {
+  function openModal({ kicker = '', title = '', desc = '', tone = '', stats = [], actions: modalActions = [], extraHtml = '', cls = '' }) {
     if (!modalRoot) return;
     closeMixer(); // S52: a modal layer opens above the popover — put the mixer away
     const statsHtml = stats.length
@@ -429,7 +430,7 @@ export function createShell({ actions }) {
       .join('');
     modalRoot.innerHTML = `
       <div class="modal-backdrop${tone ? ` is-${esc(tone)}` : ''}" data-action="modal-backdrop">
-        <div class="modal ${tone ? `is-${tone}` : ''}" role="dialog" aria-modal="true">
+        <div class="modal ${tone ? `is-${tone}` : ''}${cls ? ` ${esc(cls)}` : ''}" role="dialog" aria-modal="true">
           ${kicker ? `<div class="modal-kicker">${esc(kicker)}</div>` : ''}
           <div class="modal-title">${esc(title)}</div>
           ${desc ? `<div class="modal-desc">${esc(desc)}</div>` : ''}

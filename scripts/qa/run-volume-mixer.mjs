@@ -20,6 +20,7 @@ const PORT = Number(process.env.QA_PORT || 5192);
 const CDP_PORT = Number(process.env.QA_CDP_PORT || 9399);
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const PREFS_KEY = 'sovereign-origin-os.prefs.v1';
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -222,8 +223,9 @@ try {
 
   // ── S27 legacy save (bgmVolume only) seeds BOTH new faders ───────────────────────────────
   // beforeunload saves the live state, so the legacy save must be injected at document start of
-  // the NEXT page (same pattern as the victory-save injection in qa:s1).
-  const legacySrc = `try { const K = ${JSON.stringify(SAVE_KEY)}; const s = JSON.parse(localStorage.getItem(K) || 'null'); if (s && s.settings) { s.settings = { ...s.settings, bgmVolume: 0.35 }; delete s.settings.musicVolume; delete s.settings.ambienceVolume; localStorage.setItem(K, JSON.stringify(s)); } } catch (e) {}`;
+  // the NEXT page (same pattern as the victory-save injection in qa:s1). S54: drop the device prefs
+  // too, so the migrated legacy settings seed the prefs on that boot and both new faders show 35%.
+  const legacySrc = `try { const K = ${JSON.stringify(SAVE_KEY)}; const s = JSON.parse(localStorage.getItem(K) || 'null'); if (s && s.settings) { s.settings = { ...s.settings, bgmVolume: 0.35 }; delete s.settings.musicVolume; delete s.settings.ambienceVolume; localStorage.setItem(K, JSON.stringify(s)); } localStorage.removeItem(${JSON.stringify(PREFS_KEY)}); } catch (e) {}`;
   const legacyInj = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: legacySrc });
   await unlock('legacy');
   await b.click('[data-action="set-tab"][data-tab="life"]');

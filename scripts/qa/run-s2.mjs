@@ -545,10 +545,19 @@ try {
     };
   })()`);
   console.log('MUTATED', JSON.stringify(mutated));
-  check('fresh run after wiping the save boots a new random day-1 run with default settings', mutated.modalOpen === false && mutated.dayText === 'DAY 01' && mutated.seedText !== preExport.seedText && Number.isFinite(mutated.worldSeed) && mutated.worldSeed !== expWorldSeed && mutated.clockMin < 420 && mutated.customRuleCount === 0, JSON.stringify({ before: preExport.seedText, after: mutated.seedText, clockMin: mutated.clockMin, customRuleCount: mutated.customRuleCount }));
+  check('fresh run after wiping the save boots a new random day-1 run (fresh rules, achievements kept)', mutated.modalOpen === false && mutated.dayText === 'DAY 01' && mutated.seedText !== preExport.seedText && Number.isFinite(mutated.worldSeed) && mutated.worldSeed !== expWorldSeed && mutated.clockMin < 420 && mutated.customRuleCount === 0, JSON.stringify({ before: preExport.seedText, after: mutated.seedText, clockMin: mutated.clockMin, customRuleCount: mutated.customRuleCount }));
   check('mutated run is EN at 70% volume, paused, still 1/20 unlocked on LIFE', mutated.lang === 'en' && mutated.dataLang === 'en' && mutated.savedLang === 'en' && mutated.vol === '70%' && mutated.savedVol === 0.7 && mutated.savedSpeed === 0 && mutated.ach === '1/20 UNLOCKED' && mutated.achInStore.includes('custom_rule') && mutated.activeTab === 'life', JSON.stringify(mutated));
 
   // ── E. import the exported file → run, settings, language, achievements back ──
+  // S54: language + volume are device-wide prefs now. Put this device back to TH + 45% (the
+  // export's device values) before importing, so the expectations below stay literal; the
+  // "device prefs win over the file" rule is covered by scripts/qa/run-settings.mjs.
+  await b.click('[data-action="set-lang"][data-lang="th"]');
+  await sleep(460);
+  await b.eval(`(() => { const el = document.querySelector('#tab-life [data-input="volume"]'); if (el) { el.value = '45'; el.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+  await sleep(300);
+  const devPrefs = await b.eval(`(() => { try { const p = JSON.parse(localStorage.getItem('sovereign-origin-os.prefs.v1') || 'null'); return p ? { lang: p.lang, volume: p.volume, hasSpeed: Object.prototype.hasOwnProperty.call(p, 'speed') } : null; } catch { return null; } })()`);
+  check('S54 device prefs follow the topbar/life controls (th, 0.45) and do not store the run speed', devPrefs && devPrefs.lang === 'th' && devPrefs.volume === 0.45 && devPrefs.hasSpeed === false, JSON.stringify(devPrefs));
   const importedOk = exportPath
     ? await (async () => {
         await setInputFile('input[data-input="import-save"]', exportPath);

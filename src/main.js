@@ -76,6 +76,8 @@ import { APP_VERSION } from './version.js';
 import { serializeExport, parseImport, mergeAchievements, exportFileName } from './saveio.js';
 import { createGamepadNav } from './gamepad.js';
 import { aboutHtml } from './ui/about.js';
+import { settingsHtml, syncSettingsUi } from './ui/settings.js';
+import { readPrefs, loadPrefs, savePrefs, clampPrefs, prefsFromSettings, applyPrefsToState } from './settingsPrefs.js';
 import { createShell, TABS } from './ui/shell.js';
 import { createCommand } from './ui/command.js';
 import { createEnergy } from './ui/energy.js';
@@ -103,6 +105,7 @@ const TAB_FACTORIES = {
 
 let seed = null;
 let state = null;
+let prefs = null; // S54: per-device prefs (localStorage, mirrored into state.settings / save.settings)
 let shell = null;
 let audio = null;
 let modules = {};
@@ -156,7 +159,7 @@ const SOUND_TESTS = {
 };
 let moodFxTimer = 0;
 let lastCamKey = '';
-let modalKind = null; // 'end' | 'confirm' | 'about' | 'aiReport' | 'knock' | 'decision' | 'intruder' | null — end/confirm cannot be dismissed without a choice
+let modalKind = null; // 'end' | 'confirm' | 'about' | 'settings' | 'aiReport' | 'knock' | 'decision' | 'intruder' | null — end/confirm cannot be dismissed without a choice
 // S17e: single-layer AI REPORT modal controller + deferred auto-open key (crisis / hidden tab only; never persisted)
 const aiReport = createAiReport(typeof document !== 'undefined' ? document.getElementById('modal-root') : null);
 // S18a: single-layer KNOCK DECISION popup (pauses time while the player looks at the scene)
@@ -356,6 +359,40 @@ function saveNow() {
   if (titleVisible() && titleGateFresh() && !runStarted) return;
   if (prologue.isOpen()) return;
   saveState(state);
+}
+
+// ── S54: device prefs ↔ state mirror ↔ SETTINGS modal ─────────────────────────
+/** Mirror state.settings device fields into the global prefs store (localStorage). */
+function writePrefs() {
+  if (!state) return null;
+  prefs = prefsFromSettings(state.settings);
+  savePrefs(prefs);
+  return prefs;
+}
+
+/** Refresh the open SETTINGS modal in place (slider values / readouts, toggles, language). */
+function syncSettingsModal() {
+  if (!shell || !state) return;
+  if (modalKind === 'settings') syncSettingsUi(document.querySelector('#modal-root [data-b="settingsRoot"]'), state);
+  // S54: keep the other places that show the same values in step while the modal pauses the loop:
+  // LIFE ▸ SYSTEM SETTINGS (sliders, readouts, toggles) and the topbar + mixer popover.
+  if (modules.life && modules.life.update) modules.life.update(state);
+  shell.update(state);
+}
+
+/** (Re)render the SETTINGS modal — also re-run after a language switch or a settings reset. */
+function openSettingsModal() {
+  if (!shell || !state) return;
+  modalKind = 'settings';
+  shell.openModal({
+    kicker: 'SOVEREIGN ORIGIN OS',
+    title: t('settings.title'),
+    desc: t('settings.desc'),
+    extraHtml: settingsHtml(state),
+    actions: [{ label: t('settings.close'), action: 'close-modal', kind: 'btn-primary' }],
+    cls: 'modal-settings',
+  });
+  syncSettingsModal();
 }
 
 // ── Scope M: "The Origin Will" prologue ────────────────────
@@ -1090,15 +1127,16 @@ function handleGamepadAction(act) {
       break;
     }
     case 'back':
+      // S54: a modal over the title gate (e.g. SETTINGS) closes before the gate resumes.
       if (prologueOpen) prologue.skipAll();
-      else if (titleOpen) actions.titleContinue();
       else if (modalOpen) actions.closeModal();
+      else if (titleOpen) actions.titleContinue();
       else setGamepadFocus(null);
       break;
     case 'pause':
       if (prologueOpen) prologue.skipAll();
-      else if (titleOpen) actions.titleContinue();
       else if (modalOpen) actions.closeModal();
+      else if (titleOpen) actions.titleContinue();
       else actions.togglePause();
       break;
     case 'tabPrev':
@@ -1135,16 +1173,9 @@ function togglePause() {
 }
 
 function confirmNewGame() {
-  const keep = {
-    lang: state.settings.lang,
-    muted: state.settings.muted,
-    volume: state.settings.volume,
-    sfxVolume: state.settings.sfxVolume,
-    musicVolume: state.settings.musicVolume,
-    ambienceVolume: state.settings.ambienceVolume,
-    reduceMotion: state.settings.reduceMotion,
-    autoLights: state.settings.autoLights,
-  };
+  // S54: device fields come from the global prefs (the same values mirrored in state.settings);
+  // autoLights stays a run setting carried over from the previous run.
+  const keep = { ...(prefs || loadPrefs()), autoLights: state.settings.autoLights };
   clearSave();
   // Every new run gets a fresh random 32-bit world seed → different weather + event RNG arc.
   state = createInitialState(seed, {
@@ -1214,16 +1245,9 @@ function titleSetupStart() {
     actions.newGame(); // confirm modal stacks above the title gate (z 220 > 150)
     return;
   }
-  const keep = {
-    lang: state.settings.lang,
-    muted: state.settings.muted,
-    volume: state.settings.volume,
-    sfxVolume: state.settings.sfxVolume,
-    musicVolume: state.settings.musicVolume,
-    ambienceVolume: state.settings.ambienceVolume,
-    reduceMotion: state.settings.reduceMotion,
-    autoLights: state.settings.autoLights,
-  };
+  // S54: device fields come from the global prefs (the same values mirrored in state.settings);
+  // autoLights stays a run setting carried over from the previous run.
+  const keep = { ...(prefs || loadPrefs()), autoLights: state.settings.autoLights };
   clearSave();
   state = createInitialState(seed, {
     seedInt: randomSeedInt(),
@@ -1355,6 +1379,8 @@ const actions = {
     audio.setMuted(state.settings.muted);
     audio.play('click');
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   setVolume(pct) {
@@ -1363,6 +1389,8 @@ const actions = {
     state.settings.volume = Math.round(n) / 100;
     if (audio) audio.setVolume(state.settings.volume);
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   /** S27: effect sounds (clicks, alerts, sirens, weather one-shots) from the SFX slider. */
@@ -1372,6 +1400,8 @@ const actions = {
     state.settings.sfxVolume = Math.round(n) / 100;
     if (audio) audio.setSfxVolume(state.settings.sfxVolume);
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   /** S52: background music (piano BGM loop + procedural piano) from the music slider. */
@@ -1381,6 +1411,8 @@ const actions = {
     state.settings.musicVolume = Math.round(n) / 100;
     if (audio) audio.setMusicVolume(state.settings.musicVolume);
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   /** S52: outdoor ambience (hum, rain/wind/nature beds, thunder, dawn wildlife) from the ambience slider. */
@@ -1390,6 +1422,8 @@ const actions = {
     state.settings.ambienceVolume = Math.round(n) / 100;
     if (audio) audio.setAmbienceVolume(state.settings.ambienceVolume);
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   /**
@@ -1419,6 +1453,8 @@ const actions = {
     applyReduceMotion();
     audio.play('click');
     dirty = true;
+    writePrefs();
+    syncSettingsModal();
     saveNow();
   },
   /** Auto lights: LIGHTS relay on at 18:00, off at 06:00. Applying it now gives instant feedback. */
@@ -1430,6 +1466,7 @@ const actions = {
     audio.play('click');
     if (shell) shell.toast(t(state.settings.autoLights ? 'toast.auto_lights_on' : 'toast.auto_lights_off'), 'info', 4200);
     dirty = true;
+    syncSettingsModal();
     saveNow();
   },
   exportSave() {
@@ -1470,6 +1507,10 @@ const actions = {
     }
     state = res.state;
     if (state.status === 'victory' && state.endless) state.status = 'playing';
+    // S54: device prefs of THIS machine win over the file's device fields (language, mute, the
+    // four audio faders, reduce motion); run settings (autoLights, aiReportAuto, speed…) come from the file.
+    if (!prefs) prefs = loadPrefs();
+    applyPrefsToState(state, prefs);
     setLang(state.settings.lang || 'th');
     achievementStore = mergeAchievements(achievementStore, res.achievements);
     saveAchievements(achievementStore);
@@ -1492,6 +1533,36 @@ const actions = {
     if (shell) shell.toast(t('toast.save_imported'), 'info');
     audio.play('jobDone');
     return true;
+  },
+  /** S54: open the SETTINGS modal (topbar gear / title panel button). Never stacks over a modal. */
+  openSettings() {
+    if (!shell || !state || !booted) return;
+    if (modalKind) return;
+    audio.play('click');
+    openSettingsModal();
+  },
+  /** S54: restore every device option to DEFAULT_PREFS — the save / run progress is NOT touched. */
+  resetSettings() {
+    if (!state) return;
+    prefs = clampPrefs({});
+    savePrefs(prefs);
+    applyPrefsToState(state, prefs);
+    setLang(prefs.lang);
+    if (audio) {
+      audio.setMuted(prefs.muted);
+      audio.setVolume(prefs.volume);
+      audio.setSfxVolume(prefs.sfxVolume);
+      audio.setMusicVolume(prefs.musicVolume);
+      audio.setAmbienceVolume(prefs.ambienceVolume);
+    }
+    applyReduceMotion();
+    buildUI();
+    renderTitle();
+    syncTitle(state);
+    saveNow();
+    if (modalKind === 'settings') openSettingsModal(); // rebuild the open modal in the reset language
+    if (shell) shell.toast(t('settings.resetDone'), 'info');
+    audio.play('click');
   },
   openAbout() {
     if (!shell) return;
@@ -1524,7 +1595,9 @@ const actions = {
     buildUI();
     renderTitle();
     syncTitle(state);
+    writePrefs();
     saveNow();
+    if (modalKind === 'settings') openSettingsModal(); // rebuild the open modal in the new language
   },
   titleStart() {
     titleStart();
@@ -1550,6 +1623,11 @@ const actions = {
   },
   restartTutorial() {
     if (!state) return;
+    if (modalKind === 'settings') {
+      // S54: replay tutorial from the SETTINGS modal → close it so the tutorial overlay is visible.
+      if (shell) shell.closeModal();
+      modalKind = null;
+    }
     startTutorial(state, 'basic');
     activeTab = 'command';
     if (shell) shell.setActiveTab('command');
@@ -2311,6 +2389,12 @@ function dispatchClick(action, el) {
     case 'close-mixer':
       if (shell) shell.closeMixer();
       break;
+    case 'open-settings': // S54: SETTINGS modal (topbar gear / title panel)
+      actions.openSettings();
+      break;
+    case 'reset-settings':
+      actions.resetSettings();
+      break;
     case 'toggle-reduce-motion':
       actions.toggleReduceMotion();
       break;
@@ -2643,6 +2727,23 @@ window.addEventListener('gamepaddisconnected', () => {
 
 document.addEventListener('keydown', (e) => {
   if (!booted) return;
+  // S54: keep keyboard focus inside an open modal (Tab / Shift+Tab cycle through its controls).
+  if (e.key === 'Tab' && shell && shell.isModalOpen()) {
+    const items = Array.from(
+      document.querySelectorAll('#modal-root button, #modal-root a[href], #modal-root input, #modal-root select, #modal-root textarea')
+    ).filter((el) => !el.disabled && !el.hidden && el.getClientRects().length > 0);
+    if (items.length) {
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement);
+      const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : i < 0 || i >= items.length - 1 ? 0 : i + 1;
+      try {
+        items[next].focus({ preventScroll: true });
+      } catch {
+        items[next].focus();
+      }
+    }
+    return;
+  }
   const target = e.target;
   const isTyping = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
   if (isTyping) return;
@@ -2685,13 +2786,14 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (e.key === 'Escape') {
-    if (titleVisible()) {
-      actions.titleContinue();
+    // S54: a modal opened over the title gate (e.g. SETTINGS) closes first; Esc on the bare title resumes.
+    if (shell && shell.isModalOpen()) {
+      actions.closeModal();
       e.preventDefault();
       return;
     }
-    if (shell && shell.isModalOpen()) {
-      actions.closeModal();
+    if (titleVisible()) {
+      actions.titleContinue();
       e.preventDefault();
     }
     return;
@@ -2959,8 +3061,15 @@ async function boot() {
   const bootEl = document.getElementById('boot');
   // Apply the saved language before anything else so even the boot screen is localized.
   try {
+    // S54: device prefs (localStorage) decide the boot language first; older installs fall back to the save.
+    const earlyPrefs = readPrefs();
     const early = loadRaw();
-    const earlyLang = early && early.settings && early.settings.lang === 'en' ? 'en' : 'th';
+    const earlyLang =
+      earlyPrefs && (earlyPrefs.lang === 'en' || earlyPrefs.lang === 'th')
+        ? earlyPrefs.lang
+        : early && early.settings && early.settings.lang === 'en'
+          ? 'en'
+          : 'th';
     setLang(earlyLang);
     document.documentElement.lang = earlyLang;
     document.documentElement.dataset.lang = earlyLang;
@@ -2983,6 +3092,15 @@ async function boot() {
       });
       freshRun = true;
     }
+    // S54: device prefs (localStorage) win over the save's device fields. First boot with a save
+    // seeds them from that save; a fresh install starts from DEFAULT_PREFS (SAVE_VERSION stays 1).
+    const storedPrefs = readPrefs();
+    if (storedPrefs) prefs = clampPrefs(storedPrefs);
+    else {
+      prefs = prefsFromSettings(state.settings);
+      savePrefs(prefs);
+    }
+    applyPrefsToState(state, prefs);
     setLang(state.settings.lang || 'th');
     audio = new AudioEngine();
     audio.setVolume(Number.isFinite(state.settings.volume) ? state.settings.volume : 0.7);

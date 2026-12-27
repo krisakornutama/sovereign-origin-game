@@ -40,6 +40,7 @@ export function renderTitle() {
   set('titleSetLang', t('title.settings.lang'));
   set('titleSetAudio', t('title.settings.audio'));
   set('titleSetMotion', t('title.settings.motion'));
+  set('titleOpenSettings', t('settings.open'));
   set('titleHint', t('title.hint'));
   set('titleEsc', t('title.esc'));
   // Sprint S14: new-run setup (difficulty + tutorial) labels.

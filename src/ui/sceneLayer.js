@@ -1,21 +1,27 @@
-// src/ui/sceneLayer.js — S59a: full-screen "OUTPOST LIFE ▸ SENSES" overlay (eyes-closed listening).
-// Browser-only controller for #scene-layer (markup in index.html, paint in styles/scenes.css).
-// Three rounds: listen to a real outpost sound (played through the existing AudioEngine), then
-// pick what you heard (3 labels, no fail, no score, no state change). The game loop pauses while
-// isOpen() is true; Esc / the Close button / gamepad B leave at any time. All copy goes via t().
+// src/ui/sceneLayer.js — S59a/S59b: full-screen overlay for OUTPOST LIFE.
+// Two modes share #scene-layer (markup in index.html, paint in styles/scenes.css):
+//  • 'senses' (S59a): eyes-closed listening — 3 rounds listen → ask → feedback → done. The game
+//    loop pauses while isOpen() is true; Esc / Close / gamepad B leave; no fail, no score, no
+//    state change. All copy goes via t().
+//  • 'routine' (S59b): daily-life scene (WAKE/SHOWER/KITCHEN/GARDEN/NIGHT) — beats auto-advance,
+//    click / Space / Next skips ahead, Esc closes; the loop pauses while it plays; no state change.
 
 import { t } from '../i18n.js';
 import { icon, esc } from './dom.js';
 import { buildSensesPlan, SENSES_PREROLL_MS } from '../scenes/engine.js';
+import { buildRoutine } from '../scenes/life.js';
 
 export function createSceneLayer(root, deps = {}) {
   const play = typeof deps.play === 'function' ? deps.play : () => {};
   const isMuted = typeof deps.isMuted === 'function' ? deps.isMuted : () => false;
 
   let open = false;
-  let plan = null;
+  let mode = null; // 'senses' | 'routine'
+  let plan = null; // senses plan
+  let routine = null; // routine plan
   let roundIdx = 0;
-  let phase = 'idle'; // 'listen' | 'ask' | 'feedback' | 'done'
+  let beatIdx = 0;
+  let phase = 'idle'; // senses: 'listen' | 'ask' | 'feedback' | 'done' | 'idle'; routine: 'beat'
   let correct = 0;
   let timers = [];
   let lastFocus = null;
@@ -45,13 +51,17 @@ export function createSceneLayer(root, deps = {}) {
     if (n && n.textContent !== text) n.textContent = text;
   }
 
-  /** Header, step counter, timer bar, muted note and Close button label for the current phase. */
+  /** Header, step counter, timer bar, muted note and Close button label for the current state. */
   function paint() {
-    if (!root || !plan) return;
-    setText('sceneKicker', t('scene.senses.kicker'));
-    setText('sceneTitle', t('scene.senses.title'));
-    setText('sceneDesc', t('scene.senses.desc'));
-    setText('sceneStep', phase === 'done' ? '' : `${roundIdx + 1} / ${plan.rounds.length}`);
+    if (!root || (!plan && !routine)) return;
+    const isRoutine = mode === 'routine';
+    setText('sceneKicker', t(isRoutine ? 'scene.life.kicker' : 'scene.senses.kicker'));
+    setText('sceneTitle', t(isRoutine ? `scene.life.${routine.id}.title` : 'scene.senses.title'));
+    setText('sceneDesc', t(isRoutine ? 'scene.life.desc' : 'scene.senses.desc'));
+    const total = isRoutine ? routine.beats.length : plan.rounds.length;
+    const idx = isRoutine ? beatIdx : roundIdx;
+    const atEnd = isRoutine ? beatIdx >= total - 1 : phase === 'done';
+    setText('sceneStep', !isRoutine && phase === 'done' ? '' : `${idx + 1} / ${total}`);
     const note = el('sceneNote');
     if (note) {
       const muted = !!isMuted();
@@ -60,15 +70,23 @@ export function createSceneLayer(root, deps = {}) {
     }
     const close = el('sceneClose');
     if (close) {
-      const done = phase === 'done';
-      const label = done ? t('scene.senses.close') : t('scene.senses.quit');
+      const label = atEnd ? t('scene.senses.close') : t(isRoutine ? 'scene.life.close' : 'scene.senses.quit');
       if (close.textContent !== label) close.textContent = label;
-      close.classList.toggle('btn-primary', done);
-      close.classList.toggle('btn-ghost', !done);
+      close.classList.toggle('btn-primary', atEnd);
+      close.classList.toggle('btn-ghost', !atEnd);
     }
-    root.dataset.phase = phase;
-    if (phase === 'done') delete root.dataset.round;
-    else root.dataset.round = String(roundIdx + 1);
+    root.dataset.mode = mode;
+    root.dataset.phase = isRoutine ? 'beat' : phase;
+    if (isRoutine) {
+      root.dataset.scene = routine.id;
+      root.dataset.beat = String(beatIdx + 1);
+      delete root.dataset.round;
+    } else {
+      root.dataset.scene = 'senses';
+      if (phase === 'done') delete root.dataset.round;
+      else root.dataset.round = String(roundIdx + 1);
+      delete root.dataset.beat;
+    }
   }
 
   function startTimerBar(durMs) {
@@ -85,6 +103,14 @@ export function createSceneLayer(root, deps = {}) {
     bar.style.width = '100%';
   }
 
+  function resetTimerBar() {
+    const bar = el('sceneTimerBar');
+    if (!bar) return;
+    bar.style.transition = 'none';
+    bar.style.width = '0%';
+  }
+
+  // ── senses (S59a) ──────────────────────────────────────────────────────────
   function renderListen() {
     const stage = el('sceneStage');
     if (!stage) return;
@@ -129,7 +155,7 @@ export function createSceneLayer(root, deps = {}) {
 
   function startRound() {
     clearTimers();
-    if (!open || !plan) return;
+    if (!open || mode !== 'senses' || !plan) return;
     phase = 'listen';
     paint();
     renderListen();
@@ -138,15 +164,15 @@ export function createSceneLayer(root, deps = {}) {
     const preroll = reduced() ? Math.min(base, 350) : base;
     startTimerBar(plan.listenMs);
     later(() => {
-      if (open && phase === 'listen') play(r.cue);
+      if (open && mode === 'senses' && phase === 'listen') play(r.cue);
     }, preroll);
     later(() => {
-      if (open && phase === 'listen') askRound();
+      if (open && mode === 'senses' && phase === 'listen') askRound();
     }, plan.listenMs);
   }
 
   function askRound() {
-    if (!open) return;
+    if (!open || mode !== 'senses') return;
     phase = 'ask';
     paint();
     renderAsk();
@@ -167,9 +193,9 @@ export function createSceneLayer(root, deps = {}) {
     }
   }
 
-  /** Answer the current round (id of one of the three options). Returns false when ignored. */
+  /** Answer the current senses round (id of one of the three options). Returns false when ignored. */
   function answer(id) {
-    if (!open || phase !== 'ask' || !plan) return false;
+    if (!open || mode !== 'senses' || phase !== 'ask' || !plan) return false;
     const r = plan.rounds[roundIdx];
     if (!r || !r.options.some((o) => o.id === id)) return false;
     phase = 'feedback';
@@ -179,7 +205,7 @@ export function createSceneLayer(root, deps = {}) {
     renderFeedback(id);
     const fbMs = plan.feedbackMs;
     later(() => {
-      if (!open || phase !== 'feedback') return;
+      if (!open || mode !== 'senses' || phase !== 'feedback') return;
       if (roundIdx + 1 < plan.rounds.length) {
         roundIdx += 1;
         startRound();
@@ -190,26 +216,95 @@ export function createSceneLayer(root, deps = {}) {
     return true;
   }
 
+  // ── routine (S59b) ─────────────────────────────────────────────────────────
+  function renderBeat() {
+    const stage = el('sceneStage');
+    if (!stage || !routine) return;
+    const b = routine.beats[beatIdx];
+    const vars = { ...(b.params || {}) };
+    if (vars.weatherKey) {
+      vars.weather = t(vars.weatherKey);
+      delete vars.weatherKey;
+    }
+    const text = t(b.key, vars);
+    const isLast = beatIdx >= routine.beats.length - 1;
+    stage.innerHTML = `<div class="scene-beat${b.recap ? ' is-recap' : ''}" data-b="sceneBeat"><div class="scene-beat-text" data-b="beatText" role="status">${esc(text)}</div><div class="scene-beat-dots" aria-hidden="true">${routine.beats
+      .map((_, i) => `<i class="${i <= beatIdx ? 'is-on' : ''}"></i>`)
+      .join('')}</div><button type="button" class="btn btn-ghost btn-sm scene-beat-next" data-action="routine-next" data-b="routineNext">${esc(isLast ? t('scene.senses.close') : t('scene.life.next'))}</button></div>`;
+  }
+
+  function showBeat() {
+    clearTimers();
+    if (!open || mode !== 'routine' || !routine) return;
+    const b = routine.beats[beatIdx];
+    phase = 'beat';
+    paint();
+    renderBeat();
+    for (const cue of b.cues) play(cue);
+    startTimerBar(b.holdMs);
+    const at = beatIdx;
+    later(() => {
+      if (open && mode === 'routine' && beatIdx === at) advanceBeat();
+    }, b.holdMs);
+  }
+
+  function advanceBeat() {
+    if (!open || mode !== 'routine' || !routine) return false;
+    if (beatIdx + 1 < routine.beats.length) {
+      beatIdx += 1;
+      showBeat();
+      return true;
+    }
+    close();
+    return false;
+  }
+
+  // ── open / close ───────────────────────────────────────────────────────────
+  function showRoot() {
+    open = true;
+    lastFocus = typeof document !== 'undefined' ? document.activeElement : null;
+    root.classList.remove('hidden');
+    root.setAttribute('aria-hidden', 'false');
+  }
+
   function openSenses(state, opts = {}) {
     if (!root || open || !state) return false;
+    mode = 'senses';
+    routine = null;
+    beatIdx = 0;
     plan = buildSensesPlan(state, {
       salt: opts.salt,
       rounds: opts.rounds,
       listenMs: opts.listenMs,
       feedbackMs: opts.feedbackMs,
     });
-    open = true;
     roundIdx = 0;
     correct = 0;
     phase = 'idle';
-    lastFocus = typeof document !== 'undefined' ? document.activeElement : null;
-    root.classList.remove('hidden');
-    root.setAttribute('aria-hidden', 'false');
+    showRoot();
     root.dataset.salt = String(plan.salt);
     root.dataset.rounds = String(plan.rounds.length);
     root.dataset.listenMs = String(plan.listenMs);
+    delete root.dataset.beat;
     paint();
     startRound();
+    return true;
+  }
+
+  function openRoutine(state, sceneId, opts = {}) {
+    if (!root || open || !state) return false;
+    mode = 'routine';
+    plan = null;
+    routine = buildRoutine(state, { id: sceneId, holdMs: opts.holdMs });
+    beatIdx = 0;
+    correct = 0;
+    phase = 'beat';
+    showRoot();
+    root.dataset.routine = routine.id;
+    delete root.dataset.salt;
+    delete root.dataset.rounds;
+    delete root.dataset.listenMs;
+    showBeat();
     return true;
   }
 
@@ -217,9 +312,12 @@ export function createSceneLayer(root, deps = {}) {
     if (!open || !root) return false;
     clearTimers();
     open = false;
+    mode = null;
     plan = null;
+    routine = null;
     phase = 'idle';
     roundIdx = 0;
+    beatIdx = 0;
     correct = 0;
     root.classList.add('hidden');
     root.setAttribute('aria-hidden', 'true');
@@ -228,13 +326,13 @@ export function createSceneLayer(root, deps = {}) {
     delete root.dataset.salt;
     delete root.dataset.rounds;
     delete root.dataset.listenMs;
+    delete root.dataset.mode;
+    delete root.dataset.scene;
+    delete root.dataset.beat;
+    delete root.dataset.routine;
     const stage = el('sceneStage');
     if (stage) stage.innerHTML = '';
-    const bar = el('sceneTimerBar');
-    if (bar) {
-      bar.style.transition = 'none';
-      bar.style.width = '0%';
-    }
+    resetTimerBar();
     try {
       if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus({ preventScroll: true });
     } catch {
@@ -246,11 +344,17 @@ export function createSceneLayer(root, deps = {}) {
 
   return {
     isOpen: () => open,
+    mode: () => mode,
+    isRoutine: () => mode === 'routine',
     phase: () => phase,
     round: () => roundIdx,
+    beat: () => beatIdx,
     correct: () => correct,
     plan: () => plan,
+    routinePlan: () => routine,
     openSenses,
+    openRoutine,
+    nextBeat: advanceBeat,
     answer,
     close,
   };

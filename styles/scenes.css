@@ -305,3 +305,90 @@ html[data-reduce-motion='on'] .scene-rings > i:nth-child(3) {
     animation: none !important;
   }
 }
+
+/* ── S59b: daily rhythm invite card + routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT) ── */
+.ritual {
+  position: fixed;
+  right: 16px;
+  bottom: 44px;
+  z-index: 130;
+  width: min(300px, calc(100vw - 32px));
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius, 10px);
+  background: linear-gradient(180deg, #0c1730, #081124);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(5, 7, 15, 0.9);
+  animation: scene-fade-in 0.35s var(--ease-out, ease-out) both;
+}
+.ritual.hidden {
+  display: none !important;
+}
+.ritual-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cyan-2);
+}
+.ritual-title {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.ritual-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.scene-beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.scene-beat-text {
+  max-width: 34em;
+  text-align: center;
+  font-size: clamp(16px, 2vw, 21px);
+  line-height: 1.55;
+  color: var(--text);
+  animation: scene-fade-in 0.4s var(--ease-out, ease-out) both;
+}
+.scene-beat.is-recap .scene-beat-text {
+  font-size: clamp(18px, 2.4vw, 26px);
+  color: var(--amber-2);
+}
+.scene-beat-dots {
+  display: flex;
+  gap: 6px;
+}
+.scene-beat-dots > i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.scene-beat-dots > i.is-on {
+  background: var(--cyan);
+}
+.scene-beat-next {
+  min-width: 120px;
+}
+html[data-reduce-motion='on'] .ritual,
+html[data-reduce-motion='on'] .scene-beat-text {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ritual,
+  .scene-beat-text {
+    animation: none !important;
+  }
+}

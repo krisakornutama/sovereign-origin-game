@@ -93,6 +93,7 @@ import { advanceTutorial, currentTutorialStep, endTutorial, isTutorialTabLocked,
 import { esc } from './ui/dom.js';
 import { createPrologue } from './ui/prologue.js';
 import { createSceneLayer } from './ui/sceneLayer.js';
+import { routineForHour } from './scenes/life.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
 
 const TAB_FACTORIES = {
@@ -178,6 +179,8 @@ const sceneLayer = createSceneLayer(typeof document !== 'undefined' ? document.g
   isMuted: () => !!(state && state.settings && state.settings.muted),
 });
 let sensesSalt = 0; // varies the session plan within the same game-hour
+let ritualDismissed = { wake: 0, night: 0 }; // S59b: day number the morning / evening invite was opened or skipped
+let ritualShown = ''; // S59b: last invite painted on #ritual (signature; avoids DOM writes every frame)
 let pendingPrologueIncident = false; // defer the Incident Zero opening toast until the prologue closes
 let dismissedDecisionKey = null; // S22: signature of the situation the player closed with "decide later"
 let dismissedKnockKey = null; // S26: signature of the knock the player sent back with "decide later" (a new knock re-arms the popup)
@@ -483,6 +486,60 @@ function applyDensity() {
   if (calm) document.documentElement.dataset.density = 'calm';
   else delete document.documentElement.dataset.density;
   if (shell && state) shell.update(state);
+}
+
+/** S59b: day number of the run (1-based, same as the state day counter). */
+function ritualDay() {
+  return state && Number.isFinite(state.clockMin) ? Math.floor(state.clockMin / 1440) + 1 : 0;
+}
+/** S59b: silence today's invite for `kind` ('wake' | 'night'). */
+function markRitual(kind) {
+  if (state && Number.isFinite(state.clockMin)) ritualDismissed[kind === 'night' ? 'night' : 'wake'] = ritualDay();
+}
+/**
+ * S59b: the daily rhythm invite — morning 06:00–09:59 (morning scene) and night 22:00–23:59
+ * (day recap scene). It is only an invitation: it never pauses the game and never opens a scene
+ * by itself. Hidden whenever another layer (modal / title / prologue / tutorial / scene) is up.
+ */
+function syncRitual() {
+  const el = typeof document !== 'undefined' ? document.getElementById('ritual') : null;
+  if (!el || !booted || !state) return;
+  let want = null;
+  if (
+    state.status === 'playing' &&
+    shell &&
+    !shell.isModalOpen() &&
+    !modalKind &&
+    !titleVisible() &&
+    !prologue.isOpen() &&
+    !tutorialActive(state) &&
+    !sceneLayer.isOpen()
+  ) {
+    const hour = Math.floor((((state.clockMin % 1440) + 1440) % 1440) / 60);
+    const day = ritualDay();
+    if (hour >= 6 && hour < 10 && ritualDismissed.wake !== day) want = 'wake';
+    else if (hour >= 22 && ritualDismissed.night !== day) want = 'night';
+  }
+  const sig = want ? `${want}:${ritualDay()}` : '';
+  if (sig === ritualShown) return;
+  ritualShown = sig;
+  el.classList.toggle('hidden', !want);
+  if (!want) return;
+  el.dataset.kind = want;
+  const openBtn = el.querySelector('[data-b="ritualOpen"]');
+  const dismissBtn = el.querySelector('[data-b="ritualDismiss"]');
+  const kicker = el.querySelector('[data-b="ritualKicker"]');
+  const title = el.querySelector('[data-b="ritualTitle"]');
+  if (kicker) kicker.textContent = t('ritual.kicker');
+  if (title) title.textContent = t(want === 'wake' ? 'ritual.wake.title' : 'ritual.night.title');
+  if (openBtn) {
+    openBtn.dataset.kind = want;
+    openBtn.textContent = t(want === 'wake' ? 'ritual.wake.open' : 'ritual.night.open');
+  }
+  if (dismissBtn) {
+    dismissBtn.dataset.kind = want;
+    dismissBtn.textContent = t('ritual.dismiss');
+  }
 }
 
 /** S15b: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion). */
@@ -1617,6 +1674,30 @@ const actions = {
     audio.play('click');
     dirty = true;
   },
+  /** S59b: open a routine scene (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT). kind 'wake' | 'night' pins one. */
+  openRoutine(kind) {
+    if (!sceneLayer || sceneLayer.isOpen()) return false;
+    if (!booted || !state || !shell || modalKind || shell.isModalOpen() || titleVisible() || prologue.isOpen() || tutorialActive(state)) return false;
+    if (typeof shell.closeMixer === 'function') shell.closeMixer();
+    const hour = Math.floor((((state.clockMin % 1440) + 1440) % 1440) / 60);
+    const id = kind === 'wake' ? 'WAKE' : kind === 'night' ? 'NIGHT' : routineForHour(hour);
+    const qaHold = Number(QA_PARAMS.get('life_hold'));
+    const ok = sceneLayer.openRoutine(state, id, { holdMs: Number.isFinite(qaHold) && qaHold >= 100 ? qaHold : undefined });
+    if (!ok) return false;
+    if (id === 'WAKE') markRitual('wake');
+    if (id === 'NIGHT') markRitual('night');
+    setGamepadFocus(null);
+    audio.play('click');
+    dirty = true;
+    syncRitual();
+    return true;
+  },
+  /** S59b: "Not now" on the invite card — the same invite returns tomorrow. */
+  dismissRitual(kind) {
+    markRitual(kind === 'night' ? 'night' : 'wake');
+    syncRitual();
+    audio.play('click');
+  },
   /** S59c: calm console toggle (device pref; only the prefs blob and html[data-density] change). */
   toggleDensity() {
     if (!prefs) prefs = loadPrefs();
@@ -2468,6 +2549,15 @@ function dispatchClick(action, el) {
     case 'senses-answer':
       sceneLayer.answer(el.dataset.id);
       break;
+    case 'open-routine': // S59b: routine scene (kind wake / night / auto by hour)
+      actions.openRoutine(el.dataset.kind || 'auto');
+      break;
+    case 'ritual-dismiss':
+      actions.dismissRitual(el.dataset.kind || 'wake');
+      break;
+    case 'routine-next':
+      sceneLayer.nextBeat();
+      break;
     case 'toggle-density': // S59c: calm console
       actions.toggleDensity();
       break;
@@ -2863,11 +2953,15 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // S59a: the senses overlay owns the keyboard while open (Tab is handled above; Esc leaves).
+  // S59a/S59b: the scene overlay owns the keyboard while open (Tab is handled above; Esc leaves;
+  // in a routine scene Space / Enter goes to the next beat).
   if (sceneLayer.isOpen()) {
     if (e.key === 'Escape') {
       e.preventDefault();
       actions.closeSenses();
+    } else if (sceneLayer.isRoutine() && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      sceneLayer.nextBeat();
     }
     return;
   }
@@ -2945,6 +3039,8 @@ function loop(now) {
   } catch {
     /* Gamepad API unavailable (permissions / insecure context) */
   }
+
+  syncRitual(); // S59b: morning / evening invite card (invitation only, never auto-opens)
 
   // Any open modal (confirm dialogs included) or the S13 title gate pauses the
   // simulation so timers/countdowns cannot run out.

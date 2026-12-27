@@ -1880,6 +1880,33 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S59 state.js: SAVE_VERSION stays 1');
 }
 
+// ── S59b: OUTPOST LIFE routine scenes (WAKE/SHOWER/KITCHEN/GARDEN/NIGHT) + daily rhythm invite ──
+{
+  const lf59b = read('src/scenes/life.js');
+  const sl59b = read('src/ui/sceneLayer.js');
+  const mn59b = read('src/main.js');
+  const ht59b = read('index.html');
+  const css59b = read('styles/scenes.css');
+  const sw59b = read('sw.js');
+  const pk59b = JSON.parse(read('package.json'));
+  const lo59b = read('src/ui/lifeOps.js');
+  const i59b = read('src/i18n.js');
+  ok(/export const LIFE_VERSION = 1;/.test(lf59b) && /export const LIFE_SCENE_IDS = Object\.freeze\(\['WAKE', 'SHOWER', 'KITCHEN', 'GARDEN', 'NIGHT'\]\)/.test(lf59b) && /export function routineForHour\(hour\)/.test(lf59b) && /export function buildRoutine\(state, opts = \{\}\)/.test(lf59b) && /export function lifeWeatherKey\(state\)/.test(lf59b) && /export function routineVars\(state\)/.test(lf59b) && /\bdocument\b/.test(lf59b) === false && /\bwindow\b/.test(lf59b) === false && /setTimeout|setInterval/.test(lf59b) === false,
+    'S59b scenes/life.js: pure Node-safe routine planner (5 scenes, weather/power variants, NIGHT recap)');
+  ok(/import \{ buildRoutine \} from '\.\.\/scenes\/life\.js';/.test(sl59b) && /function openRoutine\(state, sceneId, opts = \{\}\)/.test(sl59b) && /function advanceBeat\(\)/.test(sl59b) && /data-action="routine-next" data-b="routineNext"/.test(sl59b) && /isRoutine: \(\) => mode === 'routine'/.test(sl59b) && /nextBeat: advanceBeat/.test(sl59b),
+    'S59b ui/sceneLayer.js: routine mode shares #scene-layer (beats auto-advance, Next/Space/Enter, Esc close)');
+  ok(/import \{ routineForHour \} from '\.\/scenes\/life\.js';/.test(mn59b) && /  openRoutine\(kind\) \{/.test(mn59b) && /  dismissRitual\(kind\) \{/.test(mn59b) && /function syncRitual\(\) \{/.test(mn59b) && /hour >= 6 && hour < 10 && ritualDismissed\.wake !== day/.test(mn59b) && /hour >= 22 && ritualDismissed\.night !== day/.test(mn59b) && /  syncRitual\(\); \/\/ S59b/.test(mn59b) && /case 'open-routine'/.test(mn59b) && /case 'ritual-dismiss'/.test(mn59b) && /case 'routine-next'/.test(mn59b) && /sceneLayer\.isRoutine\(\) && \(e\.key === ' ' \|\| e\.key === 'Enter'\)/.test(mn59b),
+    'S59b main.js: morning/evening invite card (invitation only, hidden behind overlays), LIFE/scene entry, Space/Enter next beat');
+  ok(/<aside id="ritual" class="ritual hidden" data-b="ritual"/.test(ht59b) && /data-b="ritualTitle"/.test(ht59b) && /data-action="ritual-dismiss" data-kind="wake" data-b="ritualDismiss"/.test(ht59b) && /data-action="open-routine" data-kind="wake" data-b="ritualOpen"/.test(ht59b) && /\.ritual \{[\s\S]{0,220}z-index: 130;/.test(css59b) && /\.scene-beat-text \{/.test(css59b) && /\.scene-beat\.is-recap \.scene-beat-text \{/.test(css59b),
+    'S59b index.html + styles/scenes.css: invite card markup (z 130) + beat styles');
+  ok(/data-action="open-routine" data-kind="auto" data-b="routineBtn"/.test(lo59b) && sw59b.includes("'./src/scenes/life.js'") && pk59b.scripts['qa:routine'] === 'node scripts/qa/run-routine.mjs' && existsSync(join(ROOT, 'scripts/qa/run-routine.mjs')) && existsSync(join(ROOT, 'tests/routine.test.mjs')),
+    'S59b LIFE routine button + sw.js PRECACHE + package.json qa:routine + QA script + tests/routine.test.mjs exist');
+  const need59b = ['life.act.routine','ritual.kicker','ritual.wake.title','ritual.wake.open','ritual.night.title','ritual.night.open','ritual.dismiss','scene.life.kicker','scene.life.desc','scene.life.next','scene.life.close','scene.life.wx.sunny','scene.life.wx.cloudy','scene.life.wx.rain','scene.life.wx.storm','scene.life.WAKE.title','scene.life.SHOWER.title','scene.life.KITCHEN.title','scene.life.GARDEN.title','scene.life.NIGHT.title','scene.life.wake.b1','scene.life.wake.b2','scene.life.wake.b3sun','scene.life.wake.b3cloud','scene.life.wake.b3rain','scene.life.wake.b4','scene.life.wake.b5ok','scene.life.wake.b5dark','scene.life.shower.b1','scene.life.shower.b5dark','scene.life.kitchen.b3','scene.life.garden.b2rain','scene.life.night.b1','scene.life.night.recap'];
+  const miss59b = need59b.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i59b));
+  ok(miss59b.length === 0, `S59b i18n: routine keys have TH + EN${miss59b.length ? ` (missing: ${miss59b.join(', ')})` : ''}`);
+  ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S59b state.js: SAVE_VERSION stays 1');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

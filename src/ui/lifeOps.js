@@ -58,6 +58,7 @@ export function createLifeOps(container, ctx) {
           <button class="btn btn-amber btn-sm" data-action="study" data-preview="study" data-b="studyBtn">${icon('book')}<span data-b="studyBtnLabel">${t('life.act.study')}</span></button>
         </div>
         <button class="btn btn-ghost btn-sm btn-block senses-open" data-action="open-senses" data-b="sensesBtn">${icon('focus')}${t('life.act.senses')}</button>
+        <button class="btn btn-ghost btn-sm btn-block senses-open" data-action="open-routine" data-kind="auto" data-b="routineBtn">${icon('home')}${t('life.act.routine')}</button>
         <div class="act-preview hidden" data-b="actPreview" role="status" aria-live="polite"></div>
         <div class="life-hint c-amber hidden" data-b="lifeImpaired">${t('life.impaired')}</div>
         <div class="life-hint" data-b="studyHint">${t('life.wellbeing.hint')}</div>

@@ -1,0 +1,229 @@
+// tests/routine.test.mjs — S59b: OUTPOST LIFE routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT)
+// + the daily rhythm invite (morning 06–09, night 22–23).
+// Covers: hour → scene pick, weather/blackout variants, beat scripts (5 beats each, i18n keys TH/EN,
+// real AudioEngine cues), NIGHT recap params, determinism + no state mutation, purity (no DOM/timers),
+// sceneLayer routine API, main.js invite logic (never auto-opens, pauses while open, keys), markup/CSS/
+// SW/package wiring, SAVE_VERSION unchanged.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  LIFE_VERSION,
+  LIFE_HOLD_MS,
+  LIFE_RECAP_HOLD_MS,
+  LIFE_SCENE_IDS,
+  routineForHour,
+  lifeWeatherKey,
+  routineVars,
+  buildRoutine,
+} from '../src/scenes/life.js';
+import { loadSeed } from '../src/seed.js';
+import { SAVE_VERSION, createInitialState } from '../src/state.js';
+import { hasKey, setLang, tIn, t } from '../src/i18n.js';
+
+const seed = await loadSeed();
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const THAI = new RegExp('[\\u0E00-\\u0E7F]');
+
+function mkState({ hour = 7, weather = 'SUNNY', blackout = false, day = 1 } = {}) {
+  return {
+    clockMin: (day - 1) * 1440 + hour * 60 + 10,
+    weather: { current: weather },
+    energy: { inverter: { blackout } },
+    meta: { worldSeed: 12345 },
+  };
+}
+
+test('routine: hour → scene pick (WAKE 05–09, SHOWER 10–14, GARDEN 15–17, KITCHEN 18–21, NIGHT 22–04)', () => {
+  assert.equal(LIFE_VERSION, 1);
+  assert.deepEqual([...LIFE_SCENE_IDS], ['WAKE', 'SHOWER', 'KITCHEN', 'GARDEN', 'NIGHT']);
+  for (const h of [5, 6, 7, 8, 9]) assert.equal(routineForHour(h), 'WAKE', `hour ${h}`);
+  for (const h of [10, 11, 12, 13, 14]) assert.equal(routineForHour(h), 'SHOWER', `hour ${h}`);
+  for (const h of [15, 16, 17]) assert.equal(routineForHour(h), 'GARDEN', `hour ${h}`);
+  for (const h of [18, 19, 20, 21]) assert.equal(routineForHour(h), 'KITCHEN', `hour ${h}`);
+  for (const h of [22, 23, 0, 1, 2, 3, 4, 24]) assert.equal(routineForHour(h), 'NIGHT', `hour ${h}`);
+});
+
+test('routine: weather bucket + vars follow the real state', () => {
+  assert.equal(lifeWeatherKey(mkState({ weather: 'SUNNY' })), 'sunny');
+  assert.equal(lifeWeatherKey(mkState({ weather: 'CLOUDY' })), 'cloudy');
+  assert.equal(lifeWeatherKey(mkState({ weather: 'HEAVY_RAIN' })), 'rain');
+  assert.equal(lifeWeatherKey(mkState({ weather: 'STORM' })), 'storm');
+  assert.equal(lifeWeatherKey(null), 'sunny');
+  const v = routineVars(mkState({ hour: 7, day: 12, weather: 'STORM', blackout: true }));
+  assert.equal(v.hour, 7);
+  assert.equal(v.day, 12);
+  assert.equal(v.left, 79);
+  assert.equal(v.weather, 'storm');
+  assert.equal(v.weatherKey, 'scene.life.wx.storm');
+  assert.equal(v.blackout, true);
+  assert.equal(routineVars(mkState({ day: 95 })).left, 0, 'left never goes negative');
+  assert.equal(routineVars(null).day, 1);
+});
+
+test('routine: every scene builds 5 beats; all keys exist TH + EN; all cues exist in audio.js; recap is NIGHT beat 5', () => {
+  const audioSrc = read('../src/audio.js');
+  const weathers = ['SUNNY', 'CLOUDY', 'HEAVY_RAIN', 'STORM'];
+  let checked = 0;
+  for (const id of LIFE_SCENE_IDS) {
+    for (const weather of weathers) {
+      for (const blackout of [false, true]) {
+        const st = mkState({ hour: 12, weather, blackout });
+        const before = JSON.stringify(st);
+        const plan = buildRoutine(st, { id });
+        assert.equal(JSON.stringify(st), before, 'state is not mutated');
+        assert.deepEqual(buildRoutine(st, { id }), plan, 'deterministic');
+        assert.equal(plan.id, id);
+        assert.equal(plan.weather, lifeWeatherKey(st));
+        assert.equal(plan.blackout, blackout);
+        assert.equal(plan.beats.length, 5, `${id} has 5 beats`);
+        assert.equal(new Set(plan.beats.map((b) => b.id)).size, 5, 'beat ids are unique');
+        for (const b of plan.beats) {
+          assert.equal(hasKey(b.key), true, `${b.key} exists`);
+          assert.ok(b.holdMs >= 100);
+          for (const cue of b.cues) assert.ok(audioSrc.includes(cue), `${id}/${b.id}: cue ${cue} exists in audio.js`);
+          for (const lang of ['th', 'en']) {
+            setLang(lang);
+            const txt = tIn(lang, b.key);
+            assert.ok(txt.length > 0 && !txt.includes(b.key), `${b.key} has ${lang} text`);
+          }
+          setLang('th');
+        }
+        const last = plan.beats[4];
+        assert.equal(!!last.recap, id === 'NIGHT');
+        if (id === 'NIGHT') {
+          assert.equal(last.key, 'scene.life.night.recap');
+          assert.equal(last.holdMs, LIFE_RECAP_HOLD_MS);
+          assert.deepEqual(last.params, { day: 1, left: 90, weatherKey: 'scene.life.wx.' + lifeWeatherKey(st) });
+          assert.ok(last.cues.length === 0);
+        }
+        checked += 1;
+      }
+    }
+  }
+  assert.equal(checked, LIFE_SCENE_IDS.length * weathers.length * 2);
+});
+
+test('routine: content follows weather + power (so the same scene differs day to day)', () => {
+  assert.notEqual(buildRoutine(mkState({ weather: 'SUNNY' }), { id: 'WAKE' }).beats[2].key, buildRoutine(mkState({ weather: 'HEAVY_RAIN' }), { id: 'WAKE' }).beats[2].key);
+  assert.equal(buildRoutine(mkState({ weather: 'CLOUDY' }), { id: 'WAKE' }).beats[2].key, 'scene.life.wake.b3cloud');
+  assert.equal(buildRoutine(mkState({ weather: 'STORM' }), { id: 'GARDEN' }).beats[1].cues[0], 'rainHeavy');
+  assert.equal(buildRoutine(mkState({ weather: 'STORM' }), { id: 'GARDEN' }).beats[1].key, 'scene.life.garden.b2rain');
+  assert.equal(buildRoutine(mkState({ weather: 'SUNNY', blackout: true }), { id: 'WAKE' }).beats[4].key, 'scene.life.wake.b5dark');
+  assert.equal(buildRoutine(mkState({ weather: 'SUNNY', blackout: false }), { id: 'WAKE' }).beats[4].key, 'scene.life.wake.b5ok');
+  assert.equal(buildRoutine(mkState({ blackout: true }), { id: 'NIGHT' }).beats[2].key, 'scene.life.night.b3dark');
+  // Default scene id comes from the hour; invalid ids fall back to the hour too; hold override is clamped.
+  assert.equal(buildRoutine(mkState({ hour: 7 })).id, 'WAKE');
+  assert.equal(buildRoutine(mkState({ hour: 23 })).id, 'NIGHT');
+  assert.equal(buildRoutine(mkState({ hour: 23 }), { id: 'NOPE' }).id, 'NIGHT');
+  const fast = buildRoutine(mkState({ hour: 7 }), { id: 'WAKE', holdMs: 300 });
+  assert.ok(fast.beats.every((b) => b.holdMs === 300), 'QA hold override applies to every beat');
+  assert.equal(buildRoutine(mkState({ hour: 7 }), { holdMs: 5 }).beats[0].holdMs, LIFE_HOLD_MS, 'tiny hold override is ignored');
+  assert.equal(buildRoutine(mkState({ hour: 7 })).beats[0].holdMs, LIFE_HOLD_MS);
+});
+
+test('routine: full initial state works and the day/left math holds on day 90', () => {
+  const state = createInitialState(seed);
+  const snap = JSON.stringify(state);
+  const plan = buildRoutine(state);
+  assert.equal(JSON.stringify(state), snap, 'state is not mutated');
+  assert.equal(plan.beats.length, 5);
+  const day90 = { ...mkState({ hour: 23 }), clockMin: 89 * 1440 + 22 * 60 };
+  const n = buildRoutine(day90, { id: 'NIGHT' });
+  assert.equal(n.day, 90);
+  assert.deepEqual(n.beats[4].params.left, 1);
+  setLang('en');
+  assert.equal(t('scene.life.night.recap', { day: 90, weather: t('scene.life.wx.sunny'), left: 1 }), 'Day 90 · Sunny · 1 days to go');
+  setLang('th');
+  assert.equal(t('scene.life.night.recap', { day: 90, weather: t('scene.life.wx.sunny'), left: 1 }), 'วันที่ 90 · แดดออก · เหลืออีก 1 วัน');
+});
+
+test('routine: module is pure / Node-safe (no DOM, no timers, no imports, no Thai outside comments)', () => {
+  const src = read('../src/scenes/life.js');
+  assert.equal(/\bdocument\b/.test(src), false, 'no document access');
+  assert.equal(/\bwindow\b/.test(src), false, 'no window access');
+  assert.equal(/setTimeout|setInterval/.test(src), false, 'no timers');
+  assert.deepEqual([...src.matchAll(/^import .*$/gm)].map((m) => m[0]), [], 'no imports');
+  assert.equal(THAI.test(src.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai strings (text comes from i18n)');
+});
+
+test('S59b wiring: sceneLayer routine mode, index.html invite + slots, CSS, SW, package, LIFE button', () => {
+  const sl = read('../src/ui/sceneLayer.js');
+  for (const re of [
+    /import \{ buildRoutine \} from '\.\.\/scenes\/life\.js';/,
+    /function renderBeat\(\)/,
+    /function showBeat\(\)/,
+    /function advanceBeat\(\)/,
+    /function openRoutine\(state, sceneId, opts = \{\}\)/,
+    /data-action="routine-next" data-b="routineNext"/,
+    /data-b="beatText"/,
+    /isRoutine: \(\) => mode === 'routine'/,
+    /routinePlan: \(\) => routine/,
+    /nextBeat: advanceBeat/,
+  ]) {
+    assert.match(sl, re, `sceneLayer has ${re}`);
+  }
+  assert.equal(THAI.test(sl.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in sceneLayer');
+
+  const html = read('../index.html');
+  for (const b of ['ritual', 'ritualKicker', 'ritualTitle', 'ritualOpen', 'ritualDismiss']) {
+    assert.ok(html.includes(`data-b="${b}"`), `index.html ritual slot ${b}`);
+  }
+  assert.match(html, /<aside id="ritual" class="ritual hidden" data-b="ritual"/);
+  assert.match(html, /data-action="ritual-dismiss" data-kind="wake" data-b="ritualDismiss"/);
+  assert.match(html, /data-action="open-routine" data-kind="wake" data-b="ritualOpen"/);
+
+  const css = read('../styles/scenes.css');
+  assert.match(css, /\.ritual \{[\s\S]{0,200}z-index: 130;/);
+  assert.match(css, /\.ritual\.hidden \{\s*display: none !important;\s*\}/);
+  assert.match(css, /\.scene-beat-text \{/);
+  assert.match(css, /\.scene-beat\.is-recap \.scene-beat-text \{/);
+  assert.match(css, /html\[data-reduce-motion='on'\] \.ritual/);
+
+  const life = read('../src/ui/lifeOps.js');
+  assert.match(life, /data-action="open-routine" data-kind="auto" data-b="routineBtn">\$\{icon\('home'\)\}\$\{t\('life\.act\.routine'\)\}<\/button>/);
+
+  const sw = read('../sw.js');
+  assert.ok(sw.includes("'./src/scenes/life.js'"), 'SW PRECACHE lists src/scenes/life.js');
+  const pkg = JSON.parse(read('../package.json'));
+  assert.equal(pkg.scripts['qa:routine'], 'node scripts/qa/run-routine.mjs');
+
+  for (const lang of ['th', 'en']) {
+    setLang(lang);
+    for (const k of ['life.act.routine', 'ritual.kicker', 'ritual.wake.title', 'ritual.wake.open', 'ritual.night.title', 'ritual.night.open', 'ritual.dismiss', 'scene.life.kicker', 'scene.life.desc', 'scene.life.next', 'scene.life.close', 'scene.life.wx.sunny', 'scene.life.wx.cloudy', 'scene.life.wx.rain', 'scene.life.wx.storm', 'scene.life.WAKE.title', 'scene.life.SHOWER.title', 'scene.life.KITCHEN.title', 'scene.life.GARDEN.title', 'scene.life.NIGHT.title']) {
+      assert.equal(hasKey(k), true, `${k} exists`);
+      assert.ok(tIn(lang, k).length > 0 && !tIn(lang, k).includes(k), `${k} has ${lang} text`);
+    }
+  }
+  setLang('th');
+});
+
+test('S59b wiring: main.js invite logic (never auto-opens, pauses while open, keys, click cases, no state writes)', () => {
+  const main = read('../src/main.js');
+  assert.match(main, /import \{ routineForHour \} from '\.\/scenes\/life\.js';/);
+  assert.match(main, /let ritualDismissed = \{ wake: 0, night: 0 \};/);
+  assert.match(main, /  openRoutine\(kind\) \{[\s\S]{0,900}sceneLayer\.openRoutine\(state, id, \{ holdMs:/);
+  assert.match(main, /const id = kind === 'wake' \? 'WAKE' : kind === 'night' \? 'NIGHT' : routineForHour\(hour\);/);
+  assert.match(main, /  dismissRitual\(kind\) \{[\s\S]{0,200}markRitual\(kind === 'night' \? 'night' : 'wake'\);/);
+  assert.match(main, /function syncRitual\(\) \{[\s\S]{0,900}if \(hour >= 6 && hour < 10 && ritualDismissed\.wake !== day\) want = 'wake';[\s\S]{0,200}else if \(hour >= 22 && ritualDismissed\.night !== day\) want = 'night';/);
+  assert.match(main, /function syncRitual\(\) \{[\s\S]{0,700}!tutorialActive\(state\) &&\s*\n\s*!sceneLayer\.isOpen\(\)/);
+  // The invite only paints the card; it never opens a scene or a modal by itself.
+  const syncAt = main.indexOf('function syncRitual() {');
+  let syncEnd = main.indexOf('\n}\r\n', syncAt);
+  if (syncEnd < 0) syncEnd = main.indexOf('\n}\n', syncAt);
+  const syncBody = main.slice(syncAt, syncEnd);
+  assert.equal(/openRoutine\(|openSenses\(|openModal\(|sceneLayer\.open/.test(syncBody), false, 'syncRitual never opens anything');
+  assert.equal(/state\.[a-zA-Z.\[\]]+\s*=[^=]/.test(syncBody), false, 'syncRitual never writes state');
+  assert.match(main, /  syncRitual\(\); \/\/ S59b: morning \/ evening invite card \(invitation only, never auto-opens\)/);
+  assert.match(main, /else if \(sceneLayer\.isRoutine\(\) && \(e\.key === ' ' \|\| e\.key === 'Enter'\)\) \{\s*\n\s*e\.preventDefault\(\);\s*\n\s*sceneLayer\.nextBeat\(\);/);
+  assert.match(main, /case 'open-routine':[\s\S]{0,120}actions\.openRoutine\(el\.dataset\.kind \|\| 'auto'\);/);
+  assert.match(main, /case 'ritual-dismiss':\s*\n\s*actions\.dismissRitual\(el\.dataset\.kind \|\| 'wake'\);/);
+  assert.match(main, /case 'routine-next':\s*\n\s*sceneLayer\.nextBeat\(\);/);
+  const openAt = main.indexOf('  openRoutine(kind) {');
+  const openEnd = main.indexOf('  /** S59c: calm console toggle');
+  const body = main.slice(openAt, openEnd);
+  assert.equal(/state\.[a-zA-Z.\[\]]+\s*=[^=]/.test(body), false, 'openRoutine / dismissRitual never write state');
+  assert.equal(/\bsaveNow\(|\bsaveState\(/.test(body), false, 'openRoutine / dismissRitual never save the run');
+  assert.equal(SAVE_VERSION, 1);
+});

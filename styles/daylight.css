@@ -1,0 +1,91 @@
+/* styles/daylight.css — S69 diegetic daylight (paint-only layer, loaded last).
+   main.js mirrors the game clock's day part, the weather season and the interior LIGHTS relay
+   onto <html data-day-part data-season data-lights> every frame (read-only); this layer paints a
+   soft ambient tint + vignette on #daylight-layer (a body-level fixed overlay, pointer-events
+   none, z-index 55 — above the app shell, below the crisis edge frame (60), the mood overlay
+   (130), toasts and modals, so dialogs / scenes stay crisp).
+   Day parts: dawn 05:00–06:59 · day 07:00–16:59 · dusk 17:00–19:29 · night 19:30–04:59
+   (same buckets as the audio mix, src/audio.js periodOf). Seasonal tint only while awake.
+   Registered custom properties let the flat / sky / vignette colours cross-fade smoothly; under
+   html[data-reduce-motion="on"] every transition is removed (one instant snap, nothing loops). */
+
+@property --day-flat {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(0, 0, 0, 0);
+}
+@property --day-sky {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(0, 0, 0, 0);
+}
+@property --day-vignette {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(0, 0, 0, 0);
+}
+
+#daylight-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  background-color: var(--day-flat);
+  background-image:
+    radial-gradient(120% 85% at 50% -12%, var(--day-sky), transparent 58%),
+    radial-gradient(150% 115% at 50% 118%, var(--day-vignette), transparent 74%);
+  transition:
+    --day-flat 420ms var(--ease-in-out, ease),
+    --day-sky 420ms var(--ease-in-out, ease),
+    --day-vignette 420ms var(--ease-in-out, ease);
+}
+
+/* dawn 05:00–06:59 — cold night air with the first amber at the horizon */
+html[data-day-part="dawn"] #daylight-layer {
+  --day-sky: rgba(255, 176, 32, 0.11);
+  --day-flat: rgba(20, 36, 76, 0.06);
+  --day-vignette: rgba(5, 7, 15, 0.22);
+}
+
+/* day 07:00–16:59 — baseline: a whisper of sky light (the default look barely moves) */
+html[data-day-part="day"] #daylight-layer {
+  --day-sky: rgba(34, 211, 238, 0.04);
+  --day-flat: rgba(0, 0, 0, 0);
+  --day-vignette: rgba(5, 7, 15, 0.1);
+}
+
+/* dusk 17:00–19:29 — violet wash, corners pull in */
+html[data-day-part="dusk"] #daylight-layer {
+  --day-sky: rgba(167, 139, 250, 0.12);
+  --day-flat: rgba(28, 20, 60, 0.085);
+  --day-vignette: rgba(5, 7, 15, 0.26);
+}
+
+/* night 19:30–04:59 — true darkness; interior lights pull it back warm */
+html[data-day-part="night"] #daylight-layer {
+  --day-sky: rgba(4, 10, 34, 0.32);
+  --day-flat: rgba(3, 6, 20, 0.18);
+  --day-vignette: rgba(2, 4, 12, 0.44);
+}
+html[data-day-part="night"][data-lights="on"] #daylight-layer {
+  --day-sky: rgba(255, 170, 80, 0.09);
+  --day-flat: rgba(30, 22, 14, 0.14);
+  --day-vignette: rgba(2, 4, 12, 0.43);
+}
+
+/* season tint — accents lean cool in the wet months, warm in the hot ones (S68 season ids).
+   Night keeps its darkness regardless of season: only the waking sky is tinted. */
+html:not([data-day-part="night"])[data-season="monsoon"] #daylight-layer,
+html:not([data-day-part="night"])[data-season="storm_season"] #daylight-layer,
+html:not([data-day-part="night"])[data-season="late_monsoon"] #daylight-layer {
+  --day-sky: rgba(80, 150, 230, 0.085);
+}
+html:not([data-day-part="night"])[data-season="dry_heat"] #daylight-layer,
+html:not([data-day-part="night"])[data-season="heat_wave"] #daylight-layer {
+  --day-sky: rgba(255, 176, 32, 0.085);
+}
+
+/* reduce-motion: no transition at all (the tint change is one snap, nothing loops) */
+html[data-reduce-motion="on"] #daylight-layer {
+  transition: none;
+}

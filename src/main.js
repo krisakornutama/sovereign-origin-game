@@ -98,6 +98,7 @@ import { routineForHour } from './scenes/life.js';
 import { lifeWeatherKey } from './scenes/life.js';
 import { applySceneRelief, sceneClockTarget } from './scenes/effects.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
+import { daylightKey } from './daylight.js';
 
 const TAB_FACTORIES = {
   command: createCommand,
@@ -139,6 +140,7 @@ let lastCountdownKey = '';
 // S15b audio state (audio-only; never persisted): mix signature, dawn cue key, auto-thunder timer.
 let lastMixKey = '';
 let lastDawnKey = '';
+let lastDaylightKey = ''; // S69: html[data-day-part|season|lights] mirror key (read-only realism)
 let nextThunderAt = 0;
 let thunderAutoOn = false;
 // Audio continuity: repeating incident alarm state (crisis siren / freezer / CAM intruder).
@@ -553,6 +555,24 @@ function syncRitual() {
     dismissBtn.dataset.kind = want;
     dismissBtn.textContent = t('ritual.dismiss');
   }
+}
+
+/**
+ * S69: diegetic daylight — mirror the game clock's day part, the weather season of the current
+ * day and the interior LIGHTS relay onto <html data-day-part data-season data-lights> (read-only
+ * realism; styles/daylight.css paints the ambience from them). Pure key compare, one DOM write
+ * only when the audible-visible world actually changed.
+ */
+function syncDaylight() {
+  const root = typeof document !== 'undefined' ? document.documentElement : null;
+  if (!root || !booted || !state) return;
+  const key = daylightKey(state);
+  if (key === lastDaylightKey) return;
+  lastDaylightKey = key;
+  const parts = key.split('|');
+  root.dataset.dayPart = parts[0];
+  root.dataset.season = parts[1];
+  root.dataset.lights = parts[2];
 }
 
 /** S60: in-memory baseline of the current play session (for the one-line end-of-session summary). */
@@ -3111,6 +3131,7 @@ function loop(now) {
   }
 
   syncRitual(); // S59b: morning / evening invite card (invitation only, never auto-opens)
+  syncDaylight(); // S69: html[data-day-part|season|lights] — diegetic daylight, read-only
 
   // Any open modal (confirm dialogs included) or the S13 title gate pauses the
   // simulation so timers/countdowns cannot run out.

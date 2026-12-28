@@ -2078,6 +2078,37 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S68 package.json qa:season + QA script measure the real GainNode values for season and blackout scenarios');
 }
 
+// ── S69 diegetic daylight: game clock + season + interior LIGHTS paint the ambience (read-only) ──
+{
+  const dl69 = read('src/daylight.js');
+  const mn69 = read('src/main.js');
+  const css69 = read('styles/daylight.css');
+  const ix69 = read('index.html');
+  const sw69 = read('sw.js');
+  const gm69 = await import('../src/daylight.js');
+  const pk69 = JSON.parse(read('package.json'));
+  const q69 = existsSync(join(ROOT, 'scripts/qa/run-daylight.mjs')) ? read('scripts/qa/run-daylight.mjs') : '';
+  const t69 = existsSync(join(ROOT, 'tests/daylight.test.mjs')) ? read('tests/daylight.test.mjs') : '';
+  ok(/import \{ periodOf \} from '\.\/audio\.js';/.test(dl69) && /import \{ dayOf \} from '\.\/util\.js';/.test(dl69) && /import \{ seasonForDay \} from '\.\/weather\.js';/.test(dl69) && /export function daylightKey\(state\)/.test(dl69),
+    'S69 src/daylight.js: pure daylightKey built from periodOf + dayOf + seasonForDay + the LIGHTS relay');
+  ok(typeof gm69.daylightKey === 'function' && gm69.daylightKey({ clockMin: 330, energy: { relays: { LIGHTS: { on: false } } } }) === 'dawn|early_dry|off' && gm69.daylightKey({ clockMin: 29 * 1440 + 23 * 60 }) === 'night|monsoon|off' && gm69.daylightKey(null) === 'dawn|early_dry|off',
+    'S69 daylight.js is Node-safe: day part buckets, season of the current day, lights flag and broken-state fallback');
+  ok(/import \{ daylightKey \} from '\.\/daylight\.js';/.test(mn69) && /function syncDaylight\(\)/.test(mn69) && /root\.dataset\.dayPart = parts\[0\];/.test(mn69) && /root\.dataset\.season = parts\[1\];/.test(mn69) && /root\.dataset\.lights = parts\[2\];/.test(mn69) && /syncDaylight\(\);/.test(mn69) && /let lastDaylightKey = '';/.test(mn69),
+    'S69 main.js: syncDaylight mirrors the key onto html[data-day-part|season|lights] only when it changes, called each frame');
+  ok(/@property --day-flat \{\s*syntax: '<color>';/.test(css69) && /#daylight-layer \{/.test(css69) && /html\[data-day-part="dawn"\] #daylight-layer/.test(css69) && /html\[data-day-part="night"\]\[data-lights="on"\] #daylight-layer/.test(css69) && /html:not\(\[data-day-part="night"\]\)\[data-season="heat_wave"\] #daylight-layer/.test(css69) && /html\[data-reduce-motion="on"\] #daylight-layer \{\s*transition: none;/.test(css69) && /z-index: 55;/.test(css69) && /pointer-events: none;/.test(css69) && !/#app::after/.test(css69),
+    'S69 styles/daylight.css: paint-only #daylight-layer (z 55, never #app::after which crisis.css owns) for dawn/day/dusk/night + season + lights + registered colour transitions + reduce-motion kill switch');
+  ok(/<div id="daylight-layer" aria-hidden="true"><\/div>/.test(ix69) && ix69.indexOf('id="daylight-layer"') > ix69.indexOf('</main>') && ix69.indexOf('id="daylight-layer"') < ix69.indexOf('id="toast-root"') && /<link rel="stylesheet" href="\.\/styles\/scenes\.css" \/>\r?\n\s*<link rel="stylesheet" href="\.\/styles\/daylight\.css" \/>/.test(ix69) && ix69.indexOf('styles/daylight.css') > ix69.indexOf('styles/scenes.css'),
+    'S69 index.html: #daylight-layer mount between #app and #toast-root + daylight.css loaded last');
+  ok(sw69.includes("'./styles/daylight.css'") && sw69.includes("'./src/daylight.js'") && sw69.includes("const CACHE = 'sovereign-origin-os-v1';"),
+    'S69 sw.js: daylight.css + daylight.js precached, cache name unchanged');
+  ok(t69.includes('periodOf') && t69.includes('seasonForDay') && t69.includes('not mutated') && t69.includes('broken / missing state'),
+    'S69 tests/daylight.test.mjs covers the periodOf buckets, season/lights key, broken state and purity');
+  ok(pk69.scripts['qa:daylight'] === 'node scripts/qa/run-daylight.mjs' && existsSync(join(ROOT, 'scripts/qa/run-daylight.mjs')) && /getElementById\('daylight-layer'\)/.test(q69) && /getComputedStyle\(layer\)/.test(q69) && /function pngMeanRgb/.test(q69) && /transitionDuration/.test(q69) && /s69-daylight-dawn/.test(q69) && /s69-daylight-night-dark/.test(q69) && /s69-daylight-dusk/.test(q69) && /reduceMotion/.test(q69),
+    'S69 package.json qa:daylight + QA script measure the real computed overlay AND decoded screenshot pixels per day part, lights, season and reduce-motion');
+  ok(!/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('src/simulation.js')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('src/state.js')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('scripts/balance-sim.mjs')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('scripts/sim/life-probe.mjs')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'S69 is read-only: simulation.js, state.js, balance-sim, life-probe and SAVE_VERSION 1 are untouched');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

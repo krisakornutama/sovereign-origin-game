@@ -2467,6 +2467,15 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S71b is read-only: schedule views only, no save field, SAVE_VERSION 1, qa:s71b + tests/s71Timing.test.mjs present');
 }
 
+// ── S75: performance + stability QA ────────────────────────────────────────────────────────
+{
+  const p75 = JSON.parse(read('package.json'));
+  ok(p75.scripts && p75.scripts['qa:perf'] === 'node scripts/qa/run-s75.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s75.mjs')),
+    'S75 qa:perf script exists (rAF p95/p99 per tab @4x, 90-day fast-forward, 30-min memory soak)');
+  ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/run-s75|qa:perf/.test(read('src/simulation.js')),
+    'S75 is read-only: no balance change, SAVE_VERSION 1');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

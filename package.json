@@ -91,6 +91,8 @@
     "qa:s46": "node scripts/qa/run-s46.mjs",
     "qa:s71-time": "node scripts/qa/run-s71-time.mjs",
     "qa:s71b": "node scripts/qa/run-s71b.mjs",
+    "qa:perf": "node scripts/qa/run-s75.mjs",
+    "qa:s75": "node scripts/qa/run-s75.mjs",
     "qa:s74": "node scripts/qa/run-s74.mjs"
   },
   "engines": {

@@ -2,6 +2,26 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s75): qa:perf (rAF p95/p99 ทุกแท็บ @4x, soak 30 นาที, cold boot, FF 90 วัน) — read-only
+
+**คิวงาน:** Start S75 performance and stability work per `docs/REALISM_PLAN.md`: add `qa:perf` measuring rAF p95/p99 on every tab at 4x speed and a 30-minute memory soak, without touching game balance or `SAVE_VERSION`
+
+**ทำอะไร:**
+- `scripts/qa/run-s75.mjs` ใหม่: self-contained (dev server 5216 + CDP 9416)
+  - cold boot < 2 s (วัดจาก goto → boot hidden)
+  - rAF frame-time p95/p99 บนแท็บ COMMAND/FARM/WAR-ROOM/LIFE ที่ speed 4 (warm-up 1.2s + วัด 3s) พร้อม thresholds p95 ≤150ms, p99 ≤300ms
+  - fast-forward 90 วันในเบราว์เซอร์ (ตั้ง clockMin = 89×1440, speed 4, 3s) ต้องไม่ crash และ clock ไม่ถอย
+  - memory soak 30 นาที (default, ปรับได้ด้วย `QA_SOAK_MINUTES`) วัด heap ทุก 10s ต้องโต ≤25% หรือ ≤64MB
+  - ตรวจ save `SAVE_VERSION 1` และไม่มี page errors
+- `package.json`: เพิ่ม `qa:perf` และ `qa:s75` → `node scripts/qa/run-s75.mjs`
+- `scripts/check.mjs`: บล็อก S75 (+2 → 1057)
+- ไม่แตะ `src/`, `state.js`, `simulation.js`, `SAVE_VERSION`
+
+**หลักฐาน:** `npm run check` 1057/1057 · smoke `QA_SOAK_MINUTES=0.1`: S75 QA 10/10 (cold boot 1873ms; rAF p95 67–117ms, p99 83–150ms; soak 6s โต 0MB) · ภาพไม่มี (QA วัดตัวเลข)
+
+**ต่อไป:** รัน soak 30 นาทีจริงเมื่อพร้อม (`QA_SOAK_MINUTES=30 npm run qa:perf`) หรือไปต่อ S76 accessibility ตามแผน
+
+
 ## 2026-12-29 — close S71: ปิดเฟส S71 (balance probe ผ่าน)
 
 **คิวงาน:** ตรวจตัวเลข balance probe ของ S71 ส่วนที่เหลือแล้ว อนุมัติปิดเฟส S71 — ติ๊กใน `docs/REALISM_PLAN.md` และ `QUEUE.md` พร้อมอัปเดต STATUS/DEVLOG แล้ว commit + push

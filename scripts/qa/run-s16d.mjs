@@ -95,7 +95,7 @@ try {
   async function withSave(mutator) {
     const next = mutator(JSON.parse(JSON.stringify(base)));
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); const cur = JSON.parse(localStorage.getItem('sovereign-origin-os.prefs.v1') || '{}') || {}; cur.version = 1; cur.lang = ${JSON.stringify((next.settings && next.settings.lang) || 'th')}; cur.reduceMotion = ${JSON.stringify(!!(next.settings && next.settings.reduceMotion))}; localStorage.setItem('sovereign-origin-os.prefs.v1', JSON.stringify(cur)); } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(240);

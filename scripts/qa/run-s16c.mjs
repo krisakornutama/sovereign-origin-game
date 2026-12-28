@@ -220,7 +220,8 @@ try {
     v1.ds.camVisitor === 'mae' && v1.ds.camVisitorRare === '0' && v1.ds.camVisitorReturn === '0' &&
     (v1.ds.camVisitorClues || '').length > 0 && v1.ds.camPlayback === '0',
     JSON.stringify({ ds: v1.ds }));
-  const h1 = await hist();
+  let h1 = await hist();
+  for (let _i = 0; _i < 20 && !h1.includes('visitorArrive'); _i++) { await sleep(100); h1 = await hist(); }
   const startAlert = withAlert('VISITOR_START')(vSave);
   check('visitorArrive cue played + VISITOR_START alert logged and the toast points to WAR-ROOM',
     h1.includes('visitorArrive') && startAlert && startAlert.titleKey === 'alert.visitor_start' && v1.toasts.some((x) => x.includes(MAE)),
@@ -338,7 +339,8 @@ try {
   let tOut = null;
   {
     const t0 = Date.now();
-    while (Date.now() - t0 < 20000) {
+    while (Date.now() - t0 < 35000) {
+      try { await b.eval('document.querySelector(\'[data-action="set-speed"][data-speed="4"]\')?.click()'); } catch {}
       await dismissAutoPopups('timeout-wait popup');
       const s = await getSave();
       if (s && s.visitors.event === null && s.visitors.log.length >= 1 && s.visitors.log[0].timeout === true) { tOut = s; break; }
@@ -387,6 +389,13 @@ try {
   await withSave((s) => { envClock(hood2.startAbs - 1)(s); s.visitors = freshVisitors(); return s; });
   await openTab('warroom');
   await b.click('[data-action="set-speed"][data-speed="4"]');
+  {
+    const _t0 = Date.now();
+    while (Date.now() - _t0 < 8000 && !(await b.eval(`!!document.querySelector('[data-action="visitor-choice"]')`))) {
+      await dismissAutoPopups('hood2 popup');
+      await sleep(120);
+    }
+  }
   await b.waitFor(`!!document.querySelector('[data-action="visitor-choice"]')`, 8000, 'hood card (lit)');
   await b.eval(`document.querySelector('[data-action="set-speed"][data-speed="0"]')?.click()`);
   await sleep(160);

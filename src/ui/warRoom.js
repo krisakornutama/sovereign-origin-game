@@ -14,7 +14,7 @@ import { hitTestVision } from '../cameraVision.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
 import { outpostChoices } from '../outpostEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
-import { knockNarrative, visitorNarrative } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo)
+import { knockNarrative, visitorNarrative, knockMemory, visitorMemory } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo) + S63 memory
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
@@ -637,11 +637,15 @@ export function createWarRoom(container, ctx) {
         .join('');
       body = `<div class="dm-grid">${choices}</div>`;
     }
+    // S63: earlier knocks at the front door (answered vs not answered) — never the hidden variant.
+    const kmem = h.kind === 'knock' && h.step === 'decide' ? knockMemory(state) : null;
+    const memHtml = kmem && kmem.key ? `<div class="dm-memory" data-b="dmMemory" data-kind="knock" data-n="${kmem.knocks}" data-a="${kmem.answered}" data-i="${kmem.ignored}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(kmem.key, kmem.params))}</span></div>` : '';
     refs.dmBody.innerHTML = `
       <div class="dm-event">
         <div class="dm-event-name">${esc(t(`home.${h.kind}.name`))} <span class="dm-event-step">· ${esc(stepLabel)}</span></div>
         <div class="dm-event-desc">${esc(homeDesc(state, h))}</div>
         ${narrHtml}
+        ${memHtml}
       </div>
       ${body}`;
   }
@@ -704,6 +708,9 @@ export function createWarRoom(container, ctx) {
         <p class="dm-narr-line is-price">${esc(t(vnarr.priceKey))}</p>
         <p class="dm-narr-line is-echo">${esc(t(vnarr.echoKey))}</p>
       </div>`;
+    // S63: what this visitor remembers of the operator — from the existing met / refused / trust maps.
+    const vmem = visitorMemory(state, stay.visitorId);
+    const vmemHtml = vmem.key ? `<div class="dm-memory" data-b="dmMemory" data-kind="visitor" data-met="${vmem.met}" data-refused="${vmem.refused}" data-trust="${vmem.trust}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(vmem.key, vmem.params))}</span></div>` : '';
     const clipBtn = `<button type="button" class="dm-btn dm-clip-btn${visitorPlaying ? ' is-playing' : ''}${camOn ? '' : ' is-disabled'}" data-action="visitor-clip" data-b="dmClipBtn" ${camOn ? '' : 'disabled'} title="${esc(t(camOn ? 'visitor.clip.title' : 'visitor.clip.camOff'))}">
         <span class="dm-ico">${icon(visitorPlaying ? 'play' : 'warroom')}</span>
         <span class="dm-text"><span class="dm-t">${esc(clipLabel)}</span><span class="dm-s">${esc(t(camOn ? 'visitor.clip.sub' : 'visitor.clip.camOff'))}</span></span>
@@ -721,6 +728,7 @@ export function createWarRoom(container, ctx) {
         <div class="dm-event-name">${esc(name)} <span class="dm-event-step">· ${esc(trait)}${flags.map((f) => ` · ${esc(f)}`).join('')}</span></div>
         <div class="dm-event-desc">${esc(t('visitor.card.desc', { m: rem }))}</div>
         ${vnarrHtml}
+        ${vmemHtml}
         ${cluesHtml}
       </div>
       <div class="dm-actions">${clipBtn}</div>

@@ -2,6 +2,21 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — feat(s63): การ์ดผู้มาเยือนและ knock แสดงว่าจำเราได้ (met / refused / trust + log)
+
+**คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 2: ให้การ์ดผู้มาเยือนและ knock แสดงว่าจำเราได้ (เคยช่วย/เคยปิดประตู) จากข้อมูล met/refused/trust เดิม โดยไม่เปลี่ยนผลของตัวเลือก"
+
+**ทำอะไร (อ่าน state เดิมเท่านั้น ไม่แตะผลของตัวเลือก/สมดุล/เซฟ):**
+- `src/originStory.js` (ยัง pure): `visitorMemory(state, visitorId)` → `{id, met, refused, trust, key, params}` อ่านจาก `state.visitors.met / refused / trust` ของ persona นั้น (key: `visitor.memory.helped` / `trusted` เมื่อ trust ≥ 2 / `refused` / `both`; ไม่มีประวัติ → `key: null`; ค่าแสดงผลสูงสุด 99; ไม่มีเจตนาที่ซ่อนในโมเดล); `knockMemory(state)` → `{knocks, answered, ignored, key, params}` นับจาก `state.home.log` เฉพาะรายการ `kind === 'knock'` (answered = เปิด/คุย, ignored = ไม่ตอบ/timeout; key: `answered` / `ignored` / `both`; ไม่คืน variant/outcome)
+- แสดงบรรทัด "จำได้ …" (`data-b="dmMemory"` / `knockMemory` / `decisionMemory`): การ์ดผู้มาเยือนใน WAR ROOM (`warRoom.js`, มี data-met/refused/trust), การ์ด knock ใน WAR ROOM (`data-kind="knock"`, data-n/a/i), ป็อปอัป knock (`knockDecision.js`, หลัง narrative ก่อนตัวเลือก), ป็อปอัปตัดสินใจของผู้มาเยือน (`decisionMatrix.js` เพิ่ม `memoryKey`/`memoryParams` → `decisionPopup.js`) — แสดงเฉพาะเมื่อมีประวัติจริง
+- `src/i18n.js`: เพิ่ม 8 คีย์ TH/EN (`memory.label`, `visitor.memory.*` 4, `home.knock.memory.*` 3); `styles/prologue.css`: `.dm-memory` / `.knock-memory` / `.decision-memory`
+- ไม่แตะ `visitors.js`, `homeEvents.js`, `simulation.js`, `state.js`, `main.js`, `SAVE_VERSION` (คง 1), ตัวเลือก/ผลลัพธ์/`sw.js` — ไม่มีไฟล์ใหม่ใน `src/`
+- tests/QA: `tests/originStory.test.mjs` +3 tests (S63: visitorMemory อ่าน met/refused/trust + fallback/null/cap + ไม่เขียน state + TH/EN; knockMemory นับเฉพาะ knock + answered/ignored/both + ไม่มี variant; wiring ครบ + visitors.js/homeEvents.js/simulation.js ไม่ถูกแตะ) → tests 562; `scripts/check.mjs` เพิ่มบล็อก S63 (957 checks); `scripts/qa/run-memory.mjs` ใหม่ + `qa:memory` (server 5209 / CDP 9409 / profile-memory, 12 checks: visitor mae met 2/refused 1/trust 2 → ป็อปอัปและการ์ด WAR ROOM แสดง "จำได้ เคยต้อนรับ 2 ครั้ง · เคยปิดประตูใส่ 1 ครั้ง · ไว้ใจ 2" พร้อมตัวเลือก greet/turn_away เดิม; visitor ไม่มีประวัติ → ไม่มีบรรทัด; knock มี 2 ครั้งก่อน (ตอบ 1 ไม่ตอบ 1) → ป็อปอัปและการ์ดแสดง "เคยมีคนเคาะประตู 2 ครั้ง — เปิด/คุย 1 · ไม่ตอบ 1" พร้อม open/talk/ignore เดิม และไม่มีชื่อ variant; knock แรก → ไม่มีบรรทัด; ไม่เพิ่มฟิลด์เซฟ; ไม่มี console error; screenshot `.qa/s63-*.png`)
+
+**ปัญหาที่พบ:** คอมเมนต์ใน `knockDecision.js` ที่มีคำว่า variant ทำให้ test เดิม "knock popup narrative never exposes price/variant" จับได้ — เปลี่ยนถ้อยคำคอมเมนต์; สคริปต์ QA เช็คคำว่า "ขโมย" ทั้งป็อปอัปซึ่งมีข้อความตัวเลือกเดิมที่พูดแบบมีเงื่อนไข ("ถ้าเป็นขโมย…") — ปรับให้ตรวจเฉพาะบรรทัดความจำ
+
+**หลักฐาน:** `npm test` 562/562 · `npm run check` 957/957 · `qa:memory` 12/12 — ไม่ได้รัน `sim`/`sim:s16`/`sim:life` ซ้ำ (visitors/homeEvents/simulation/state ไม่เปลี่ยน) — ไม่ได้ดูภาพ `.qa/s63-*.png` ด้วยตา
+
 ## 2026-12-28 — feat(s62): ฉากชีวิตเลือกเสียงตามอากาศและไฟจริง (พายุ/แดด/ฝน/ไฟดับ)
 
 **คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 3: ให้ฉากชีวิตเลือกใช้เสียงที่มีอยู่แล้วตามอากาศและไฟจริง (พายุ/แดด/ไฟดับ) โดยไม่แตะสมดุลเกม"

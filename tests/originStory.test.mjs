@@ -17,6 +17,8 @@ import {
   knockNarrative,
   visitorNarrative,
   visitorResultEchoKey,
+  visitorMemory,
+  knockMemory,
   DAY90_EPILOGUE_KEY,
   cropDeathCause,
   spoilageCause,
@@ -325,4 +327,108 @@ test('wiring: body text never hardcoded in UI modules, narrative reaches the rea
   assert.ok(wrSrc.includes('knockNarrative(state, h)') && wrSrc.includes('visitorNarrative(state, stay)'), 'WAR-ROOM cards render the context narratives');
   assert.ok(kdSrc.includes('knockNarrative(state, ev)') && kdSrc.includes('t(narr.signalKey)') && !kdSrc.includes('priceKey'), 'knock popup shows signal/motive/echo without pre-choice price');
   assert.ok(!/price|variant/i.test(kdSrc.slice(kdSrc.indexOf('const narr = knockNarrative'), kdSrc.indexOf('const choices = CHOICES'))), 'knock popup narrative never exposes price/variant');
+});
+
+test('S63 memory: visitorMemory reads met / refused / trust only, never leaks intent, never writes state', () => {
+  const st = state({
+    visitors: {
+      met: { mae: 2, hood: 1 },
+      refused: { mae: 1, kosin: 2 },
+      trust: { mae: 2 },
+      heat: { hood: 1 },
+    },
+  });
+  const snap = JSON.stringify(st);
+  assert.deepEqual(visitorMemory(st, 'mae'), { id: 'mae', met: 2, refused: 1, trust: 2, key: 'visitor.memory.both', params: { met: 2, refused: 1, trust: 2 } });
+  assert.deepEqual(visitorMemory(st, 'hood'), { id: 'hood', met: 1, refused: 0, trust: 0, key: 'visitor.memory.helped', params: { met: 1, refused: 0, trust: 0 } });
+  assert.deepEqual(visitorMemory(st, 'kosin'), { id: 'kosin', met: 0, refused: 2, trust: 0, key: 'visitor.memory.refused', params: { met: 0, refused: 2, trust: 0 } });
+  // Met 2 + trust 2 → the bonded line; met without trust → the plain helped line.
+  assert.equal(visitorMemory({ visitors: { met: { fah: 2 }, trust: { fah: 2 } } }, 'fah').key, 'visitor.memory.trusted');
+  assert.equal(visitorMemory({ visitors: { met: { fah: 1 }, trust: { fah: 1 } } }, 'fah').key, 'visitor.memory.helped');
+  // No history yet → null key (the card shows no memory line).
+  assert.equal(visitorMemory(st, 'tao').key, null);
+  assert.equal(visitorMemory(st, 'tao').met, 0);
+  assert.equal(visitorMemory(st, '').key, null);
+  assert.equal(visitorMemory(null, 'mae').key, null);
+  assert.equal(visitorMemory({ visitors: { met: { mae: 'x' }, refused: { mae: -3 } } }, 'mae').key, null, 'bad values are ignored');
+  assert.equal(visitorMemory({ visitors: { met: { mae: 500 } } }, 'mae').met, 99, 'display count is capped');
+  assert.equal(JSON.stringify(st), snap, 'visitorMemory never writes state');
+  assert.equal(/intent|hostile|benign/i.test(JSON.stringify(visitorMemory(st, 'mae'))), false, 'no hidden intent in the memory model');
+  // TH + EN copy for every memory key (no leftover placeholders).
+  for (const lang of ['th', 'en']) {
+    for (const k of ['memory.label', 'visitor.memory.helped', 'visitor.memory.trusted', 'visitor.memory.refused', 'visitor.memory.both'])
+      assert.ok(hasKey(k) && tIn(lang, k).length > 0 && !tIn(lang, k).includes(k), `${k} has ${lang} copy`);
+    for (const k of ['visitor.memory.helped', 'visitor.memory.trusted', 'visitor.memory.refused', 'visitor.memory.both']) {
+      setLang(lang);
+      const txt = t(k, { met: 2, refused: 1, trust: 2 });
+      assert.ok(txt.length > 0 && !txt.includes('{'), `${k} (${lang}) fills its params`);
+    }
+  }
+  setLang('th');
+});
+
+test('S63 memory: knockMemory counts earlier knock log entries only (answered vs not answered), no variant leak', () => {
+  const base = state({ home: { log: [] } });
+  assert.equal(knockMemory(base).key, null);
+  assert.equal(knockMemory(base).knocks, 0);
+  const one = state({ home: { log: [{ kind: 'knock', choice: 'open', variant: 'thief', outcome: 'repelled_injured' }] } });
+  const m1 = knockMemory(one);
+  assert.deepEqual({ knocks: m1.knocks, answered: m1.answered, ignored: m1.ignored, key: m1.key }, { knocks: 1, answered: 1, ignored: 0, key: 'home.knock.memory.answered' });
+  assert.equal(/thief|variant|outcome/.test(JSON.stringify(m1)), false, 'hidden variant / outcome is not in the memory model');
+  const mixed = state({
+    home: {
+      log: [
+        { kind: 'knock', choice: 'open', variant: 'neighbor' },
+        { kind: 'leak', choice: 'patch', task: 'patch' },
+        { kind: 'knock', choice: 'ignore', timeout: true, variant: 'stranger' },
+        { kind: 'knock', choice: 'talk', variant: 'stranger', timeout: false },
+        { kind: 'knock', choice: 'ignore', timeout: false, variant: 'thief' },
+      ],
+    },
+  });
+  const snap = JSON.stringify(mixed);
+  const m2 = knockMemory(mixed);
+  assert.deepEqual({ knocks: m2.knocks, answered: m2.answered, ignored: m2.ignored, key: m2.key }, { knocks: 4, answered: 2, ignored: 2, key: 'home.knock.memory.both' });
+  assert.deepEqual(m2.params, { n: 4, a: 2, i: 2 });
+  assert.equal(JSON.stringify(mixed), snap, 'knockMemory never writes state');
+  const ignored = state({ home: { log: [{ kind: 'knock', choice: 'ignore', timeout: true }, { kind: 'knock', choice: 'ignore' }] } });
+  assert.equal(knockMemory(ignored).key, 'home.knock.memory.ignored');
+  assert.equal(knockMemory(null).key, null);
+  for (const lang of ['th', 'en']) {
+    setLang(lang);
+    for (const k of ['home.knock.memory.answered', 'home.knock.memory.ignored', 'home.knock.memory.both']) {
+      assert.ok(hasKey(k) && tIn(lang, k).length > 0 && !tIn(lang, k).includes(k), `${k} has ${lang} copy`);
+      assert.ok(!t(k, { n: 4, a: 2, i: 2 }).includes('{'), `${k} fills params`);
+    }
+  }
+  setLang('th');
+});
+
+test('S63 wiring: memory lines render on the visitor card, the visitor popup and the knock card; no choice/balance change', () => {
+  const wr = readFileSync(new URL('../src/ui/warRoom.js', import.meta.url), 'utf8');
+  const kd = readFileSync(new URL('../src/ui/knockDecision.js', import.meta.url), 'utf8');
+  const dm = readFileSync(new URL('../src/decisionMatrix.js', import.meta.url), 'utf8');
+  const dp = readFileSync(new URL('../src/ui/decisionPopup.js', import.meta.url), 'utf8');
+  const os = readFileSync(new URL('../src/originStory.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles/prologue.css', import.meta.url), 'utf8');
+  assert.ok(wr.includes("knockMemory, visitorMemory } from '../originStory.js'"));
+  assert.ok(wr.includes('const vmem = visitorMemory(state, stay.visitorId)') && wr.includes('data-b="dmMemory"') && wr.includes('${vmemHtml}'));
+  assert.ok(wr.includes('const kmem = h.kind === \'knock\' && h.step === \'decide\' ? knockMemory(state) : null') && wr.includes('${memHtml}'));
+  assert.ok(wr.includes("icon('user')") && !/[\u0E00-\u0E7F]/.test(wr), 'WAR-ROOM uses an icon + i18n, no hardcoded Thai');
+  assert.ok(kd.includes("import { knockNarrative, knockMemory } from '../originStory.js'") && kd.includes('const kmem = knockMemory(state)') && kd.includes('data-b="knockMemory"'));
+  assert.ok(dm.includes("import { visitorMemory } from './originStory.js'") && dm.includes('memoryKey: vmem.key') && dm.includes('memoryParams: vmem.params'));
+  assert.ok(dp.includes("const memText = dec.memoryKey ? t(dec.memoryKey, dec.memoryParams || {}) : ''") && dp.includes('data-b="decisionMemory"'));
+  assert.ok(css.includes('.dm-memory {') && css.includes('.knock-memory {'));
+  // Pure narrative layer: memory helpers read state only (no DOM / timers / writes).
+  assert.ok(os.includes('export function visitorMemory(state, visitorId)') && os.includes('export function knockMemory(state)'));
+  const memSlice = os.slice(os.indexOf('export function visitorMemory'), os.indexOf('// ── 6. Day-90 framing'));
+  assert.ok(!/state\.[A-Za-z.\[\]]+\s*=[^=]|\.sort\(|\.splice\(|\.unshift\(|\.push\(/.test(memSlice), 'memory helpers never write state');
+  assert.ok(!/document|window|setTimeout|Math\.random/.test(memSlice.replace(/\/\/.*$/gm, '')), 'memory helpers stay pure');
+  // The choice systems themselves are untouched (same options, same outcomes).
+  const vis = readFileSync(new URL('../src/visitors.js', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../src/homeEvents.js', import.meta.url), 'utf8');
+  assert.ok(!/visitorMemory|knockMemory|visitor\.memory|home\.knock\.memory/.test(vis), 'visitors.js untouched');
+  assert.ok(!/visitorMemory|knockMemory|visitor\.memory|home\.knock\.memory/.test(home), 'homeEvents.js untouched');
+  const sim = readFileSync(new URL('../src/simulation.js', import.meta.url), 'utf8');
+  assert.ok(!/visitorMemory|knockMemory/.test(sim), 'simulation.js untouched');
 });

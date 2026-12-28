@@ -74,6 +74,8 @@ export function createDecisionPopup(modalRoot) {
     if (!modalRoot || !state || !dec || !Array.isArray(dec.choices) || !dec.choices.length) return false;
     const title = t(dec.titleKey, dec.titleParams || {});
     const desc = t(dec.descKey, dec.descParams || {});
+    // S63: optional "remembers you" line (visitor met / refused / trust).
+    const memText = dec.memoryKey ? t(dec.memoryKey, dec.memoryParams || {}) : '';
     const choices = dec.choices.map((ch) => {
       const label = t(ch.labelKey);
       const sub = ch.subKey ? safeT(ch.subKey) : '';
@@ -100,6 +102,7 @@ export function createDecisionPopup(modalRoot) {
           </div>
           <div class="decision-canvas-wrap"><canvas class="decision-canvas" role="img" aria-label="${esc(safeT(decisionArtKey(dec.situation)) || title)}"></canvas></div>
           <div class="decision-desc">${esc(desc)}</div>
+          ${memText ? `<div class="dm-memory decision-memory" data-b="decisionMemory"><b>${esc(t('memory.label'))}</b> ${esc(memText)}</div>` : ''}
           <div class="decision-choices">${choices}</div>
           <div class="modal-actions decision-actions">
             <button type="button" class="btn btn-ghost" data-action="decision-later">${esc(t('decision.later'))}</button>

@@ -1999,6 +1999,34 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S62 package.json qa:cues + QA script cover storm/sunny/rain arc/blackout with the real audio history');
 }
 
+// ── S63 memory: visitor + knock cards show what they remember (met / refused / trust + home log) ──
+{
+  const os63 = read('src/originStory.js');
+  const wr63 = read('src/ui/warRoom.js');
+  const kd63 = read('src/ui/knockDecision.js');
+  const dm63 = read('src/decisionMatrix.js');
+  const dp63 = read('src/ui/decisionPopup.js');
+  const css63 = read('styles/prologue.css');
+  const i63 = read('src/i18n.js');
+  const pk63 = JSON.parse(read('package.json'));
+  const q63 = existsSync(join(ROOT, 'scripts/qa/run-memory.mjs')) ? read('scripts/qa/run-memory.mjs') : '';
+  ok(/export function visitorMemory\(state, visitorId\)/.test(os63) && /export function knockMemory\(state\)/.test(os63) && /key = 'visitor\.memory\.both'/.test(os63) && /trust >= 2 \? 'visitor\.memory\.trusted'/.test(os63) && /e\.choice === 'open' \|\| e\.choice === 'talk'/.test(os63) && /\bdocument\b/.test(os63) === false && /\bwindow\b/.test(os63) === false,
+    'S63 originStory.js: pure visitorMemory (met/refused/trust) + knockMemory (home.log knock entries, answered vs not)');
+  ok(wr63.includes('knockMemory, visitorMemory } from \'../originStory.js\'') && /const vmem = visitorMemory\(state, stay\.visitorId\)/.test(wr63) && /const kmem = h\.kind === 'knock' && h\.step === 'decide' \? knockMemory\(state\) : null/.test(wr63) && /data-b="dmMemory"/.test(wr63) && /data-b="dmMemory" data-kind="knock"/.test(wr63),
+    'S63 warRoom.js: memory line on the visitor card and the knock home card (answered vs not)');
+  ok(/import \{ knockNarrative, knockMemory \} from '\.\.\/originStory\.js'/.test(kd63) && /const kmem = knockMemory\(state\)/.test(kd63) && /data-b="knockMemory"/.test(kd63) && /const vmem = visitorMemory\(state, v\.visitorId\)/.test(dm63) && /memoryKey: vmem\.key/.test(dm63) && /const memText = dec\.memoryKey \? t\(dec\.memoryKey, dec\.memoryParams \|\| \{\}\) : ''/.test(dp63) && /data-b="decisionMemory"/.test(dp63),
+    'S63 knockDecision.js + decisionMatrix.js + decisionPopup.js: memory line on the knock popup and the visitor decision popup');
+  ok(/\.dm-memory \{/.test(css63) && /\.knock-memory \{/.test(css63) && /\.dm-memory b \{/.test(css63),
+    'S63 styles/prologue.css: memory line style (.dm-memory / .knock-memory)');
+  const need63 = ['memory.label', 'visitor.memory.helped', 'visitor.memory.trusted', 'visitor.memory.refused', 'visitor.memory.both', 'home.knock.memory.answered', 'home.knock.memory.ignored', 'home.knock.memory.both'];
+  const miss63 = need63.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i63));
+  ok(miss63.length === 0, `S63 i18n: memory keys have TH + EN${miss63.length ? ` (missing: ${miss63.join(', ')})` : ''}`);
+  ok(!/visitorMemory|knockMemory|visitor\.memory|home\.knock\.memory/.test(read('src/visitors.js')) && !/visitorMemory|knockMemory|visitor\.memory|home\.knock\.memory/.test(read('src/homeEvents.js')) && !/visitorMemory|knockMemory/.test(read('src/simulation.js')) && !/visitorMemory|knockMemory/.test(read('src/state.js')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'S63 is read-only: visitors.js, homeEvents.js, simulation.js, state.js, SAVE_VERSION 1 and choice outcomes are untouched');
+  ok(pk63.scripts['qa:memory'] === 'node scripts/qa/run-memory.mjs' && existsSync(join(ROOT, 'scripts/qa/run-memory.mjs')) && /decisionMemory/.test(q63) && /knockMemory/.test(q63) && /dmMemory/.test(q63),
+    'S63 package.json qa:memory + QA script cover the visitor popup, WAR-ROOM card and knock popup');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

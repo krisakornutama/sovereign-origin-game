@@ -262,6 +262,52 @@ export function visitorResultEchoKey(persona, choice, timeout, chain) {
   return chain ? 'visitor.narr.result.greetKindChain' : 'visitor.narr.result.greetKind';
 }
 
+// ── 5b. S63: memory — what the outpost remembers about the person at the gate / door ──
+
+const MEM_DISPLAY_MAX = 99;
+
+function memCount(map, id) {
+  const v = map && typeof map === 'object' ? Number(map[id]) : 0;
+  return Number.isFinite(v) && v > 0 ? Math.min(MEM_DISPLAY_MAX, Math.round(v)) : 0;
+}
+
+/**
+ * S63: how this visitor persona remembers the operator — read from the existing state.visitors
+ * met / refused / trust maps (greet = met, turn_away = refused). Pure, never writes state.
+ * key is null when there is no history yet; hidden intent is never included.
+ */
+export function visitorMemory(state, visitorId) {
+  const V = state && state.visitors;
+  const id = typeof visitorId === 'string' ? visitorId : '';
+  const met = memCount(V && V.met, id);
+  const refused = memCount(V && V.refused, id);
+  const trust = memCount(V && V.trust, id);
+  let key = null;
+  if (met > 0 && refused > 0) key = 'visitor.memory.both';
+  else if (met > 0) key = trust >= 2 ? 'visitor.memory.trusted' : 'visitor.memory.helped';
+  else if (refused > 0) key = 'visitor.memory.refused';
+  return { id, met, refused, trust, key, params: { met, refused, trust } };
+}
+
+/**
+ * S63: how the outpost remembers earlier knocks at the front door — read from state.home.log
+ * (knock entries only; answered = open / talk, ignored = ignore or timeout). Pure; the hidden
+ * variant is never returned.
+ */
+export function knockMemory(state) {
+  const log = state && state.home && Array.isArray(state.home.log) ? state.home.log : [];
+  let knocks = 0;
+  let answered = 0;
+  for (const e of log) {
+    if (!e || e.kind !== 'knock') continue;
+    knocks += 1;
+    if (e.choice === 'open' || e.choice === 'talk') answered += 1;
+  }
+  const ignored = knocks - answered;
+  const key = knocks <= 0 ? null : answered > 0 && ignored > 0 ? 'home.knock.memory.both' : answered > 0 ? 'home.knock.memory.answered' : 'home.knock.memory.ignored';
+  return { knocks, answered, ignored, key, params: { n: knocks, a: answered, i: ignored } };
+}
+
 // ── 6. Day-90 framing (victory modal epilogue) ───────────────────────────────
 
 /** i18n key of the Day-90 epilogue line shown in the victory modal. */

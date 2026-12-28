@@ -241,6 +241,32 @@ html[data-reduce-motion='on'] .prologue-bar > i {
 .dm-narr-line.is-echo { color: #8fd8e8; }
 .knock-narr { margin: 6px 0 8px; }
 
+/* S63: "remembers you" line on visitor / knock cards (met / refused / trust + home log). */
+.dm-memory {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 6px 9px;
+  border-left: 2px solid rgba(56, 212, 255, 0.6);
+  border-radius: 0 8px 8px 0;
+  background: linear-gradient(90deg, rgba(56, 212, 255, 0.08), rgba(56, 212, 255, 0));
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #bfe4f2;
+  overflow-wrap: anywhere;
+}
+.dm-memory svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: #7fdcf2;
+}
+.dm-memory b { color: #d9f4ff; font-weight: 700; margin-right: 2px; }
+.knock-memory { margin: 4px 0 8px; }
+.decision-memory { flex: 0 0 auto; }
+
 @media (max-width: 560px) {
   .prologue-panel { padding: 16px 14px 14px; gap: 10px; }
   .prologue-body { min-height: 9em; }

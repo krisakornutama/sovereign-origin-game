@@ -11,7 +11,7 @@
 import { t, hasKey, effectListText } from '../i18n.js';
 import { fmtHM, clamp } from '../util.js';
 import { homePorchLightsOn } from '../homeEvents.js';
-import { knockNarrative } from '../originStory.js';
+import { knockNarrative, knockMemory } from '../originStory.js';
 import { icon, esc } from './dom.js';
 import { getCanvasTheme } from './charts.js';
 
@@ -497,6 +497,9 @@ export function createKnockDecision(modalRoot) {
             <p class="dm-narr-line is-motive">${esc(t(narr.motiveKey))}</p>
             <p class="dm-narr-line is-echo">${esc(t(narr.echoKey))}</p>
           </div>`;
+    // S63: how the outpost remembers earlier knocks (answered vs not answered) — never the hidden identity.
+    const kmem = knockMemory(state);
+    const memHtml = kmem.key ? `<div class="dm-memory knock-memory" data-b="knockMemory" data-n="${kmem.knocks}" data-a="${kmem.answered}" data-i="${kmem.ignored}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(kmem.key, kmem.params))}</span></div>` : '';
     const choices = CHOICES.map((ch) => {
       const label = t(`home.choice.${ch.id}`);
       const sub = t(choiceSubKey(ch.id));
@@ -518,6 +521,7 @@ export function createKnockDecision(modalRoot) {
           <div class="knock-canvas-wrap"><canvas class="knock-canvas" role="img" aria-label="${esc(t('home.knock.canvasLabel'))}"></canvas></div>
           <div class="knock-desc">${esc(t('home.knock.decide.desc', { m: rem }))}</div>
           ${narrHtml}
+          ${memHtml}
           <div class="knock-sensor ${lightsOn ? 'is-on' : 'is-off'}">${icon(lightsOn ? 'sun' : 'lock')}<div><b>${esc(t(lightsOn ? 'home.knock.sensorOn' : 'home.knock.sensorOff'))}</b><span>${esc(t('home.knock.sensorNote'))}</span></div></div>
           <div class="knock-choices">${choices}</div>
           <div class="modal-actions knock-actions">

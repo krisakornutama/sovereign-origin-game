@@ -69,6 +69,30 @@ test('autoLights: a manual toggle during the night is not overridden until the n
   assert.equal(state.energy.relays.LIGHTS.on, false, 'no fight with the player mid-night');
 });
 
+test('autoLights: a fresh run at 06:00 (LIGHTS left on from the night) switches off on its first tick', () => {
+  const state = createInitialState(seed);
+  assert.equal(state.clockMin, clockAt(1, 6, 0));
+  assert.equal(state.energy.relays.LIGHTS.on, true);
+  state.settings.autoLights = true;
+  const ev = stepMinute(state, seed); // 06:01 — no boundary crossed, first tick of the run
+  assert.equal(state.energy.relays.LIGHTS.on, false);
+  assert.ok(ev.some((e) => e.type === 'relay' && e.key === 'LIGHTS' && e.on === false && e.by === 'auto'), 'relay event by auto');
+  const toggles = state.stats.relayToggles;
+  stepMinute(state, seed); // 06:02 — stays off, no repeated toggle
+  assert.equal(state.energy.relays.LIGHTS.on, false);
+  assert.equal(state.stats.relayToggles, toggles);
+});
+
+test('autoLights: an ongoing run in daylight keeps a manual LIGHTS-on until the next boundary', () => {
+  const state = createInitialState(seed);
+  state.settings.autoLights = true;
+  state.stats.ticks = 500; // not a fresh run
+  state.clockMin = clockAt(3, 10, 0);
+  state.energy.relays.LIGHTS.on = true; // player switched the floodlight on by hand
+  stepMinute(state, seed); // 10:01
+  assert.equal(state.energy.relays.LIGHTS.on, true);
+});
+
 test('autoLights: applyAutoLights acts at once (toggle on at night, off in daylight) and is a no-op when disabled', () => {
   const state = createInitialState(seed, { clockMin: clockAt(1, 20, 0) });
   state.energy.relays.LIGHTS.on = false;

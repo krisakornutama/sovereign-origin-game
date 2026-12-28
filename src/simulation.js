@@ -719,7 +719,12 @@ export function applyAutoLights(state, seed, events = []) {
 /** AUTO LIGHTS: flip the relay only at the night/day boundary (18:00 on, 06:00 off). */
 function stepAutoLights(state, seed, events) {
   if (!state || !state.settings || !state.settings.autoLights) return;
-  if (autoLightsWantOn(state.clockMin) === autoLightsWantOn(state.clockMin - 1)) return;
+  // Play-test fix: a fresh run starts at 06:00 with the night's LIGHTS still on, so its very first tick
+  // never crosses the 06:00 boundary. Settle that one case (new run, first tick, daylight, lamp on);
+  // later ticks stay boundary-only and never fight a manual toggle.
+  const firstTick = !!(state.stats && state.stats.ticks === 1);
+  const boundary = autoLightsWantOn(state.clockMin) !== autoLightsWantOn(state.clockMin - 1);
+  if (!boundary && !(firstTick && !autoLightsWantOn(state.clockMin))) return;
   applyAutoLights(state, seed, events);
 }
 

@@ -2,6 +2,25 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — fix(s69c) + play-test จริง: แก้ 2 บั๊กที่เจอจากการเล่น + บันทึกผลลองเล่น
+
+**บริบท:** เจ้าของสั่ง "พัฒนาต่อพร้อมลองเล่นด้วย" — หลัง S69b (`988adc8`) จึงเล่นจริงผ่าน Chrome (CDP) แบบผู้เล่นใหม่ (`?title` ปกติ ไม่มี bypass): boot → title → NEW GAME (difficulty normal) → prologue 4 บรรทัด → tutorial 4 ขั้น (อ่าน → ENERGY + สลับรีเลย์ LIGHTS → FARM → เป้าหมาย) → ทัวร์ 6 แท็บ → REST 6h → ตรวจ FARM → เร่ง 4× ประมาณ 30 ชั่วโมงเกม (DAY 01 06:00 → DAY 02 18:55) → ตอบ popup ผู้มาเยือน 2 ครั้ง (โกสินทร์ DAY 1 12:45, ฟ้า DAY 2 12:57) → สลับ EN → reload → กลับเข้าเกมตรงเข้าสู่ pending crisis "บริการล่ม" (เหลือ 72 นาที) = save/continue ทำงาน; ภาพ `.qa/play-*.png` 34 ภาพตรวจด้วยตาแล้ว, `errors: []`
+
+**ไดอารีตัวเลขที่วัดได้ (จาก state จริงระหว่างเล่น):** DAY 1 06:17 RUNWAY 42.0d · BATT 57% · HP 84 · STRESS 22% → 12:45 หลัง REST 6h: HP 90, STRESS 9%, BATT 100% · ตู้แช่ 3.2–4.3°C ตลอด · DAY 2 05:48: RUNWAY 36.7d, BATT 53% (ไฟ LIGHTS เปิดค้างทั้งวัน = load 245 W เทียบ 125 W ตอนปิด; คืนแรกใช้แบตจาก 100% → 55%) · DAY 2 10:20 แบตกลับ 100% (โซลาร์ 1955 W) · จบที่ DAY 2 18:55 RUNWAY 34.0d, SOC 95.6%, HP 90, STRESS 43% · alert สะสม 19 รายการ; แสงบนจอเปลี่ยน dawn/day/dusk/night ตาม `html[data-day-part]` จริงทุกช่วง (ดูภาพ `.qa/play-21-day1-dusk.png`, `play-22-day1-night.png`, `play-23-day2-dawn.png`)
+
+**บั๊กจริงที่เจอ + แก้แล้ว (ไม่แตะ `SAVE_VERSION 1`, save keys, baseline sim):**
+1. **AUTO LIGHTS ไม่ปิดไฟเช้าวันแรกของรุ่นใหม่:** รุ่นใหม่เริ่ม 06:00 โดย LIGHTS ติดมาจากคืนแรก แต่ `stepAutoLights` พลิกเฉพาะตอนข้ามขอบ 18:00/06:00 → tick แรก (06:00→06:01) ไม่เห็นการข้ามขอบ ถ้า autoLights ถูกเปิดไว้ (ค่าที่ทบจากรอบก่อน) ไฟจะติดค้างทั้งวันแรก (80 W × ~12 ชม. = แบตลดเกินจำเป็น; ยืนยันด้วยสคริปต์ Node: flip แรกคือ DAY 2 06:00) → `src/simulation.js` `stepAutoLights`: tick แรกของรุ่นใหม่ (ticks === 1) ในเวลากลางวัน settle ครั้งเดียว แล้วกลับเป็น boundary-only (ไม่ฝ่ามือผู้เล่น); เพิ่มเทสต์ 2 ข้อใน `tests/autoLights.test.mjs`; ยืนยันในเบราว์เซอร์: เปิด AUTO LIGHTS 06:02 → LIGHTS off ทันที, New Game ที่ค่าทบไป → DAY 01 06:09 LIGHTS off (`lightsAttr: off`)
+2. **การ์ด routine ลอยค้างภาษาเดิมตอนสลับ TH↔EN:** `syncRitual()` เทียบ signature `want:day` และ early-return เมื่อเท่าเดิม → การ์ด "OUTPOST · จังหวะวัน / ตื่นแล้วหรือยัง?" ยังเป็นไทยหลังสลับเป็น EN (เห็นในภาพ play-30/31) → เติม `state.settings.lang` ใน signature (`src/main.js`) → การ์ดเปลี่ยนเป็น "OUTPOST · DAILY RHYTHM / Awake yet? — play a short morning scene / Today: sunny — a good day for work outside / Not now / Morning scene" ทันที (`.qa/play-33-ritual-en.png`)
+
+**สิ่งที่เจอแต่ไม่ใช่บั๊ก (ส่งต่อ S76/S77):**
+- Toast ที่ค้างอยู่ก่อนสลับภาษายังเป็นภาษาเดิมจนหมดอายุ (~6 วิ) — ชั่วคราว; S76/S77 ควรล้าง/สร้าง toast ใหม่ตอน `setLang`
+- tutorial ขั้น energy รับการสลับรีเลย์ตัวไหนก็ได้: ผู้เล่นใหม่อาจสลับ LIGHTS (ซึ่งติดอยู่แล้ว) โดยไม่รู้ว่า LIGHTS ค้างทั้งวันกิน 80 W และ AUTO LIGHTS ปิดเป็นค่าตั้งต้น → S77 (10 นาทีแรก) ควรชี้เป้าที่ LIGHTS/autoLights
+- EN scan: ข้อความไทยที่มองเห็นใน 6 แท็บ + topbar ตอน EN = **0** ทุกแท็บ; popup วิกฤตเป็น EN ครบ (SERVICE CRASH · 72 min left · Restart the container (~45 min) …)
+- reload ที่มีเซฟอยู่ข้าม title และเข้าสู่ pending decision ทันที (ตั้งใจ — title gate สำหรับรุ่นใหม่เท่านั้น)
+
+**ไฟล์ที่แก้:** `src/simulation.js` (stepAutoLights) · `src/main.js` (syncRitual signature) · `tests/autoLights.test.mjs` (+2 tests) + เอกสาร
+**หลักฐาน:** `npm test` **576/576** · `npm run check` **981/981** · `npm run sim` ตัวเลขเดิมทุกสาย (idle 5.1 / steward 89.8 / farmer 90.0 / careless 2.5) · `npm run sim:s16` PASS · `qa:daylight` 18/18 · `qa:holo` 25/25 · `qa:title` 25/25 · `qa:routine` 28/28 · `qa:tutorial` 33/33 · play-test `errors: []`
+
 ## 2026-12-28 — fix(s69b): QA hygiene — `qa:holo` 25/25 + `qa:s15h` 8/8 คงที่ + แก้ clipping จริงที่ 1280×800
 
 **คิวงาน (S69b ใน `QUEUE.md` / `docs/REALISM_PLAN.md` §3 ข้อ 6 — หนี้ QA ที่พบระหว่าง S69):** เก็บ `qa:holo` 7 ข้อ stale และ `qa:s15h` ที่ flaky ให้เขียวสองรอบติดก่อนเริ่ม S70 (ไม่แตะโค้ดเกม/สมดุล/`SAVE_VERSION 1`)

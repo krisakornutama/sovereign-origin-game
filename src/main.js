@@ -526,7 +526,8 @@ function syncRitual() {
     if (hour >= 6 && hour < 10 && ritualDismissed.wake !== day) want = 'wake';
     else if (hour >= 22 && ritualDismissed.night !== day) want = 'night';
   }
-  const sig = want ? `${want}:${ritualDay()}` : '';
+  // Play-test fix: include the language in the signature so a visible invite card repaints on TH<->EN.
+  const sig = want ? `${want}:${ritualDay()}:${state.settings.lang}` : '';
   if (sig === ritualShown) return;
   ritualShown = sig;
   el.classList.toggle('hidden', !want);

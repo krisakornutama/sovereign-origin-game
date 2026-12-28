@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s74): ผลลัพธ์ที่มองเห็น (รายการอาหารเน่าจริงต่อรายการ, ตู้แช่ "กำลังละลาย" + กราฟ, ซ่อมมี progress/เวลา, สัญญาณ stress บนการ์ด operator, epilogue 7 สำนวนจากสถิติรันจริง) — อ่าน state เดิมล้วน ไม่แตะสมดุล/`SAVE_VERSION 1`
+
+**คิวงาน (S74 ใน `docs/REALISM_PLAN.md` §2 — เจ้าของสั่ง):** รายการอาหารเน่าจริงต่อรายการ, ตู้แช่ละลายมีกราฟ+สถานะกำลังละลาย, ซ่อมมี progress/เวลา, stress สูงมีสัญญาณบนการ์ด operator, epilogue หลายสำนวนสุ่ม+อ้างสถิติรันจริง โดยอ่าน state เดิมไม่แตะสมดุลเกม
+
+**ทำอะไร:**
+- `src/outcomes.js` ใหม่ (pure, Node-safe, ไม่มี DOM/localStorage): `PANTRY_STOCK` 6 รายการ (dry: rice 50% · beans 30% · dry_other 20% / fresh: greens 35% · eggs 25% · protein 40%) + `pantryItems(state)` แบ่งจาก `kcalDry`/`kcalFresh` จริง ผลรวมเท่าสต็อกจริง, สถานะ fresh ตามอุณหภูมิตู้แช่ (`fresh`/`spoiling`/`critical`/`empty`), `lossPerDayKcal = kcal × food.spoilageRate` (อัตราจริงที่ sim ใช้); `freezerView(state)` — `melting = tempC > spoilC`, tone safe/warn/crit, `statusKey/chipKey`, ซีรีส์ `energy.history[].freezerC` (96 จุดล่าสุด), `rateCPerMin` จาก 2 จุดท้าย, `lossKcalPerDay`; `repairProgress(state)` — elapsed/total/remain/pct ของงานซ่อมที่กำลังทำ จาก `stepDoneClock` + `LEAK_STEP_MIN` (ตารางเดียวกับ sim), null เมื่อไม่ได้ทำงาน; `operatorSignal(state)` — ok <45, warn ≥45, high ≥70 หรือ sleepDebtH >4; `epiloguePick(state)` — สุ่ม deterministic จาก (worldSeed, day, สถิติ) ใน pool ตามเงื่อนไขจริง 7 สำนวน (`steward/gate/shut/hard/quiet/spare/road`) + params สถิติจริง (d,h,k,a,i,v,g,s,r,st,hp,al,rf) จาก `summarizeRun` + `home.stats/log` + `visitors.stats` + `operator`
+- `src/ui/charts.js` — `drawFreezerChart(canvas, history, state)` Canvas 2D: แถบ spoil/critical, เส้นเกณฑ์ 8°/12°, เส้นอุณหภูมิจาก history จริง, จุดสถานะปัจจุบัน, `dataset.freezerSamples/freezerMelting`
+- `src/ui/farm.js` — การ์ด COLD CHAIN: chip `coldMelt` "กำลังละลาย" + เปลี่ยน `coldStatus` เป็น "กำลังละลาย" (`dataset.melting/tone`), `<canvas data-b="coldChart">` วาดกราฟ, `pantryList` แสดง 6 รายการ (ชื่อ · kcal · สถานะ · เสีย kcal/วัน) พร้อม `data-pantry-item/kind/status/kcal/loss`
+- `src/ui/command.js` — KPI ตู้แช่: subtitle ขึ้น "กำลังละลาย" เมื่อละลาย + `dataset.melting/tone`
+- `src/ui/warRoom.js` — การ์ด home ตอน `step === 'working'`: แถบ progress (`homeProgress` role=progressbar aria-valuenow) + ข้อความ `home.work.progress` "{step} · {elapsed}/{total} นาที · เหลือ {m} นาที" + `data-task/pct/elapsed/total/remain` บน `homeWork`
+- `src/ui/lifeOps.js` — การ์ด OPERATOR WELLBEING: chip `stressSignal` (warn amber / high crimson + pulse) แสดงเมื่อ stress ≥45 / ≥70 หรือ sleep debt >4 ชม. พร้อม `data-level/data-stress`; ซ่อนเมื่อ ok
+- `src/main.js` — victory modal ใช้ `epiloguePick(state)` → `t(epi.key, epi.params)` โดยคง `t(DAY90_EPILOGUE_KEY)` เป็น fallback
+- `src/i18n.js` — +29 คีย์ TH/EN (ชื่ออาหาร/สถานะ/การสูญเสียต่อวัน, ป้าย MELTING, progress ซ่อม, stress signal 2 ระดับ, epilogue 7 สำนวน); `styles/components.css` — บล็อก S74 (`.cold-chart-wrap`, `.pantry*`, `.home-progress`, `.stress-signal`); `sw.js` — precache `./src/outcomes.js`
+- เทสต์: `tests/s74Outcomes.test.mjs` +7 (pantry, spoilage ต่อรายการ, freezerView, repairProgress, operatorSignal, epiloguePick + i18n + deterministic/params, read-only wiring) · `scripts/qa/run-s74.mjs` ใหม่ + `npm run qa:s74` 14 checks (FARM pantry คุม/ร้อน, MELTING chip+สถานะ+pixel กราฟ 24 samples painted 12812, COMMAND KPI, WAR-ROOM progress 8/20 → 18/20 (40% → 90%), LIFE signal 25/58/84, victory modal epilogue 2 seed คนละสำนวน, save `meta.saveVersion 1` ไม่มีฟิลด์ใหม่, `errors: []`; ภาพ `.qa/s74-farm-pantry-cool.png`, `.qa/s74-farm-melting.png`, `.qa/s74-warroom-repair-progress.png`, `.qa/s74-life-stress-signal.png`, `.qa/s74-victory-epilogue.png`) · `scripts/check.mjs` บล็อก S74 (+10 → 1051)
+- ไม่แตะ `state.js`, `simulation.js`, `SEASON_FX`, `SAVE_VERSION 1` — ทุกอย่างเป็น view ที่คำนวณจาก state เดิม
+
+**หลักฐาน:** `npm test` **615/615** (+7) · `npm run check` **1051/1051** (+10) · **`npm run qa:s74` 14/14** · regression `qa:s16b` 18/18 · `qa:s16a` 16/16 · `qa:s46` 8/8 · `qa:people` 11/11 — ไม่ได้รัน sim (ไม่แตะ simulation/state) — **ไม่ได้ดูภาพ** `.qa/s74-*.png` ด้วยตา (ตรวจเฉพาะตัวเลข/แฟลก/pixel count ที่ QA วัด); เจ้าของควรเปิดดูว่ากราฟตู้แช่/pantry/สัญญาณ stress/epilogue อ่านง่ายและสมจริงพอ
+
+**ปัญหาที่พบ:** template literal ใน `b.eval` ต้อง interpolate ค่า `next.settings.reduceMotion` จาก Node (${JSON.stringify(...)}) ไม่งั้น browser เห็น `next is not defined`; CSS class `.hidden` ของ `stressSignal` ถูกเขียนทับถ้าตั้ง `className` หลัง `classList.toggle('hidden')` — แก้โดยใส่ `hidden` ใน className และ toggle ทีหลัง
+
+**ต่อไป:** S75 perf/เสถียรภาพ (`qa:perf`), หรือเจ้าของตรวจ S74 ก่อนปิดเฟส
+
+
 ## 2026-12-29 — fix(qa): แก้ fixture `run-s16a.mjs` + `run-s46.mjs` ให้ตั้ง `reduceMotion` ผ่าน prefs ด้วย (หนี้ S54) — QA เก่ากลับมาเขียว
 
 **คิวงาน (เจ้าของสั่ง):** แก้ fixture QA เก่า `run-s16a.mjs` และ `run-s46.mjs` ให้ตั้ง reduceMotion ผ่าน prefs ด้วย (ไม่ใช่แค่เซฟ) เพื่อให้ข้อ reduce-motion ผ่าน แล้วรันยืนยันทั้งสองชุด

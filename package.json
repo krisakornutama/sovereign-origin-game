@@ -89,7 +89,8 @@
     "qa:s42": "node scripts/qa/run-s42.mjs",
     "qa:s44": "node scripts/qa/run-s44.mjs",
     "qa:s46": "node scripts/qa/run-s46.mjs",
-    "qa:s71-time": "node scripts/qa/run-s71-time.mjs"
+    "qa:s71-time": "node scripts/qa/run-s71-time.mjs",
+    "qa:s74": "node scripts/qa/run-s74.mjs"
   },
   "engines": {
     "node": ">=20"

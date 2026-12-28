@@ -12,6 +12,7 @@ import { icon, esc, statusClass, levelClass } from './dom.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 import { renderWhy } from './why.js';
 import { dailyGoal } from '../returnHook.js';
+import { operatorSignal } from '../outcomes.js';
 
 const SKILLS = ['solar', 'soil', 'cold', 'crisis'];
 const SKILL_ICON = { solar: 'energy', soil: 'farm', cold: 'snow', crisis: 'critical' };
@@ -25,7 +26,7 @@ export function createLifeOps(container, ctx) {
           <div class="card-title">${t('life.wellbeing.title')}</div>
           <div class="card-sub">${t('life.wellbeing.sub')}</div>
         </div>
-        <div class="card-tools"><span class="life-arc" data-b="stressArc" title="${esc(t('life.stress'))}">${arcGaugeSvg()}<b class="life-arc-val" data-b="stressArcVal">–</b></span></div>
+        <div class="card-tools"><span class="chip is-amber stress-signal hidden" data-b="stressSignal" role="status">–</span><span class="life-arc" data-b="stressArc" title="${esc(t('life.stress'))}">${arcGaugeSvg()}<b class="life-arc-val" data-b="stressArcVal">–</b></span></div>
       </div>
       <div class="card-body">
         <div class="life-goal" data-b="dailyGoal" role="note">
@@ -252,6 +253,7 @@ export function createLifeOps(container, ctx) {
     mStressBar: $('[data-b="mStressBar"]'),
     mStressVal: $('[data-b="mStressVal"]'),
     ghostStress: $('[data-b="ghostStress"]'),
+    stressSignal: $('[data-b="stressSignal"]'),
     stressArc: $('[data-b="stressArc"]'),
     stressArcVal: $('[data-b="stressArcVal"]'),
     mSleepBar: $('[data-b="mSleepBar"]'),
@@ -446,6 +448,13 @@ export function createLifeOps(container, ctx) {
     refs.mStressVal.textContent = `${Math.round(o.stress)}%${o.stress >= 70 ? ' ⚠' : ''}`;
     refs.mStressVal.className = `meter-val ${o.stress >= 70 ? 'c-crimson' : ''}`;
     refs.mStressVal.title = o.stress >= 70 ? t('life.stressWarn') : '';
+    // S74: high-stress signal on the operator card (warn >= 45%, high >= 70% or sleep debt > 4 h).
+    const sig = operatorSignal(state);
+    refs.stressSignal.textContent = sig.key ? t(sig.key, sig.params) : '';
+    refs.stressSignal.className = `chip stress-signal ${sig.level === 'high' ? 'is-crimson' : 'is-amber'}${sig.key ? ' is-pulse' : ''}${sig.key ? '' : ' hidden'}`;
+    refs.stressSignal.classList.toggle('hidden', !sig.key);
+    refs.stressSignal.dataset.level = sig.level;
+    refs.stressSignal.dataset.stress = String(sig.stress);
     const stressTone = o.stress >= 70 ? 'crimson' : o.stress >= 45 ? 'amber' : 'emerald';
     drawArcGauge(refs.stressArc, o.stress, { ...ARC_SPECS.stress, tone: stressTone });
     refs.stressArcVal.textContent = String(Math.round(o.stress));

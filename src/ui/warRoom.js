@@ -12,6 +12,7 @@ import { camEventAt, camTicker, cameraLive, camLastClip, camUnproject } from '..
 import { aiNodeRunning } from '../ai.js';
 import { hitTestVision } from '../cameraVision.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
+import { repairProgress } from '../outcomes.js';
 import { outpostChoices } from '../outpostEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
 import { knockNarrative, visitorNarrative, knockMemory, visitorMemory } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo) + S63 memory
@@ -623,7 +624,14 @@ export function createWarRoom(container, ctx) {
         : '';
     let body = '';
     if (h.step === 'working') {
-      body = `<div class="dm-idle home-working">${icon('clock')}<span>${esc(t('home.leak.working', { step: stepLabel, m: rem }))}</span></div>`;
+      // S74: repair progress + elapsed/total minutes (derived from stepDoneClock / LEAK_STEP_MIN).
+      const rp = repairProgress(state);
+      const pct = rp ? rp.pct : 0;
+      const ptxt = rp
+        ? t('home.work.progress', { step: stepLabel, elapsed: rp.elapsedMin, total: rp.totalMin, m: rp.remainMin })
+        : t('home.leak.working', { step: stepLabel, m: rem });
+      body = `<div class="dm-idle home-working" data-b="homeWork" data-task="${esc(rp ? rp.task : '')}" data-pct="${pct}" data-elapsed="${rp ? rp.elapsedMin : 0}" data-total="${rp ? rp.totalMin : 0}" data-remain="${rp ? rp.remainMin : rem}">${icon('clock')}<span>${esc(ptxt)}</span></div>` +
+        `<div class="home-progress" data-b="homeProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar"><div class="bar-fill is-cyan" style="width:${pct}%"></div></div></div>`;
     } else {
       const choices = homeChoices(state)
         .map((c) => {

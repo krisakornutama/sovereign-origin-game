@@ -99,6 +99,7 @@ import { routineForHour } from './scenes/life.js';
 import { lifeWeatherKey } from './scenes/life.js';
 import { applySceneRelief, sceneClockTarget } from './scenes/effects.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
+import { epiloguePick } from './outcomes.js'; // S74: epilogue variants from real run stats
 import { weatherKind } from './originStory.js';
 import { daylightKey } from './daylight.js';
 
@@ -923,7 +924,12 @@ function showEndModal() {
     shell.openModal({
       kicker: t('modal.victory.kicker'),
       title: t('modal.victory.title'),
-      desc: hasKey(DAY90_EPILOGUE_KEY) ? `${t('modal.victory.desc')} ${t(DAY90_EPILOGUE_KEY)}` : t('modal.victory.desc'),
+      // S74: epilogue variant picked from the real run stats (falls back to the classic line).
+      desc: (() => {
+        const epi = epiloguePick(state);
+        const line = epi && epi.key && hasKey(epi.key) ? t(epi.key, epi.params) : hasKey(DAY90_EPILOGUE_KEY) ? t(DAY90_EPILOGUE_KEY) : '';
+        return line ? `${t('modal.victory.desc')} ${line}` : t('modal.victory.desc');
+      })(),
       tone: 'victory',
       stats,
       actions: [

@@ -6,6 +6,8 @@ import { clamp } from '../util.js';
 import { computeRunway } from '../simulation.js';
 import { icon, esc, fmtKcal, levelClass } from './dom.js';
 import { renderWhy } from './why.js';
+import { drawFreezerChart } from './charts.js';
+import { freezerView, pantryItems } from '../outcomes.js';
 
 const GAUGE_R = 46;
 const GAUGE_C = 2 * Math.PI * GAUGE_R;
@@ -14,6 +16,8 @@ const KEEP = 120;
 export function createFarm(container, ctx) {
   const { seed } = ctx;
   const C = seed.constants;
+  let lastPantrySig = '';
+  let lastColdChartSig = '';
 
   container.innerHTML = `
     <div class="farm-top">
@@ -136,7 +140,7 @@ export function createFarm(container, ctx) {
             <div class="card-title">${t('farm.cold.title')}</div>
             <div class="card-sub">${t('farm.cold.sub')}</div>
           </div>
-          <div class="card-tools"><span class="chip" data-b="coldChip">–</span></div>
+          <div class="card-tools"><span class="chip" data-b="coldChip">–</span><span class="chip is-amber is-pulse hidden" data-b="coldMelt">–</span></div>
         </div>
         <div class="card-body col">
           <div class="big-temp-row">
@@ -168,6 +172,11 @@ export function createFarm(container, ctx) {
               <span class="mini-label">${t('farm.cold.spoiled')}</span>
               <span class="mini-value" data-b="coldSpoiled" style="font-size:13px">–</span>
             </div>
+          </div>
+          <div class="cold-chart-wrap"><canvas data-b="coldChart" role="img" aria-label="${esc(t('farm.cold.chart'))}"></canvas></div>
+          <div class="pantry" data-b="pantry">
+            <div class="pantry-head"><b>${esc(t('farm.pantry.title'))}</b><span class="life-hint">${esc(t('farm.pantry.sub'))}</span></div>
+            <ul class="pantry-list" data-b="pantryList"></ul>
           </div>
           <div class="why-slot" data-b="whySeason"></div>
         </div>
@@ -207,6 +216,10 @@ export function createFarm(container, ctx) {
     whySeason: $('[data-b="whySeason"]'),
     compostBtn: $('[data-b="compostBtn"]'),
     coldChip: $('[data-b="coldChip"]'),
+    coldMelt: $('[data-b="coldMelt"]'),
+    coldChart: $('[data-b="coldChart"]'),
+    pantryList: $('[data-b="pantryList"]'),
+    pantry: $('[data-b="pantry"]'),
     coldTemp: $('[data-b="coldTemp"]'),
     coldStatus: $('[data-b="coldStatus"]'),
     coldAmbient: $('[data-b="coldAmbient"]'),
@@ -412,8 +425,43 @@ export function createFarm(container, ctx) {
     refs.coldStatus.setAttribute('class', `sv-state ${coldState === 'crit' ? 'c-crimson' : coldState === 'warn' ? 'c-amber' : 'c-emerald'}`);
     refs.coldStatus.style.fontSize = '10px';
     refs.coldAmbient.textContent = t('farm.cold.ambient', { t: Math.round(F.ambientC) });
+    // S74: melting status + temperature graph + per-item pantry ledger (all read-only views).
+    const fv = freezerView(state);
+    const melting = fv.melting;
     refs.coldChip.textContent = F.cooling ? t('common.cooling') : t('common.idle');
     refs.coldChip.className = `chip ${F.cooling ? 'is-cyan is-pulse' : ''}`;
+    refs.coldMelt.textContent = t('farm.cold.meltingChip');
+    refs.coldMelt.className = `chip ${fv.tone === 'crit' ? 'is-crimson' : 'is-amber'} is-pulse`;
+    refs.coldMelt.classList.toggle('hidden', !melting);
+    refs.coldStatus.dataset.melting = melting ? '1' : '0';
+    refs.coldStatus.dataset.tone = fv.tone;
+    if (melting) {
+      refs.coldStatus.textContent = t('farm.cold.melting');
+      refs.coldStatus.setAttribute('class', `sv-state ${fv.tone === 'crit' ? 'c-crimson' : 'c-amber'}`);
+    }
+    const pantrySig = `${state.clockMin | 0}|${Math.round(F.tempC * 10)}|${Math.round(food.kcalDry)}|${Math.round(food.kcalFresh)}|${(food.spoilageRate || 0).toFixed(4)}|${getLang()}`;
+    if (pantrySig !== lastPantrySig) {
+      lastPantrySig = pantrySig;
+      const items = pantryItems(state);
+      refs.pantryList.innerHTML = items
+        .map((it) => {
+          const tone = it.status === 'critical' || it.status === 'spoiling' ? 'is-amber' : it.status === 'empty' ? 'is-dim' : 'is-emerald';
+          const loss = it.lossPerDayKcal > 0 ? `<span class="pantry-loss">${esc(t('food.lossPerDay', { k: it.lossPerDayKcal }))}</span>` : '';
+          return `<li class="pantry-row" data-pantry-item="${esc(it.id)}" data-kind="${esc(it.kind)}" data-status="${esc(it.status)}" data-kcal="${it.kcal}" data-loss="${it.lossPerDayKcal}">` +
+            `<span class="pantry-name">${esc(t(it.nameKey))}</span>` +
+            `<span class="pantry-kcal">${fmtKcal(it.kcal)}</span>` +
+            `<span class="chip pantry-chip ${tone}">${esc(t(it.statusKey))}</span>${loss}</li>`;
+        })
+        .join('');
+      refs.pantry.dataset.items = String(items.length);
+      refs.pantry.dataset.melting = melting ? '1' : '0';
+    }
+    const chartRect = refs.coldChart.getBoundingClientRect();
+    const chartSig = `${state.clockMin | 0}|${Math.round(chartRect.width)}x${Math.round(chartRect.height)}|${getLang()}`;
+    if (chartRect.width > 40 && chartSig !== lastColdChartSig) {
+      lastColdChartSig = chartSig;
+      drawFreezerChart(refs.coldChart, state.energy.history || [], state);
+    }
     const thermoPct = clamp((temp / 16) * 100, 0, 100);
     refs.thermoFill.style.width = `${thermoPct}%`;
     refs.thermoFill.className = `bar-fill ${coldState === 'crit' ? 'is-crimson' : coldState === 'warn' ? 'is-amber' : 'is-cyan'}`;

@@ -545,6 +545,86 @@ export function drawPowerChart(canvas, history, state) {
 /**
  * 24h SOC (emerald, left 0-100%) + Load (cyan area, right kW) chart for COMMAND.
  */
+/**
+ * S74: freezer temperature history (state.energy.history[].freezerC) with the spoil (8°C) and
+ * critical (12°C) bands. Canvas 2D only, theme colours from getCanvasTheme — no new state.
+ */
+export function drawFreezerChart(canvas, history, state) {
+  const g = prepCanvas(canvas);
+  if (!g) return;
+  const T = getCanvasTheme();
+  const { ctx, w, h } = g;
+  const padL = 34;
+  const padR = 10;
+  const padT = 10;
+  const padB = 18;
+  const pw = w - padL - padR;
+  const ph = h - padT - padB;
+  const F = (state && state.freezer) || {};
+  const spoilC = Number.isFinite(Number(F.spoilC)) ? Number(F.spoilC) : 8;
+  const criticalC = Number.isFinite(Number(F.criticalC)) ? Number(F.criticalC) : 12;
+  const pts = (Array.isArray(history) ? history : []).filter((p) => p && Number.isFinite(Number(p.freezerC)) && Number.isFinite(Number(p.t)));
+  const vals = pts.map((p) => Number(p.freezerC));
+  const lo = Math.min(-2, ...vals, 0);
+  const hi = Math.max(criticalC + 4, ...vals, spoilC + 4);
+  const t0 = pts.length ? Number(pts[0].t) : 0;
+  const t1 = pts.length ? Number(pts[pts.length - 1].t) : 1;
+  const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * pw;
+  const Y = (c) => padT + ph - ((Math.max(lo, Math.min(hi, c)) - lo) / Math.max(1e-6, hi - lo)) * ph;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = withA(T.grid, 0.18);
+  ctx.fillRect(padL, Y(criticalC), pw, Math.max(0, Y(spoilC) - Y(criticalC)));
+  ctx.fillStyle = withA(T.danger, 0.12);
+  ctx.fillRect(padL, Y(hi), pw, Math.max(0, Y(criticalC) - Y(hi)));
+  ctx.font = "9px " + MONO;
+  ctx.textBaseline = "middle";
+  const rows = 3;
+  for (let i = 0; i <= rows; i++) {
+    const y = padT + (ph * i) / rows;
+    ctx.strokeStyle = T.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y + 0.5);
+    ctx.lineTo(padL + pw, y + 0.5);
+    ctx.stroke();
+    ctx.fillStyle = T.axis;
+    ctx.textAlign = "right";
+    ctx.fillText(Math.round(hi - ((hi - lo) * i) / rows) + "°", padL - 5, y);
+  }
+  for (const [c, col] of [[spoilC, T.solar], [criticalC, T.danger]]) {
+    const y = Y(c);
+    ctx.strokeStyle = col;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padL, y + 0.5);
+    ctx.lineTo(padL + pw, y + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (pts.length >= 2) {
+    ctx.strokeStyle = T.load;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = X(Number(pts[i].t));
+      const y = Y(Number(pts[i].freezerC));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const nowC = Number.isFinite(Number(F.tempC)) ? Number(F.tempC) : pts.length ? Number(pts[pts.length - 1].freezerC) : null;
+  if (nowC !== null) {
+    const y = Y(nowC);
+    ctx.fillStyle = nowC > spoilC ? T.danger : T.soc;
+    ctx.beginPath();
+    ctx.arc(padL + pw, y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  canvas.dataset.freezerSamples = String(pts.length);
+  canvas.dataset.freezerMelting = nowC !== null && nowC > spoilC ? "1" : "0";
+}
+
 export function drawSocLoadChart(canvas, history, state) {
   const g = prepCanvas(canvas);
   if (!g || !history || history.length < 2) return;

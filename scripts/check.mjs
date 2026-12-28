@@ -2366,6 +2366,80 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   }
 }
 
+// ── S74: visible consequences (pantry ledger, freezer melting + graph, repair progress, stress signal, epilogue variants) ──
+{
+  const oc = await import('../src/outcomes.js');
+  const ocSrc = read('src/outcomes.js');
+  const ocSeed = await (await import('../src/seed.js')).loadSeed();
+  const ocSt = (await import('../src/state.js')).createInitialState(ocSeed, { seedInt: 0x516c74 });
+  const ocCh = read('src/ui/charts.js');
+  const ocFarm = read('src/ui/farm.js');
+  const ocCmd = read('src/ui/command.js');
+  const ocWar = read('src/ui/warRoom.js');
+  const ocLife = read('src/ui/lifeOps.js');
+  const ocMain = read('src/main.js');
+  const ocCss = read('styles/components.css');
+  const ocI18n = read('src/i18n.js');
+  const ocPk = JSON.parse(read('package.json'));
+  ok(['PANTRY_STOCK', 'pantryItems', 'freezerView', 'repairProgress', 'operatorSignal', 'epiloguePick', 'EPILOGUE_VARIANT_IDS'].every((k) => oc[k] !== undefined) && /\bdocument\b|\bwindow\b|localStorage/.test(ocSrc) === false,
+    'S74 outcomes.js exports pure read-only views (pantry ledger, freezer view, repair progress, operator signal, epilogue pick) with no DOM/storage');
+  {
+    ocSt.food.kcalDry = 66000; ocSt.food.kcalFresh = 26400; ocSt.food.spoilageRate = 0; ocSt.freezer.tempC = 4;
+    const cool = oc.pantryItems(ocSt);
+    const sumCool = cool.reduce((a, i) => a + i.kcal, 0);
+    ocSt.food.kcalFresh = 20000; ocSt.food.spoilageRate = 0.12; ocSt.freezer.tempC = 9.5;
+    const hot = oc.pantryItems(ocSt);
+    const freshHot = hot.filter((i) => i.kind === 'fresh');
+    ok(cool.length === 6 && Math.abs(sumCool - 92400) <= 6 && cool.every((i) => (i.kind === 'dry' ? i.status === 'dry' : i.status === 'fresh') && i.lossPerDayKcal === 0) &&
+      freshHot.every((i) => i.status === 'spoiling' && i.lossPerDayKcal === Math.round(i.kcal * 0.12) && i.lossPerDayKcal > 0) && hot.filter((i) => i.kind === 'dry').every((i) => i.status === 'dry' && i.lossPerDayKcal === 0),
+      'S74 pantryItems: 6 items split the real stock (sum = kcalDry + kcalFresh); cool freezer = fresh/dry, hot freezer = spoiling with loss/day = kcal × spoilageRate');
+  }
+  {
+    ocSt.energy.history = [{ t: 0, freezerC: 4 }, { t: 30, freezerC: 5.5 }];
+    ocSt.freezer.tempC = 4.2; ocSt.food.kcalFresh = 20000; ocSt.food.spoilageRate = 0;
+    const cool = oc.freezerView(ocSt);
+    ocSt.freezer.tempC = 9.6; ocSt.food.spoilageRate = 0.1;
+    const melt = oc.freezerView(ocSt);
+    ok(cool.melting === false && cool.tone === 'safe' && cool.series.length === 2 && Math.abs(cool.rateCPerMin - 0.05) < 1e-9 &&
+      melt.melting === true && melt.tone === 'warn' && melt.statusKey === 'farm.cold.melting' && melt.lossKcalPerDay === 2000,
+      'S74 freezerView: melting = tempC > spoilC, tone safe/warn/crit, real history series + trend + loss kcal/day');
+  }
+  {
+    ocSt.home.event = { kind: 'leak', step: 'working', task: 'patch', stepDoneClock: 1012 };
+    ocSt.clockMin = 1000;
+    const rp = oc.repairProgress(ocSt);
+    ocSt.home.event = null;
+    ok(rp && rp.totalMin === 20 && rp.elapsedMin === 8 && rp.remainMin === 12 && rp.pct === 40 && oc.repairProgress(ocSt) === null && /LEAK_STEP_MIN/.test(ocSrc),
+      'S74 repairProgress: elapsed / total / remaining minutes from stepDoneClock + LEAK_STEP_MIN (same table the sim uses), null when idle');
+  }
+  {
+    ocSt.operator.stress = 20; ocSt.operator.sleepDebtH = 1;
+    const a = oc.operatorSignal(ocSt);
+    ocSt.operator.stress = 58; const b = oc.operatorSignal(ocSt);
+    ocSt.operator.stress = 84; const c = oc.operatorSignal(ocSt);
+    ok(a.level === 'ok' && a.key === null && b.level === 'warn' && b.key === 'life.stressSignal.warn' && c.level === 'high' && c.key === 'life.stressSignal.high' && c.impaired === true,
+      'S74 operatorSignal: ok < 45, warn >= 45, high >= 70 (or sleep debt > 4 h) with the copy key + stress params');
+  }
+  {
+    const base = { clockMin: 89 * 1440 + 600, stats: { harvests: 14, spoiledKcal: 4000, alertsSent: 40, ruleFires: 6 }, food: { kcalDry: 60000, kcalFresh: 20000, dailyBurnKcal: 2400, spoilageRate: 0 }, home: { stats: { knock: 6 }, log: [{ kind: 'knock', choice: 'open' }, { kind: 'knock', choice: 'talk' }, { kind: 'knock', choice: 'ignore' }] }, visitors: { stats: { visits: 20, gifts: 8 } }, operator: { stress: 28, hp: 86 } };
+    const p1 = oc.epiloguePick({ ...base, meta: { worldSeed: 1 } });
+    const p2 = oc.epiloguePick({ ...base, meta: { worldSeed: 1 } });
+    const ids = new Set();
+    for (let w = 1; w <= 60; w++) ids.add(oc.epiloguePick({ ...base, meta: { worldSeed: w } }).id);
+    const allKeys = oc.EPILOGUE_VARIANT_IDS.every((id) => ocI18n.includes(`'modal.victory.epilogue.${id}'`));
+    ok(JSON.stringify(p1) === JSON.stringify(p2) && p1.key === `modal.victory.epilogue.${p1.id}` && p1.params.h === 14 && p1.params.k === 6 && p1.params.a === 2 && p1.params.i === 4 && p1.params.v === 20 && ids.size >= 2 && oc.EPILOGUE_VARIANT_IDS.length === 7 && allKeys,
+      'S74 epiloguePick: deterministic per save, 7 variants with TH/EN copy, params come from the real stats (harvests, knocks answered/ignored, visits, spoilage, runway, stress, hp)');
+  }
+  ok(/export function drawFreezerChart\(canvas, history, state\)/.test(ocCh) && /freezerMelting/.test(ocCh) && /import \{ freezerView, pantryItems \} from '\.\.\/outcomes\.js'/.test(ocFarm) && /data-b="coldChart"/.test(ocFarm) && /data-b="pantryList"/.test(ocFarm) && /coldMelt/.test(ocFarm) && /import \{ freezerView \} from '\.\.\/outcomes\.js'/.test(ocCmd) && /kpiFreezer\.dataset\.melting/.test(ocCmd),
+    'S74 UI: FARM cold card = MELTING chip + status + freezer graph + pantry ledger; COMMAND freezer KPI = กำลังละลาย + dataset melting/tone');
+  ok(/import \{ repairProgress \} from '\.\.\/outcomes\.js'/.test(ocWar) && /data-b="homeProgress"/.test(ocWar) && /home\.work\.progress/.test(ocWar) && /import \{ operatorSignal \} from '\.\.\/outcomes\.js'/.test(ocLife) && /data-b="stressSignal"/.test(ocLife) && /\.pantry-row/.test(ocCss) && /\.home-progress/.test(ocCss) && /\.stress-signal/.test(ocCss) && /\.cold-chart-wrap/.test(ocCss),
+    'S74 UI: WAR-ROOM repair card has a progress bar + elapsed/total/remaining text; LIFE operator card has the stress-signal chip; styles present');
+  ok(/import \{ epiloguePick \} from '\.\/outcomes\.js'/.test(ocMain) && /epiloguePick\(state\)/.test(ocMain) && /t\(DAY90_EPILOGUE_KEY\)/.test(ocMain) && /'\.\/src\/outcomes\.js'/.test(read('sw.js')) && ocPk.scripts['qa:s74'] === 'node scripts/qa/run-s74.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s74.mjs')) && existsSync(join(ROOT, 'tests/s74Outcomes.test.mjs')),
+    'S74 wiring: victory modal uses the picked epilogue (classic line kept as fallback), outcomes.js precached, qa:s74 script + tests/s74Outcomes.test.mjs exist');
+  ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/outcomes|pantry|epiloguePick|freezerView|repairProgress|operatorSignal/.test(read('src/state.js')) && !/outcomes|pantry|freezerView|repairProgress|operatorSignal/.test(read('src/simulation.js')),
+    'S74 is read-only: state.js / SAVE_VERSION 1 / simulation.js untouched (no balance formula, no save field)');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

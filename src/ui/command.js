@@ -14,6 +14,7 @@ import { animateNumber } from './motion.js';
 import { arcGaugeSvg, drawArcGauge, ARC_SPECS } from './dataviz.js';
 import { CYBER_DEFENSES } from '../cyber.js';
 import { incidentWavePreview } from '../incidentZero.js';
+import { freezerView } from '../outcomes.js';
 
 const RELAY_KEYS = ['FREEZER', 'WATER_PUMP', 'AI_NODE', 'CAMERAS', 'LIGHTS'];
 
@@ -468,7 +469,11 @@ export function createCommand(container, ctx) {
     // ── KPI: freezer ──
     animateNumber(refs.kpiFreezerVal, F.tempC, (v) => v.toFixed(1));
     setKpiClass(refs.kpiFreezer, F.tempC > F.criticalC ? 'is-crimson' : F.tempC > F.spoilC ? 'is-amber' : F.cooling ? 'is-cyan' : 'is-emerald');
-    refs.kpiFreezerSub.textContent = `${F.cooling ? t('common.cooling') : t('common.idle')} · ${Math.round(F.ambientC)}°C`;
+    // S74: melting status on the freezer KPI (same read-only view as the FARM card).
+    const fv = freezerView(state);
+    refs.kpiFreezer.dataset.melting = fv.melting ? '1' : '0';
+    refs.kpiFreezer.dataset.tone = fv.tone;
+    refs.kpiFreezerSub.textContent = `${fv.melting ? t('farm.cold.melting') : F.cooling ? t('common.cooling') : t('common.idle')} · ${Math.round(F.ambientC)}°C`;
 
     // ── KPI: containers ──
     const cs = ops.containers;

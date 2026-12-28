@@ -66,6 +66,7 @@ const PRECACHE = [
   './src/main.js',
   './src/ops.js',
   './src/originStory.js',
+  './src/outcomes.js',
   './src/platform.js',
   './src/platformStats.js',
   './src/rulePreview.js',

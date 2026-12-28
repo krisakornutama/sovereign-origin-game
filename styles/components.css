@@ -1723,3 +1723,20 @@ body.has-decision-modal { overflow: hidden; }
 .posture-actions { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
 .posture-actions .btn { flex: 0 0 auto; }
 .rule-editor-actions { flex-wrap: wrap; }
+
+/* ── S74: visible consequences — pantry ledger, freezer graph, repair progress, stress signal ── */
+.cold-chart-wrap { margin-top: 8px; height: 96px; }
+.cold-chart-wrap canvas { display: block; width: 100%; height: 100%; }
+.pantry { margin-top: 8px; border-top: 1px solid var(--line, #26303a); padding-top: 8px; }
+.pantry-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.pantry-head b { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.pantry-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pantry-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; font-size: 12px; }
+.pantry-row .pantry-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pantry-row .pantry-kcal { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.pantry-row .pantry-chip { font-size: 9px; padding: 1px 6px; }
+.pantry-row .pantry-loss { grid-column: 1 / -1; font-size: 10px; color: var(--c-amber, #e0a33a); }
+.home-progress { margin-top: 8px; }
+.home-progress .bar { height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #26303a); }
+.home-progress .bar-fill { height: 100%; transition: width 0.25s linear; }
+.stress-signal { max-width: 100%; white-space: normal; line-height: 1.25; font-size: 10px; }

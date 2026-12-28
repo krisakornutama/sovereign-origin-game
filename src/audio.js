@@ -442,6 +442,27 @@ export function pickThunder(profile, rand = Math.random) {
   return 'thunderDistant';
 }
 
+/**
+ * S72: musical space per OUTPOST LIFE scene — a send multiplier (how much hall) and a small
+ * room offset (pan) applied by `_out`. Missing / unknown scene = identity (1 / 0): every voice
+ * outside a life scene keeps its exact pre-S72 send and pan.
+ */
+export const SCENE_SPACES = {
+  WAKE: { send: 0.85, pan: -0.05 },
+  SHOWER: { send: 1.15, pan: 0.05 },
+  KITCHEN: { send: 0.7, pan: 0 },
+  GARDEN: { send: 0.4, pan: 0 },
+  NIGHT: { send: 0.8, pan: 0 },
+};
+
+/** S72: relay contact materials in rotation. `steel` is the unchanged S15h voice (first press). */
+export const RELAY_MATERIALS = ['steel', 'brass', 'damp'];
+export const RELAY_MIX = {
+  steel: { fMul: 1, tauMul: 1, gain: 0.24, pan: -0.07 },
+  brass: { fMul: 1.14, tauMul: 1.18, gain: 0.25, pan: 0.12 },
+  damp: { fMul: 0.87, tauMul: 0.7, gain: 0.21, pan: -0.18 },
+};
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -491,6 +512,17 @@ export class AudioEngine {
     this.sampleErrors = {};
     this.samplePreloadStarted = false;
     this.lastSample = null;
+    // S72: spatial scene (reverb size + room offset), per-cue CAM pan bias, blackout power-down,
+    // relay material rotation and the last routing decision for QA.
+    this.space = null;
+    this.spaceId = null;
+    this._playPan = 0;
+    this.lastOut = null;
+    this.relaySeq = 0;
+    this.relayMaterial = null;
+    this.lastRelay = null;
+    this.powerDownAt = 0;
+    this.powerDownTimer = 0;
   }
 
   /** Resume a suspended or interrupted AudioContext (Safari/iOS needs a fresh gesture). */
@@ -526,13 +558,16 @@ export class AudioEngine {
         try {
           const { g, o1, o2, lfoGain } = this.ambience;
           const now = this.ctx.currentTime;
-          const hum = profile.humGain ?? 0;
-          g.gain.setTargetAtTime(hum, now, 1.2);
+          // S72: on inverter blackout the mains / inverter hum is dead — the live gain drops to 0
+          // with a ~0.3 s decay (3 time constants) instead of holding the S68 quiet 0.25x level.
+          // The pure profile still reports humGain 0.25x; the engine decides whether the hum lives.
+          const bo = !!profile.blackout;
+          const hum = bo ? 0 : (profile.humGain ?? 0);
+          g.gain.setTargetAtTime(hum, now, bo ? 0.1 : 1.2);
           o1.frequency.setTargetAtTime(profile.humBase ?? 54, now, 1.2);
           o2.frequency.setTargetAtTime((profile.humBase ?? 54) * 2.008, now, 1.2);
-          // S68: keep the old ±0.006 tremolo for normal levels; on a blackout (hum 0.25x) scale the
-          // depth with the gain so the quiet hum breathes without crossing zero and vanishing.
-          if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? Math.min(0.006, hum * 0.4) : 0, now, 0.35);
+          // S68/S72: tremolo depth follows the live hum; during a blackout the depth dies with it.
+          if (lfoGain) lfoGain.gain.setTargetAtTime(bo ? 0 : hum > 0 ? Math.min(0.006, hum * 0.4) : 0, now, bo ? 0.08 : 0.35);
         } catch {
           /* ambience is optional */
         }
@@ -546,6 +581,42 @@ export class AudioEngine {
     this._syncPiano();
     this._syncPianoBgm();
     this._syncNature(true);
+  }
+
+  /**
+   * S72: OUTPOST LIFE scene space (reverb send multiplier + room pan offset). Pass null / an
+   * unknown id to return to the flat outdoor space (identity: send x1, pan +0).
+   */
+  setSceneSpace(sceneId) {
+    const row = sceneId && SCENE_SPACES[sceneId] ? SCENE_SPACES[sceneId] : null;
+    this.space = row;
+    this.spaceId = row ? sceneId : null;
+  }
+
+  /**
+   * S72: mains power is gone. The hum decays to silence (0.3 s), the fan / computer spin-down cue
+   * plays at once and a heavy relay clunk lands 620 ms later — the outpost dies together.
+   */
+  powerDown() {
+    this.powerDownAt = Math.round(this._now());
+    if (this.ctx && this.ambience) {
+      try {
+        const { g, lfoGain } = this.ambience;
+        const now = this.ctx.currentTime;
+        g.gain.setTargetAtTime(0, now, 0.1);
+        if (lfoGain) lfoGain.gain.setTargetAtTime(0, now, 0.05);
+      } catch {
+        /* ambience is optional */
+      }
+    }
+    this.play('powerDown');
+    if (this.powerDownTimer) clearTimeout(this.powerDownTimer);
+    const token = this.powerDownAt;
+    this.powerDownTimer = setTimeout(() => {
+      this.powerDownTimer = 0;
+      if (this.powerDownAt === token) this.play('relayClunk');
+    }, 620);
+    if (this.powerDownTimer && typeof this.powerDownTimer.unref === 'function') this.powerDownTimer.unref();
   }
 
   /**
@@ -757,30 +828,41 @@ export class AudioEngine {
   _out(node, send = 0, pan = 0, bus = 'sfx') {
     const ctx = this.ctx;
     if (!ctx || !node) return;
+    // S72: spatial scene (send multiplier + room pan) and the per-cue CAM pan bias. Both are
+    // identity by default (x1 / +0), so every pre-S72 voice keeps its exact route and levels.
+    const sp = this.space;
+    const effSend = Math.max(0, Math.min(1, (Number(send) || 0) * (sp && sp.send != null ? sp.send : 1)));
+    const effPan = Math.max(-1, Math.min(1, (Number(pan) || 0) + (Number(this._playPan) || 0) + (sp && sp.pan ? sp.pan : 0)));
     let tail = node;
-    if (pan && typeof ctx.createStereoPanner === 'function') {
+    let panner = null;
+    if (effPan && typeof ctx.createStereoPanner === 'function') {
       try {
         const p = ctx.createStereoPanner();
-        p.pan.value = Math.max(-1, Math.min(1, pan));
+        p.pan.value = effPan;
         tail.connect(p);
         tail = p;
+        panner = p;
       } catch {
         /* stereo is optional */
       }
     }
     const target = (bus === 'music' ? this.musicBus : bus === 'amb' ? this.ambienceBus : this.sfxBus) || this.mixBus || this.master;
     tail.connect(target);
-    if (send > 0 && this.reverbIn) {
+    let sendNode = null;
+    if (effSend > 0 && this.reverbIn) {
       try {
         const s = ctx.createGain();
-        s.gain.value = Math.min(1, send);
+        s.gain.value = effSend;
         tail.connect(s);
         const sendTo = (bus === 'music' ? this.revMusicSend : bus === 'amb' ? this.revAmbSend : this.revSfxSend) || this.reverbIn;
         s.connect(sendTo);
+        sendNode = s;
       } catch {
         /* reverb is optional */
       }
     }
+    // S72: last routing decision with the real node handles, for QA measurement.
+    this.lastOut = { send: effSend, pan: effPan, bus, space: this.spaceId || null, panNode: panner, sendNode };
   }
 
   /** S15i: render a short buffer from a fill callback (stereo = true gives 2 channels). Null headless. */
@@ -1936,7 +2018,12 @@ export class AudioEngine {
   _relay() {
     const ctx = this.ctx;
     if (!ctx) return;
-    const fScale = this._sfx.freqScale || 1;
+    // S72: three contact materials rotate (steel = unchanged S15h voice on the first press).
+    const mat = RELAY_MATERIALS[this.relaySeq % RELAY_MATERIALS.length];
+    const cfg = RELAY_MIX[mat] || RELAY_MIX.steel;
+    this.relaySeq += 1;
+    this.relayMaterial = mat;
+    const fScale = (this._sfx.freqScale || 1) * cfg.fMul;
     const buf = this._makeBuffer(0.24, (data, sr, len) => {
       const d = data[0];
       const tbl = sineTable();
@@ -1948,7 +2035,7 @@ export class AudioEngine {
         const inc = (((f * fScale) / sr) * 4096) % 4096;
         let p = (ph * 4096) % 4096;
         let e = amp;
-        const m = Math.exp(-1 / (tau * sr));
+        const m = Math.exp(-1 / (tau * cfg.tauMul * sr));
         for (let i = 0; i < len; i++) {
           d[i] += tbl[p | 0] * e;
           p += inc; if (p >= 4096) p -= 4096;
@@ -1980,7 +2067,62 @@ export class AudioEngine {
       for (let i = 0; i < len; i++) d[i] *= sc;
       for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
     }, false, RENDER_SR);
-    this._playBuffer(buf, 0, 0.24, { pan: -0.07, send: 0.1 });
+    this._playBuffer(buf, 0, cfg.gain, { pan: cfg.pan, send: 0.1 });
+    this.lastRelay = { material: mat, gain: cfg.gain, pan: cfg.pan };
+  }
+
+  /**
+   * S72: the outpost loses power — the inverter fan whirr and the computer PSU tone spin down
+   * together, a display / coil tick at the start, fading into the mains hum that dies in setMix.
+   */
+  _powerDownCue() {
+    this._noise({ dur: 0.95, gain: 0.075, freq: 860, q: 1.1, type: 'bandpass', sweepTo: 130, attack: 0.02, hold: 0.1, send: 0.14, pan: -0.22 });
+    this._noise({ dur: 0.7, gain: 0.03, freq: 1900, q: 1.6, type: 'bandpass', sweepTo: 320, attack: 0.02, hold: 0.05, send: 0.12, pan: 0.18 });
+    this._tone({ freq: 196, dur: 0.85, type: 'triangle', gain: 0.05, slideTo: 52, attack: 0.012, send: 0.14 });
+    this._tone({ freq: 98, dur: 0.75, type: 'sine', gain: 0.055, slideTo: 34, attack: 0.012, send: 0.08 });
+    this._noise({ dur: 0.03, gain: 0.05, freq: 3200, q: 2.4, type: 'bandpass', attack: 0.001, send: 0.1, pan: 0.1 });
+  }
+
+  /** S72: heavy breaker clunk — the final relay contact dropping under load after the power cut. */
+  _relayClunk() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const fScale = this._sfx.freqScale || 1;
+    const buf = this._makeBuffer(0.34, (data, sr, len) => {
+      const d = data[0];
+      const tbl = sineTable();
+      const modes = [
+        [66, 0.9, 0.075, 0.4], [138, 0.7, 0.05, 1.3], [287, 0.45, 0.028, 0.6],
+        [640, 0.22, 0.016, 2.1], [1420, 0.1, 0.008, 0.9],
+      ];
+      for (const [f, amp, tau, ph] of modes) {
+        const inc = (((f * fScale) / sr) * 4096) % 4096;
+        let p = (ph * 4096) % 4096;
+        let e = amp;
+        const m = Math.exp(-1 / (tau * sr));
+        for (let i = 0; i < len; i++) {
+          d[i] += tbl[p | 0] * e;
+          p += inc; if (p >= 4096) p -= 4096;
+          e *= m;
+        }
+      }
+      let lp = 0, hp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        lp += (n - lp) * 0.22;
+        hp += (lp - hp) * 0.05;
+        const env = Math.exp(-t / 0.004) + (t > 0.058 ? 0.34 * Math.exp(-(t - 0.058) / 0.003) : 0);
+        d[i] = (d[i] * 0.62 + (lp - hp) * env * 0.9) * Math.min(1, t / 0.001);
+      }
+      let peak = 0.0001;
+      for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+      const sc = 0.9 / peak;
+      const fade = Math.min(len, Math.floor(sr * 0.03));
+      for (let i = 0; i < len; i++) d[i] *= sc;
+      for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
+    }, false, RENDER_SR);
+    this._playBuffer(buf, 0, 0.3, { pan: 0.06, send: 0.12 });
   }
 
   /** Info: two-note glass bell (additive inharmonic + FM strike) floating in the hall. */
@@ -2594,7 +2736,7 @@ export class AudioEngine {
   }
 
   /** Play a named sound. No-op while muted (never creates the AudioContext when muted). */
-  play(name) {
+  play(name, opts = {}) {
     // S15b: remember every requested cue (even when muted / not yet unlocked) for QA + debugging.
     this.history.push({ name, at: Math.round(this._now()) });
     if (this.history.length > HISTORY_MAX) this.history.shift();
@@ -2603,6 +2745,8 @@ export class AudioEngine {
     if (!ctx) return;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') this._resumeContext(ctx);
     this._sfx = moodSfx(name, this.profile);
+    // S72: optional stereo pan bias for this cue only (e.g. a CAM-01 event's screen position).
+    this._playPan = Math.max(-1, Math.min(1, Number(opts && opts.pan) || 0));
     try {
       switch (name) {
         case 'click':
@@ -2610,6 +2754,12 @@ export class AudioEngine {
           break;
         case 'relay':
           this._relay();
+          break;
+        case 'relayClunk':
+          this._relayClunk();
+          break;
+        case 'powerDown':
+          this._powerDownCue();
           break;
         case 'info':
           this._info();
@@ -2803,6 +2953,7 @@ export class AudioEngine {
       /* audio must never break gameplay */
     } finally {
       this._sfx = { freqScale: 1, gainScale: 1 };
+      this._playPan = 0;
     }
   }
 }

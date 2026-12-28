@@ -153,15 +153,18 @@ try {
     );
     const tgtPiano = exp.pianoBgmGain * PIANO_BGM_TRIM;
     const tgtHum = exp.humGain;
+    // S72: on a blackout the engine kills the mains hum (target 0) — the pure profile still
+    // reports the S68 quiet 0.25x level (checked in fieldsOk above).
+    const humTarget = cfg.blackout ? 0 : tgtHum;
     const tgtBreeze = exp.breezeGain;
     const tgtCricket = exp.cricketGain;
     check(
-      `${cfg.label}: real GainNodes settle to the profile targets (piano loop, hum, breeze, cricket)`,
+      `${cfg.label}: real GainNodes settle to the profile targets (piano loop, hum${cfg.blackout ? ' dead on blackout' : ''}, breeze, cricket)`,
       near(d.nodes.pianoBgm, tgtPiano, tgtPiano * 0.16) && d.nodes.pianoBgm > 0 && d.nodes.pianoBgm <= tgtPiano * 1.02 &&
-        near(d.nodes.hum, tgtHum, Math.max(0.0006, tgtHum * 0.1)) && d.nodes.hum <= tgtHum * 1.03 &&
+        (cfg.blackout ? d.nodes.hum < 0.0004 : near(d.nodes.hum, humTarget, Math.max(0.0006, humTarget * 0.1)) && d.nodes.hum <= humTarget * 1.03) &&
         near(d.nodes.breeze, tgtBreeze, 0.006) && near(d.nodes.cricket, tgtCricket, 0.008) &&
         d.nodes.rain < 1e-4 && d.nodes.wind < 1e-4,
-      { pianoBgm: +d.nodes.pianoBgm.toFixed(4), tgtPiano: +tgtPiano.toFixed(4), hum: +d.nodes.hum.toFixed(5), tgtHum: +tgtHum.toFixed(5), breeze: +d.nodes.breeze.toFixed(4), cricket: +d.nodes.cricket.toFixed(4) },
+      { pianoBgm: +d.nodes.pianoBgm.toFixed(4), tgtPiano: +tgtPiano.toFixed(4), hum: +d.nodes.hum.toFixed(5), tgtHum: +humTarget.toFixed(5), profileHum: exp.humGain, breeze: +d.nodes.breeze.toFixed(4), cricket: +d.nodes.cricket.toFixed(4) },
     );
   }
 
@@ -174,11 +177,12 @@ try {
   // ── Blackout: real node ratios vs the powered baseline ────────────────────────────────────
   const humRatio = B.nodes.hum / A.nodes.hum;
   const pianoRatio = B.nodes.pianoBgm / A.nodes.pianoBgm;
+  const humProfileRatio = B.mix.humGain / A.mix.humGain;
   check(
-    'blackout: live piano loop GainNode drops to ~0.50x and hum GainNode to ~0.25x of the powered baseline (still > 0, ambience does not vanish)',
-    near(pianoRatio, 0.5, 0.035) && near(humRatio, 0.25, 0.05) && B.nodes.pianoBgm > 0.12 && B.nodes.hum > 0.0035 &&
+    'blackout: live piano loop GainNode drops to ~0.50x and the hum GainNode is dead (~0, S72 power-down decay) while the pure profile keeps humGain x0.25',
+    near(pianoRatio, 0.5, 0.035) && near(humProfileRatio, 0.25, 1e-6) && B.nodes.pianoBgm > 0.12 && B.nodes.hum < 0.0004 &&
       B.mix.key !== A.mix.key && A.mix.pianoBgmGain === 0.21 && B.mix.pianoBgmGain === 0.105 && B.mix.pianoGain === +(A.mix.pianoGain * 0.72).toFixed(6),
-    { pianoRatio: +pianoRatio.toFixed(3), humRatio: +humRatio.toFixed(3), pianoB: +B.nodes.pianoBgm.toFixed(4), humB: +B.nodes.hum.toFixed(5), pianoA: +A.nodes.pianoBgm.toFixed(4), humA: +A.nodes.hum.toFixed(5) },
+    { pianoRatio: +pianoRatio.toFixed(3), humRatio: +humRatio.toFixed(4), humProfileRatio, pianoB: +B.nodes.pianoBgm.toFixed(4), humB: +B.nodes.hum.toFixed(5), pianoA: +A.nodes.pianoBgm.toFixed(4), humA: +A.nodes.hum.toFixed(5) },
   );
   check(
     'blackout: outdoor breeze bed and weather beds are untouched by the power cut (breeze node 0.10 on both)',

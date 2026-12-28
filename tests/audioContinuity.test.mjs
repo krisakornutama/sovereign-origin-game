@@ -139,6 +139,6 @@ test('continuity: engine accepts crisis-aware mixes and main drives repeated ala
   const loopAlarm = mainSrc.slice(mainSrc.indexOf('const alarm = state.status'), mainSrc.indexOf('const act = state.crisis'));
   assert.ok(/incidentAlarm\(state, \{ camIntruderKey: alarmCamKey \}\)/.test(loopAlarm));
   assert.ok(/state\.settings\.speed > 0 && !state\.settings\.reduceMotion/.test(loopAlarm));
-  assert.ok(/now >= nextAlarmAt/.test(loopAlarm) && /audio\.play\(alarm\.cue\)/.test(loopAlarm));
+  assert.ok(/now >= nextAlarmAt/.test(loopAlarm) && /audio\.play\(alarm\.cue(?:,[^)]*)?\)/.test(loopAlarm), 'loop repeats the alarm cue (S72 may pass a CAM pan option)');
   assert.ok(/activeAlarmKey = '';/.test(loopAlarm) && /nextAlarmAt = 0;/.test(loopAlarm));
 });

@@ -2189,6 +2189,46 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S71 is read-only: visitors.js, homeEvents.js, simulation.js, state.js and SAVE_VERSION 1 are untouched (no choice outcome / schedule / timing change)');
 }
 
+// ── S72 spatial + material audio: scene spaces, CAM pan, blackout power-down, relay materials, measured QA ──
+{
+  const au72 = read('src/audio.js');
+  const cm72 = read('src/camera.js');
+  const mn72 = read('src/main.js');
+  const pk72 = JSON.parse(read('package.json'));
+  const q72 = existsSync(join(ROOT, 'scripts/qa/run-spatial.mjs')) ? read('scripts/qa/run-spatial.mjs') : '';
+  const t72 = existsSync(join(ROOT, 'tests/spatialAudio.test.mjs')) ? read('tests/spatialAudio.test.mjs') : '';
+  const ac72 = read('tests/audioContinuity.test.mjs');
+  const rsm72 = read('scripts/qa/run-season-mix.mjs');
+  ok(/export const SCENE_SPACES = \{[\s\S]*?WAKE: \{ send: 0\.85, pan: -0\.05 \}[\s\S]*?SHOWER: \{ send: 1\.15, pan: 0\.05 \}[\s\S]*?KITCHEN: \{ send: 0\.7, pan: 0 \}[\s\S]*?GARDEN: \{ send: 0\.4, pan: 0 \}[\s\S]*?NIGHT: \{ send: 0\.8, pan: 0 \}/.test(au72) && /setSceneSpace\(sceneId\)/.test(au72) && /const row = sceneId && SCENE_SPACES\[sceneId\] \? SCENE_SPACES\[sceneId\] : null;/.test(au72),
+    'S72 audio.js: SCENE_SPACES (5 life scenes) + setSceneSpace (unknown/null = identity)');
+  ok(/const effSend = Math\.max\(0, Math\.min\(1, \(Number\(send\) \|\| 0\) \* \(sp && sp\.send != null \? sp\.send : 1\)\)\);/.test(au72) && /const effPan = Math\.max\(-1, Math\.min\(1, \(Number\(pan\) \|\| 0\) \+ \(Number\(this\._playPan\) \|\| 0\) \+ \(sp && sp\.pan \? sp\.pan : 0\)\)\);/.test(au72) && /_out\(node, send = 0, pan = 0, bus = 'sfx'\)/.test(au72) && /this\.lastOut = \{ send: effSend, pan: effPan, bus, space: this\.spaceId \|\| null, panNode: panner, sendNode \};/.test(au72),
+    'S72 audio.js _out: scene send multiplier + room pan + per-cue pan bias on the real nodes, lastOut snapshot for QA (signature unchanged)');
+  ok(/this\._playPan = Math\.max\(-1, Math\.min\(1, Number\(opts && opts\.pan\) \|\| 0\)\);/.test(au72) && /this\._playPan = 0;/.test(au72) && /play\(name, opts = \{\}\)/.test(au72),
+    'S72 audio.js play(name, opts): per-cue pan bias set at entry and reset at the end of the cue');
+  ok(/powerDown\(\) \{[\s\S]*?this\.play\('powerDown'\);[\s\S]*?this\.play\('relayClunk'\);[\s\S]*?\}, 620\);/.test(au72) && /case 'powerDown':\s+this\._powerDownCue\(\);/.test(au72) && /case 'relayClunk':\s+this\._relayClunk\(\);/.test(au72) && /_powerDownCue\(\) \{/.test(au72) && /_relayClunk\(\) \{/.test(au72),
+    'S72 audio.js: powerDown() = hum decay to 0 (tc 0.1), fan/computer spin-down cue at once, relay clunk 620 ms later');
+  ok(/const hum = bo \? 0 : \(profile\.humGain \?\? 0\);\s+g\.gain\.setTargetAtTime\(hum, now, bo \? 0\.1 : 1\.2\);/.test(au72),
+    'S72 audio.js setMix: a blackout profile drives the live hum target to 0 with the same 0.1 tc decay');
+  ok(/export const RELAY_MATERIALS = \['steel', 'brass', 'damp'\];/.test(au72) && /export const RELAY_MIX = \{[\s\S]*?steel: \{ fMul: 1, tauMul: 1, gain: 0\.24, pan: -0\.07 \}[\s\S]*?brass: \{ fMul: 1\.14, tauMul: 1\.18, gain: 0\.25, pan: 0\.12 \}[\s\S]*?damp: \{ fMul: 0\.87, tauMul: 0\.7, gain: 0\.21, pan: -0\.18 \}[\s\S]*?\};/.test(au72) && /const mat = RELAY_MATERIALS\[this\.relaySeq % RELAY_MATERIALS\.length\];/.test(au72) && /const cfg = RELAY_MIX\[mat\] \|\| RELAY_MIX\.steel;/.test(au72) && /const m = Math\.exp\(-1 \/ \(tau \* cfg\.tauMul \* sr\)\);/.test(au72),
+    'S72 audio.js: relay materials rotate steel → brass → damp (steel = exact S15h voice fMul 1 / tauMul 1 / gain 0.24 / pan -0.07)');
+  ok(/export function camEventPan\(kind, progress\)/.test(cm72) && /export function camEventPoint\(kind, progress\)/.test(cm72) && /const pan = \(p\.x - 0\.5\) \* 1\.2;[\s\S]*?Math\.max\(-0\.6, Math\.min\(0\.6, pan\)\)/.test(cm72),
+    'S72 camera.js: pure camEventPan(kind, progress) = CAM-01 x mirrored to stereo pan, clamp ±0.6');
+  ok(/import \{ camEventPan \} from '\.\/camera\.js';/.test(mn72) && /if \(audio\) audio\.setSceneSpace\(id\);\s+sceneSpaceId = id;/.test(mn72) && /audio\.setSceneSpace\(null\);\s+sceneSpaceId = null;/.test(mn72) && /sceneSpaceId && !sceneLayer\.isOpen\(\)/.test(mn72),
+    'S72 main.js: openRoutine sets the scene space; SENSES open/close and closing the overlay return to the flat space');
+  ok(/audio\.play\('intrusionSiren', \{ pan: camEventPan\(camEv\.kind, camEv\.progress\) \}\);/.test(mn72) && /const alarmPan = alarm\.cue === 'intrusionSiren' && alarmCamEv && alarmCamEv\.kind === 'intruder' \? camEventPan\(alarmCamEv\.kind, alarmCamEv\.progress\) : 0;/.test(mn72) && /audio\.play\(alarm\.cue, alarmPan \? \{ pan: alarmPan \} : undefined\);/.test(mn72),
+    'S72 main.js: the CAM intruder siren (first hit + repeats) is panned to the intruder position');
+  ok(/let lastBlackoutFlag = null;/.test(mn72) && /if \(lastBlackoutFlag === null\) lastBlackoutFlag = boNow;\s+else if \(boNow && !lastBlackoutFlag\) audio\.powerDown\(\);/.test(mn72) && /const boNow = !!mix\.blackout;/.test(mn72),
+    'S72 main.js: live false→true blackout transition fires audio.powerDown() once (never on boot / initial mix)');
+  ok(existsSync(join(ROOT, 'tests/spatialAudio.test.mjs')) && pk72.scripts['qa:spatial'] === 'node scripts/qa/run-spatial.mjs' && existsSync(join(ROOT, 'scripts/qa/run-spatial.mjs')) && /SCENE_SPACES/.test(q72) && /camEventPan/.test(q72) && /\.powerDown\(\)/.test(q72) && /relayMaterial/.test(q72) && /panVal/.test(q72) && /sendVal/.test(q72),
+    'S72 tests/spatialAudio.test.mjs + package.json qa:spatial + QA script measure real gain/pan/reverb nodes and the power-down decay');
+  ok(/RELAY_MATERIALS/.test(t72) && /RELAY_MIX/.test(t72) && /powerDown\(\)/.test(t72) && /camEventPan/.test(t72) && /SCENE_SPACES/.test(t72) && /setSceneSpace/.test(t72) && /setMix never fires the power-down cue itself/.test(t72) && /RELAY_MIX\.steel/.test(t72),
+    'S72 tests/spatialAudio.test.mjs: scene spaces, _out send/pan, relay mix table, powerDown decay + clunk gap, setMix blackout, camEventPan');
+  ok(ac72.includes('audio\\.play\\(alarm\\.cue') && ac72.includes('(?:,[^)]*)?') && /blackout: live piano loop GainNode drops to ~0\.50x and the hum GainNode is dead/.test(rsm72) && /cfg\.blackout \? d\.nodes\.hum < 0\.0004/.test(rsm72) && /humProfileRatio/.test(rsm72),
+    'S72 regression fixtures updated: audioContinuity allows the CAM pan option on the alarm repeat; qa:season expects a dead hum node but the 0.25x pure profile');
+  ok(!/SCENE_SPACES|setSceneSpace|camEventPan|powerDown|RELAY_MIX|relayClunk/.test(read('src/simulation.js')) && !/SCENE_SPACES|setSceneSpace|camEventPan|powerDown|RELAY_MIX|relayClunk/.test(read('src/state.js')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && /export const BLACKOUT_MIX = \{/.test(read('src/audio.js')),
+    'S72 is audio-only: simulation.js, state.js and SAVE_VERSION 1 untouched; S68 BLACKOUT_MIX pure numbers kept');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

@@ -178,6 +178,16 @@ export function camEventPoint(kind, progress) {
 }
 
 /**
+ * S72: stereo pan for a live CAM-01 event — its screen x (camEventPoint) mapped to -0.6..+0.6.
+ * Pure; 0 when the event sits at the centre or is missing (so a centred cue stays unpanned).
+ */
+export function camEventPan(kind, progress) {
+  const p = camEventPoint(kind, progress || 0);
+  const pan = (p.x - 0.5) * 1.2;
+  return Math.round(Math.max(-0.6, Math.min(0.6, pan)) * 1000) / 1000;
+}
+
+/**
  * How strongly the camera "notices" a live event: 0 while it is only just entering,
  * ramps 0→1 over progress 0.06→0.20, holds at 1, then falls in the last 6 % of the window.
  */

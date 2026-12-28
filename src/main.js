@@ -61,6 +61,7 @@ import { rainLevelAt, rainSpellAt } from './weather.js';
 import { seasonForDay } from './weather.js';
 import { AudioEngine, mixProfile, dawnCue, pickThunder, incidentAlarm } from './audio.js';
 import { camEventAt, cameraLive } from './camera.js';
+import { camEventPan } from './camera.js';
 import {
   achievementDef,
   achievementStars,
@@ -140,6 +141,8 @@ let booted = false;
 let lastCountdownKey = '';
 // S15b audio state (audio-only; never persisted): mix signature, dawn cue key, auto-thunder timer.
 let lastMixKey = '';
+let lastBlackoutFlag = null; // S72: last applied inverter blackout (drives the power-down audio cue)
+let sceneSpaceId = null; // S72: OUTPOST LIFE scene whose space (reverb/pan) the engine is in
 let lastDawnKey = '';
 let lastDaylightKey = ''; // S69: html[data-day-part|season|lights] mirror key (read-only realism)
 let nextThunderAt = 0;
@@ -1758,6 +1761,9 @@ const actions = {
     });
     if (!ok) return;
     setGamepadFocus(null);
+    // S72: SENSES stays in the flat open space (no scene reverb / room offset).
+    if (audio) audio.setSceneSpace(null);
+    sceneSpaceId = null;
     audio.play('click');
     dirty = true;
   },
@@ -1765,6 +1771,8 @@ const actions = {
   closeSenses() {
     if (!sceneLayer || !sceneLayer.isOpen()) return;
     sceneLayer.close();
+    if (audio) audio.setSceneSpace(null);
+    sceneSpaceId = null;
     audio.play('click');
     dirty = true;
   },
@@ -1778,6 +1786,9 @@ const actions = {
     const qaHold = Number(QA_PARAMS.get('life_hold'));
     const ok = sceneLayer.openRoutine(state, id, { holdMs: Number.isFinite(qaHold) && qaHold >= 100 ? qaHold : undefined });
     if (!ok) return false;
+    // S72: every routine scene has its own space — hall send multiplier + small room pan offset.
+    if (audio) audio.setSceneSpace(id);
+    sceneSpaceId = id;
     if (id === 'WAKE') markRitual('wake');
     if (id === 'NIGHT') markRitual('night');
     setGamepadFocus(null);
@@ -3195,12 +3206,23 @@ function loop(now) {
     refresh();
   }
 
+  // S72: leave the scene space as soon as the routine overlay closes (Esc / Close / gamepad B).
+  if (audio && sceneSpaceId && !sceneLayer.isOpen()) {
+    audio.setSceneSpace(null);
+    sceneSpaceId = null;
+  }
+
   // S15b audio hooks: mood-aware mix (piano/rain/hum/SFX tilt), dawn cues, auto-thunder, countdown.
   if (audio) {
     const mix = currentMix();
     if (mix.key !== lastMixKey) {
       lastMixKey = mix.key;
       audio.setMix(mix);
+      // S72: a live switch into inverter blackout plays the power-down cue once (never on the first mix).
+      const boNow = !!mix.blackout;
+      if (lastBlackoutFlag === null) lastBlackoutFlag = boNow;
+      else if (boNow && !lastBlackoutFlag) audio.powerDown();
+      lastBlackoutFlag = boNow;
       // Entering an auto-thunder window (storm / heavy rain): first rumble soon, then a random cadence.
       if (mix.thunder.auto) {
         if (!thunderAutoOn) {
@@ -3256,7 +3278,8 @@ function loop(now) {
       const camEv = cameraLive(state) ? camEventAt(state.meta.worldSeed, state.clockMin) : null;
       if (camEv && camEv.kind === 'intruder' && camEv.key !== lastCamKey) {
         lastCamKey = camEv.key;
-        audio.play('intrusionSiren');
+        // S72: the siren sits where the intruder is on the CAM-01 picture (camEventPan).
+        audio.play('intrusionSiren', { pan: camEventPan(camEv.kind, camEv.progress) });
         if (shell) shell.toast(t('war.cam.intruder.toast'), 'warn', 4200);
         // S26: pop the CAM-01 alert right away; while another layer is up, defer it to the loop flush.
         if (!openIntruderNow()) pendingIntruderKey = camEv.key;
@@ -3286,7 +3309,9 @@ function loop(now) {
         // The start alert already played the first cue; the next repeat follows after one cadence.
         nextAlarmAt = now + alarm.repeatMs;
       } else if (now >= nextAlarmAt) {
-        audio.play(alarm.cue);
+        // S72: a repeated CAM intruder alarm keeps the intruder's live stereo pan.
+        const alarmPan = alarm.cue === 'intrusionSiren' && alarmCamEv && alarmCamEv.kind === 'intruder' ? camEventPan(alarmCamEv.kind, alarmCamEv.progress) : 0;
+        audio.play(alarm.cue, alarmPan ? { pan: alarmPan } : undefined);
         nextAlarmAt = now + alarm.repeatMs;
       }
     } else {

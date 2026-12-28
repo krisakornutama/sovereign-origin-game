@@ -1967,7 +1967,7 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   const css61 = read('styles/scenes.css');
   const i61 = read('src/i18n.js');
   const pk61 = JSON.parse(read('package.json'));
-  ok(/export function daySummary\(state, day\)/.test(lf61) && /export function nightSummary\(state\)/.test(lf61) && /export function yesterdaySummary\(state\)/.test(lf61) && /note: yesterdaySummary\(state\)/.test(lf61) && /note: nightSummary\(state\)/.test(lf61) && /const beats = sceneBeats\(id, v, state\)/.test(lf61) && /\bdocument\b/.test(lf61) === false && /\bwindow\b/.test(lf61) === false && /setTimeout|setInterval/.test(lf61) === false && /^import /m.test(lf61) === false,
+  ok(/export function daySummary\(state, day\)/.test(lf61) && /export function nightSummary\(state\)/.test(lf61) && /export function yesterdaySummary\(state\)/.test(lf61) && /note: yesterdaySummary\(state\)/.test(lf61) && /note: nightSummary\(state\)/.test(lf61) && /const beats = sceneBeats\(id, v, state\)/.test(lf61) && /\bdocument\b/.test(lf61) === false && /\bwindow\b/.test(lf61) === false && /setTimeout|setInterval/.test(lf61) === false && (lf61.match(/^import .*$/gm) || []).map((x) => x.trim()).join('') === "import { rainSpellAt } from '../weather.js';",
     'S61 scenes/life.js: pure daySummary/nightSummary/yesterdaySummary from the run logs + notes on WAKE beat 2 and NIGHT beat 5 (no imports, no timers)');
   ok(/const note = b\.note && b\.note\.key \? t\(b\.note\.key, b\.note\.params \|\| \{\}\) : '';/.test(sl61) && /data-b="beatNote"/.test(sl61) && /class="scene-beat-note"/.test(sl61) && /\.scene-beat-note \{/.test(css61),
     'S61 ui/sceneLayer.js + styles/scenes.css: optional note line under the beat text (data-b beatNote)');
@@ -1978,6 +1978,25 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S61 package.json qa:recap + QA script + tests exist');
   ok(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('src/simulation.js')) === false && /daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('src/state.js')) === false && /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/life\.js/.test(read('scripts/sim/life-probe.mjs')),
     'S61 is read-only: simulation.js, state.js, SAVE_VERSION 1 and the sim probes are untouched');
+}
+
+// ── S62 scene cues: life scenes pick real existing sounds from the real sky + power ──
+{
+  const lf62 = read('src/scenes/life.js');
+  const i62 = read('src/i18n.js');
+  const pk62 = JSON.parse(read('package.json'));
+  const q62 = existsSync(join(ROOT, 'scripts/qa/run-cues.mjs')) ? read('scripts/qa/run-cues.mjs') : '';
+  ok(/import \{ rainSpellAt \} from '\.\.\/weather\.js';/.test(lf62) && /function rainCue\(v, soft = false\)/.test(lf62) && /function thunderCue\(v, near = false\)/.test(lf62) && /rainLevel: spell\.rainy \? spell\.level : 0/.test(lf62) && /storm: weather === 'storm'/.test(lf62) && /wet: weather === 'rain' \|\| weather === 'storm'/.test(lf62) && /if \(v\.weather === 'rain'\) return v\.rainLevel >= 0\.86 \? 'rainHeavy' : 'rainLight';/.test(lf62) && /if \(v\.weather === 'rain' && v\.rainLevel >= 0\.9\) return 'thunderDistant';/.test(lf62),
+    'S62 scenes/life.js: rainCue/thunderCue read the real rain arc (rainSpellAt) + storm/blackout flags for every beat');
+  ok(/beat\('b1', 'scene\.life\.wake\.b1', cues\('roosterFar', v\.storm \? thunderCue\(v\) : null\)\)/.test(lf62) && /beat\('b3', 'scene\.life\.garden\.b3', \['windGust', thunderCue\(v\)\]\)/.test(lf62) && /beat\('b4', 'scene\.life\.kitchen\.b4', \['rainHeavy', 'windGust'\]\)/.test(lf62) && /beat\('b1', 'scene\.life\.night\.b1', \['rainHeavy', thunderCue\(v\)\]\)/.test(lf62) && /beat\('b3', 'scene\.life\.night\.b3dark', \['drip'\]\) : beat\('b3', 'scene\.life\.night\.b3ok', \['fanRattle'\]\)/.test(lf62),
+    'S62 scenes/life.js: storm/sunny/cloudy/rain variants in WAKE, GARDEN, KITCHEN, SHOWER, NIGHT (blackout keeps no fan hum)');
+  ok(!/rainCue|thunderCue|lifeCues/.test(read('src/simulation.js')) && !/rainCue|thunderCue|lifeCues/.test(read('src/state.js')) && !/rainCue|thunderCue|lifeCues/.test(read('scripts/balance-sim.mjs')) && !/rainCue|thunderCue|lifeCues/.test(read('scripts/sim/life-probe.mjs')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && /export const LIFE_VERSION = 1;/.test(lf62),
+    'S62 is read-only: simulation.js, state.js, balance-sim, life-probe and SAVE_VERSION are untouched');
+  const new62 = lf62.match(/'scene\.life\.[a-zA-Z0-9_.]+'/g) || [];
+  const miss62 = [...new Set(new62.map((x) => x.slice(1, -1)))].filter((k) => !/^scene\.life\.wx\./.test(k) && !new RegExp(`'${k.replace(/\./g, '\\.')}':`).test(i62));
+  ok(miss62.length === 0, `S62 i18n: every scene key in life.js still exists${miss62.length ? ` (missing: ${miss62.join(', ')})` : ''}`);
+  ok(pk62.scripts['qa:cues'] === 'node scripts/qa/run-cues.mjs' && existsSync(join(ROOT, 'scripts/qa/run-cues.mjs')) && /rainStorm/.test(q62) && /thunderNear/.test(q62) && /fanRattle/.test(q62),
+    'S62 package.json qa:cues + QA script cover storm/sunny/rain arc/blackout with the real audio history');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

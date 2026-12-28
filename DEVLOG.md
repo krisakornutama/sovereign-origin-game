@@ -2,6 +2,20 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — feat(s62): ฉากชีวิตเลือกเสียงตามอากาศและไฟจริง (พายุ/แดด/ฝน/ไฟดับ)
+
+**คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 3: ให้ฉากชีวิตเลือกใช้เสียงที่มีอยู่แล้วตามอากาศและไฟจริง (พายุ/แดด/ไฟดับ) โดยไม่แตะสมดุลเกม"
+
+**ทำอะไร (อ่าน state เดิมเท่านั้น ไม่แตะ sim/state/สมดุล/เซฟ):**
+- `src/scenes/life.js` (ยัง pure, import เพิ่มแค่ `rainSpellAt` จาก `weather.js`): `routineVars` เพิ่ม `storm`, `wet`, `rainLevel` (ส่วนโค้งฝน S24 จาก `rainSpellAt` — ฝนหนักสุดช่วงกลางสเปล ฝนเบาที่ขอบ); `rainCue(v, soft)` เลือกฝนตามอากาศจริง (พายุ → `rainStorm` / เบาเป็น `rainHeavy`; ฝนหนัก → `rainHeavy` เมื่อ `rainLevel ≥ 0.86` ไม่งั้น `rainLight`); `thunderCue(v, near)` เลือกฟ้าร้อง (พายุ → `thunderNear`/`thunderRoll`; ฝนช่วงยอด `rainLevel ≥ 0.9` → `thunderDistant`); `cues(...)` ตัดช่องว่างทิ้ง
+- จังหวะที่เคยใช้ cue ตายตัวเปลี่ยนตามสภาพจริง (ข้อความ/คีย์ i18n เดิมทุกข้อความ): WAKE b1 (พายุเพิ่ม `thunderRoll`), b2/b4 (เปียกเพิ่มเสียงฝนเบา), b3rain (ตามส่วนโค้งฝน + ฟ้า), b5dark (ลม + ฝนถ้าเปียก); SHOWER b3 (หยดน้ำ + ฝนเบาถ้าเปียก), b4 (แดด → `birdChirp`, เมฆ → `windGust`, ฝน/พายุ → ฝนตามส่วนโค้ง + ฟ้า); KITCHEN b3 (วิทยุ + ฟ้าร้องถ้ามี), b4 (แดด/เมฆ → ไก่+ลม, ฝน → ไก่+ฝนเบา, พายุ → ฝนหนัก+ลม ไม่มีไก่นอกเล้า); GARDEN b1/b5 (สลักประตู + ลม/ฝน), b2 (ฝนตามส่วนโค้ง + ฟ้า), b3 (ลม + ฝน/ฟ้าร้อง), b4rain (หยดน้ำ + ฝนหนักถ้าพายุ); NIGHT b1 (แดด → ฮูก, เมฆ → ฮูก+ลม, ฝน → ฮูก+ฝนเบา, พายุ → ฝนหนัก+ฟ้า), b2/b4 (ลม/หยดน้ำ + ฝนเบาถ้าเปียก); ไฟดับยังไม่มี `fanRattle` ทุกฉาก (ใช้ `drip`/`windGust`/`radioStatic`) — ทุก cue มีอยู่แล้วใน `src/audio.js`
+- ไม่แตะ `main.js`, `sceneLayer.js`, `weather.js`, `audio.js`, `state.js`, `simulation.js`, `SAVE_VERSION` (คง 1), `sw.js` (ไม่มีไฟล์ใหม่) — `LIFE_VERSION` ยัง 1
+- tests/QA: `tests/routine.test.mjs` +3 tests (S62: พายุ/แดด/เมฆ/ไฟดับเลือก cue จริง + ไม่มี fanRattle ตอนไฟดับ + ไม่เขียน state; S62: ฝนคงที่ตามส่วนโค้งจริง — ยอดฝน `rainHeavy`+`thunderDistant`, ขอบฝน `rainLight` ไม่มีฟ้า, forced rain = เต็มกำลัง, แดด/เมฆไม่มี cue เปียก; S62 wiring) + แก้ test เดิม (import เดียวของ life.js, GARDEN พายุ = `rainStorm`) → tests 559; `scripts/check.mjs` เพิ่มบล็อก S62 + ปรับ S61 purity (945 → 950 checks); `scripts/qa/run-cues.mjs` ใหม่ + `qa:cues` (server 5208 / CDP 9408 / profile-cues, 11 checks: เซฟจัดฉาก GARDEN พายุ → `gateLatch`,`rainHeavy` แล้ว `rainStorm`,`thunderNear`; GARDEN แดด → `gateLatch`,`birdTrill` ไม่มีฝน/ฟ้า; WAKE ยอดฝนวัน 2 06:05 → `rainHeavy`+`thunderDistant`; SHOWER ขอบฝน 11:05 → `rainLight` ไม่มีฝนหนัก/ฟ้า; NIGHT ไฟดับ → `drip` ไม่มี `fanRattle`; NIGHT ไฟติด → `fanRattle`; ไม่เพิ่มฟิลด์เซฟ; ไม่มี console error; screenshot `.qa/s62-*.png`)
+
+**ปัญหาที่พบ:** ตอน QA จัดฉากเซฟที่หยุดเวลา (speed 0) ค่า `state.weather.current` ในเซฟไม่ถูกอัปเดตตาม `blocks` (เกมจริงอัปเดตทุก tick ผ่าน `stepWeather`) — แก้สคริปต์ QA ให้ตั้ง `weather.current` ตรงกับ block ที่จัดฉาก; และปรับ `rainCue` ให้จังหวะ "เสียงประกอบเบา" ใช้ฝนหนักด้วยเมื่ออยู่ยอดฝน (เดิมเป็นฝนเบาเสมอ) เพื่อให้ตรงส่วนโค้งฝนเดียวกันทุกจังหวะ
+
+**หลักฐาน:** `npm test` 559/559 · `npm run check` 950/950 · `qa:cues` 11/11 · `qa:routine` 28/28 · `qa:recap` 11/11 — ไม่ได้รัน `sim`/`sim:s16`/`sim:life` ซ้ำ (simulation/state/probe ไม่เปลี่ยน) — ไม่ได้ดูภาพ `.qa/s62-*.png` ด้วยตา และยังไม่ได้ยินเสียงจริง (agent ฟังไม่ได้)
+
 ## 2026-12-28 — feat(s61): ฉากค่ำสรุปสถิติวันจริง + ฉากเช้าพาดพิงเมื่อวาน
 
 **คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 1: ให้ฉากค่ำสรุปสถิติวันจริง (เก็บเกี่ยว/ผ่านวิกฤต/แขก) และฉากเช้าพาดพิงคืนก่อน โดยไม่แตะสมดุลเกม"

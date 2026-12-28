@@ -1,10 +1,15 @@
-// src/scenes/life.js — S59b/S61: OUTPOST LIFE routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT).
+// src/scenes/life.js — S59b/S61/S62: OUTPOST LIFE routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT).
 // S61: NIGHT recap and WAKE morning carry one extra line of real day counts (harvests / crises /
 // guests) read from the run's own logs (daySummary) — no state writes, no save field.
+// S62: every beat picks its AudioEngine cues from the real sky and the real power: storm → storm
+// rain + thunder, steady rain → heavy at the rain-arc peak (rainSpellAt) or light at the edges,
+// sunny → birds / pour, cloudy → wind, blackout → no fan hum (drip / wind / radio instead).
 // Pure, Node-safe module (no DOM, no timers, no audio). Each scene is a short script of beats:
 // a text key (i18n) + real AudioEngine cues + a hold time. Content follows the run state (hour,
 // weather, power) so the same scene is never quite the same twice. No fail, no score, no state
 // change — the overlay pauses the loop while it plays.
+
+import { rainSpellAt } from '../weather.js';
 
 export const LIFE_VERSION = 1;
 export const LIFE_HOLD_MS = 4200;
@@ -36,14 +41,38 @@ export function routineVars(state) {
   const hour = Math.floor((((clockMin % 1440) + 1440) % 1440) / 60);
   const day = Math.floor(clockMin / 1440) + 1;
   const inv = state && state.energy && state.energy.inverter;
+  const weather = lifeWeatherKey(state);
+  const spell = rainSpellAt(state, clockMin);
   return {
     hour,
     day,
     left: Math.max(0, 91 - day),
-    weather: lifeWeatherKey(state),
-    weatherKey: `scene.life.wx.${lifeWeatherKey(state)}`,
+    weather,
+    weatherKey: `scene.life.wx.${weather}`,
     blackout: !!(inv && inv.blackout),
+    storm: weather === 'storm',
+    wet: weather === 'rain' || weather === 'storm',
+    rainLevel: spell.rainy ? spell.level : 0,
   };
+}
+
+/** S62: rain cue for the real spell — storm → storm rain (or heavy rain as a quiet bed); steady rain → heavy at the arc peak, light at the edges. */
+function rainCue(v, soft = false) {
+  if (v.storm) return soft ? 'rainHeavy' : 'rainStorm';
+  if (v.weather === 'rain') return v.rainLevel >= 0.86 ? 'rainHeavy' : 'rainLight';
+  return null;
+}
+
+/** S62: thunder that fits the real sky — storm → near/roll; heavy rain at the arc peak → distant. */
+function thunderCue(v, near = false) {
+  if (v.storm) return near ? 'thunderNear' : 'thunderRoll';
+  if (v.weather === 'rain' && v.rainLevel >= 0.9) return 'thunderDistant';
+  return null;
+}
+
+/** Cue list without the empty slots (so a dry, powered beat stays a single cue). */
+function cues(...list) {
+  return list.filter((c) => typeof c === 'string' && c.length > 0);
 }
 
 const DAY_MIN = 1440;
@@ -85,51 +114,68 @@ export function yesterdaySummary(state) {
 const beat = (id, key, cues, extra = {}) => ({ id, key, cues: cues.slice(), holdMs: LIFE_HOLD_MS, ...extra });
 
 function sceneBeats(id, v, state) {
-  const wet = v.weather === 'rain' || v.weather === 'storm';
   switch (id) {
     case 'WAKE':
       return [
-        beat('b1', 'scene.life.wake.b1', ['roosterFar']),
-        beat('b2', 'scene.life.wake.b2', ['birdChirp'], { note: yesterdaySummary(state) }),
+        beat('b1', 'scene.life.wake.b1', cues('roosterFar', v.storm ? thunderCue(v) : null)),
+        beat('b2', 'scene.life.wake.b2', cues('birdChirp', v.wet ? rainCue(v, true) : null), { note: yesterdaySummary(state) }),
         v.weather === 'sunny'
           ? beat('b3', 'scene.life.wake.b3sun', ['pour'])
           : v.weather === 'cloudy'
             ? beat('b3', 'scene.life.wake.b3cloud', ['windGust'])
-            : beat('b3', 'scene.life.wake.b3rain', [v.weather === 'storm' ? 'rainHeavy' : 'rainLight']),
-        beat('b4', 'scene.life.wake.b4', ['chickens']),
-        v.blackout ? beat('b5', 'scene.life.wake.b5dark', ['windGust']) : beat('b5', 'scene.life.wake.b5ok', ['fanRattle']),
+            : beat('b3', 'scene.life.wake.b3rain', cues(rainCue(v), thunderCue(v))),
+        beat('b4', 'scene.life.wake.b4', cues('chickens', v.wet ? rainCue(v, true) : null)),
+        v.blackout ? beat('b5', 'scene.life.wake.b5dark', cues('windGust', v.wet ? rainCue(v, true) : null)) : beat('b5', 'scene.life.wake.b5ok', ['fanRattle']),
       ];
     case 'SHOWER':
       return [
         beat('b1', 'scene.life.shower.b1', ['valve']),
         beat('b2', 'scene.life.shower.b2', ['pour']),
-        beat('b3', 'scene.life.shower.b3', ['drip']),
-        beat('b4', 'scene.life.shower.b4', wet ? ['windGust'] : ['birdChirp']),
+        beat('b3', 'scene.life.shower.b3', cues('drip', v.wet ? rainCue(v, true) : null)),
+        v.weather === 'sunny'
+          ? beat('b4', 'scene.life.shower.b4', ['birdChirp'])
+          : v.weather === 'cloudy'
+            ? beat('b4', 'scene.life.shower.b4', ['windGust'])
+            : beat('b4', 'scene.life.shower.b4', cues(rainCue(v), thunderCue(v, true))),
         v.blackout ? beat('b5', 'scene.life.shower.b5dark', ['drip']) : beat('b5', 'scene.life.shower.b5ok', ['fanRattle']),
       ];
     case 'KITCHEN':
       return [
         beat('b1', 'scene.life.kitchen.b1', ['pour']),
         beat('b2', 'scene.life.kitchen.b2', ['heatPing']),
-        beat('b3', 'scene.life.kitchen.b3', ['radioStatic']),
-        beat('b4', 'scene.life.kitchen.b4', ['chickens', 'windGust']),
+        beat('b3', 'scene.life.kitchen.b3', cues('radioStatic', thunderCue(v))),
+        v.weather === 'sunny' || v.weather === 'cloudy'
+          ? beat('b4', 'scene.life.kitchen.b4', ['chickens', 'windGust'])
+          : v.storm
+            ? beat('b4', 'scene.life.kitchen.b4', ['rainHeavy', 'windGust'])
+            : beat('b4', 'scene.life.kitchen.b4', ['chickens', rainCue(v, true)]),
         v.blackout ? beat('b5', 'scene.life.kitchen.b5dark', ['radioStatic']) : beat('b5', 'scene.life.kitchen.b5ok', ['fanRattle']),
       ];
     case 'GARDEN':
       return [
-        beat('b1', 'scene.life.garden.b1', ['gateLatch']),
-        wet ? beat('b2', 'scene.life.garden.b2rain', [v.weather === 'storm' ? 'rainHeavy' : 'rainLight']) : beat('b2', 'scene.life.garden.b2sun', ['birdTrill']),
-        beat('b3', 'scene.life.garden.b3', ['windGust']),
-        wet ? beat('b4', 'scene.life.garden.b4rain', ['drip']) : beat('b4', 'scene.life.garden.b4sun', ['pour']),
-        beat('b5', 'scene.life.garden.b5', ['gateLatch']),
+        beat('b1', 'scene.life.garden.b1', cues('gateLatch', v.wet ? rainCue(v, true) : v.weather === 'cloudy' ? 'windGust' : null)),
+        v.wet ? beat('b2', 'scene.life.garden.b2rain', cues(rainCue(v), thunderCue(v, true))) : beat('b2', 'scene.life.garden.b2sun', ['birdTrill']),
+        v.storm
+          ? beat('b3', 'scene.life.garden.b3', ['windGust', thunderCue(v)])
+          : v.wet
+            ? beat('b3', 'scene.life.garden.b3', ['windGust', rainCue(v, true)])
+            : beat('b3', 'scene.life.garden.b3', ['windGust']),
+        v.wet ? beat('b4', 'scene.life.garden.b4rain', cues('drip', v.storm ? 'rainHeavy' : rainCue(v, true))) : beat('b4', 'scene.life.garden.b4sun', ['pour']),
+        beat('b5', 'scene.life.garden.b5', cues('gateLatch', v.wet ? rainCue(v, true) : null)),
       ];
     case 'NIGHT':
     default:
       return [
-        beat('b1', 'scene.life.night.b1', ['owl']),
-        beat('b2', 'scene.life.night.b2', ['windGust']),
+        v.weather === 'sunny'
+          ? beat('b1', 'scene.life.night.b1', ['owl'])
+          : v.weather === 'cloudy'
+            ? beat('b1', 'scene.life.night.b1', ['owl', 'windGust'])
+            : v.storm
+              ? beat('b1', 'scene.life.night.b1', ['rainHeavy', thunderCue(v)])
+              : beat('b1', 'scene.life.night.b1', ['owl', rainCue(v, true)]),
+        beat('b2', 'scene.life.night.b2', cues('windGust', v.wet ? rainCue(v, true) : null)),
         v.blackout ? beat('b3', 'scene.life.night.b3dark', ['drip']) : beat('b3', 'scene.life.night.b3ok', ['fanRattle']),
-        beat('b4', 'scene.life.night.b4', ['drip']),
+        beat('b4', 'scene.life.night.b4', cues('drip', v.wet ? rainCue(v, true) : null)),
         beat('b5', 'scene.life.night.recap', [], {
           recap: true,
           holdMs: LIFE_RECAP_HOLD_MS,

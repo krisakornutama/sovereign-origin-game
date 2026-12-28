@@ -126,7 +126,7 @@ test('routine: every scene builds 5 beats; all keys exist TH + EN; all cues exis
 test('routine: content follows weather + power (so the same scene differs day to day)', () => {
   assert.notEqual(buildRoutine(mkState({ weather: 'SUNNY' }), { id: 'WAKE' }).beats[2].key, buildRoutine(mkState({ weather: 'HEAVY_RAIN' }), { id: 'WAKE' }).beats[2].key);
   assert.equal(buildRoutine(mkState({ weather: 'CLOUDY' }), { id: 'WAKE' }).beats[2].key, 'scene.life.wake.b3cloud');
-  assert.equal(buildRoutine(mkState({ weather: 'STORM' }), { id: 'GARDEN' }).beats[1].cues[0], 'rainHeavy');
+  assert.equal(buildRoutine(mkState({ weather: 'STORM' }), { id: 'GARDEN' }).beats[1].cues[0], 'rainStorm');
   assert.equal(buildRoutine(mkState({ weather: 'STORM' }), { id: 'GARDEN' }).beats[1].key, 'scene.life.garden.b2rain');
   assert.equal(buildRoutine(mkState({ weather: 'SUNNY', blackout: true }), { id: 'WAKE' }).beats[4].key, 'scene.life.wake.b5dark');
   assert.equal(buildRoutine(mkState({ weather: 'SUNNY', blackout: false }), { id: 'WAKE' }).beats[4].key, 'scene.life.wake.b5ok');
@@ -157,12 +157,12 @@ test('routine: full initial state works and the day/left math holds on day 90', 
   assert.equal(t('scene.life.night.recap', { day: 90, weather: t('scene.life.wx.sunny'), left: 1 }), 'วันที่ 90 · แดดออก · เหลืออีก 1 วัน');
 });
 
-test('routine: module is pure / Node-safe (no DOM, no timers, no imports, no Thai outside comments)', () => {
+test('routine: module is pure / Node-safe (no DOM, no timers, only the pure weather schedule, no Thai outside comments)', () => {
   const src = read('../src/scenes/life.js');
   assert.equal(/\bdocument\b/.test(src), false, 'no document access');
   assert.equal(/\bwindow\b/.test(src), false, 'no window access');
   assert.equal(/setTimeout|setInterval/.test(src), false, 'no timers');
-  assert.deepEqual([...src.matchAll(/^import .*$/gm)].map((m) => m[0]), [], 'no imports');
+  assert.deepEqual([...src.matchAll(/^import .*$/gm)].map((m) => m[0].replace(/\r$/, '')), ["import { rainSpellAt } from '../weather.js';"], 'S62: only the pure rain-arc helper is imported');
   assert.equal(THAI.test(src.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai strings (text comes from i18n)');
 });
 
@@ -468,5 +468,112 @@ test('S61 wiring: notes render in sceneLayer, CSS exists, and simulation / state
   assert.match(life, /note: nightSummary\(state\)/);
   assert.equal(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('../src/simulation.js')), false, 'simulation.js untouched');
   assert.equal(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('../src/state.js')), false, 'state.js untouched');
+  assert.equal(SAVE_VERSION, 1, 'SAVE_VERSION stays 1');
+});
+
+test('S62 cues: storm, sunny, cloudy and blackout pick real existing sounds (no balance change)', () => {
+  const audioSrc = read('../src/audio.js');
+  const sunny = (opts = {}) => mkState({ hour: 16, weather: 'SUNNY', ...opts });
+  const storm = (opts = {}) => mkState({ hour: 16, weather: 'STORM', ...opts });
+  const sunnyGarden = buildRoutine(sunny(), { id: 'GARDEN' });
+  assert.deepEqual(sunnyGarden.beats[0].cues, ['gateLatch']);
+  assert.deepEqual(sunnyGarden.beats[1].cues, ['birdTrill']);
+  assert.deepEqual(sunnyGarden.beats[2].cues, ['windGust']);
+  assert.deepEqual(sunnyGarden.beats[3].cues, ['pour']);
+  assert.deepEqual(sunnyGarden.beats[4].cues, ['gateLatch']);
+  // Storm: storm rain + thunder in every wet beat, no chickens outside in the storm kitchen.
+  const stormGarden = buildRoutine(storm(), { id: 'GARDEN' });
+  assert.deepEqual(stormGarden.beats[0].cues, ['gateLatch', 'rainHeavy']);
+  assert.deepEqual(stormGarden.beats[1].cues, ['rainStorm', 'thunderNear']);
+  assert.deepEqual(stormGarden.beats[2].cues, ['windGust', 'thunderRoll']);
+  assert.deepEqual(stormGarden.beats[3].cues, ['drip', 'rainHeavy']);
+  assert.deepEqual(stormGarden.beats[4].cues, ['gateLatch', 'rainHeavy']);
+  const stormKitchen = buildRoutine(storm({ hour: 19 }), { id: 'KITCHEN' });
+  assert.deepEqual(stormKitchen.beats[2].cues, ['radioStatic', 'thunderRoll']);
+  assert.deepEqual(stormKitchen.beats[3].cues, ['rainHeavy', 'windGust']);
+  assert.deepEqual(buildRoutine(sunny({ hour: 19 }), { id: 'KITCHEN' }).beats[3].cues, ['chickens', 'windGust']);
+  // Sunny vs cloudy vs storm in WAKE / SHOWER / NIGHT.
+  assert.deepEqual(buildRoutine(sunny({ hour: 7 }), { id: 'WAKE' }).beats[2].cues, ['pour']);
+  assert.deepEqual(buildRoutine(storm({ hour: 7 }), { id: 'WAKE' }).beats[0].cues, ['roosterFar', 'thunderRoll']);
+  assert.deepEqual(buildRoutine(storm({ hour: 7 }), { id: 'WAKE' }).beats[2].cues, ['rainStorm', 'thunderRoll']);
+  assert.deepEqual(buildRoutine(mkState({ hour: 7, weather: 'CLOUDY' }), { id: 'WAKE' }).beats[2].cues, ['windGust']);
+  assert.deepEqual(buildRoutine(sunny({ hour: 12 }), { id: 'SHOWER' }).beats[3].cues, ['birdChirp']);
+  assert.deepEqual(buildRoutine(mkState({ hour: 12, weather: 'CLOUDY' }), { id: 'SHOWER' }).beats[3].cues, ['windGust']);
+  assert.deepEqual(buildRoutine(storm({ hour: 12 }), { id: 'SHOWER' }).beats[3].cues, ['rainStorm', 'thunderNear']);
+  assert.deepEqual(buildRoutine(sunny({ hour: 23 }), { id: 'NIGHT' }).beats[0].cues, ['owl']);
+  assert.deepEqual(buildRoutine(mkState({ hour: 23, weather: 'CLOUDY' }), { id: 'NIGHT' }).beats[0].cues, ['owl', 'windGust']);
+  assert.deepEqual(buildRoutine(storm({ hour: 23 }), { id: 'NIGHT' }).beats[0].cues, ['rainHeavy', 'thunderRoll']);
+  assert.deepEqual(buildRoutine(storm({ hour: 23 }), { id: 'NIGHT' }).beats[1].cues, ['windGust', 'rainHeavy']);
+  // Blackout: never the inverter fan; wind / drip / radio instead. Power on: the fan hums.
+  for (const id of LIFE_SCENE_IDS) {
+    const dark = buildRoutine(mkState({ hour: 23, weather: 'SUNNY', blackout: true }), { id });
+    const lit = buildRoutine(mkState({ hour: 23, weather: 'SUNNY', blackout: false }), { id });
+    for (const b of dark.beats) assert.equal(b.cues.includes('fanRattle'), false, `${id}/${b.id}: no fan hum while the power is out`);
+    if (id !== 'GARDEN') assert.equal(lit.beats.some((b) => b.cues.includes('fanRattle')), true, `${id}: fan hum when the power is on`);
+    for (const b of dark.beats) for (const c of b.cues) assert.ok(audioSrc.includes(c), `${id}/${b.id}: ${c} exists in audio.js`);
+  }
+  // Pure + deterministic + no state writes, also with the real weather schedule in state.
+  const real = createInitialState(seed);
+  real.clockMin = 16 * 60 + 20;
+  real.weather.days = [{ day: 1, main: 'STORM', season: 'early_dry', baseTempC: 27, blocks: ['STORM', 'STORM', 'STORM', 'STORM'] }];
+  const snap = JSON.stringify(real);
+  const plan = buildRoutine(real, { id: 'GARDEN' });
+  assert.deepEqual(buildRoutine(real, { id: 'GARDEN' }), plan);
+  assert.equal(JSON.stringify(real), snap, 'buildRoutine never writes state');
+  assert.equal(SAVE_VERSION, 1, 'no save change');
+});
+
+test('S62 cues: steady rain follows the real rain arc (light at the spell edges, heavy + distant thunder at the peak)', () => {
+  // Rain spell from day 1 18:00 to day 2 12:00 (18 h): day1 blocks [SUNNY,SUNNY,SUNNY,HEAVY_RAIN], day2 [HEAVY_RAIN,HEAVY_RAIN,SUNNY,SUNNY].
+  const mkRain = (clockMin) => {
+    const st = createInitialState(seed);
+    st.clockMin = clockMin;
+    st.weather.current = 'HEAVY_RAIN';
+    st.weather.days = [
+      { day: 1, main: 'HEAVY_RAIN', season: 'early_dry', baseTempC: 27, blocks: ['SUNNY', 'SUNNY', 'SUNNY', 'HEAVY_RAIN'] },
+      { day: 2, main: 'HEAVY_RAIN', season: 'early_dry', baseTempC: 27, blocks: ['HEAVY_RAIN', 'HEAVY_RAIN', 'SUNNY', 'SUNNY'] },
+    ];
+    return st;
+  };
+  // Day 2 06:05 → progress ≈ 0.67, rain arc ≈ 0.96 → heavy rain + distant thunder in the morning scene.
+  const peakState = mkRain(1440 + 6 * 60 + 5);
+  const pv = routineVars(peakState);
+  assert.equal(pv.weather, 'rain');
+  assert.ok(pv.rainLevel >= 0.9, `peak rain level ${pv.rainLevel}`);
+  assert.deepEqual(buildRoutine(peakState, { id: 'WAKE' }).beats[2].cues, ['rainHeavy', 'thunderDistant']);
+  assert.deepEqual(buildRoutine(peakState, { id: 'GARDEN' }).beats[1].cues, ['rainHeavy', 'thunderDistant']);
+  // Day 2 11:05 → progress ≈ 0.95, rain arc ≈ 0.78 → light rain, no thunder, in the shower scene.
+  const edgeState = mkRain(1440 + 11 * 60 + 5);
+  const ev = routineVars(edgeState);
+  assert.ok(ev.rainLevel < 0.86, `edge rain level ${ev.rainLevel}`);
+  assert.deepEqual(buildRoutine(edgeState, { id: 'SHOWER' }).beats[3].cues, ['rainLight']);
+  assert.deepEqual(buildRoutine(edgeState, { id: 'SHOWER' }).beats[2].cues, ['drip', 'rainLight']);
+  assert.equal(buildRoutine(edgeState, { id: 'SHOWER' }).beats.some((b) => b.cues.some((c) => /thunder/.test(c))), false, 'no thunder at the spell edge');
+  // A forced rain block (current ≠ schedule) is treated as a full-strength block by the weather module.
+  const forced = mkState({ hour: 16, weather: 'HEAVY_RAIN' });
+  assert.equal(routineVars(forced).rainLevel, 1);
+  assert.deepEqual(buildRoutine(forced, { id: 'GARDEN' }).beats[1].cues, ['rainHeavy', 'thunderDistant']);
+  // Dry weather keeps the rain arc at 0 and never plays rain / thunder.
+  for (const w of ['SUNNY', 'CLOUDY']) {
+    assert.equal(routineVars(mkState({ hour: 16, weather: w })).rainLevel, 0);
+    for (const id of LIFE_SCENE_IDS) {
+      const plan = buildRoutine(mkState({ hour: 23, weather: w }), { id });
+      for (const b of plan.beats) for (const c of b.cues) assert.equal(/^(rain|thunder)/.test(c), false, `${w} ${id}/${b.id}: no wet cue ${c}`);
+    }
+  }
+});
+
+test('S62 wiring: life.js imports only the pure rain arc; weather.js / audio.js / simulation untouched', () => {
+  const life = read('../src/scenes/life.js');
+  assert.match(life, /import \{ rainSpellAt \} from '\.\.\/weather\.js';/);
+  assert.match(life, /function rainCue\(v, soft = false\)/);
+  assert.match(life, /function thunderCue\(v, near = false\)/);
+  assert.match(life, /rainLevel: spell\.rainy \? spell\.level : 0/);
+  assert.match(life, /if \(v\.weather === 'rain'\) return v\.rainLevel >= 0\.86 \? 'rainHeavy' : 'rainLight';/);
+  assert.match(life, /if \(v\.weather === 'rain' && v\.rainLevel >= 0\.9\) return 'thunderDistant';/);
+  assert.equal(/rainCue|thunderCue|lifeCues/.test(read('../src/simulation.js')), false, 'simulation.js untouched');
+  assert.equal(/rainCue|thunderCue|lifeCues/.test(read('../src/state.js')), false, 'state.js untouched');
+  assert.equal(/rainCue|thunderCue|lifeCues/.test(read('../scripts/balance-sim.mjs')), false, 'balance-sim untouched');
+  assert.equal(/rainCue|thunderCue|lifeCues/.test(read('../scripts/sim/life-probe.mjs')), false, 'life-probe untouched');
   assert.equal(SAVE_VERSION, 1, 'SAVE_VERSION stays 1');
 });

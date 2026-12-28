@@ -1078,6 +1078,8 @@ html[data-reduce-motion='on'] .ai-payoff.is-fresh { animation: none; }
 @media (max-height: 800px) {
   .tab[data-tab='energy'], .tab[data-tab='farm'] { grid-template-rows: 264px minmax(0, 1fr); }
   .cmd-left { grid-template-rows: 92px minmax(0, 1fr) 188px; }
+  /* S69b: the OPERATOR WELLBEING card (primary LIFE card) clipped its last hint row by ~33px at 1280×800. */
+  .life-card:not(.card--secondary):not(.life-settings-card) .card-body { gap: 4px; padding: 8px 12px; }
   .fc-day { padding: 5px 7px; }
   .fc-grid { gap: 5px; }
   .plot-row { min-height: 38px; padding-top: 1px; padding-bottom: 1px; }

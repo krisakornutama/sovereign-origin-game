@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — fix(s69b): QA hygiene — `qa:holo` 25/25 + `qa:s15h` 8/8 คงที่ + แก้ clipping จริงที่ 1280×800
+
+**คิวงาน (S69b ใน `QUEUE.md` / `docs/REALISM_PLAN.md` §3 ข้อ 6 — หนี้ QA ที่พบระหว่าง S69):** เก็บ `qa:holo` 7 ข้อ stale และ `qa:s15h` ที่ flaky ให้เขียวสองรอบติดก่อนเริ่ม S70 (ไม่แตะโค้ดเกม/สมดุล/`SAVE_VERSION 1`)
+
+**สาเหตุจริงที่พบ (ตรวจด้วย diagnostic script ก่อนแก้ ไม่เดา):**
+- `qa:holo` 7 ข้อ = **QA ล้าสมัย 6 ข้อ + บั๊ก layout จริง 1 ข้อ**:
+  1. `body::before` / `#app::before` ตรวจ `animationName === 'fx-breathe'` / `'holo-grid-pulse'` แต่ `styles/polish.css` (layer หลัง) ทับเป็น `pl-aurora` / `pl-deck` มาตั้งแต่ S29 → คาดหวังค่าใหม่ตามดีไซน์ปัจจุบัน
+  2. card-header ตรวจ `#tab-command .card-head`/`.card-title` แต่ element แรกคือการ์ด `incident-guide hidden` ที่ตั้งใจไม่มีพื้นหลัง → เปลี่ยน selector เป็น `.card:not(.hidden):not(.incident-guide)`
+  3. layout audit นับ `.why-body`/`ul`/`li` ใน `<details>` ที่ปิดอยู่เป็น out-of-viewport — Chromium ยังคง layout box ของ content ใน `<details>` ปิด (content-visibility: hidden) แต่ไม่วาดจริง (`elementFromPoint` = footer) → audit ข้าม `details:not([open])`
+  4. save byte-identical: `saveState()` ประทับ `meta.savedAt = Date.now()` ทุกครั้งที่ autosave (loop ทุก 10 s) ทำให้ bytes ต่างกันแม้ไม่มีเกมเพลย์เปลี่ยน → เทียบ JSON โดยตัด `meta.savedAt` ออก (ฟิลด์อื่นต้องเหมือนเดิมเป๊ะ + `meta.saveVersion === 1`)
+  5. **บั๊กจริง:** 1280×800 LIFE — การ์ด OPERATOR WELLBEING `.card-body` สูง 325 px แต่ช่อง 292 px + `overflow: hidden` → แถวปุ่ม SENSES/ROUTINE และ hint ถูกตัด ~33 px (เห็นในภาพ `.qa/diag-1280-life.png`) → `styles/components.css` ใน `@media (max-height: 800px)` เพิ่ม `.life-card:not(.card--secondary):not(.life-settings-card) .card-body { gap: 4px; padding: 8px 12px; }` → เนื้อหาสูง 292 px พอดี ข้อความมองเห็นครบ (ตรวจภาพใหม่แล้ว)
+- `qa:s15h` flaky 5–7/8: เกมสุ่ม world seed ใหม่ทุกครั้ง → วัน 1 เวลา 06:04 อาจเป็น CLOUDY/RAIN/STORM → game loop ยิง one-shot ของตัวเอง (auto-thunder / wind gust / dawn cue) เข้ามาในช่วง 8 วินาทีที่ QA วัด 'silence floor' และช่วงวัด click → floor วัดได้ 0.3295 (rms 0.1459) ทำให้ isolation/bell bloom/click พัง (ยืนยันจาก diagnostic: รอบที่ผ่าน floor = 0) → `scripts/qa/run-s15h.mjs` ติดตั้ง gate `audio.play` ตั้งแต่ก่อน Shift unlock: อนุญาตเฉพาะ `__qaAllowPlay` ที่ QA เรียกเอง (`info`, `click`, 4 เสียง stacked) ส่วนเสียงจากเกมทั้งหมดถูกปิดระหว่างวัด
+
+**ไฟล์ที่แก้:** `scripts/qa/run-holo.mjs` · `scripts/qa/run-s15h.mjs` · `styles/components.css` (media query max-height 800 เท่านั้น) — ไม่แตะ `src/`, `tests/`, `index.html`, `sw.js`, `SAVE_VERSION`
+
+**หลักฐาน:** `npm test` **574/574** · `npm run check` **981/981** · **`qa:holo` 25/25** (จาก 18/25) · **`qa:s15h` 8/8 สองรอบติด** (จาก 5–7/8) · `qa:layout` exit 0 + 1280×800 life ไม่มี clipped `.card-body` แล้ว · `qa:daylight` 18/18 (regression หลังแก้ CSS) · `qa:holo`/`qa:s15h` ไม่มี console error · ภาพ `.qa/holo-*.png` + `.qa/diag-1280-life.png` ตรวจด้วยตา
+
 ## 2026-12-28 — feat(s69): แสง/เวลาจริงบนจอ (นาฬิกาเกม + ฤดูกาล + ไฟ LIGHTS → `#daylight-layer`)
 
 **คิวงาน (S69 ใน `docs/REALISM_PLAN.md`):** ให้จอภาพเปลี่ยนตามเวลาจริงในเกม/ฤดูกาล/ไฟภายใน โดยไม่แตะสมดุล/`state.js`/`simulation.js`/`SAVE_VERSION 1` + QA วัดค่าจริง/ภาพ 4 ช่วงเวลา + ตรวจด้วยตา

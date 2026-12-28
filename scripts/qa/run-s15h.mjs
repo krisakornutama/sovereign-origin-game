@@ -10,6 +10,8 @@
 //      correlation below 0.92 (wide, not mono), and the storm wind bed howls.
 //   E. stacked stress (thunder + siren + fanfare) stays under full scale — limiter holds.
 //   F. no console errors, no page scroll at 1440×900.
+// S69b: the QA gates audio.play() (only its own cues pass) so random-seed auto-thunder / wind gust /
+// dawn cues from the game loop cannot leak into the isolation floor or the click windows.
 // Usage: start `npm run dev` (or set QA_URL), then `node scripts/qa/run-s15h.mjs`.
 import { launch, sleep } from './cdp.mjs';
 
@@ -28,6 +30,22 @@ try {
   await b.goto(BASE);
   await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot');
   await sleep(400);
+  // S69b: a fresh run picks a random world seed, so day 1 06:04 can be CLOUDY/RAIN/STORM. The game loop then
+  // fires its own one-shots (auto-thunder, wind gust, dawn cue) inside the measurement windows and the
+  // isolation floor never settles (it flaked 5–7/8 depending on the seed). Gate every non-QA audio.play()
+  // from before the unlock gesture; only the explicit __qaAllowPlay calls below reach the bus.
+  await b.eval(`(() => {
+    const a = window.OUTPOST_DEBUG.audio();
+    window.__qaAllowPlay = false;
+    if (!a.__qaRealPlay) a.__qaRealPlay = a.play.bind(a);
+    a.play = (name, opts) => (window.__qaAllowPlay ? a.__qaRealPlay(name, opts) : undefined);
+    a.setBedLevels = () => {};
+    a._applyNatureBeds = () => {};
+    a._syncNature = () => {};
+    a._natureTick = () => {};
+    a._scheduleNature = () => {};
+    if (a.natureTimer) { clearTimeout(a.natureTimer); a.natureTimer = 0; }
+  })()`);
   await b.key('Shift', 'ShiftLeft');
   await sleep(400);
   await b.click('[data-action="set-speed"][data-speed="0"]');
@@ -109,7 +127,7 @@ try {
     JSON.stringify(rev));
 
   // Bell bloom: dry peak early, audible hall tail after the dry note has ended (measured post-limiter).
-  await b.eval(`(() => { window.__h.bloomAt = performance.now(); window.OUTPOST_DEBUG.audio().play('info'); })()`);
+  await b.eval(`(() => { window.__h.bloomAt = performance.now(); window.__qaAllowPlay = true; try { window.OUTPOST_DEBUG.audio().play('info'); } finally { window.__qaAllowPlay = false; } })()`);
   let earlyPeak = 0;
   for (let i = 0; i < 30; i++) { const v = await read(); if (v.peak > earlyPeak) earlyPeak = v.peak; await sleep(16); }
   await sleep(Math.max(0, 2200 - (await b.eval(`performance.now() - window.__h.bloomAt`))));
@@ -125,7 +143,7 @@ try {
   const clicks = [];
   for (let n = 0; n < 8; n++) {
     await sleep(320);
-    await b.eval(`window.OUTPOST_DEBUG.audio().play('click')`);
+    await b.eval(`(() => { window.__qaAllowPlay = true; try { window.OUTPOST_DEBUG.audio().play('click'); } finally { window.__qaAllowPlay = false; } })()`);
     let peak = 0, l = 0, r = 0;
     for (let i = 0; i < 15; i++) { const v = await read(); if (v.peak > peak) peak = v.peak; if (v.l > l) l = v.l; if (v.r > r) r = v.r; await sleep(8); }
     clicks.push({ peak, l, r, diff: l - r });
@@ -181,7 +199,7 @@ try {
   await sleep(500);
 
   // ── E. stacked stress stays under full scale ────────────────────────────────────────────
-  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); a.play('thunderNear'); a.play('siren'); a.play('fanfare'); a.play('intrusionSiren'); })()`);
+  await b.eval(`(() => { const a = window.OUTPOST_DEBUG.audio(); window.__qaAllowPlay = true; try { a.play('thunderNear'); a.play('siren'); a.play('fanfare'); a.play('intrusionSiren'); } finally { window.__qaAllowPlay = false; } })()`);
   let stackPeak = 0;
   for (let i = 0; i < 110; i++) { const v = await read(); if (v.peak > stackPeak) stackPeak = v.peak; await sleep(18); }
   check('stacked stress (near thunder + air-raid siren + intrusion siren + fanfare at once): limiter holds, measured peak ≤ 0.985 (no digital clipping) yet still loud (≥ 0.4)',

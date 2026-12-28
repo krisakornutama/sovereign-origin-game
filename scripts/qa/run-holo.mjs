@@ -3,7 +3,8 @@
 // glass gradient-border cards, hero KPI tiles, per-tab rail accent + stage bracket tint,
 // neon controls, boot overlay, angular CYBER view preserved, reduce-motion stops the new
 // animations (OS + in-game), and every tab fits 1440×900 / 1920×1080 / 1280×800 with no page
-// scroll while the save file is untouched (visual sprint is paint-only).
+// scroll while the save file is untouched (visual sprint is paint-only; S69b ignores the volatile
+// meta.savedAt autosave stamp and skips content of native closed <details> in the layout audit).
 // Usage: start `npm run dev` (or set QA_URL), then `node scripts/qa/run-holo.mjs`.
 // Screenshots → .qa/holo-*.png.
 import { launch, sleep } from './cdp.mjs';
@@ -59,6 +60,8 @@ try {
     const els = [...active.querySelectorAll('*')].filter((el) => {
       const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false;
       if (el.closest('.feed-list, .scroll-y, .alert-list')) return false;
+      // Native closed <details> keep a layout box for their content (content-visibility: hidden) but paint nothing.
+      if (el.closest('details:not([open])')) return false;
       const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0;
     });
     const label = (el) => (el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ').slice(0, 2).join('.') : ''));
@@ -114,11 +117,12 @@ try {
   const bg = await styleOf('body', '::before', ['backgroundImage', 'animationName', 'opacity']);
   const deck = await styleOf('#app', '::before', ['backgroundImage', 'transform', 'animationName', 'pointerEvents']);
   const scan = await styleOf('body', '::after', ['backgroundImage', 'zIndex', 'pointerEvents', 'position']);
-  check('deep-space backdrop paints aurora + star dots + orbital grid (body::before) with the breathing animation',
-    !!bg && /radial-gradient/.test(bg.backgroundImage) && /repeating-linear-gradient/.test(bg.backgroundImage) && bg.animationName === 'fx-breathe',
+  // S69b: polish.css (later paint layer) supersedes holo's fx-breathe / holo-grid-pulse with pl-aurora / pl-deck.
+  check('deep-space backdrop paints aurora + star dots + orbital grid (body::before) with the drifting aurora animation (pl-aurora)',
+    !!bg && /radial-gradient/.test(bg.backgroundImage) && /repeating-linear-gradient/.test(bg.backgroundImage) && bg.animationName === 'pl-aurora',
     JSON.stringify({ anim: bg && bg.animationName, hasRadial: bg && /radial-gradient/.test(bg.backgroundImage), len: bg && bg.backgroundImage.length }));
-  check('perspective deck grid (recessed, pulsing, never intercepts input) + CRT scanline/vignette overlay are live',
-    !!deck && /linear-gradient/.test(deck.backgroundImage) && /matrix3d|perspective/.test(deck.transform) && deck.animationName === 'holo-grid-pulse' && deck.pointerEvents === 'none'
+  check('perspective deck grid (recessed, drifting pl-deck animation, never intercepts input) + CRT scanline/vignette overlay are live',
+    !!deck && /linear-gradient/.test(deck.backgroundImage) && /matrix3d|perspective/.test(deck.transform) && deck.animationName === 'pl-deck' && deck.pointerEvents === 'none'
     && !!scan && /repeating-linear-gradient/.test(scan.backgroundImage) && /radial-gradient/.test(scan.backgroundImage) && scan.pointerEvents === 'none' && scan.zIndex === '9990',
     JSON.stringify({ deck: deck && { anim: deck.animationName, tf: deck.transform }, scan: scan && { z: scan.zIndex, pe: scan.pointerEvents } }));
 
@@ -146,9 +150,10 @@ try {
   const card = await styleOf('#tab-command .card', null, ['borderRadius', 'backgroundImage', 'backgroundClip', 'boxShadow']);
   const cardBefore = await styleOf('#tab-command .card', '::before', ['borderBottomColor', 'borderLeftColor', 'width', 'height']);
   const cardAfter = await styleOf('#tab-command .card', '::after', ['borderTopColor', 'borderRightColor', 'width', 'height']);
-  const cardHead = await styleOf('#tab-command .card-head', null, ['backgroundImage', 'borderBottomColor']);
-  const title = await styleOf('#tab-command .card-title', null, ['textShadow', 'letterSpacing']);
-  const titleBar = await styleOf('#tab-command .card-title', '::before', ['backgroundImage', 'width', 'boxShadow']);
+  // The first card in #tab-command is the hidden incident guide (its header is deliberately unstyled); sample a real card.
+  const cardHead = await styleOf('#tab-command .card:not(.hidden):not(.incident-guide) .card-head', null, ['backgroundImage', 'borderBottomColor']);
+  const title = await styleOf('#tab-command .card:not(.hidden):not(.incident-guide) .card-title', null, ['textShadow', 'letterSpacing']);
+  const titleBar = await styleOf('#tab-command .card:not(.hidden):not(.incident-guide) .card-title', '::before', ['backgroundImage', 'width', 'boxShadow']);
   check('cards are glass panels with gradient borders, soft 10px radius, hover-ready shadow and HUD corner brackets',
     !!card && card.borderRadius === '10px' && (card.backgroundImage.match(/linear-gradient/g) || []).length >= 2 && /border-box/.test(card.backgroundClip) && card.boxShadow !== 'none'
     && !!cardBefore && cardBefore.width === '9px' && /rgba\(103, 232, 249/.test(cardBefore.borderBottomColor)
@@ -208,8 +213,10 @@ try {
     JSON.stringify(bracketByTab));
   check('1440×900: all 6 tabs fit the shell with no page scroll, no out-of-viewport element, no clipped text and no new overflow',
     TABS.every((t) => auditOk(tour1440[t], t)), JSON.stringify(Object.fromEntries(TABS.map((t) => [t, { doc: tour1440[t].doc, out: tour1440[t].outViewport, ov: tour1440[t].overflowBad, cl: tour1440[t].clipped }]))).slice(0, 420));
-  check('visual sprint is paint-only: the save JSON is byte-identical after touring every tab at 1440×900 (paused)',
-    !!saveBefore && saveBefore === saveAfter && JSON.parse(saveAfter).meta.saveVersion === 1, `len=${saveBefore.length}`);
+  // saveState() stamps meta.savedAt on every autosave (10 s loop), so ignore that one volatile field when comparing.
+  const withoutSavedAt = (s) => { const o = JSON.parse(s); if (o && o.meta) delete o.meta.savedAt; return JSON.stringify(o); };
+  check('visual sprint is paint-only: touring every tab at 1440×900 (paused) changes nothing in the save except the autosave timestamp (SAVE_VERSION 1)',
+    !!saveBefore && withoutSavedAt(saveBefore) === withoutSavedAt(saveAfter) && JSON.parse(saveAfter).meta.saveVersion === 1, `len=${saveBefore.length}`);
 
   // ── C. neon controls: ENERGY schematic + rules ──
   await openTab('energy');

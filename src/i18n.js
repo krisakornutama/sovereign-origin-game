@@ -1285,6 +1285,10 @@ const DICT = {
   'ritual.night.title': ['คืนนี้แล้ว — ทบทวนวันนี้สั้น ๆ', 'Night falls — a short look back at today'],
   'ritual.night.open': ['เปิดฉากค่ำ', 'Evening scene'],
   'ritual.dismiss': ['ข้าม', 'Not now'],
+  'ritual.wake.wx.sunny': ['วันนี้: แดดออก — วันที่ดีสำหรับงานกลางแจ้ง', 'Today: sunny — a good day for work outside'],
+  'ritual.wake.wx.cloudy': ['วันนี้: เมฆมาก — อากาศไม่ร้อนเกินไป', 'Today: cloudy — not too hot to work'],
+  'ritual.wake.wx.rain': ['วันนี้: ฝนตก — สวนได้น้ำเองแล้ว', 'Today: rain — the garden waters itself'],
+  'ritual.wake.wx.storm': ['วันนี้: พายุ — ทำงานในบ้านก่อนจะดีกว่า', 'Today: storm — better to start with work inside'],
   // S60 return hook: title welcome-back card + daily goal + session summary
   'welcome.kicker': ['ยินดีต้อนรับกลับ', 'WELCOME BACK'],
   'welcome.title': ['วันที่ {day} จาก {total}', 'Day {day} of {total}'],
@@ -1359,6 +1363,11 @@ const DICT = {
   'scene.life.wake.last': ['เมื่อวานผ่านไป: เก็บเกี่ยว {h} ครั้ง · ผ่านวิกฤต {c} ครั้ง · แขก {g} คน', 'Yesterday: harvests {h} · crises {c} · visitors {g}'],
   'scene.life.wake.lastQuiet': ['เมื่อวานเงียบสงบ — วันนี้เริ่มต้นใหม่', 'Yesterday passed quietly — today starts fresh'],
   'scene.life.wake.lastNone': ['คืนแรกในเอาต์โพสต์ — ยังไม่มีเมื่อวานให้เล่า', 'First night at the outpost — no yesterday to tell yet'],
+  // S64: real forecast line on NIGHT beat 5 + real sky line on the morning invite card
+  'scene.life.night.tomorrowSunny': ['พรุ่งนี้: แดดออก — คืนนี้ท้องฟ้าคงโปร่ง', 'Tomorrow: sunny — the sky should stay clear tonight'],
+  'scene.life.night.tomorrowCloudy': ['พรุ่งนี้: เมฆมาก — ลมจะค่อย ๆ เปลี่ยนทาง', 'Tomorrow: cloudy — the wind will slowly shift'],
+  'scene.life.night.tomorrowRain': ['พรุ่งนี้: ฝนตก — เก็บของใต้ชายคาไว้ให้ดี', 'Tomorrow: rain — keep what is under the eaves dry'],
+  'scene.life.night.tomorrowStorm': ['พรุ่งนี้: พายุ — คืนนี้ลองตรวจหลังคาอีกครั้ง', 'Tomorrow: storm — check the roof once more tonight'],
   'life.ach.title': ['ACHIEVEMENTS', 'ACHIEVEMENTS'],
   'life.ach.sub': ['{n}/{total} UNLOCKED', '{n}/{total} UNLOCKED'],
   'ach.unlocked': ['ปลดล็อกความสำเร็จ: {name}', 'Achievement unlocked: {name}'],

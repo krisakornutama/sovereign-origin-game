@@ -339,6 +339,16 @@ html[data-reduce-motion='on'] .scene-rings > i:nth-child(3) {
   line-height: 1.35;
   color: var(--text);
 }
+/* S64: real sky line on the morning invite card */
+.ritual-note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  opacity: 0.82;
+}
+.ritual-note.hidden {
+  display: none !important;
+}
 .ritual-actions {
   display: flex;
   justify-content: flex-end;

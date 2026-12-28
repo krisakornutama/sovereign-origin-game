@@ -19,6 +19,7 @@ import {
   daySummary,
   nightSummary,
   yesterdaySummary,
+  tomorrowSummary,
   buildRoutine,
 } from '../src/scenes/life.js';
 import { loadSeed } from '../src/seed.js';
@@ -561,6 +562,88 @@ test('S62 cues: steady rain follows the real rain arc (light at the spell edges,
       for (const b of plan.beats) for (const c of b.cues) assert.equal(/^(rain|thunder)/.test(c), false, `${w} ${id}/${b.id}: no wet cue ${c}`);
     }
   }
+});
+
+test('S64 brief: tomorrowSummary reads tomorrow real main sky from the run weather schedule (pure, read-only)', () => {
+  const st = createInitialState(seed);
+  st.clockMin = 1440 + 22 * 60; // day 2, 22:00 → tomorrow is day 3
+  st.weather.days = [
+    { day: 1, main: 'SUNNY', blocks: ['SUNNY', 'SUNNY', 'SUNNY', 'SUNNY'] },
+    { day: 2, main: 'SUNNY', blocks: ['SUNNY', 'SUNNY', 'SUNNY', 'SUNNY'] },
+    { day: 3, main: 'STORM', blocks: ['SUNNY', 'STORM', 'STORM', 'STORM'] },
+  ];
+  st.forecast = [];
+  const snap = JSON.stringify(st);
+  assert.deepEqual(tomorrowSummary(st), { key: 'scene.life.night.tomorrowStorm', params: {} });
+  assert.equal(JSON.stringify(st), snap, 'tomorrowSummary never writes state');
+  for (const [main, key] of [['SUNNY', 'scene.life.night.tomorrowSunny'], ['CLOUDY', 'scene.life.night.tomorrowCloudy'], ['HEAVY_RAIN', 'scene.life.night.tomorrowRain'], ['STORM', 'scene.life.night.tomorrowStorm']]) {
+    st.weather.days[2].main = main;
+    assert.deepEqual(tomorrowSummary(st), { key, params: {} }, main);
+  }
+  st.weather.days[2].main = 'METEOR';
+  assert.deepEqual(tomorrowSummary(st), { key: null, params: {} }, 'unknown sky → no line');
+  st.weather.days = [];
+  st.forecast = [{ offset: 1, weather: 'HEAVY_RAIN' }];
+  assert.deepEqual(tomorrowSummary(st), { key: 'scene.life.night.tomorrowRain', params: {} }, 'forecast fallback');
+  st.forecast = [];
+  assert.deepEqual(tomorrowSummary(st), { key: null, params: {} }, 'no schedule at all → no line');
+  assert.deepEqual(tomorrowSummary(null), { key: null, params: {} }, 'missing state is safe');
+  // NIGHT beat 5 carries note2 only; earlier beats and the other scenes never do.
+  const nst = createInitialState(seed);
+  nst.clockMin = 2 * 1440 + 23 * 60; // day 3, 23:00 → tomorrow is day 4
+  nst.weather.days = [
+    { day: 3, main: 'SUNNY', blocks: ['SUNNY', 'SUNNY', 'SUNNY', 'SUNNY'] },
+    { day: 4, main: 'CLOUDY', blocks: ['CLOUDY', 'CLOUDY', 'CLOUDY', 'CLOUDY'] },
+  ];
+  nst.forecast = [];
+  const night = buildRoutine(nst, { id: 'NIGHT' });
+  assert.deepEqual(night.beats[4].note2, { key: 'scene.life.night.tomorrowCloudy', params: {} });
+  assert.deepEqual(night.beats[4].note, nightSummary(nst), 'S61 day line stays on beat 5');
+  assert.equal(night.beats.slice(0, 4).some((b) => 'note2' in b), false, 'only beat 5 of NIGHT has note2');
+  for (const id of ['WAKE', 'SHOWER', 'KITCHEN', 'GARDEN']) {
+    assert.equal(buildRoutine(nst, { id }).beats.some((b) => 'note2' in b), false, id + ' has no note2');
+  }
+  // TH + EN copy for all eight keys.
+  const keys = ['scene.life.night.tomorrowSunny', 'scene.life.night.tomorrowCloudy', 'scene.life.night.tomorrowRain', 'scene.life.night.tomorrowStorm', 'ritual.wake.wx.sunny', 'ritual.wake.wx.cloudy', 'ritual.wake.wx.rain', 'ritual.wake.wx.storm'];
+  setLang('th');
+  assert.equal(t('scene.life.night.tomorrowRain'), 'พรุ่งนี้: ฝนตก — เก็บของใต้ชายคาไว้ให้ดี');
+  assert.equal(t('ritual.wake.wx.sunny'), 'วันนี้: แดดออก — วันที่ดีสำหรับงานกลางแจ้ง');
+  setLang('en');
+  assert.equal(t('scene.life.night.tomorrowStorm'), 'Tomorrow: storm — check the roof once more tonight');
+  assert.equal(t('ritual.wake.wx.cloudy'), 'Today: cloudy — not too hot to work');
+  for (const lang of ['th', 'en']) {
+    for (const k of keys) {
+      assert.equal(hasKey(k), true, k + ' exists');
+      assert.ok(tIn(lang, k).length > 0 && !tIn(lang, k).includes(k), k + ' has ' + lang + ' text');
+    }
+  }
+  setLang('th');
+});
+
+test('S64 wiring: second note line renders in sceneLayer, morning card shows today sky, game files untouched', () => {
+  const sl = read('../src/ui/sceneLayer.js');
+  assert.match(sl, /const note2 = b\.note2 && b\.note2\.key \? t\(b\.note2\.key, b\.note2\.params \|\| \{\}\) : '';/);
+  assert.match(sl, /data-b="beatNote2"/);
+  assert.equal(THAI.test(sl.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in sceneLayer');
+  const life = read('../src/scenes/life.js');
+  assert.match(life, /export function tomorrowSummary\(state\)/);
+  assert.match(life, /note2: tomorrowSummary\(state\)/);
+  assert.equal(/tomorrowSummary|note2|ritualNote/.test(read('../src/simulation.js')), false, 'simulation.js untouched');
+  assert.equal(/tomorrowSummary|note2|ritualNote/.test(read('../src/state.js')), false, 'state.js untouched');
+  assert.equal(/tomorrowSummary|note2|ritualNote/.test(read('../scripts/balance-sim.mjs')), false, 'balance-sim untouched');
+  const html = read('../index.html');
+  assert.match(html, /<div class="ritual-note hidden" data-b="ritualNote"><\/div>/);
+  const css = read('../styles/scenes.css');
+  assert.match(css, /\.ritual-note \{/);
+  assert.match(css, /\.ritual-note\.hidden \{\s*display: none !important;\s*\}/);
+  const main = read('../src/main.js');
+  assert.match(main, /import \{ routineForHour \} from '\.\/scenes\/life\.js';/);
+  assert.match(main, /import \{ lifeWeatherKey \} from '\.\/scenes\/life\.js';/);
+  assert.match(main, /const rnote = el\.querySelector\('\[data-b="ritualNote"\]'\);/);
+  assert.match(main, /const wx = want === 'wake' \? lifeWeatherKey\(state\) : '';/);
+  assert.match(main, /ritual\.wake\.wx\./);
+  assert.equal(THAI.test(main.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in main.js');
+  assert.equal(SAVE_VERSION, 1, 'SAVE_VERSION stays 1');
 });
 
 test('S62 wiring: life.js imports only the pure rain arc; weather.js / audio.js / simulation untouched', () => {

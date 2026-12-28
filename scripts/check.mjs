@@ -2027,6 +2027,31 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S63 package.json qa:memory + QA script cover the visitor popup, WAR-ROOM card and knock popup');
 }
 
+// ── S64 brief: NIGHT beat 5 shows tomorrow real sky + morning invite card shows today real sky ──
+{
+  const lf64 = read('src/scenes/life.js');
+  const sl64 = read('src/ui/sceneLayer.js');
+  const mn64 = read('src/main.js');
+  const ht64 = read('index.html');
+  const cs64 = read('styles/scenes.css');
+  const i64 = read('src/i18n.js');
+  const pk64 = JSON.parse(read('package.json'));
+  const q64 = existsSync(join(ROOT, 'scripts/qa/run-brief.mjs')) ? read('scripts/qa/run-brief.mjs') : '';
+  ok(/export function tomorrowSummary\(state\)/.test(lf64) && /note2: tomorrowSummary\(state\)/.test(lf64) && /state\.weather\.days/.test(lf64) && /if \(!main && state && Array\.isArray\(state\.forecast\)\)/.test(lf64) && /\bdocument\b/.test(lf64) === false && /\bwindow\b/.test(lf64) === false && /setTimeout|setInterval/.test(lf64) === false && (lf64.match(/^import .*$/gm) || []).map((x) => x.trim()).join('') === "import { rainSpellAt } from '../weather.js';",
+    'S64 scenes/life.js: pure tomorrowSummary reads tomorrow main sky from state.weather.days (forecast fallback) + note2 on NIGHT beat 5');
+  ok(/const note2 = b\.note2 && b\.note2\.key \? t\(b\.note2\.key, b\.note2\.params \|\| \{\}\) : '';/.test(sl64) && /data-b="beatNote2"/.test(sl64) && /<div class="ritual-note hidden" data-b="ritualNote"><\/div>/.test(ht64),
+    'S64 ui/sceneLayer.js + index.html: second note line (data-b beatNote2) + ritual note slot (data-b ritualNote)');
+  ok(/import \{ routineForHour \} from '\.\/scenes\/life\.js';/.test(mn64) && /import \{ lifeWeatherKey \} from '\.\/scenes\/life\.js';/.test(mn64) && /const rnote = el\.querySelector\('\[data-b="ritualNote"\]'\);/.test(mn64) && /const wx = want === 'wake' \? lifeWeatherKey\(state\) : '';/.test(mn64) && /rnote\.textContent = wx \? t\(/.test(mn64) && /\.ritual-note \{/.test(cs64) && /\.ritual-note\.hidden \{\s*display: none !important;\s*\}/.test(cs64),
+    'S64 main.js + styles/scenes.css: morning invite card shows today real sky (lifeWeatherKey) before the scene opens');
+  const need64 = ['scene.life.night.tomorrowSunny', 'scene.life.night.tomorrowCloudy', 'scene.life.night.tomorrowRain', 'scene.life.night.tomorrowStorm', 'ritual.wake.wx.sunny', 'ritual.wake.wx.cloudy', 'ritual.wake.wx.rain', 'ritual.wake.wx.storm'];
+  const miss64 = need64.filter((k) => !new RegExp("'" + k.replace(/\./g, '\\.') + "': \\['[^']+', '[^']+'\\]").test(i64));
+  ok(miss64.length === 0, 'S64 i18n: forecast + morning-sky keys have TH + EN' + (miss64.length ? ' (missing: ' + miss64.join(', ') + ')' : ''));
+  ok(!/tomorrowSummary|note2|ritualNote/.test(read('src/simulation.js')) && !/tomorrowSummary|note2|ritualNote/.test(read('src/state.js')) && !/tomorrowSummary|note2|ritualNote/.test(read('scripts/balance-sim.mjs')) && !/tomorrowSummary|note2|ritualNote/.test(read('scripts/sim/life-probe.mjs')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'S64 is read-only: simulation.js, state.js, balance-sim, life-probe and SAVE_VERSION 1 are untouched');
+  ok(pk64.scripts['qa:brief'] === 'node scripts/qa/run-brief.mjs' && existsSync(join(ROOT, 'scripts/qa/run-brief.mjs')) && /beatNote2/.test(q64) && /ritualNote/.test(q64) && /tomorrowStorm/.test(q64),
+    'S64 package.json qa:brief + QA script cover the morning card and the NIGHT forecast line');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

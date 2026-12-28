@@ -94,6 +94,7 @@ import { esc } from './ui/dom.js';
 import { createPrologue } from './ui/prologue.js';
 import { createSceneLayer } from './ui/sceneLayer.js';
 import { routineForHour } from './scenes/life.js';
+import { lifeWeatherKey } from './scenes/life.js';
 import { applySceneRelief, sceneClockTarget } from './scenes/effects.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
 
@@ -534,6 +535,15 @@ function syncRitual() {
   const title = el.querySelector('[data-b="ritualTitle"]');
   if (kicker) kicker.textContent = t('ritual.kicker');
   if (title) title.textContent = t(want === 'wake' ? 'ritual.wake.title' : 'ritual.night.title');
+  // S64: the morning invite card names today's real sky before the morning scene opens.
+  const rnote = el.querySelector('[data-b="ritualNote"]');
+  if (rnote) {
+    const wx = want === 'wake' ? lifeWeatherKey(state) : '';
+    if (wx) rnote.dataset.wx = wx;
+    else delete rnote.dataset.wx;
+    rnote.textContent = wx ? t(`ritual.wake.wx.${wx}`) : '';
+    rnote.classList.toggle('hidden', !wx);
+  }
   if (openBtn) {
     openBtn.dataset.kind = want;
     openBtn.textContent = t(want === 'wake' ? 'ritual.wake.open' : 'ritual.night.open');

@@ -2,6 +2,22 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — feat(s64): ฉากค่ำบอกพยากรณ์พรุ่งนี้จริง + การ์ดเช้าบอกอากาศวันนี้ก่อนเข้าฉาก
+
+**คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 1: ให้ฉากค่ำบอกพยากรณ์พรุ่งนี้จริง และการ์ดเช้าบอกสภาพอากาศวันนี้ก่อนเข้าฉาก โดยไม่แตะสมดุลเกม"
+
+**ทำอะไร (อ่าน state เดิมเท่านั้น ไม่แตะสมดุล/ตัวเลือก/เซฟ/SAVE_VERSION 1):**
+- `src/scenes/life.js` (ยัง pure, import เดิม `rainSpellAt` อย่างเดียว, ไม่มี DOM/timer): `tomorrowSummary(state)` → `{key, params:{}}` อ่าน main sky ของพรุ่งนี้ (วัน + 1) จาก `state.weather.days` เป็นหลัก และ fallback `state.forecast` (offset 1) → key `scene.life.night.tomorrowSunny/Cloudy/Rain/Storm`; ไม่มีข้อมูล/ไม่รู้จัก sky → `{key:null, params:{}}`; NIGHT beat 5 มี `note2: tomorrowSummary(state)` เพิ่มจาก `note` เดิมของ S61 (บรรทัด counts ยังอยู่)
+- `src/ui/sceneLayer.js`: รองรับ `b.note2` → div `.scene-beat-note` `data-b="beatNote2"` ต่อจาก note เดิม
+- การ์ดเช้า (`#ritual` wake 06–10 น.): `index.html` เพิ่ม `<div class="ritual-note hidden" data-b="ritualNote">`; `src/main.js` (`syncRitual`) import `lifeWeatherKey` (บรรทัด import เดิม `routineForHour` คงไว้) แล้วเซ็ต `ritualNote` เป็น `ritual.wake.wx.sunny/cloudy/rain/storm` + `data-wx` เฉพาะการ์ดเช้า; การ์ดค่ำซ่อนบรรทัดนี้
+- `src/i18n.js`: เพิ่ม 8 คีย์ TH/EN (4 forecast พรุ่งนี้ + 4 อากาศวันนี้บนการ์ดเช้า); `styles/scenes.css`: `.ritual-note` / `.ritual-note.hidden`
+- ไม่แตะ `simulation.js`, `state.js`, `scripts/balance-sim.mjs`, `scripts/sim/life-probe.mjs`, `SAVE_VERSION` (คง 1), `sw.js` — ไม่มีไฟล์ใหม่ใน `src/`
+- tests/QA: `tests/routine.test.mjs` +2 tests (S64: tomorrowSummary อ่าน schedule จริง + fallback forecast + null + ไม่เขียน state + note2 เฉพาะ NIGHT beat 5 + TH/EN ครบ 8 คีย์; wiring sceneLayer/index/main/CSS + ไม่มี Thai ใน main/sceneLayer + simulation/state/balance-sim ไม่ถูกแตะ) → tests 564; `scripts/check.mjs` เพิ่มบล็อก S64 (963 checks); `scripts/qa/run-brief.mjs` ใหม่ + `qa:brief` (server 5210 / CDP 9410 / profile-brief, 13 checks: การ์ดเช้าวันที่ 2 06:05 วันฝน → "วันนี้: ฝนตก — สวนได้น้ำเองแล้ว" data-wx=rain; วันที่ 3 07:05 แดดออก → บรรทัดแดดออก data-wx=sunny; การ์ดค่ำไม่มีบรรทัดอากาศเช้า; NIGHT beat 1 ไม่มี note2; NIGHT beat 5 วันที่ 2 22:05 ที่พรุ่งนี้ (วันที่ 3) เป็น STORM → note เดิม S61 + "พรุ่งนี้: พายุ — คืนนี้ลองตรวจหลังคาอีกครั้ง" และ fit 1280×800; อีกคืนพรุ่งนี้ CLOUDY → บรรทัดเมฆมาก; อีกคืนพรุ่งนี้ SUNNY → บรรทัดแดดออก (พิสูจน์ว่าอ่าน schedule จริง); ไม่เพิ่มฟิลด์เซฟ; ไม่มี console error; screenshot `.qa/s64-*.png`)
+
+**ปัญหาที่พบ:** test/check S59b เดิมบังคับให้ `main.js` มีบรรทัด `import { routineForHour } from './scenes/life.js';` เป๊ะ ๆ — จึงเพิ่ม `import { lifeWeatherKey } from './scenes/life.js';` เป็นอีกบรรทัดแยก ไม่แก้ test เดิม
+
+**หลักฐาน:** `npm test` 564/564 · `npm run check` 963/963 · `qa:brief` 13/13 — ไม่ได้รัน `sim`/`sim:s16`/`sim:life` ซ้ำ (simulation/state/probe ไม่เปลี่ยน) — ไม่ได้ดูภาพ `.qa/s64-*.png` ด้วยตา
+
 ## 2026-12-28 — feat(s63): การ์ดผู้มาเยือนและ knock แสดงว่าจำเราได้ (met / refused / trust + log)
 
 **คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 2: ให้การ์ดผู้มาเยือนและ knock แสดงว่าจำเราได้ (เคยช่วย/เคยปิดประตู) จากข้อมูล met/refused/trust เดิม โดยไม่เปลี่ยนผลของตัวเลือก"

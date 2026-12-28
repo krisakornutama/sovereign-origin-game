@@ -231,8 +231,9 @@ export function createSceneLayer(root, deps = {}) {
     }
     const text = t(b.key, vars);
     const note = b.note && b.note.key ? t(b.note.key, b.note.params || {}) : '';
+    const note2 = b.note2 && b.note2.key ? t(b.note2.key, b.note2.params || {}) : '';
     const isLast = beatIdx >= routine.beats.length - 1;
-    stage.innerHTML = `<div class="scene-beat${b.recap ? ' is-recap' : ''}" data-b="sceneBeat"><div class="scene-beat-text" data-b="beatText" role="status">${esc(text)}</div>${note ? `<div class="scene-beat-note" data-b="beatNote">${esc(note)}</div>` : ''}<div class="scene-beat-dots" aria-hidden="true">${routine.beats
+    stage.innerHTML = `<div class="scene-beat${b.recap ? ' is-recap' : ''}" data-b="sceneBeat"><div class="scene-beat-text" data-b="beatText" role="status">${esc(text)}</div>${note ? `<div class="scene-beat-note" data-b="beatNote">${esc(note)}</div>` : ''}${note2 ? `<div class="scene-beat-note" data-b="beatNote2">${esc(note2)}</div>` : ''}<div class="scene-beat-dots" aria-hidden="true">${routine.beats
       .map((_, i) => `<i class="${i <= beatIdx ? 'is-on' : ''}"></i>`)
       .join('')}</div><button type="button" class="btn btn-ghost btn-sm scene-beat-next" data-action="routine-next" data-b="routineNext">${esc(isLast ? t('scene.senses.close') : t('scene.life.next'))}</button></div>`;
   }

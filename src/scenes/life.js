@@ -4,6 +4,8 @@
 // S62: every beat picks its AudioEngine cues from the real sky and the real power: storm → storm
 // rain + thunder, steady rain → heavy at the rain-arc peak (rainSpellAt) or light at the edges,
 // sunny → birds / pour, cloudy → wind, blackout → no fan hum (drip / wind / radio instead).
+// S64: NIGHT beat 5 also carries tomorrow's real sky (state.weather.days) as a second line;
+// the morning invite card (#ritual) shows today's real sky before the morning scene opens.
 // Pure, Node-safe module (no DOM, no timers, no audio). Each scene is a short script of beats:
 // a text key (i18n) + real AudioEngine cues + a hold time. Content follows the run state (hour,
 // weather, power) so the same scene is never quite the same twice. No fail, no score, no state
@@ -111,6 +113,31 @@ export function yesterdaySummary(state) {
   return { key: 'scene.life.wake.last', params: { h: s.harvests, c: s.crises, g: s.guests } };
 }
 
+const TOMORROW_KEY = Object.freeze({
+  SUNNY: 'scene.life.night.tomorrowSunny',
+  CLOUDY: 'scene.life.night.tomorrowCloudy',
+  HEAVY_RAIN: 'scene.life.night.tomorrowRain',
+  STORM: 'scene.life.night.tomorrowStorm',
+});
+
+/**
+ * S64: real forecast line for NIGHT beat 5 — tomorrow's main sky from the run's own weather
+ * schedule (state.weather.days day + 1), falling back to state.forecast offset 1. Pure, read-only.
+ * Returns { key: null, params: {} } when the run has no schedule for tomorrow.
+ */
+export function tomorrowSummary(state) {
+  const days = state && state.weather && Array.isArray(state.weather.days) ? state.weather.days : [];
+  const day = routineVars(state).day;
+  const entry = days.find((d) => d && d.day === day + 1);
+  let main = entry && entry.main ? String(entry.main) : null;
+  if (!main && state && Array.isArray(state.forecast)) {
+    const f = state.forecast.find((d) => d && d.offset === 1);
+    if (f && f.weather) main = String(f.weather);
+  }
+  const key = main && TOMORROW_KEY[main] ? TOMORROW_KEY[main] : null;
+  return key ? { key, params: {} } : { key: null, params: {} };
+}
+
 const beat = (id, key, cues, extra = {}) => ({ id, key, cues: cues.slice(), holdMs: LIFE_HOLD_MS, ...extra });
 
 function sceneBeats(id, v, state) {
@@ -181,6 +208,7 @@ function sceneBeats(id, v, state) {
           holdMs: LIFE_RECAP_HOLD_MS,
           params: { day: v.day, left: v.left, weatherKey: v.weatherKey },
           note: nightSummary(state),
+          note2: tomorrowSummary(state),
         }),
       ];
   }

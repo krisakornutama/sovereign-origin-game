@@ -1344,6 +1344,12 @@ const DICT = {
   'scene.life.night.b3dark': ['ไฟดับแล้ว — บ้านเงียบสนิท ได้ยินแต่น้ำหยด', 'Power is out — the house is silent but for dripping water'],
   'scene.life.night.b4': ['เสียงสุดท้ายของวันคือน้ำหลังคาและลมหายใจของตัวเอง', 'The last sound of the day is the roof and your own breathing'],
   'scene.life.night.recap': ['วันที่ {day} · {weather} · เหลืออีก {left} วัน', 'Day {day} · {weather} · {left} days to go'],
+  // S61: NIGHT recap line + WAKE morning line with real counts (harvests / crises / guests)
+  'scene.life.night.stats': ['วันนี้: เก็บเกี่ยว {h} ครั้ง · ผ่านวิกฤต {c} ครั้ง · แขก {g} คน', 'Today: harvests {h} · crises {c} · visitors {g}'],
+  'scene.life.night.statsNone': ['วันนี้ยังไม่มีเก็บเกี่ยวหรือวิกฤต — วันเงียบสงบ', 'No harvests or crises today — a quiet day'],
+  'scene.life.wake.last': ['เมื่อวานผ่านไป: เก็บเกี่ยว {h} ครั้ง · ผ่านวิกฤต {c} ครั้ง · แขก {g} คน', 'Yesterday: harvests {h} · crises {c} · visitors {g}'],
+  'scene.life.wake.lastQuiet': ['เมื่อวานเงียบสงบ — วันนี้เริ่มต้นใหม่', 'Yesterday passed quietly — today starts fresh'],
+  'scene.life.wake.lastNone': ['คืนแรกในเอาต์โพสต์ — ยังไม่มีเมื่อวานให้เล่า', 'First night at the outpost — no yesterday to tell yet'],
   'life.ach.title': ['ACHIEVEMENTS', 'ACHIEVEMENTS'],
   'life.ach.sub': ['{n}/{total} UNLOCKED', '{n}/{total} UNLOCKED'],
   'ach.unlocked': ['ปลดล็อกความสำเร็จ: {name}', 'Achievement unlocked: {name}'],

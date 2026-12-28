@@ -16,6 +16,9 @@ import {
   routineForHour,
   lifeWeatherKey,
   routineVars,
+  daySummary,
+  nightSummary,
+  yesterdaySummary,
   buildRoutine,
 } from '../src/scenes/life.js';
 import { loadSeed } from '../src/seed.js';
@@ -381,4 +384,89 @@ test('S59 Phase 3 wiring: sceneLayer onFinish, main outcome (relief + 07:00 via 
   assert.match(probe, /applySceneRelief\(state, 'WAKE'\)/);
   assert.match(probe, /applySceneRelief\(state, 'senses'\)/);
   assert.equal(/[\u0E00-\u0E7F]/.test(read('../src/scenes/effects.js').replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in effects.js');
+});
+
+test('S61 recap: daySummary counts real harvests / crises / guests per game day from the run logs (pure)', () => {
+  const st = createInitialState(seed);
+  st.clockMin = 2 * 1440 + 22 * 60; // day 3, 22:00
+  st.farm.plots[0].harvestedClock = 2 * 1440 + 9 * 60; // day 3
+  st.farm.plots[1].harvestedClock = 2 * 1440 + 18 * 60; // day 3
+  st.farm.plots[2].harvestedClock = 1440 + 10 * 60; // day 2
+  st.crisis.log = [
+    { resolvedClock: 2 * 1440 + 11 * 60, timeout: false },
+    { resolvedClock: 2 * 1440 + 12 * 60, timeout: true },
+    { resolvedClock: 1440 + 12 * 60, timeout: false },
+    { resolvedClock: 1440 + 13 * 60, timeout: false },
+  ];
+  st.visitors.log = [
+    { day: 3, resolvedClock: 2 * 1440 + 19 * 60, choice: 'greet' },
+    { day: 2, resolvedClock: 1440 + 20 * 60, choice: 'greet' },
+    { day: 1, resolvedClock: 21 * 60, choice: 'turn_away' },
+    { day: 3, choice: 'greet' }, // no clock → falls back to the day field
+  ];
+  const snap = JSON.stringify(st);
+  assert.deepEqual(daySummary(st, 3), { day: 3, harvests: 2, crises: 1, guests: 2, total: 5 });
+  assert.deepEqual(daySummary(st, 2), { day: 2, harvests: 1, crises: 2, guests: 1, total: 4 });
+  assert.deepEqual(daySummary(st, 1), { day: 1, harvests: 0, crises: 0, guests: 1, total: 1 });
+  assert.deepEqual(daySummary(st, 4), { day: 4, harvests: 0, crises: 0, guests: 0, total: 0 });
+  assert.equal(JSON.stringify(st), snap, 'daySummary never writes state');
+  assert.deepEqual(daySummary(null, 1), { day: 1, harvests: 0, crises: 0, guests: 0, total: 0 }, 'missing state is safe');
+  assert.deepEqual(nightSummary(st), { key: 'scene.life.night.stats', params: { h: 2, c: 1, g: 2 } });
+  assert.deepEqual(yesterdaySummary(st), { key: 'scene.life.wake.last', params: { h: 1, c: 2, g: 1 } }, 'day 3 morning = day 2 counts');
+  assert.equal(SAVE_VERSION, 1, 'no save change');
+});
+
+test('S61 recap: NIGHT beat 5 carries today\'s line, WAKE beat 2 carries yesterday\'s line (quiet / day 1 fallbacks, TH + EN)', () => {
+  const quiet = mkState({ hour: 23, day: 3 });
+  const n = buildRoutine(quiet, { id: 'NIGHT' });
+  assert.equal(n.beats[4].key, 'scene.life.night.recap');
+  assert.equal(n.beats[4].recap, true);
+  assert.deepEqual(n.beats[4].note, { key: 'scene.life.night.statsNone', params: {} });
+  assert.deepEqual(n.beats[4].params, { day: 3, left: 88, weatherKey: 'scene.life.wx.sunny' }, 'recap params unchanged');
+  assert.equal(n.beats.slice(0, 4).some((b) => b.note), false, 'only beat 5 of NIGHT has a note');
+  const w = buildRoutine(quiet, { id: 'WAKE' });
+  assert.deepEqual(w.beats[1].note, { key: 'scene.life.wake.lastQuiet', params: {} });
+  assert.equal(w.beats.filter((b) => b.note).length, 1, 'only beat 2 of WAKE has a note');
+  const d1 = buildRoutine(mkState({ hour: 7, day: 1 }), { id: 'WAKE' });
+  assert.deepEqual(d1.beats[1].note, { key: 'scene.life.wake.lastNone', params: {} });
+  const busy = createInitialState(seed);
+  busy.clockMin = 2 * 1440 + 22 * 60;
+  busy.farm.plots[0].harvestedClock = 2 * 1440 + 8 * 60;
+  busy.crisis.log = [{ resolvedClock: 2 * 1440 + 9 * 60, timeout: false }];
+  assert.deepEqual(buildRoutine(busy, { id: 'NIGHT' }).beats[4].note, { key: 'scene.life.night.stats', params: { h: 1, c: 1, g: 0 } });
+  const busyWake = { ...busy, clockMin: 2 * 1440 + 7 * 60 };
+  assert.deepEqual(buildRoutine(busyWake, { id: 'WAKE' }).beats[1].note, { key: 'scene.life.wake.lastQuiet', params: {} }, 'yesterday (day 2) was quiet');
+  // TH + EN copy for all five keys.
+  setLang('th');
+  assert.equal(t('scene.life.night.stats', { h: 2, c: 1, g: 3 }), 'วันนี้: เก็บเกี่ยว 2 ครั้ง · ผ่านวิกฤต 1 ครั้ง · แขก 3 คน');
+  assert.equal(t('scene.life.wake.last', { h: 1, c: 0, g: 2 }), 'เมื่อวานผ่านไป: เก็บเกี่ยว 1 ครั้ง · ผ่านวิกฤต 0 ครั้ง · แขก 2 คน');
+  setLang('en');
+  assert.equal(t('scene.life.night.stats', { h: 2, c: 1, g: 3 }), 'Today: harvests 2 · crises 1 · visitors 3');
+  assert.equal(t('scene.life.wake.last', { h: 1, c: 0, g: 2 }), 'Yesterday: harvests 1 · crises 0 · visitors 2');
+  for (const lang of ['th', 'en']) {
+    for (const k of ['scene.life.night.stats', 'scene.life.night.statsNone', 'scene.life.wake.last', 'scene.life.wake.lastQuiet', 'scene.life.wake.lastNone']) {
+      assert.equal(hasKey(k), true, `${k} exists`);
+      assert.ok(tIn(lang, k).length > 0 && !tIn(lang, k).includes(k), `${k} has ${lang} text`);
+    }
+  }
+  setLang('th');
+});
+
+test('S61 wiring: notes render in sceneLayer, CSS exists, and simulation / state / save are untouched', () => {
+  const sl = read('../src/ui/sceneLayer.js');
+  assert.match(sl, /const note = b\.note && b\.note\.key \? t\(b\.note\.key, b\.note\.params \|\| \{\}\) : '';/);
+  assert.match(sl, /data-b="beatNote"/);
+  assert.match(sl, /class="scene-beat-note"/);
+  assert.equal(THAI.test(sl.replace(/\/\/.*$/gm, '')), false, 'no hard-coded Thai in sceneLayer');
+  const css = read('../styles/scenes.css');
+  assert.match(css, /\.scene-beat-note \{/);
+  const life = read('../src/scenes/life.js');
+  assert.match(life, /export function daySummary\(state, day\)/);
+  assert.match(life, /export function nightSummary\(state\)/);
+  assert.match(life, /export function yesterdaySummary\(state\)/);
+  assert.match(life, /note: yesterdaySummary\(state\)/);
+  assert.match(life, /note: nightSummary\(state\)/);
+  assert.equal(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('../src/simulation.js')), false, 'simulation.js untouched');
+  assert.equal(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('../src/state.js')), false, 'state.js untouched');
+  assert.equal(SAVE_VERSION, 1, 'SAVE_VERSION stays 1');
 });

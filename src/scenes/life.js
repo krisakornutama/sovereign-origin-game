@@ -1,4 +1,6 @@
-// src/scenes/life.js — S59b: OUTPOST LIFE routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT).
+// src/scenes/life.js — S59b/S61: OUTPOST LIFE routine scenes (WAKE / SHOWER / KITCHEN / GARDEN / NIGHT).
+// S61: NIGHT recap and WAKE morning carry one extra line of real day counts (harvests / crises /
+// guests) read from the run's own logs (daySummary) — no state writes, no save field.
 // Pure, Node-safe module (no DOM, no timers, no audio). Each scene is a short script of beats:
 // a text key (i18n) + real AudioEngine cues + a hold time. Content follows the run state (hour,
 // weather, power) so the same scene is never quite the same twice. No fail, no score, no state
@@ -44,15 +46,51 @@ export function routineVars(state) {
   };
 }
 
+const DAY_MIN = 1440;
+
+/**
+ * S61: real counts for one game day, read from the run's own logs (pure, no state writes).
+ * harvests = plots whose last harvest (plot.harvestedClock) falls in that day;
+ * crises = resolved, non-timeout entries of state.crisis.log that day;
+ * guests = resolved entries of state.visitors.log that day.
+ */
+export function daySummary(state, day) {
+  const d = Number.isFinite(day) ? Math.trunc(day) : 0;
+  const start = (d - 1) * DAY_MIN;
+  const end = start + DAY_MIN;
+  const inDay = (c) => Number.isFinite(c) && c >= start && c < end;
+  const plots = state && state.farm && Array.isArray(state.farm.plots) ? state.farm.plots : [];
+  const harvests = plots.filter((p) => p && inDay(p.harvestedClock)).length;
+  const crises = (state && state.crisis && Array.isArray(state.crisis.log) ? state.crisis.log : []).filter((e) => e && !e.timeout && inDay(e.resolvedClock)).length;
+  const guests = (state && state.visitors && Array.isArray(state.visitors.log) ? state.visitors.log : []).filter((e) => e && (Number.isFinite(e.resolvedClock) ? inDay(e.resolvedClock) : e.day === d)).length;
+  return { day: d, harvests, crises, guests, total: harvests + crises + guests };
+}
+
+/** S61: NIGHT recap extra line — real counts of the current game day. */
+export function nightSummary(state) {
+  const s = daySummary(state, routineVars(state).day);
+  if (s.total <= 0) return { key: 'scene.life.night.statsNone', params: {} };
+  return { key: 'scene.life.night.stats', params: { h: s.harvests, c: s.crises, g: s.guests } };
+}
+
+/** S61: WAKE extra line — real counts of the previous game day (day 1 has no yesterday yet). */
+export function yesterdaySummary(state) {
+  const day = routineVars(state).day;
+  if (day <= 1) return { key: 'scene.life.wake.lastNone', params: {} };
+  const s = daySummary(state, day - 1);
+  if (s.total <= 0) return { key: 'scene.life.wake.lastQuiet', params: {} };
+  return { key: 'scene.life.wake.last', params: { h: s.harvests, c: s.crises, g: s.guests } };
+}
+
 const beat = (id, key, cues, extra = {}) => ({ id, key, cues: cues.slice(), holdMs: LIFE_HOLD_MS, ...extra });
 
-function sceneBeats(id, v) {
+function sceneBeats(id, v, state) {
   const wet = v.weather === 'rain' || v.weather === 'storm';
   switch (id) {
     case 'WAKE':
       return [
         beat('b1', 'scene.life.wake.b1', ['roosterFar']),
-        beat('b2', 'scene.life.wake.b2', ['birdChirp']),
+        beat('b2', 'scene.life.wake.b2', ['birdChirp'], { note: yesterdaySummary(state) }),
         v.weather === 'sunny'
           ? beat('b3', 'scene.life.wake.b3sun', ['pour'])
           : v.weather === 'cloudy'
@@ -96,6 +134,7 @@ function sceneBeats(id, v) {
           recap: true,
           holdMs: LIFE_RECAP_HOLD_MS,
           params: { day: v.day, left: v.left, weatherKey: v.weatherKey },
+          note: nightSummary(state),
         }),
       ];
   }
@@ -111,7 +150,7 @@ export function buildRoutine(state, opts = {}) {
   const v = routineVars(state);
   const id = LIFE_SCENE_IDS.includes(opts.id) ? opts.id : routineForHour(v.hour);
   const override = Number.isFinite(opts.holdMs) && opts.holdMs >= 100 ? Math.trunc(opts.holdMs) : null;
-  const beats = sceneBeats(id, v).map((b) => (override ? { ...b, holdMs: override } : b));
+  const beats = sceneBeats(id, v, state).map((b) => (override ? { ...b, holdMs: override } : b));
   return {
     version: LIFE_VERSION,
     id,

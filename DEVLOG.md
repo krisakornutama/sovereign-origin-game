@@ -2,6 +2,19 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — feat(s61): ฉากค่ำสรุปสถิติวันจริง + ฉากเช้าพาดพิงเมื่อวาน
+
+**คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 1: ให้ฉากค่ำสรุปสถิติวันจริง (เก็บเกี่ยว/ผ่านวิกฤต/แขก) และฉากเช้าพาดพิงคืนก่อน โดยไม่แตะสมดุลเกม"
+
+**ทำอะไร (อ่าน state เดิมเท่านั้น ไม่เพิ่มฟิลด์เซฟ ไม่แตะ sim/state/สมดุล):**
+- `src/scenes/life.js` (ยัง pure, ไม่มี import): `daySummary(state, day)` นับสถิติจริงของวันเกมหนึ่งวันจาก log ของรันเอง — เก็บเกี่ยว = แปลงที่ `plot.harvestedClock` อยู่ในวันนั้น, ผ่านวิกฤต = รายการ `state.crisis.log` ที่ `!timeout` และ `resolvedClock` อยู่ในวันนั้น, แขก = รายการ `state.visitors.log` ที่ `resolvedClock` (หรือ `day` ถ้าไม่มี) อยู่ในวันนั้น → `{day, harvests, crises, guests, total}`; `nightSummary(state)` → บรรทัดวันนี้ (มีตัวเลข หรือข้อความวันเงียบ), `yesterdaySummary(state)` → บรรทัดเมื่อวาน (วันที่ 1 → ข้อความคืนแรก; เมื่อวานเงียบ → ข้อความวันสงบ); แนบเป็น `note` ที่จังหวะ 2 ของ WAKE และจังหวะ recap (5) ของ NIGHT — `params` ของ recap เดิมไม่เปลี่ยน
+- `src/ui/sceneLayer.js`: `renderBeat` แสดงบรรทัดรอง `[data-b="beatNote"]` (.scene-beat-note) ใต้ข้อความจังหวะเมื่อ beat มี `note`; `styles/scenes.css` เพิ่ม `.scene-beat-note`
+- `src/i18n.js`: เพิ่ม 5 คีย์ TH/EN (`scene.life.night.stats`, `scene.life.night.statsNone`, `scene.life.wake.last`, `scene.life.wake.lastQuiet`, `scene.life.wake.lastNone`)
+- `src/main.js`, `src/state.js`, `src/simulation.js`, `state.life`, `SAVE_VERSION` (คง 1) และ `sw.js` ไม่เปลี่ยน — ไม่มีไฟล์ใหม่ใน `src/`
+- tests/QA: `tests/routine.test.mjs` +3 tests (daySummary นับจริง/ไม่เขียน state/ข้อมูลหายไม่พัง, note ของ NIGHT/WAKE + fallback วันเงียบ/วันแรก + TH/EN, wiring sceneLayer/CSS และ sim/state ไม่ถูกแตะ) → tests 556; `scripts/check.mjs` เพิ่มบล็อก S61 (945 checks); `scripts/qa/run-recap.mjs` ใหม่ + `package.json` `qa:recap` (server 5207 / CDP 9407 / profile-recap, 11 checks: เซฟวัน 3 22:05 → NIGHT จังหวะ 5 แสดง "วันนี้: เก็บเกี่ยว 2 ครั้ง · ผ่านวิกฤต 1 ครั้ง · แขก 1 คน" โดยข้าม timeout และวันเก่า, จังหวะอื่นไม่มีบรรทัดรอง, พอดี 1280×800, ไม่เพิ่มฟิลด์เซฟ, WAKE เช้าวัน 4 (EN) → "Yesterday: harvests 2 · crises 1 · visitors 1", เมื่อวานเงียบ → ข้อความวันสงบ, วันแรก → ข้อความคืนแรก, ไม่มี console error, screenshot `.qa/s61-*.png`)
+
+**ผลตรวจ:** `npm test` 556/556 · `npm run check` 945/945 · `qa:recap` 11/11 · `qa:routine` 28/28 (regression) — ไม่ได้รัน `sim`/`sim:s16`/`sim:life` ซ้ำ (simulation/state/probe ไม่เปลี่ยน) — ไม่ได้ดูภาพ `.qa/s61-*.png` ด้วยตาและไม่ได้ยินเสียง
+
 ## 2026-12-27 — feat(s60): การ์ดต้อนรับกลับที่ title, เป้าหมายประจำวัน 1 ข้อ, สรุปท้ายเซสชัน 1 บรรทัด
 
 **คิวงาน:** เจ้าของขอ "ทำข้อ 2 ต่อจากที่เสนอไว้: การ์ดต้อนรับกลับที่หน้า title, เป้าหมายประจำวัน 1 ข้อ, และสรุปท้ายเซสชัน 1 บรรทัด โดยไม่แตะ sim หรือของเดิม" (ข้อ 2 จากตัวเลือกในแผน `docs/ATMOSPHERE_PLAN.md` — Hook ให้กลับมาเล่น)

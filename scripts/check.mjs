@@ -1960,6 +1960,26 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   ok(!/returnHook|welcomeBack|dailyGoal|sessionBaseline/.test(read('src/simulation.js')) && !/returnHook|welcomeBack|dailyGoal|sessionBaseline/.test(read('src/state.js')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/balance-sim.mjs')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/balance-s16.mjs')) && !/returnHook|welcomeBack|dailyGoal/.test(read('scripts/sim/life-probe.mjs')) && pkg60.scripts['sim'] === 'node scripts/balance-sim.mjs' && /export const SAVE_VERSION = 1;/.test(read('src/state.js')), 'S60 is UI-only: simulation.js, state.js, save format (SAVE_VERSION 1) and the sim probes are untouched');
 }
 
+// ── S61 day recap: NIGHT shows today's real counts + WAKE mentions yesterday ──
+{
+  const lf61 = read('src/scenes/life.js');
+  const sl61 = read('src/ui/sceneLayer.js');
+  const css61 = read('styles/scenes.css');
+  const i61 = read('src/i18n.js');
+  const pk61 = JSON.parse(read('package.json'));
+  ok(/export function daySummary\(state, day\)/.test(lf61) && /export function nightSummary\(state\)/.test(lf61) && /export function yesterdaySummary\(state\)/.test(lf61) && /note: yesterdaySummary\(state\)/.test(lf61) && /note: nightSummary\(state\)/.test(lf61) && /const beats = sceneBeats\(id, v, state\)/.test(lf61) && /\bdocument\b/.test(lf61) === false && /\bwindow\b/.test(lf61) === false && /setTimeout|setInterval/.test(lf61) === false && /^import /m.test(lf61) === false,
+    'S61 scenes/life.js: pure daySummary/nightSummary/yesterdaySummary from the run logs + notes on WAKE beat 2 and NIGHT beat 5 (no imports, no timers)');
+  ok(/const note = b\.note && b\.note\.key \? t\(b\.note\.key, b\.note\.params \|\| \{\}\) : '';/.test(sl61) && /data-b="beatNote"/.test(sl61) && /class="scene-beat-note"/.test(sl61) && /\.scene-beat-note \{/.test(css61),
+    'S61 ui/sceneLayer.js + styles/scenes.css: optional note line under the beat text (data-b beatNote)');
+  const need61 = ['scene.life.night.stats', 'scene.life.night.statsNone', 'scene.life.wake.last', 'scene.life.wake.lastQuiet', 'scene.life.wake.lastNone'];
+  const miss61 = need61.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i61));
+  ok(miss61.length === 0, `S61 i18n: recap keys have TH + EN${miss61.length ? ` (missing: ${miss61.join(', ')})` : ''}`);
+  ok(pk61.scripts['qa:recap'] === 'node scripts/qa/run-recap.mjs' && existsSync(join(ROOT, 'scripts/qa/run-recap.mjs')) && existsSync(join(ROOT, 'tests/routine.test.mjs')),
+    'S61 package.json qa:recap + QA script + tests exist');
+  ok(/daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('src/simulation.js')) === false && /daySummary|nightSummary|yesterdaySummary|beatNote/.test(read('src/state.js')) === false && /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/life\.js/.test(read('scripts/sim/life-probe.mjs')),
+    'S61 is read-only: simulation.js, state.js, SAVE_VERSION 1 and the sim probes are untouched');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

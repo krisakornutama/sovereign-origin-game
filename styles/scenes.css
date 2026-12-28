@@ -365,6 +365,15 @@ html[data-reduce-motion='on'] .scene-rings > i:nth-child(3) {
   font-size: clamp(18px, 2.4vw, 26px);
   color: var(--amber-2);
 }
+.scene-beat-note {
+  max-width: 36em;
+  margin-top: -8px;
+  text-align: center;
+  font-size: clamp(12px, 1.4vw, 15px);
+  line-height: 1.5;
+  color: var(--text-dim);
+  letter-spacing: 0.01em;
+}
 .scene-beat-dots {
   display: flex;
   gap: 6px;

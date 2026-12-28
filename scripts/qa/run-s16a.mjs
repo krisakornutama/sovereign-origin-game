@@ -16,6 +16,7 @@ import { camSchedule, camEventAt, camLastClip } from '../../src/camera.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const PREFS_KEY = 'sovereign-origin-os.prefs.v1'; // S54: device prefs win over save.settings on boot — mirror reduceMotion here too
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -74,7 +75,13 @@ try {
   async function withSave(mutator) {
     const next = mutator(JSON.parse(JSON.stringify(base)));
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    await b.eval(`(() => { try {
+      localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))});
+      const cur = JSON.parse(localStorage.getItem(${JSON.stringify(PREFS_KEY)}) || '{}') || {};
+      cur.version = 1;
+      cur.reduceMotion = ${JSON.stringify(!!(next.settings && next.settings.reduceMotion))};
+      localStorage.setItem(${JSON.stringify(PREFS_KEY)}, JSON.stringify(cur));
+    } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(240);

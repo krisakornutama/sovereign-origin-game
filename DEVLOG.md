@@ -2,6 +2,22 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — fix(qa): แก้ fixture `run-s16a.mjs` + `run-s46.mjs` ให้ตั้ง `reduceMotion` ผ่าน prefs ด้วย (หนี้ S54) — QA เก่ากลับมาเขียว
+
+**คิวงาน (เจ้าของสั่ง):** แก้ fixture QA เก่า `run-s16a.mjs` และ `run-s46.mjs` ให้ตั้ง reduceMotion ผ่าน prefs ด้วย (ไม่ใช่แค่เซฟ) เพื่อให้ข้อ reduce-motion ผ่าน แล้วรันยืนยันทั้งสองชุด
+
+**ทำอะไร:**
+- สาเหตุ: ตั้งแต่ S54 (`src/main.js` boot) device prefs ใน `sovereign-origin-os.prefs.v1` ชนะ `save.settings` — QA เก่าเขียน `settings.reduceMotion` ลงเซฟอย่างเดียว จึงถูก prefs (false) ทับ
+- `scripts/qa/run-s16a.mjs` + `scripts/qa/run-s46.mjs` — เพิ่ม `PREFS_KEY`; ใน `withSave(mutator)` เขียน prefs คู่กับเซฟ: อ่าน prefs เดิม (ถ้ามี) → `version = 1` → `reduceMotion = !!next.settings.reduceMotion` (interpolate ค่าจาก Node) → `localStorage.setItem(PREFS_KEY, …)` ดังนั้นทั้งเคส reduce motion เปิด (s46 `setScene` default, s16a section H) และปิด (s46 frame-budget `{reduceMotion:false}`, s16a `atClock` default) ตรงกับเซฟ
+- ไม่แตะ `src/**`, `tests/**`, logic เกม, `state.js`, `SAVE_VERSION 1`
+
+**หลักฐาน:** `npm run qa:s16a` **16/16** (รันติดกัน 2 รอบผ่านทั้งคู่) · `npm run qa:s46` **8/8** — ทั้งคู่รันกับ dev server `PORT=5173 HOST=127.0.0.1 node scripts/serve.mjs` (ใน shell นี้ `PORT` ถูกตั้งเป็น 61221) — หมายเหตุ: รอบแรกที่รันต่อกันทันทีมี flaky 2 ข้อ (`THERMAL second heat signature`, reduce-motion ได้เฟรมว่าง nz=0) แล้วรันซ้ำ 2 รอบได้ 16/16 ทุกครั้ง; ไม่ได้ดูภาพ `.qa/s16a-*.png` / `.qa/s46-*.png`
+
+**ปัญหาที่พบ:** template literal ใน `b.eval` ต้อง interpolate ค่า `next.settings.reduceMotion` จาก Node (`${JSON.stringify(...)}`) ไม่งั้น browser จะเห็น `next is not defined` แล้ว `catch {}` กลืนเงียบ (ตรวจเจอด้วย debug ชั่วคราวใน `withSave` แล้วลบออก)
+
+**ต่อไป:** หนี้ QA เก่า `qa:s16c` (23/24 flaky) / `qa:s16d` (7/14 ภาษา/reduce-motion) ยังค้าง — ยังไม่อยู่ในคิวรอบนี้
+
+
 ## 2026-12-29 — feat(s71): ผู้มาเยือน/เคาะประตูเลื่อน-ยกเลิกตามพายุ/ฝนหนัก + เวลามาเยือนต่างตาม persona (S71 ส่วนที่เหลือ; มี neutral override + balance probe 4 สาย — **รอเจ้าของตรวจตัวเลขก่อนปิดเฟส**)
 
 **คิวงาน (S71 ส่วนที่เหลือ ใน `docs/REALISM_PLAN.md` §2 — เจ้าของอนุมัติ):** ผู้มาเยือน/เคาะประตูเลื่อนหรือยกเลิกตามพายุ-ฝนหนัก และเวลามาเยือนต่างกันตาม persona พร้อม balance probe เทียบ 4 สายก่อน-หลัง ให้เจ้าของตรวจตัวเลขก่อนปิดเฟส

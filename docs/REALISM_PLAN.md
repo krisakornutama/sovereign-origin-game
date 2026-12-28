@@ -1,0 +1,62 @@
+# แผน Realism Pass — OUTPOST 90 (S69–S77 · 2026-12-28)
+
+> โจทย์เจ้าของ 2026-12-28: **"พัฒนาต่อไปเรื่อย ๆ วางแผนพัฒนาต่อเร็ว ยกระดับเกมนี้ให้สมจริงกว่านี้ — เรื่องนำเข้า Steam ทีหลัง"**
+> เอกสารนี้ตอบ 2 คำถาม: (0) มาตรฐานของระบบ ณ `86847c1` ผ่านหรือยัง (1) ทำอะไรต่ออย่างไรให้ "สมจริงขึ้น" เร็วที่สุด
+> กฎเหล็กเดิมใช้ทุกเฟส: vanilla ES Modules / 0 dependency / ไม่มีภาพ raster ในเกม / `SAVE_VERSION` คง 1 / ทุกเฟส `npm test` + `check` + `sim` + `sim:s16` + QA `errors: []` + commit + push + Pages เขียว
+> เอกสารที่เกี่ยว: `docs/NEXT_PLAN.md` (S53–S58 — S53/S54 ทำแล้ว, S55–S57 ย้ายมาเป็น S76, S58a รวมเข้า S74, S58b รวมเข้า S70/S71), `docs/ATMOSPHERE_PLAN.md` (ทำถึง Phase 3), `docs/STEAM_LAUNCH_CHECKLIST.md` (ข้ามไว้ก่อน)
+
+---
+
+## 0. คำตอบสั้น: "มาตรฐานของระบบผมถือว่าผ่านยัง?"
+
+**มาตรฐานคุณภาพระบบ/วิศวกรรม (ระบบนิ่ง ตรวจซ้ำได้ ไม่พัง) = ผ่านแล้ว** — แต่ **มาตรฐาน "เกมสมจริง + ขายได้" ยังไม่ผ่าน 100%** เหลือ 6 ช่องหลัก (ตารางขวา) ซึ่งทั้งหมดอยู่ในแผน S69–S77 ด้านล่าง
+
+| ✅ ผ่านแล้ว (หลักฐานจริง ณ `86847c1`) | 🔴 ยังไม่ผ่าน (ช่องที่ต้องปิด) |
+|---|---|
+| ความเสถียร: tests **570/570** · check **971/971** · `sim`/`sim:s16`/`sim:life` PASS · QA ~30 ชุด `errors: []` · Pages deploy อัตโนมัติเขียวทุกรอบ | **ความสมจริงของโลกเกม:** ฤดูกาลยังกระทบแค่เสียง/พยากรณ์ — ยังไม่กระทบพลังงาน/น้ำ/อาหารจริง (S70) |
+| เล่นจบได้จริง: 90 วัน ชนะ/แพ้ครบ, Endless, 20 achievements, save import/export, offline PWA, TH/EN เต็มระบบ | **แสง/เวลาบนหน้าจอ:** Shell ยังสว่างเท่ากันทุกช่วงเวลา ไม่ตามนาฬิกาเกม (S69) |
+| ตรวจเกมยาวจริง: S44 longrun Day-60 พบ+แก้บั๊กจริง, สมดุล 4 สาย (idle/steward/farmer/careless) มีตัวเลขกำกับ | **ผู้คนยังเป็น "ตาราง":** ผู้มาเยือน/เคาะประตูไม่รู้เรื่องอากาศ/ฤดู/ความจำเต็มรูปแบบ (S71) |
+| เสียง: เจ้าของยืนยัน "ได้ยินเสียงแล้ว" (S52) + 13 ตัวอย่างจริง CC0 + มิกเซอร์ 4 ช่อง + วัด GainNode จริงทุกเฟส | **เสียงเชิงพื้นที่:** ยังไม่มี reverb/pan ต่อฉาก, ไฟดับยังไม่ "ตายพร้อมกัน" แบบเครื่องใช้ไฟจริง (S72) |
+| จอ: 1440×900 ไม่ล้น + 1280 + 1920 ตรวจทุกเฟส, reduce-motion ทุกชั้น, CAM-01 isometric 2.5D | **ประสิทธิภาพยังไม่มีตัวเลข:** ยังไม่เคยวัด rAF p95 / memory soak / cold boot (S75) |
+| กระบวนการทีม: agent คนใหม่ clone ต่อได้ทันที (AGENTS.md + QUEUE + STATUS + DEVLOG + 73 scripts) | **จอ/Accessibility ชุดเต็ม:** fullscreen/จำขนาดหน้าต่าง, text size, high contrast, reduce flashes ยังไม่เริ่ม (S76 = S55/S56 เดิม) |
+
+> ข้อจำกัดที่ต้องพูดตรง ๆ: agent **ฟัง/เห็น/รู้สึกไม่ได้** — ทุกเฟสจึงพิสูจน์ด้วยตัวเลข (GainNode, AnalyserNode, DOM, ภาพ `.qa/*.png` ให้เจ้าของตรวจตา) และความ "สมจริง" ขั้นสุดท้ายต้องมีเจ้าของฟัง/ดูยืนยัน
+
+---
+
+## 1. เสาความสมจริง 5 เสา (อิงโค้ดที่มีอยู่จริง — ไม่สร้างระบบใหม่ทั้งก้อน)
+
+1. **เวลา/ฤดูมีผลกับทุกอย่างบนจอ** — เกมมี `periodOf()` (dawn/day/dusk/night), `seasonForDay()` (6 ฤดู), `weatherAt()`, auto-lights อยู่แล้ว → ต้องมองเห็นได้ที่ Shell/การ์ด/เสียง/CAM พร้อมกัน
+2. **ฟิสิกส์บ้านเดิมเข้มขึ้น** — แบต/ตู้แช่/น้ำ/ดินมีอยู่แล้ว → ให้ฤดูกาลและอุณหภูมิแวดล้อมดันตัวเลขจริง + UI บอก "ทำไม" ด้วย `rationale.js` เดิม
+3. **ผู้คนเป็นคน** — มี persona/intent/trust/log อยู่แล้ว → ให้พวกเขารู้เรื่องฝน ฤดู ความจำ และเวลา
+4. **เสียงอธิบายพื้นที่** — มี bus music/ambience/sfx + room send แล้ว → ต่อยอดเป็น reverb/pan ต่อฉาก + เครื่องใช้ไฟตายพร้อมกันตอนไฟดับ
+5. **ผลลัพธ์มองเห็น** — spoilage/ซ่อม/stress มี state จริง → ให้เห็นเป็นภาพ/รายการ ไม่ใช่แค่ตัวเลข
+
+---
+
+## 2. เฟส S69–S77 (รอบละ 1 ก้อน, เรียงตามลำดับทำจริง)
+
+| เฟส | ขอบเขตหลัก | ไฟล์หลัก | กระทบ sim? |
+|---|---|---|---|
+| **S69** แสง/เวลาจริง | `html[data-day-part][data-season]` บน `<html>` จาก `periodOf`/`seasonForDay` ทุกเฟรมที่ key เปลี่ยน; CSS vars: tint กระจก/scanline/vignette/ความสว่าง panel + สีเรืองไฟ topbar ตามช่วงเวลา; ฤดูเปลี่ยนโทน accent เล็กน้อย (monsoon อมฟ้า, heat_wave อมอำพัน); ไฟอัตโนมัติเดิม (`autoLights`) sync กับ data-day-part; reduce-motion = เปลี่ยนแบบ crossfade สั้น ไม่มี animation วน | `styles/holo.css`/`tokens.css`, `src/main.js` (set attribute), `src/ui/shell.js` | ❌ อ่านอย่างเดียว |
+| **S70** ฤดูกาลกระทบระบบ | ใน `simulation.js`: solar curve คูณตามฤดู (monsoon 0.8 / storm_season 0.75 / heat_wave 1.05), load ตู้แช่ + ambient temp ฤดู, ฝนสะสมน้ำปลูก, ดินแห้งเร็วขึ้นตอน heat; **ตัวคูณทุกตัวต้องมีค่า default ให้ baseline เดิมเมื่อตั้งที่ 1.0** + QA `qa:season-sim` ตาราง before/after 4 สาย; ท้ายเฟสส่งตารางเปรียบเทียบให้เจ้าของตรวจ (ยอมรับ baseline ใหม่หรือสั่งปรับคูณชดเชย) | `src/simulation.js`, `src/ui/*` (rationale), `scripts/balance-sim.mjs` | ⚠️ มี — ต้อง balance probe + ผู้เจ้าของตรวจตัวเลขท้ายเฟส |
+| **S71** ผู้คนสมจริง | ผู้มาเยือน/เคาะประตู: เลื่อน/ยกเลิกตามพายุ-ฝนหนัก (`weatherAt`), เสียงเคาะต่างกันตอนฝน (เปียก/เบา), บทพูดอ้างอิง `visitorMemory` + อากาศ + ฤดู (คัดจาก pool ต่อบริบท), เวลามาเยือนต่างกันตาม persona; **ไม่เปลี่ยนผล choice/exchange rate** (อ่านอย่างเดียว → ไม่กระทบ sim) | `src/visitors.js`, `src/homeEvents.js`, `src/originStory.js`, `src/audio.js` | ❌ |
+| **S72** เสียงเชิงพื้นที่/วัสดุ | reverb send ต่างกันต่อฉากชีวิต (KITCHEN/GARDEN/ในบ้าน), pan ตาม CAM event จริง (`camEventPoint`), ไฟดับ = ฮัม+พัดลม+คอมพิวเตอร์ "ตายพร้อมกัน" มี decay 0.3 s + เสียง relay clunk สุดท้าย, เสียงคลิกรีเลย์ 2–3 วัสดุสลับ (กันความซ้ำจำเจ), วัดด้วย `qa:spatial` (gain/pan/reverb จริง) | `src/audio.js`, `src/main.js` | ❌ (เสียงล้วน) |
+| **S73** CAM-01 สมจริงขึ้น | กลางคืน = IR mode (ขาวดำ-เขียว + IR hotspot บนคน), ฝน = หยดน้ำบนเลนส์ + blur ขอบ, clip ระหว่าง incident = แถบบีบอัด/banding + timestamp OSD วินาทีจริง, ความสั่นกล้องตามลม (ใช้ `windGain` เดิม); Canvas 2D ล้วน ไม่มี raster | `src/ui/camIso.js`, `src/ui/charts.js` | ❌ |
+| **S74** ผลลัพธ์ที่มองเห็น (+S58a) | รายการอาหารเน่าจริงต่อรายการ, ตู้แช่ละลาย = กราฟอุณหภูมิ + สถานะ "กำลังละลาย", ซ่อมมี progress/เวลาที่เหลือ, stress สูง = สัญญาณบนการ์ด operator (สั่น/กระพริบตาม reduce-motion), epilogue ชนะ/แพ้ 3–4 สำนวนสุ่ม + อ้างสถิติรันจริง | `src/ui/farm.js`, `src/ui/lifeOps.js`, `src/originStory.js`, i18n | ❌ อ่าน state เดิม |
+| **S75** ประสิทธิภาพ/เสถียรภาพ | `qa:perf` ใหม่: วัด rAF p95/p99 ที่ 4X ทุกแท็บ, memory soak 30 นาที (heap ไม่โตเกิน), cold boot < 2 s, fast-forward 90 วันในเบราว์เซอร์ไม่ตกเฟรมเกินเกณฑ์; แก้ hotspot ที่เจอ (เช่น canvas วาดซ้ำ, observer ค้าง); สรุปตัวเลขก่อน/หลัง | `scripts/qa/run-perf.mjs` (ใหม่), hotspot ตามที่วัด | ❌ |
+| **S76** จอ + Accessibility (ปิด S55/S56 เดิม) | fullscreen API + จำขนาด/zoom บน Electron (`desktop/`), text size S/M/L (CSS var `--ui-scale`), high-contrast mode, reduce flashes (ปิด crisis scanline/กระพริบ), controls reference modal (คีย์ลัด+เกมแพด), reset settings แยกจาก reset run; QA ขยาย `qa:settings` | `src/ui/settings.js`, `src/settingsPrefs.js`, `styles/*`, `desktop/*` | ❌ (prefs ใหม่ไม่แตะ save) |
+| **S77** 10 นาทีแรก + EN pass | title → prologue → tutorial → Incident Zero ไหลต่อเนื่อง + สอนระบบใหม่ของ S69–S70 (ฤดู/แสง), ตรวจ EN ทั้งเกม (Thai-leak scan + ภาพ EN ทุกแท็บ), เก็บภาพ `.qa/s77-*` ให้เจ้าของตรวจตา | `src/ui/bootIntro.js`, `src/ui/title.js`, `src/incidentZero.js`, i18n | ❌ |
+
+### Steam (S8x) — ข้ามไว้ก่อนตามคำสั่งเจ้าของ
+ทุกอย่างใน `docs/STEAM_LAUNCH_CHECKLIST.md` (113 ช่องเปิด) ติดที่บัญชี Steamworks/ค่าธรรมเนียม/ทนาย/trailer = เจ้าของ/ภายนอก — agent เตรียม asset/เอกสารส่วนที่ทำได้ไปแล้ว (S1–S3b, S14, store copy ร่างไว้) เมื่อเจ้าของพร้อมค่อยเริ่ม M4/M5
+
+---
+
+## 3. ข้อตกลงเริ่มต้น (ไม่ต้องรอคำตอบ — ใช้ค่าเริ่มต้นได้ทันที)
+
+1. **ลำดับ:** S69 → S70 → S71 → S72 → S73 → S74 → S75 → S76 → S77 (เฟสไหนเจอบั๊กจริง ให้แก้เป็น fix commit พร้อม test แล้วไปต่อ)
+2. **S70 กระทบ sim:** ออกแบบให้ทุกตัวคูณมีค่า 1.0 = พฤติกรรมเดิม; ท้ายเฟสรายงานตาราง before/after 4 สาย + ให้เจ้าของอนุมัติ baseline ใหม่ (หรือสั่งปรับคูณ) ก่อนปิดเฟส — ไม่ปล่อยผ่านเงียบ ๆ
+3. **ไม่แตะ:** `SAVE_VERSION`, save key, SW cache name, ธีมสี tokens เดิม, โครง Shell 4 ส่วน, กฎ 6 แท็บ — ความสมจริงต้องมาจาก layer บนของระบบเดิม
+4. **ทุกเฟส** ต้องมี QA วัดค่าจริง + ภาพ `.qa/` ใหม่ที่เจ้าของดูได้ + ผลรวม `errors: []` + push ก่อนจบงาน
+5. **ถ้าโควตาใกล้หมดกลางเฟส:** หยุดที่จุดเทสต์ยังเขียว → Handoff ใน `STATUS.md` → push ทันที (กฎเหล็กข้อ 3)

@@ -16,7 +16,8 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const mkState = () => createInitialState(seed, { seedInt: 0x517c01 });
 
 test('s17c: every WHY id has a title, a summary, and TH/EN lines with no unfilled params or STALE text', () => {
-  assert.deepEqual(WHY_IDS, ['backup', 'water', 'ainode', 'rules']);
+  // S70 added 'season' (why season explainer on the FARM cold-chain card)
+  assert.deepEqual(WHY_IDS, ['backup', 'water', 'ainode', 'rules', 'season']);
   const st = mkState();
   for (const id of WHY_IDS) {
     for (const lang of ['th', 'en']) {

@@ -15,6 +15,7 @@
 //   npm run sim -- --json              # machine-readable output
 // Exit code is non-zero when any non-finite number appears or a strategy throws.
 
+import { pathToFileURL } from 'node:url';
 import { loadSeed } from '../src/seed.js';
 import { createInitialState } from '../src/state.js';
 import {
@@ -219,7 +220,7 @@ function badWeather(w) {
   return w === 'HEAVY_RAIN' || w === 'STORM';
 }
 
-function runStrategy(name, seed, days, seedInt, trace = false) {
+export function runStrategy(name, seed, days, seedInt, trace = false) {
   const state = createInitialState(seed, seedInt != null ? { seedInt } : {});
   const endClock = state.clockMin + days * 1440;
   const acc = { lastStudy: -1e9 };
@@ -331,7 +332,7 @@ function runStrategy(name, seed, days, seedInt, trace = false) {
   };
 }
 
-function fmtRow(r) {
+export function fmtRow(r) {
   const cols = [
     r.strategy.padEnd(9),
     `${r.daysLived.toFixed(1)}/${r.requestedDays}`.padEnd(11),
@@ -388,4 +389,7 @@ async function main() {
   return failed.length ? 1 : 0;
 }
 
-process.exitCode = await main();
+// S70: importable by scripts/qa/run-season-sim.mjs (before/after probe) — only run main when executed directly.
+const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) process.exitCode = await main();
+export { STRATEGIES, main };

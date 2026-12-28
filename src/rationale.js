@@ -6,8 +6,10 @@ import { t } from './i18n.js';
 import { dayOf, fmtHM } from './util.js';
 import { aiUsage } from './ai.js';
 import { ruleCapacity } from './rules.js';
+import { isNeutralSeasonFx, seasonFxFor } from './simulation.js';
+import { seasonForDay } from './weather.js';
 
-export const WHY_IDS = ['backup', 'water', 'ainode', 'rules'];
+export const WHY_IDS = ['backup', 'water', 'ainode', 'rules', 'season'];
 
 function num(v, digits = 0) {
   const n = Number(v);
@@ -33,6 +35,10 @@ export function whyFacts(state, seed) {
   const solarLv = state.operator && state.operator.skills && state.operator.skills.solar ? state.operator.skills.solar.lv : 1;
   const bkOk = !!(bk && bk.status === 'OK' && bk.clock != null);
   const bkFailed = !!(bk && bk.status !== 'OK' && bk.status !== 'NONE' && bk.clock != null);
+  // S70: current season + its live simulation multipliers (the same table simulation.js applies)
+  const seasonDay = dayOf(state.clockMin);
+  const seasonId = seasonForDay(seasonDay).id;
+  const seasonFx = seasonFxFor(seasonId, seed);
   return {
     backupHour: C.backupHour != null ? C.backupHour : 3,
     watchdogMin: C.watchdogEveryGameMin != null ? C.watchdogEveryGameMin : 60,
@@ -58,6 +64,10 @@ export function whyFacts(state, seed) {
     solarLv: NumOr(solarLv, 1),
     rulesUsed: rules.length,
     rulesCap: ruleCapacity(state),
+    seasonDay,
+    seasonId,
+    seasonFx,
+    seasonNeutral: isNeutralSeasonFx(seasonFx),
   };
 }
 
@@ -66,7 +76,7 @@ function NumOr(v, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-const WHY_TITLE_KEY = { backup: 'backup', water: 'water', ainode: 'ai', rules: 'rules' };
+const WHY_TITLE_KEY = { backup: 'backup', water: 'water', ainode: 'ai', rules: 'rules', season: 'season' };
 
 export function whyTitle(id) {
   return t(`why.${WHY_TITLE_KEY[id] || id}.title`);
@@ -115,6 +125,23 @@ export function whyLines(id, state, seed) {
   }
   if (id === 'rules') {
     return [t('why.rules.l1'), t('why.rules.l2', { lv: f.solarLv, used: f.rulesUsed, cap: f.rulesCap })];
+  }
+  if (id === 'season') {
+    const fx = f.seasonFx;
+    const mult = (v) => Number(v).toFixed(2).replace(/0$/, '');
+    const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`;
+    const lines = [
+      t('why.season.l1', {
+        season: t(`season.${f.seasonId}`),
+        day: f.seasonDay,
+        solar: mult(fx.solar),
+        pct: Math.round(fx.solar * 100),
+      }),
+      t('why.season.l2', { ambient: signed(fx.ambientC), load: mult(fx.freezerLoad) }),
+      t('why.season.l3', { rain: mult(fx.rainWater), dry: mult(fx.soilDry) }),
+    ];
+    if (f.seasonNeutral) lines.push(t('why.season.l4'));
+    return lines;
   }
   return [];
 }

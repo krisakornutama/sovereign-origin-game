@@ -22,7 +22,7 @@ import { plotName } from './i18n.js';
 import { stepOriginStory, cropDeathCause, spoilageCause } from './originStory.js'; // Scope M: archive beats + loss causes
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
-import { stepWeather } from './weather.js';
+import { seasonForDay, stepWeather } from './weather.js';
 import { addOperatorXp, clamp, dayOf, hourOf, isDaylightClock, minuteOfDay, round } from './util.js';
 import { difficultyMods } from './difficulty.js';
 
@@ -54,6 +54,47 @@ export function studyAvailability(state) {
   return { ok: true, reason: null, cooldownMin: 0 };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// S70: seasonal effects (SIM LAYER). Every factor defaults to its neutral value (×1.0, ambient +0)
+// so an unknown season, an all-neutral override or `seed.constants.seasonFx = {}` reproduces the
+// pre-S70 baseline exactly. `early_dry` (days 1-12, the onboarding window) is neutral on purpose;
+// the plan-fixed solar factors are monsoon 0.8 / storm_season 0.75 / heat_wave 1.05.
+// ─────────────────────────────────────────────────────────────────────────────
+export const SEASON_FX_KEYS = ['solar', 'freezerLoad', 'ambientC', 'rainWater', 'soilDry'];
+export const NEUTRAL_SEASON_FX = Object.freeze({ solar: 1, freezerLoad: 1, ambientC: 0, rainWater: 1, soilDry: 1 });
+export const SEASON_FX = Object.freeze({
+  early_dry: Object.freeze({ solar: 1, freezerLoad: 1, ambientC: 0, rainWater: 1, soilDry: 1 }),
+  dry_heat: Object.freeze({ solar: 1, freezerLoad: 1.03, ambientC: 1, rainWater: 1, soilDry: 1.05 }),
+  monsoon: Object.freeze({ solar: 0.8, freezerLoad: 1, ambientC: 0, rainWater: 1.3, soilDry: 0.92 }),
+  storm_season: Object.freeze({ solar: 0.75, freezerLoad: 1, ambientC: -0.5, rainWater: 1.45, soilDry: 0.88 }),
+  heat_wave: Object.freeze({ solar: 1.05, freezerLoad: 1.1, ambientC: 2, rainWater: 1, soilDry: 1.15 }),
+  late_monsoon: Object.freeze({ solar: 1, freezerLoad: 1, ambientC: 0, rainWater: 1.25, soilDry: 0.92 }),
+});
+
+/**
+ * Resolve the seasonal multipliers for a season id. By default the built-in SEASON_FX table is used;
+ * `seed.constants.seasonFx` can replace it with a custom table (or `{}` / `null` for all-neutral =
+ * the old baseline). Missing / non-finite fields fall back to the neutral value.
+ */
+export function seasonFxFor(seasonId, seed) {
+  const C = (seed && seed.constants) || {};
+  const table = C.seasonFx === undefined ? SEASON_FX : C.seasonFx;
+  const row = table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, seasonId) ? table[seasonId] : null;
+  const out = { ...NEUTRAL_SEASON_FX };
+  if (row && typeof row === 'object') {
+    for (const k of SEASON_FX_KEYS) {
+      const v = Number(row[k]);
+      if (Number.isFinite(v)) out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** True when a modifier set is exactly the neutral baseline (×1.0, ambient +0). */
+export function isNeutralSeasonFx(fx) {
+  return !!fx && SEASON_FX_KEYS.every((k) => fx[k] === NEUTRAL_SEASON_FX[k]);
+}
+
 export function getAiTier(seed, tierId) {
   return (seed.aiTiers || []).find((t) => t.id === tierId) || (seed.aiTiers || [])[0] || FALLBACK_TIER;
 }
@@ -66,10 +107,10 @@ export function solarIdealW(hour, C) {
   return C.solarPeakW * Math.pow(Math.sin((Math.PI * (hour - s)) / (e - s)), 1.2);
 }
 
-/** Raw PV output including the weather multiplier (before MPPT efficiency). */
-export function solarRawW(hour, weather, C) {
+/** Raw PV output including the weather multiplier and the seasonal solar factor (before MPPT efficiency). */
+export function solarRawW(hour, weather, C, solarFx = 1) {
   const factor = C.weatherSolarFactor[weather] ?? 1;
-  return solarIdealW(hour, C) * factor;
+  return solarIdealW(hour, C) * factor * solarFx;
 }
 
 export function computeFocus(state) {
@@ -94,8 +135,9 @@ function stepEnergy(state, seed, wx, events) {
   const blackout = E.inverter.blackout;
   const tier = getAiTier(seed, state.ai.tier);
 
-  // PV + MPPT
-  const solarW = solarRawW(hour, wx.weather, C);
+  // PV + MPPT (S70: seasonal solar factor; 1.0 = pre-S70 baseline)
+  const fx = seasonFxFor(wx.season, seed);
+  const solarW = solarRawW(hour, wx.weather, C, fx.solar);
   let mpptW = solarW * C.mpptEfficiency;
   // Crisis effect: Battery Thermal "shade" throttles midday charging for a while.
   const crisisFx = state.crisis && state.crisis.effects;
@@ -126,7 +168,7 @@ function stepEnergy(state, seed, wx, events) {
       w = aiNodePowerW(state, seed);
       r.watts = w;
     }
-    if (key === 'FREEZER') w = cooling ? r.nominalWatts ?? r.watts : 0;
+    if (key === 'FREEZER') w = cooling ? (r.nominalWatts ?? r.watts) * fx.freezerLoad : 0;
     r.drawW = w;
     loadW += w;
   }
@@ -252,7 +294,8 @@ function stepFreezer(state, seed, wx, events) {
   const C = seed.constants;
   const F = state.freezer;
   const activeCrisis = state.crisis && state.crisis.active ? state.crisis.active.id : null;
-  const ambient = wx.tempC + 1.5 + (activeCrisis === 'thermal_spike' ? 5 : 0);
+  const fx = seasonFxFor(wx.season, seed);
+  const ambient = wx.tempC + 1.5 + fx.ambientC + (activeCrisis === 'thermal_spike' ? 5 : 0);
   F.ambientC = ambient;
   const coolBoost = !!(state.crisis && state.crisis.effects && state.crisis.effects.coolBoostUntil > state.clockMin);
   const coolRate = C.freezer.coolRatePerMin * (coolBoost ? 1.6 : 1);
@@ -419,16 +462,17 @@ function stepFarm(state, seed, wx, hour, events) {
   const blackout = state.energy.inverter.blackout;
   const sun = Math.max(0, Math.sin((Math.PI * (hour - 6)) / 12));
 
-  // Rain refills the tank and wets the soil
-  const rainRefill = { HEAVY_RAIN: 1.8, STORM: 3.0, CLOUDY: 0.1, SUNNY: 0 }[wx.weather] || 0;
+  // Rain refills the tank and wets the soil (S70: seasonal rain factor, 1.0 = pre-S70 baseline)
+  const fx = seasonFxFor(wx.season, seed);
+  const rainRefill = ({ HEAVY_RAIN: 1.8, STORM: 3.0, CLOUDY: 0.1, SUNNY: 0 }[wx.weather] || 0) * fx.rainWater;
   farm.water.tankL = clamp(farm.water.tankL + rainRefill, 0, farm.water.capacityL);
 
   // SIM LAYER: evapotranspiration minus rain input, with field-capacity drainage so heavy
   // storms never drown the beds (equilibrium ≈ 84% moisture).
-  const rainIn = { HEAVY_RAIN: 0.004, STORM: 0.0065, CLOUDY: 0.0005, SUNNY: 0 }[wx.weather] || 0;
+  const rainIn = ({ HEAVY_RAIN: 0.004, STORM: 0.0065, CLOUDY: 0.0005, SUNNY: 0 }[wx.weather] || 0) * fx.rainWater;
   const FIELD_CAPACITY = 84;
   for (const plot of farm.plots) {
-    const evap = (0.0022 + 0.0038 * sun * (wx.tempC / 28)) * (plot.thirst || 1) * (plot.status === 'growing' ? 1 : 0.75);
+    const evap = (0.0022 + 0.0038 * sun * (wx.tempC / 28)) * (plot.thirst || 1) * (plot.status === 'growing' ? 1 : 0.75) * fx.soilDry;
     let m = plot.moisture - evap + rainIn;
     if (m > FIELD_CAPACITY) m -= Math.min(m - FIELD_CAPACITY, 0.02); // excess drains / leaches away
     plot.moisture = clamp(m, 0, 96);
@@ -819,7 +863,7 @@ export function buildInitialHistory(state, seed) {
   for (let i = 0; i < n; i++) {
     const t = start + i * step;
     const h = hourOf(t);
-    const s = solarIdealW(h, C) * 0.9; // yesterday was mostly sunny
+    const s = solarIdealW(h, C) * 0.9 * seasonFxFor(seasonForDay(dayOf(t)).id, seed).solar; // yesterday was mostly sunny
     const base = 430 + 140 * Math.exp(-((h - 8.5) ** 2) / 6) + 190 * Math.exp(-((h - 20) ** 2) / 8) + 70 * Math.exp(-((h - 13) ** 2) / 10);
     const l = base * (s > 0 ? 1.05 : 0.85);
     const mppt = s * C.mpptEfficiency;

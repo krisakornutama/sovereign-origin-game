@@ -32,6 +32,7 @@ setLang('th');
 const CARDS = [
   { tab: 'life', slot: 'whyBackup', id: 'backup' },
   { tab: 'farm', slot: 'whyWater', id: 'water' },
+  { tab: 'farm', slot: 'whySeason', id: 'season' },
   { tab: 'ai', slot: 'whyAinode', id: 'ainode' },
   { tab: 'energy', slot: 'whyRules', id: 'rules' },
 ];
@@ -115,7 +116,7 @@ try {
   await sleep(200);
   base = JSON.parse(JSON.stringify(await getSave()));
   const stA = await withSave(pauseSave());
-  check('fresh save loaded (4 explainers expected, one per card)', CARDS.length === 4 && Array.isArray(stA.rules) && !!stA.ops && !!stA.ai, JSON.stringify({ rules: stA.rules.length, rulesOn: stA.rules.filter((r) => r.on).length }));
+  check('fresh save loaded (S17c 4 explainers + S70 season explainer on FARM)', CARDS.length === 5 && Array.isArray(stA.rules) && !!stA.ops && !!stA.ai, JSON.stringify({ rules: stA.rules.length, rulesOn: stA.rules.filter((r) => r.on).length }));
 
   // ── B. each card: closed → open → matches rationale.js (TH), real numbers, no page scroll ──
   for (const c of CARDS) {
@@ -208,6 +209,31 @@ try {
   check('ENERGY: rules explainer reads SOLAR Lv 6 and used/12 slots from state',
     r1.open === true && r1.lines.join('\n').includes('SOLAR Lv 6') && r1.lines.join('\n').includes(capText) && sameLines(r1.lines, expected('rules', stF, 'th').lines),
     r1.lines.join(' | '));
+
+  // ── F2. S70: season explainer on a heat_wave day (day 64) shows the live multipliers, TH → EN ──
+  const stH = await withSave((s) => {
+    pauseSave()(s);
+    s.clockMin = 63 * 1440 + 12 * 60; // day 64 12:00 → heat_wave
+    return s;
+  });
+  await openTab('farm');
+  await readWhy('whySeason', 'season', true);
+  await sleep(80);
+  const h1 = await readWhy('whySeason', 'season', false);
+  const hExp = expected('season', stH, 'th');
+  const hText = h1.lines.join('\n');
+  check('FARM season explainer on day 64 heat_wave: live multipliers (solar ×1.05, ambient +2.0 °C, load ×1.1, soil ×1.15)',
+    h1.open === true && /คลื่นความร้อน/.test(hText) && /โซลาร์ ×1\.05 \(105%/.test(hText) && /\+2\.0 °C/.test(hText) && /คอมเพรสเซอร์กินไฟ ×1\.1/.test(hText) && /ดินแห้งเร็ว ×1\.15/.test(hText) && sameLines(h1.lines, hExp.lines),
+    hText);
+  await b.shot('s17c-1440-season-heatwave');
+  await b.click('[data-action="set-lang"][data-lang="en"]');
+  await sleep(320);
+  const hEn = await readWhy('whySeason', 'season', false);
+  check('FARM season explainer stays open on TH → EN and shows English season wording',
+    hEn.open === true && /Heat wave — day 64 of the 90-day loop · solar ×1\.05 \(105% of normal yield\)/.test(hEn.lines[0]) && /\+2\.0 °C/.test(hEn.lines[1]) && sameLines(hEn.lines, expected('season', stH, 'en').lines),
+    hEn.lines.join(' | '));
+  await b.click('[data-action="set-lang"][data-lang="th"]');
+  await sleep(320);
 
   // ── G. 1280×800: closed and opened explainers never scroll the page ──────────
   await b.viewport(1280, 800);

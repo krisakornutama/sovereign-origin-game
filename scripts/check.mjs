@@ -1276,7 +1276,7 @@ console.log('\n[35] "Why?" rationale pass — explainers on ops / water / AI nod
   const en17 = read('src/ui/energy.js');
   const sw17 = read('sw.js');
   const qa17 = read('scripts/qa/run-s17c.mjs');
-  ok(/export const WHY_IDS = \['backup', 'water', 'ainode', 'rules'\];/.test(r17) && /export function whyLines\(id, state, seed\)/.test(r17) && /ruleCapacity\(state\)/.test(r17) && /aiUsage\(state, seed\)/.test(r17) && /C\.backupHour/.test(r17) && /C\.watchdogEveryGameMin/.test(r17), 'src/rationale.js: pure explainers for backup / water / ainode / rules, interpolating live state+seed (backup hour, watchdog cadence, rule-02, tank, aiUsage, ruleCapacity)');
+  ok(/export const WHY_IDS = \['backup', 'water', 'ainode', 'rules', 'season'\];/.test(r17) && /export function whyLines\(id, state, seed\)/.test(r17) && /ruleCapacity\(state\)/.test(r17) && /aiUsage\(state, seed\)/.test(r17) && /C\.backupHour/.test(r17) && /C\.watchdogEveryGameMin/.test(r17), 'src/rationale.js: pure explainers for backup / water / ainode / rules / season, interpolating live state+seed (backup hour, watchdog cadence, rule-02, tank, aiUsage, ruleCapacity, seasonFxFor)');
   ok(/export function whyHtml\(id, state, seed\)/.test(w17Ui) && /<details class="why" data-why=/.test(w17Ui) && /export function renderWhy\(slot, id, state, seed\)/.test(w17Ui) && /addEventListener\('toggle'/.test(w17Ui) && /wantOpen\.get\(id\) === true/.test(w17Ui) && /WHY_IDS\.includes\(id\)/.test(w17Ui), 'src/ui/why.js: renders a native <details class="why"> and preserves the open state when facts/language change');
   for (const [mod, key, id, slot] of [['lifeOps.js', 'lifeOps', 'backup', 'whyBackup'], ['farm.js', 'farm', 'water', 'whyWater'], ['ai.js', 'ai', 'ainode', 'whyAinode'], ['energy.js', 'energy', 'rules', 'whyRules']]) {
     const src = key === 'lifeOps' ? lo17 : key === 'farm' ? f17 : key === 'ai' ? ai17 : en17;
@@ -2107,6 +2107,52 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S69 package.json qa:daylight + QA script measure the real computed overlay AND decoded screenshot pixels per day part, lights, season and reduce-motion');
   ok(!/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('src/simulation.js')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('src/state.js')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('scripts/balance-sim.mjs')) && !/daylightKey|syncDaylight|dayPart|data-day-part|s69/i.test(read('scripts/sim/life-probe.mjs')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
     'S69 is read-only: simulation.js, state.js, balance-sim, life-probe and SAVE_VERSION 1 are untouched');
+}
+
+// ── S70 seasonal effects: multipliers default to neutral (×1.0 / +0) = pre-S70 baseline ──
+{
+  const sim70 = read('src/simulation.js');
+  const rat70 = read('src/rationale.js');
+  const farm70 = read('src/ui/farm.js');
+  const i18n70 = read('src/i18n.js');
+  const sw70 = read('sw.js');
+  const st70 = read('src/state.js');
+  const pk70 = JSON.parse(read('package.json'));
+  const q70 = existsSync(join(ROOT, 'scripts/qa/run-season-sim.mjs')) ? read('scripts/qa/run-season-sim.mjs') : '';
+  const t70 = existsSync(join(ROOT, 'tests/seasonFx.test.mjs')) ? read('tests/seasonFx.test.mjs') : '';
+  const bs70 = read('scripts/balance-sim.mjs');
+  const gm70 = await import('../src/simulation.js');
+  const gr70 = await import('../src/rationale.js');
+  const { loadSeed: loadSeed70 } = await import('../src/seed.js');
+  const { createInitialState: createState70 } = await import('../src/state.js');
+  const seed70 = await loadSeed70();
+  const st70a = createState70(seed70, { seedInt: 0x570070 });
+  ok(/export const SEASON_FX_KEYS = \['solar', 'freezerLoad', 'ambientC', 'rainWater', 'soilDry'\];/.test(sim70) && /export const NEUTRAL_SEASON_FX = Object\.freeze\(\{ solar: 1, freezerLoad: 1, ambientC: 0, rainWater: 1, soilDry: 1 \}\);/.test(sim70) && /export const SEASON_FX = Object\.freeze\(\{/.test(sim70) && /export function seasonFxFor\(seasonId, seed\)/.test(sim70) && /export function isNeutralSeasonFx\(fx\)/.test(sim70),
+    'S70 simulation.js: SEASON_FX_KEYS / NEUTRAL_SEASON_FX (×1.0, ambient +0) / SEASON_FX table + pure seasonFxFor(seasonId, seed) + isNeutralSeasonFx');
+  ok(/export function solarRawW\(hour, weather, C, solarFx = 1\)/.test(sim70) && /const fx = seasonFxFor\(wx\.season, seed\);/.test(sim70) && /solarRawW\(hour, wx\.weather, C, fx\.solar\)/.test(sim70) && /\(r\.nominalWatts \?\? r\.watts\) \* fx\.freezerLoad/.test(sim70) && /fx\.ambientC/.test(sim70) && /fx\.rainWater/.test(sim70) && /fx\.soilDry/.test(sim70) && /seasonFxFor\(seasonForDay\(dayOf\(t\)\)\.id, seed\)\.solar/.test(sim70),
+    'S70 simulation.js applies the multipliers in stepEnergy (solar + freezer draw), stepFreezer (ambient), stepFarm (rain + soil drying) and buildInitialHistory');
+  ok(gm70.SEASON_FX.monsoon.solar === 0.8 && gm70.SEASON_FX.storm_season.solar === 0.75 && gm70.SEASON_FX.heat_wave.solar === 1.05 && gm70.isNeutralSeasonFx(gm70.SEASON_FX.early_dry) && gm70.isNeutralSeasonFx(gm70.seasonFxFor('monsoon', { constants: { seasonFx: {} } })) && gm70.isNeutralSeasonFx(gm70.seasonFxFor('nope', null)),
+    'S70 runtime: plan solar factors (0.8 / 0.75 / 1.05), early_dry neutral, empty override + unknown season → neutral');
+  ok(gm70.solarRawW(12, 'SUNNY', seed70.constants) === gm70.solarRawW(12, 'SUNNY', seed70.constants, 1),
+    'S70 runtime: solarRawW(h, wx, C) === solarRawW(h, wx, C, 1) — default is the old baseline');
+  ok(/export const WHY_IDS = \['backup', 'water', 'ainode', 'rules', 'season'\];/.test(rat70) && /seasonFxFor\(seasonId, seed\)/.test(rat70) && /why\.season\.l1/.test(rat70) && /why\.season\.l4/.test(rat70) && /season\.\$\{f\.seasonId\}/.test(rat70),
+    'S70 rationale.js: season explainer built from live seasonFxFor (same table as the simulation) + onboarding note only when neutral');
+  const stSeason = gr70.whyLines('season', st70a, seed70);
+  ok(Array.isArray(stSeason) && stSeason.length >= 3 && stSeason.some((l) => /1\.0/.test(l)),
+    'S70 runtime: whyLines("season") returns live multiplier lines for a neutral early_dry day');
+  ok(/data-b="whySeason"/.test(farm70) && /renderWhy\(refs\.whySeason, 'season', state, seed\)/.test(farm70),
+    'S70 src/ui/farm.js: cold-chain card renders the season explainer (whySeason slot)');
+  for (const k of ['season.early_dry', 'season.dry_heat', 'season.monsoon', 'season.storm_season', 'season.heat_wave', 'season.late_monsoon', 'why.season.title', 'why.season.l1', 'why.season.l2', 'why.season.l3', 'why.season.l4']) {
+    ok(i18n70.includes(`'${k}':`), `S70 i18n key ${k} (TH + EN)`);
+  }
+  ok(/export function runStrategy\(name, seed, days, seedInt, trace = false\)/.test(bs70) && /const isMain = !!process\.argv\[1\] && import\.meta\.url === pathToFileURL\(process\.argv\[1\]\)\.href;/.test(bs70) && /if \(isMain\) process\.exitCode = await main\(\);/.test(bs70),
+    'S70 scripts/balance-sim.mjs: runStrategy exported, main() only runs when executed directly');
+  ok(t70.includes('seasonFxFor') && t70.includes('solarRawW') && t70.includes('NEUTRAL_SEASON_FX') && t70.includes('whyLines') && t70.includes('byte-identical') && t70.includes('why season explainer'),
+    'S70 tests/seasonFx.test.mjs: table/neutral contract, day-1 byte-identical baseline, solar/freezer/rain/soil effects, why explainer (TH/EN)');
+  ok(pk70.scripts['qa:season-sim'] === 'node scripts/qa/run-season-sim.mjs' && existsSync(join(ROOT, 'scripts/qa/run-season-sim.mjs')) && /runStrategy/.test(q70) && /STRATEGIES/.test(q70) && /seedNeutral/.test(q70) && /season-sim\.json/.test(q70) && /all-1\.0 table and seasonFx=\{\} produce identical results/.test(q70) && /delta \(after/.test(q70),
+    'S70 package.json qa:season-sim + probe script: before/after 4-strategy table, neutrality identity check, deterministic, writes .qa/season-sim.json');
+  ok(/export const SAVE_VERSION = 1;/.test(st70) && sw70.includes("const CACHE = 'sovereign-origin-os-v1';") && !/seasonFx|SEASON_FX/.test(st70),
+    'S70 keeps SAVE_VERSION 1, SW cache name and state.js untouched (seasonFx lives on seed.constants, no save schema change)');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

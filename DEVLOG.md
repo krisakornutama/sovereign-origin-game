@@ -2,6 +2,32 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s70): ฤดูกาลกระทบระบบจริง (solar / ตู้แช่ / ฝน / ดิน) + why-season บนการ์ดตู้แช่ + `qa:season-sim`
+
+**คิวงาน (S70 ใน `docs/REALISM_PLAN.md` §2 + §3 ข้อ 2):** ให้ฤดูกาลกระทบพลังงาน/ตู้แช่/น้ำ/ดินจริง โดยทุกตัวคูณมีค่า neutral = พฤติกรรมเดิม (×1.0, ambient +0) — ตั้ง 1.0 แล้วต้องได้ baseline เดิมเป๊ะ + บอกเหตุผลบน UI + เสนอตาราง before/after 4 สายให้เจ้าของอนุมัติ baseline ใหม่ (ยังไม่ปิดเฟสจนกว่าเจ้าของตอบ)
+
+**ทำอะไร:**
+- `src/simulation.js` — `SEASON_FX_KEYS = ['solar','freezerLoad','ambientC','rainWater','soilDry']`, `NEUTRAL_SEASON_FX = { solar: 1, freezerLoad: 1, ambientC: 0, rainWater: 1, soilDry: 1 }`, `SEASON_FX` 6 ฤดู: `early_dry` neutral (วัน 1–12 ช่วง onboarding) · `dry_heat` solar 1 / freezerLoad 1.03 / ambient +1.0 °C / rain 1 / soilDry 1.05 · `monsoon` **solar 0.8** / rain 1.3 / soilDry 0.92 · `storm_season` **solar 0.75** / ambient −0.5 °C / rain 1.45 / soilDry 0.88 · `heat_wave` **solar 1.05** / freezerLoad 1.1 / ambient +2.0 °C / rain 1 / soilDry 1.15 · `late_monsoon` solar 1 / rain 1.25 / soilDry 0.92; `seasonFxFor(seasonId, seed)` อ่าน override จาก `seed.constants.seasonFx` (ไม่ส่ง = ใช้ตารางในเกม; `{}`/`null` = neutral ทุกฤดู; บางส่วน merge ทับ neutral; ค่าที่ไม่ใช่ตัวเลข finite → neutral; ฤดูไม่รู้จัก → neutral) + `isNeutralSeasonFx(fx)`
+- hook: `solarRawW(hour, weather, C, solarFx = 1)` (default 1 = เดิม), `stepEnergy` ส่ง `fx.solar` + ตู้แช่ `freezerLoad`, `stepFreezer` บวก `fx.ambientC`, `stepFarm` คูณ `rainRefill`/`rainIn` ด้วย `fx.rainWater` และ evap ด้วย `fx.soilDry`, `buildInitialHistory` คูณ solar ตามฤดู; ไม่แตะ `state.js`/`SAVE_VERSION 1`/save keys/SW cache (override อยู่บน `seed.constants` ในหน่วยความจำ ไม่ลงเซฟ)
+- UI เหตุผล: `src/rationale.js` เพิ่ม `WHY_IDS` ตัวที่ 5 `'season'` — `whyFacts` อ่านฤดูจาก `seasonForDay(dayOf(state.clockMin))` + `seasonFxFor(id, seed)` ตัวเดียวกับ sim; `whyLines('season')` แสดง 3 บรรทัด (ฤดู/วัน/โซลาร์ × + % · อากาศรอบข้างเทียบปกติ °C + คอมเพรสเซอร์ × · ฝน/ดิน ×) + บรรทัดที่ 4 "ช่วงปรับตัว ทุกตัวคูณ = 1.0" เฉพาะฤดู neutral; `src/ui/farm.js` การ์ด COLD CHAIN & STORES เพิ่ม slot `whySeason`; `src/i18n.js` +11 คีย์ TH/EN (`season.*` 6 ชื่อ + `why.season.title/l1–l4`)
+- QA/เทสต์: `tests/seasonFx.test.mjs` (+8 tests: ตาราง 6 ฤดู + ค่า solar ตามแผน, neutral/override/merge/garbage, `solarRawW` default + linearity, day-1 byte-identical กับ neutral override, monsoon/storm_season ลด solar 0.8/0.75 ที่เที่ยงวัน, heat_wave ambient +2.0 °C + freezer draw ×1.1, มรสุมฝนถัง +1.8→×1.3 + heat_wave ดินแห้ง ×1.15, why explainer TH/EN ตามฤดูจริง + override); `tests/s17c.test.mjs` อัปเดต `WHY_IDS` 5 ตัว; `scripts/qa/run-s17c.mjs` เพิ่ม F2 ฉาก day 64 heat_wave + สลับ EN (35/35)
+- `scripts/balance-sim.mjs` export `runStrategy`/`fmtRow`/`STRATEGIES` + `main()` รันเฉพาะเมื่อเรียกตรง (`isMain` guard) — ค่า default เดิมไม่เปลี่ยน; `scripts/qa/run-season-sim.mjs` ใหม่ + `npm run qa:season-sim` (13 checks: neutral contract, identity `{}` === all-1.0, 4 สาย before/after เทียบ neutral override กับตารางจริง, finite/NaN, determinism, changed strategies, เขียน `.qa/season-sim.json`); `scripts/check.mjs` บล็อก S70 + อัปเดต regex `WHY_IDS` เดิม
+
+**ตาราง before/after 90 วัน (before = neutral override = pre-S70 baseline → after = `SEASON_FX`):**
+
+| สาย | before (neutral = baseline เดิม) | after (`SEASON_FX`) | delta |
+| --- | --- | --- | --- |
+| idle | defeat 5.1/90 · runway 38.1d · minSoc 47.4% · frz 4.3°C | เหมือนเดิมทุกค่า | 0 (จบก่อน day 12 = early_dry neutral) |
+| steward | victory 89.8/90 · runway 90.3d · minSoc 22.4% · frz 4.3°C · blackout 0 · harvest 19 · spoil 0 · hp 99 · stress 10 | victory 89.8/90 · runway 90.2d · minSoc 18.2% · frz 4.3°C · blackout 0 · harvest 19 · spoil 0 · hp 99 · stress 10 | runway −0.1d · minSoc −4.2% |
+| farmer | playing 90.0/90 · runway 15.4d · minSoc 9.9% · maxFrz 22.7°C · blackout 5 · harvest 19 · spoil 134,101 · hp 100 · stress 5 | playing 90.0/90 · runway 8.6d · minSoc 9.9% · maxFrz 30.6°C · blackout 10 · harvest 19 · spoil 149,306 · hp 100 · stress 5 | runway −6.8d · maxFrz +7.9°C · blackout +5 · spoil +15,205 |
+| careless | defeat 2.5/90 · runway 28.3d · minSoc 57.5% · maxFrz 32.4°C | เหมือนเดิมทุกค่า | 0 (จบก่อน day 12 = early_dry neutral) |
+
+**หมายเหตุการปรับคูณ (โปร่งใส):** ร่างแรกใช้ dry_heat freezerLoad 1.06 / ambient +1.5 / soilDry 1.12 และ heat_wave freezerLoad 1.15 / ambient +3.0 / soilDry 1.30 → steward พัง (defeat 75.5d, 36 blackouts) → ลดเป็นค่าที่ส่ง (dry_heat 1.03/+1.0/1.05 · heat_wave 1.1/+2.0/1.15) เพื่อให้ steward ยังชนะได้ (Victory 89.8/90) แต่ farmer (ไม่คุมโหลด ไม่ศึกษา) รู้สึกหนักขึ้นชัด (runway 15.4→8.6d, blackout 5→10, maxFrz 22.7→30.6°C, spoil +15,205 kcal); ค่า solar ตามแผนไม่แตะ (0.8/0.75/1.05) — ถ้าเจ้าของอยากได้ตัวเลขอื่น ปรับได้ที่ `SEASON_FX` ใน `src/simulation.js` แล้วรัน `npm run qa:season-sim` เทียบใหม่
+
+**หลักฐาน:** `npm test` **584/584** (+8) · `npm run check` **1003/1003** (+22) · `npm run sim` PASS (idle 5.1/38.1d · steward 89.8/90.2d · farmer 90.0/8.6d · careless 2.5/28.3d) · `npm run sim:s16` PASS · **`npm run qa:season-sim` 13/13** · **`qa:s17c` 35/35** · `qa:holo` 25/25 · `qa:daylight` 18/18 · `qa:title` 25/25 · `qa:routine` 28/28 · `qa:tutorial` 33/33 · `qa:layout` exit 0 (ไม่มี outViewport/clipped ใหม่บน FARM จาก slot `whySeason`) · ภาพ `.qa/s17c-1440-season-heatwave.png` (day 64 heat_wave why เปิด, TH) + `.qa/s17c-1440-farm.png` ตรวจตาแล้ว; `errors: []` ทุกชุด
+
+**สถานะเฟส:** โค้ด + QA + push แล้ว — **S70 ยังไม่ปิด formally จนกว่าเจ้าของจะอนุมัติ baseline ใหม่หรือสั่งปรับคูณ** (ดูตารางด้านบน)
+
 ## 2026-12-29 — fix(s69c) + play-test จริง: แก้ 2 บั๊กที่เจอจากการเล่น + บันทึกผลลองเล่น
 
 **บริบท:** เจ้าของสั่ง "พัฒนาต่อพร้อมลองเล่นด้วย" — หลัง S69b (`988adc8`) จึงเล่นจริงผ่าน Chrome (CDP) แบบผู้เล่นใหม่ (`?title` ปกติ ไม่มี bypass): boot → title → NEW GAME (difficulty normal) → prologue 4 บรรทัด → tutorial 4 ขั้น (อ่าน → ENERGY + สลับรีเลย์ LIGHTS → FARM → เป้าหมาย) → ทัวร์ 6 แท็บ → REST 6h → ตรวจ FARM → เร่ง 4× ประมาณ 30 ชั่วโมงเกม (DAY 01 06:00 → DAY 02 18:55) → ตอบ popup ผู้มาเยือน 2 ครั้ง (โกสินทร์ DAY 1 12:45, ฟ้า DAY 2 12:57) → สลับ EN → reload → กลับเข้าเกมตรงเข้าสู่ pending crisis "บริการล่ม" (เหลือ 72 นาที) = save/continue ทำงาน; ภาพ `.qa/play-*.png` 34 ภาพตรวจด้วยตาแล้ว, `errors: []`

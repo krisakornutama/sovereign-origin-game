@@ -169,6 +169,7 @@ export function createFarm(container, ctx) {
               <span class="mini-value" data-b="coldSpoiled" style="font-size:13px">–</span>
             </div>
           </div>
+          <div class="why-slot" data-b="whySeason"></div>
         </div>
       </section>
     </div>
@@ -203,6 +204,7 @@ export function createFarm(container, ctx) {
     waterBar: $('[data-b="waterBar"]'),
     pumpState: $('[data-b="pumpState"]'),
     whyWater: $('[data-b="whyWater"]'),
+    whySeason: $('[data-b="whySeason"]'),
     compostBtn: $('[data-b="compostBtn"]'),
     coldChip: $('[data-b="coldChip"]'),
     coldTemp: $('[data-b="coldTemp"]'),
@@ -398,6 +400,7 @@ export function createFarm(container, ctx) {
     refs.pumpState.textContent = pumpOn ? t('status.ACTIVE') : t('status.IDLE');
     refs.pumpState.className = pumpOn ? 'c-cyan' : 'dim';
     renderWhy(refs.whyWater, 'water', state, seed);
+    renderWhy(refs.whySeason, 'season', state, seed);
 
     // ── cold chain ──
     const temp = F.tempC;

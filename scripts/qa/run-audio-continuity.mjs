@@ -65,7 +65,8 @@ try {
     next.crisis.cooldowns = next.crisis.cooldowns || {};
     for (const ev of CRISIS_EVENTS) next.crisis.cooldowns[ev.id] = next.clockMin + 100000;
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    // S54: device prefs win on boot — clear them so this fixture's settings (e.g. reduceMotion) seed prefs.
+    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); localStorage.removeItem('sovereign-origin-os.prefs.v1'); } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(280);

@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-28 — feat(s68): mixProfile หรี่เปียโน/ฮัมตอนไฟดับ และปรับเบา ๆ ตามฤดูกาลอากาศ
+
+**คิวงาน (S68 "คิวงานรอบนี้"):** เจ้าของขอให้อ่าน `mixProfile` ใน `src/audio.js` + แหล่งฤดูกาล/ไฟดับเดิม (`seasonForDay`, สถานะอินเวอร์เตอร์) แล้วให้ `mixProfile` ลดเปียโน/แอมเบียนซ์ตอนไฟดับ + ปรับตามฤดูกาล, เพิ่ม pure tests + ขยาย QA วัดค่า gain จริง, อัปเดตเอกสาร — **ไม่แตะสมดุลเกม, `state.js`, `simulation.js`, `SAVE_VERSION`** และต้องไม่ทำให้แอมเบียนซ์หายเงียบตอนไฟดับ
+
+**ทำอะไร (audio-only, อ่าน state เดิมเท่านั้น):**
+- `src/audio.js`:
+  - `SEASON_MIX` 6 แถวตาม `seasonForDay()` (`early_dry` 1/1/1/1 กลาง ๆ · `dry_heat` 0.94/1.05/0.8/0.7 · `monsoon` 0.96/0.95/1.12/1.1 · `storm_season` 0.92/0.95/1.15/0.9 · `heat_wave` 0.9/1.06/0.72/0.55 · `late_monsoon` 0.96/0.95/1.1/1.08 — ลำดับ piano/hum/breeze/cricket) + `BLACKOUT_MIX = { hum: 0.25, pianoBgm: 0.5, piano: 0.72 }`
+  - `isSeasonId(season)` (own-property check — `'toString'`/`null`/ไม่รู้จัก → false) + `seasonMix(season)` (ไม่รู้จัก/ไม่มี → แถว `early_dry` = ตัวเลขเดิมทุกตัว)
+  - `mixProfile(opts)`: รับ `season`/`blackout` เพิ่ม; `humGain × sx.hum × bo.hum`; `pianoBgmGain × sx.piano × bo.pianoBgm`; `pianoGain × sx.piano × bo.piano`; `key` ต่อท้าย `|${seasonId}|${blackout ? 'bo' : 'p'}`; โปรไฟล์มีฟิลด์ `season`, `blackout`, `power` (`'out'`/`'on'`)
+  - `natureGains(profile, rainLevel)`: คูณ `breeze`/`cricket` ด้วยแถวฤดูกาลเท่านั้น — ฝน/ลม/หลังคา/ฟ้าร้อง/SFX ไม่เปลี่ยน; โปรไฟล์เก่าที่ไม่มี `season` = `early_dry` (ตัวเลขเดิม)
+  - `setMix` hum LFO tremolo depth: `min(0.006, hum × 0.4)` — ไฟดับวัน hum 0.0055 → depth 0.0022 (ไม่ข้ามศูนย์), hum 0 ยังเงียบสนิทเหมือนเดิม, ระดับปกติคง ±0.006 เดิม
+- `src/main.js` (อ่าน state เดิมอย่างเดียว 12 บรรทัด): import `dayOf` จาก `util.js` + `seasonForDay` จาก `weather.js`; `currentMix()` ส่ง `season: seasonForDay(dayOf(clockMin)).id` และ `blackout: !!(inv && inv.blackout)` — ไม่แตะ state/save/simulation
+- `tests/seasonMix.test.mjs` (ใหม่, 6 tests): ครบ 6 ฤดูกาลตรง `seasonForDay(1..90)` + `early_dry` neutral; ไม่มี/ไม่รู้จัก/`toString` → ตัวเลขเดิม + key เดิม; ฤดูกาลปรับ piano/hum/breeze/cricket เบา ๆ (heat_wave ลด breeze/piano เพิ่ม hum, monsoon เพิ่ม breeze/cricket ลด hum) โดย rain/wind/roof/thunder/gust/sfx เท่ากันทุกฤดูกาล; ไฟดับ hum ×0.25, pianoBgm ×0.5, piano ×0.72, breeze/cricket/weather เท่าเดิม, ยังได้ยินทุก bed, reduce-motion ยังบังคับ 0 ทุก loop; `natureGains`; purity + frozen opts
+- `scripts/qa/run-season-mix.mjs` (ใหม่) + `npm run qa:season`: self-contained server 5220 + CDP 9420, stage เซฟจริง 5 ฉาก (early_dry day, early_dry day + blackout, heat_wave day 64, monsoon day 30, monsoon night 30 23:00), ปลดล็อกด้วย gesture จริง, วัด `GainNode.gain.value` จริงของ `ambience.g` (hum), `pianoBgm.g`, `breezeBed.g`, `cricketBed.g`, `rainBed.g`, `windBed.g` และเทียบ `OUTPOST_DEBUG.mix()` กับ `mixProfile()` บริสุทธิ์ + ตรวจ save keys เดิม/`SAVE_VERSION 1`/ไม่มีฟิลด์ S68 + `errors: []`
+- `scripts/check.mjs`: บล็อก S68 8 ข้อ (helpers/สูตร/key/Node-safe/main.js wiring/read-only ต่อ simulation+state+balance-sim+life-probe+tests+qa:season และการวัด GainNode จริง) — 963 → 971
+- แก้ fixture QA เดิม 4 ไฟล์ที่ตกเพราะ seed สุ่ม/กฎ S54 prefs (ไม่แตะโค้ดเกม): `run-ambience.mjs` + `run-audio-continuity.mjs` ล้าง `sovereign-origin-os.prefs.v1` ก่อนวางเซฟ (S54 device prefs ชนะค่าในเซฟ), `run-mix-audible.mjs` บังคับโปรไฟล์ clear-day ใน probe ก่อนวัด BGM (boot แรกสุ่มอากาศเช้าเป็นพายุ/ฝนได้), `run-s15b.mjs` stage clear day-1 06:00 (`weatherSeed 3`) ก่อนอ่าน dawn hooks
+- ไม่แตะ `simulation.js`, `state.js`, `scripts/balance-sim.mjs`, `scripts/sim/life-probe.mjs`, `SAVE_VERSION` (คง 1), `sw.js`, `index.html`, CSS, i18n — ไม่มีไฟล์ใหม่ใน `src/`
+
+**หลักฐาน:** `npm test` **570/570** (564 + 6) · `npm run check` **971/971** (963 + 8) · `npm run sim` PASS ตัวเลขเดิม (idle 5.1/90 BURNOUT 38.1d 47.4% · steward 89.8/90 victory 90.3d 22.4% · farmer 90.0/90 15.4d 9.9% · careless 2.5/90 BURNOUT 28.3d 57.5%) · `npm run sim:s16` PASS (absent 89.8/90 runway 62d · careful 89.8/90 runway 89d · trusting 89.8/90 runway 79.8d)
+· **`qa:season` 19/19** — ค่า gain จริงหลัง settle: early_dry day pianoBgm 0.3506 (เป้า 0.357 = 0.21×1.7), hum 0.02198, breeze 0.1000; **blackout** pianoBgm 0.1754 (×0.500), hum 0.0055 (×0.250), breeze 0.1000 เท่าเดิม, pianoGain ×0.72; **heat_wave day** pianoBgm 0.3155 (×0.900), breeze 0.0720 (×0.720), hum 0.02330 (×1.060); **monsoon day** pianoBgm 0.3373 (×0.962), breeze 0.1120 (×1.120), hum 0.02088 (×0.950); **monsoon night** cricket 0.3300 (×1.1 จาก 0.3), breeze 0.0806, pianoBgm 0.2404; ทุก bed ยังดัง > 0, rain/wind/roof ไม่ถูกแตะ, save keys เดิม, `errors: []`
+· regression: `qa:ambience` 9/9 · `qa:audio` 9/9 · `qa:mix` 8/8 (2 รอบติด) · `qa:s15b` 27/27 (2 รอบติด) · `qa:s15f` 20/20 · `qa:s15g` 10/10 · `qa:s15h` 8/8 · `qa:settings` 43/43 · `qa:mixer` 11/11 · `qa:mixer-popover` 17/17 · `qa:unlock` 8/8 · `qa:sounds` 8/8 · `qa:rain` 10/10 · `qa:cues` 11/11 · `qa:brief` 13/13 · `qa:layout` exit 0 (`docOK=true`, outViewport เดิมของ `why-body` ที่ 1280×800), `errors: []`
+**ข้อจำกัด:** agent ฟังเสียงเองไม่ได้ — ยืนยันด้วยค่า `GainNode` จริง/โปรไฟล์ pure/`mixProfile` parity และไม่ได้ตรวจความรู้สึกจากการฟัง; S68 ไม่มี UI ใหม่ จึงไม่มีภาพหน้าจอใหม่ให้ตรวจ; `src/main.js` แก้เฉพาะสายส่ง `season`/`blackout` แบบอ่านอย่างเดียว (นอกลิสต์ไฟล์เดิมของเจ้าของ แต่จำเป็นให้ผลมีจริงตอนรัน)
+
 ## 2026-12-28 — feat(s64): ฉากค่ำบอกพยากรณ์พรุ่งนี้จริง + การ์ดเช้าบอกอากาศวันนี้ก่อนเข้าฉาก
 
 **คิวงาน:** เจ้าของขอ "ทำไอเดียข้อ 1: ให้ฉากค่ำบอกพยากรณ์พรุ่งนี้จริง และการ์ดเช้าบอกสภาพอากาศวันนี้ก่อนเข้าฉาก โดยไม่แตะสมดุลเกม"

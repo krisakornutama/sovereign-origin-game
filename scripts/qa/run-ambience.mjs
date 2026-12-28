@@ -43,7 +43,8 @@ try {
     next.settings.volume = 0.7;
     next.settings.reduceMotion = !!reduceMotion;
     await b.goto((process.env.QA_URL || 'http://localhost:5173/') + 'manifest.webmanifest');
-    await b.eval(`localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))})`);
+    // S54: device prefs win on boot — clear them so this fixture's settings (e.g. reduceMotion) seed prefs.
+    await b.eval(`localStorage.removeItem('sovereign-origin-os.prefs.v1'); localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))})`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot scenario');
     await sleep(350);

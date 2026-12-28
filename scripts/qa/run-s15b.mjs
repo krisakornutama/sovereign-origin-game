@@ -195,6 +195,13 @@ try {
   })();
   if (!quiet) throw new Error('S15b QA: no quiet window for REST/MEDITATE/STUDY');
   console.log('QUIET_WINDOW', JSON.stringify(quiet));
+  // Deterministic dawn: the fresh boot uses a random seed, whose first morning may be a storm
+  // (which changes the piano voicing and ambience bed). Stage a clear day-1 06:00 (weatherSeed 3
+  // is all SUNNY on day 1) before reading the dawn mood hooks.
+  await withSave((s) => {
+    s.clockMin = 6 * 60; s.weather.weatherSeed = 3; s.weather.days = []; s.weather.lastBlockKey = 'qa:0'; s.weather.current = 'SUNNY';
+    s.operator.stress = 20; s.settings.speed = 0; return s;
+  });
   const info0 = await mixInfo();
   check('fresh boot: QA debug handle present, AudioContext unlocked + created on first gesture, overlay idle (hidden, pointer-events none, z 130)',
     !!info0 && info0.hasDebug && info0.unlocked === true && info0.ctx === true && !!info0.overlay && info0.overlay.cls === 'mood-overlay' && info0.overlay.visibility === 'hidden' && info0.overlay.pe === 'none' && info0.overlay.z === '130',

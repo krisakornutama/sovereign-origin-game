@@ -56,8 +56,9 @@ import {
 import { applyBenchBreach } from './cyberImpact.js';
 import { setCyberAiMode, overrideCyberAi } from './cyberAi.js';
 import { resolveIncidentZero, skipIncidentZero } from './incidentZero.js';
-import { randomSeedInt, formatSeedInt } from './util.js';
+import { randomSeedInt, formatSeedInt, dayOf } from './util.js';
 import { rainLevelAt, rainSpellAt } from './weather.js';
+import { seasonForDay } from './weather.js';
 import { AudioEngine, mixProfile, dawnCue, pickThunder, incidentAlarm } from './audio.js';
 import { camEventAt, cameraLive } from './camera.js';
 import {
@@ -603,11 +604,13 @@ function applySceneOutcome(info) {
   }
 }
 
-/** S15b: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion). */
+/** S15b/S68: the audible mood at this moment (pure; clock, weather, stress, crisis, reduce-motion, season, blackout). */
 function currentMix() {
   const active = state && state.crisis && state.crisis.active ? state.crisis.active : null;
+  const clockMin = state ? state.clockMin : 360;
+  const inv = state && state.energy && state.energy.inverter ? state.energy.inverter : null;
   return mixProfile({
-    clockMin: state ? state.clockMin : 360,
+    clockMin,
     weather: state && state.weather ? state.weather.current : 'SUNNY',
     stress: state && state.operator ? state.operator.stress : 0,
     crisis: !!active,
@@ -615,6 +618,9 @@ function currentMix() {
     reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
     // S24: continuous rain arc across the whole rainy spell — strong from start to end, mild swell mid-spell (0 when not raining).
     rainLevel: state ? rainLevelAt(state, state.clockMin) : 1,
+    // S68: mood-only reads — the season of the current day and the inverter blackout flag.
+    season: seasonForDay(dayOf(clockMin)).id,
+    blackout: !!(inv && inv.blackout),
   });
 }
 

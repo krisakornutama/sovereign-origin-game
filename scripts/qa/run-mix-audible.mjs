@@ -97,6 +97,13 @@ try {
     function tap(node) { const an = ctx.createAnalyser(); an.fftSize = 4096; node.connect(an); return an; }
     const out = {};
     // ── 1. clear day: background music + hum ────────────────────────────────────────────────
+    // Deterministic fixture: the first boot is a random seed, so its morning weather may be rain
+    // or storm. Force the clear-day profile (like the cloudy / storm sections below) before
+    // measuring, otherwise the BGM check depends on the random first-day sky.
+    const mod = await import('./src/audio.js');
+    const clear = mod.mixProfile({ clockMin: 12 * 60, weather: 'SUNNY', stress: 20, reduceMotion: false });
+    a.setMix({ ...clear, nature: false });
+    a.setBedLevels(clear.rainGain, clear.windGain, clear.rainTone ?? 1);
     out.pianoBgm = {
       gain: a.pianoBgm && a.pianoBgm.g.gain.value,
       hasEqTail: !!(a.pianoBgm && a.pianoBgm.out && a.pianoBgm.out !== a.pianoBgm.g),
@@ -113,7 +120,6 @@ try {
     // post-EQ piano tap scaled by the master gain instead of a raw bus sample.
     out.busEquiv = { rms: +(out.pianoOnly.rms * out.masterGain).toFixed(4), peak: +(out.pianoOnly.peak * out.masterGain).toFixed(4) };
     // ── 2. cloudy: audible breeze ──────────────────────────────────────────────────────────
-    const mod = await import('./src/audio.js');
     const cloudy = mod.mixProfile({ clockMin: 12 * 60, weather: 'CLOUDY', stress: 20, reduceMotion: false });
     a.setMix({ ...cloudy, nature: false });
     a.setBedLevels(cloudy.rainGain, cloudy.windGain, cloudy.rainTone ?? 1);

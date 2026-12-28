@@ -2052,6 +2052,32 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S64 package.json qa:brief + QA script cover the morning card and the NIGHT forecast line');
 }
 
+// ── S68 season + blackout mix: mixProfile gently follows the weather season and inverter blackout ──
+{
+  const au68 = read('src/audio.js');
+  const mn68 = read('src/main.js');
+  const gm68 = await import('../src/audio.js');
+  const pk68 = JSON.parse(read('package.json'));
+  const q68 = existsSync(join(ROOT, 'scripts/qa/run-season-mix.mjs')) ? read('scripts/qa/run-season-mix.mjs') : '';
+  const t68 = existsSync(join(ROOT, 'tests/seasonMix.test.mjs')) ? read('tests/seasonMix.test.mjs') : '';
+  ok(/export const SEASON_MIX = \{/.test(au68) && /export const BLACKOUT_MIX = \{/.test(au68) && /export function isSeasonId\(season\)/.test(au68) && /export function seasonMix\(season\)/.test(au68) && /export function mixProfile\(opts = \{\}\)/.test(au68) && /\bconst seasonId = isSeasonId\(opts\.season\)/.test(au68),
+    'S68 audio.js: pure SEASON_MIX / BLACKOUT_MIX / isSeasonId / seasonMix helpers next to mixProfile');
+  ok(/humGain = reduceMotion \? 0 : \([^)]+\) \* sx\.hum \* bo\.hum;/.test(au68) && /\* sx\.piano \* bo\.pianoBgm;/.test(au68) && /pianoGain: v\.gain \* \(storm \? 0\.86 : 1\) \* sx\.piano \* bo\.piano,/.test(au68) && /breeze \*= sx\.breeze;/.test(au68) && /cricket \*= sx\.cricket;/.test(au68) && /Math\.min\(0\.006, hum \* 0\.4\)/.test(au68),
+    'S68 mixProfile: hum + piano BGM loop + procedural piano follow season × blackout; natureGains scales breeze/crickets by season; hum tremolo depth scales on blackout');
+  ok(/\|?\$\{seasonId\}\|\$\{blackout \? 'bo' : 'p'\}/.test(au68) && /season: seasonId,/.test(au68) && /blackout,/.test(au68) && /power: blackout \? 'out' : 'on',/.test(au68),
+    'S68 mixProfile: key includes season + blackout, profile carries season/blackout/power');
+  ok(Boolean(gm68.SEASON_MIX && gm68.BLACKOUT_MIX && typeof gm68.isSeasonId === 'function' && typeof gm68.seasonMix === 'function' && gm68.mixProfile({ season: 'heat_wave' }).season === 'heat_wave') && gm68.mixProfile({ season: 'unknown' }).season === 'early_dry',
+    'S68 audio.js is Node-safe: helpers import cleanly and unknown seasons normalize to early_dry');
+  ok(/import \{ randomSeedInt, formatSeedInt, dayOf \} from '\.\/util\.js';/.test(mn68) && /import \{ rainLevelAt, rainSpellAt \} from '\.\/weather\.js';/.test(mn68) && /import \{ seasonForDay \} from '\.\/weather\.js';/.test(mn68) && /season: seasonForDay\(dayOf\(clockMin\)\)\.id,/.test(mn68) && /blackout: !!\(inv && inv\.blackout\),/.test(mn68) && !/weatherAt\(state, clockMin\)/.test(mn68),
+    'S68 main.js: currentMix passes read-only season (seasonForDay) + blackout (inverter.blackout) into mixProfile');
+  ok(!/SEASON_MIX|BLACKOUT_MIX|seasonMix|isSeasonId|s68/i.test(read('src/simulation.js')) && !/SEASON_MIX|BLACKOUT_MIX|seasonMix|isSeasonId|s68/i.test(read('src/state.js')) && !/SEASON_MIX|BLACKOUT_MIX|seasonMix|isSeasonId|s68/i.test(read('scripts/balance-sim.mjs')) && !/SEASON_MIX|BLACKOUT_MIX|seasonMix|isSeasonId|s68/i.test(read('scripts/sim/life-probe.mjs')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'S68 is audio-only: simulation.js, state.js, balance-sim, life-probe and SAVE_VERSION 1 are untouched');
+  ok(t68.includes('SEASON_MIX') && t68.includes('BLACKOUT_MIX') && t68.includes('seasonForDay') && t68.includes('mixProfile') && t68.includes('natureGains') && t68.includes('reduceMotion'),
+    'S68 tests/seasonMix.test.mjs covers the six seasons, blackout ducking, untouched weather beds, natureGains and reduce-motion override');
+  ok(pk68.scripts['qa:season'] === 'node scripts/qa/run-season-mix.mjs' && existsSync(join(ROOT, 'scripts/qa/run-season-mix.mjs')) && /PIANO_BGM_TRIM/.test(q68) && /a\.ambience/.test(q68) && /a\.pianoBgm/.test(q68) && /a\.breezeBed/.test(q68) && /a\.cricketBed/.test(q68) && /heat_wave/.test(q68) && /monsoon/.test(q68) && /blackout/.test(q68) && /mixProfile/.test(q68),
+    'S68 package.json qa:season + QA script measure the real GainNode values for season and blackout scenarios');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

@@ -241,12 +241,44 @@ export function incidentAlarm(state, opts = {}) {
 }
 
 /**
+ * S68: season multipliers for the quiet beds (piano loop, electrical hum, breeze, crickets).
+ * Weather beds (rain/wind/roof) are untouched — they already follow the live sky and rain arc.
+ * Unknown / missing season falls back to `early_dry`, whose multipliers are all 1 (old numbers).
+ */
+export const SEASON_MIX = {
+  early_dry: { piano: 1.0, hum: 1.0, breeze: 1.0, cricket: 1.0 },
+  dry_heat: { piano: 0.94, hum: 1.05, breeze: 0.8, cricket: 0.7 },
+  monsoon: { piano: 0.96, hum: 0.95, breeze: 1.12, cricket: 1.1 },
+  storm_season: { piano: 0.92, hum: 0.95, breeze: 1.15, cricket: 0.9 },
+  heat_wave: { piano: 0.9, hum: 1.06, breeze: 0.72, cricket: 0.55 },
+  late_monsoon: { piano: 0.96, hum: 0.95, breeze: 1.1, cricket: 1.08 },
+};
+
+/** S68: a blackout cuts the inverter hum and ducks the piano hard (the outpost runs on battery). */
+export const BLACKOUT_MIX = { hum: 0.25, pianoBgm: 0.5, piano: 0.72 };
+
+/** True when `season` is one of the six known season ids (no prototype lookups). */
+export function isSeasonId(season) {
+  return typeof season === 'string' && Object.prototype.hasOwnProperty.call(SEASON_MIX, season);
+}
+
+/** Resolve a season id to its multiplier row (pure; unknown ids get the neutral early_dry row). */
+export function seasonMix(season) {
+  return isSeasonId(season) ? SEASON_MIX[season] : SEASON_MIX.early_dry;
+}
+
+/**
  * Pure mix profile for the current moment. `key` changes whenever something audible changes.
  * `reduceMotion` turns every looping bed off (hum, rain, wind, piano, auto-thunder, auto-gusts);
- * one-shots stay.
+ * one-shots stay. S68: `season` (weather season id) and `blackout` (inverter blackout) gently
+ * reshape the piano loop, procedural piano, hum and nature beds; rain/wind/roof stay unchanged.
  */
 export function mixProfile(opts = {}) {
   const { clockMin = 360, weather = 'SUNNY', stress = 0, crisis = false, crisisId = null, reduceMotion = false } = opts;
+  const blackout = !!opts.blackout;
+  const sx = seasonMix(opts.season);
+  const seasonId = isSeasonId(opts.season) ? opts.season : 'early_dry';
+  const bo = blackout ? BLACKOUT_MIX : { hum: 1, pianoBgm: 1, piano: 1 };
   // S24: the rain bed follows a slow intensity arc over the whole rainy spell (light -> heavy ->
   // light). Callers pass the game-clock derived level; crisis-only rain stays at full level.
   const rawLevel = Number(opts.rainLevel);
@@ -274,7 +306,7 @@ export function mixProfile(opts = {}) {
   else if (s >= 40) { freqScale *= 1.03; }
   if (storm) { freqScale *= 0.9; gainScale *= 0.85; }
 
-  const humGain = reduceMotion ? 0 : ambience === 'storm' ? 0.05 : ambience === 'night' ? 0.015 : 0.022;
+  const humGain = reduceMotion ? 0 : (ambience === 'storm' ? 0.05 : ambience === 'night' ? 0.015 : 0.022) * sx.hum * bo.hum;
   const humBase = ambience === 'storm' ? 44 : ambience === 'night' ? 48 : 54;
   const rainCloud = weather === 'HEAVY_RAIN' || weather === 'STORM';
   const weatherLevel = rainCloud ? rainLevel : 1;
@@ -314,7 +346,7 @@ export function mixProfile(opts = {}) {
   const pianoBgmGain = reduceMotion
     ? 0
     : (period === 'night' ? 0.15 : period === 'dusk' ? 0.17 : period === 'dawn' ? 0.19 : 0.21) *
-      (storm ? 0.6 : heavyRain ? 0.75 : 1) * (tense ? 0.85 : 1);
+      (storm ? 0.6 : heavyRain ? 0.75 : 1) * (tense ? 0.85 : 1) * sx.piano * bo.pianoBgm;
 
   // S36: nature ambience — bird/owl call phrases at dawn/day/dusk/night, a breeze through the
   // grass and leaves in every sky, roof rain-on-roof detail in rain, and crickets after dark.
@@ -335,7 +367,10 @@ export function mixProfile(opts = {}) {
   }
 
   const base = {
-    key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}`,
+    key: `${period}|${ambience}|${sky}|${piano}|${stressBand}|${reduceMotion ? 'rm' : 'full'}|${crisisOn ? 'c' : '-'}|${seasonId}|${blackout ? 'bo' : 'p'}`,
+    season: seasonId,
+    blackout,
+    power: blackout ? 'out' : 'on',
     period,
     stressBand,
     tense,
@@ -344,7 +379,7 @@ export function mixProfile(opts = {}) {
     pianoOn: !reduceMotion,
     pianoBgmGain: Math.round(pianoBgmGain * 1000) / 1000,
     pianoGapMs: v.gap,
-    pianoGain: v.gain * (storm ? 0.86 : 1),
+    pianoGain: v.gain * (storm ? 0.86 : 1) * sx.piano * bo.piano,
     pianoDur: v.dur,
     pianoFifth: v.fifth,
     reduceMotion: !!reduceMotion,
@@ -379,6 +414,7 @@ export function natureGains(profile, rainLevel) {
   const lv = raining
     ? Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : Number.isFinite(fallback) ? Math.min(1, Math.max(0, fallback)) : 1
     : 1;
+  const sx = seasonMix(p.season);
   let breeze = sky === 'storm' ? 0.11 : sky === 'heavy' ? 0.13 : sky === 'cloudy' ? 0.22 : 0.1;
   if (period === 'night') breeze *= 0.72;
   else if (period === 'dawn') breeze *= 0.85;
@@ -389,6 +425,9 @@ export function natureGains(profile, rainLevel) {
   let cricket = 0;
   if (period === 'night' && sky !== 'storm') cricket = sky === 'heavy' ? 0.3 * Math.max(0, 1 - lv) : 0.3;
   else if (period === 'dusk' && sky !== 'storm') cricket = sky === 'heavy' ? 0.13 * Math.max(0, 1 - lv) : 0.13;
+  // S68: season shapes the outdoor beds only (breeze + crickets); roof detail follows the rain arc.
+  breeze *= sx.breeze;
+  cricket *= sx.cricket;
   const r4 = (x) => Math.round(x * 10000) / 10000;
   return { breezeGain: r4(breeze), roofGain: r4(roof), cricketGain: r4(cricket) };
 }
@@ -491,7 +530,9 @@ export class AudioEngine {
           g.gain.setTargetAtTime(hum, now, 1.2);
           o1.frequency.setTargetAtTime(profile.humBase ?? 54, now, 1.2);
           o2.frequency.setTargetAtTime((profile.humBase ?? 54) * 2.008, now, 1.2);
-          if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? 0.006 : 0, now, 0.35);
+          // S68: keep the old ±0.006 tremolo for normal levels; on a blackout (hum 0.25x) scale the
+          // depth with the gain so the quiet hum breathes without crossing zero and vanishing.
+          if (lfoGain) lfoGain.gain.setTargetAtTime(hum > 0 ? Math.min(0.006, hum * 0.4) : 0, now, 0.35);
         } catch {
           /* ambience is optional */
         }

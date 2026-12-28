@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s73): CAM-01 สมจริงขึ้น (IR กลางคืน + hotspot บนคน, หยดน้ำ/ขอบเบลอกระจกตอนฝน, แถบบีบอัด + timestamp OSD วินาทีจริงระหว่าง incident, สั่นตามลม) — Canvas 2D ล้วน แก้เฉพาะภาพ ไม่แตะ state/สมดุล
+
+**คิวงาน (S73 ใน `docs/REALISM_PLAN.md` §2):** กลางคืน = IR mode (ขาวดำ-เขียว + IR hotspot บนคน), ฝน = หยดน้ำบนเลนส์ + blur ขอบ, clip ระหว่าง incident = แถบบีบอัด/banding + timestamp OSD วินาทีจริง, ความสั่นกล้องตามลม (ใช้ `windGain` เดิม); Canvas 2D ล้วน ไม่มี raster
+
+**ทำอะไร:**
+- `src/ui/charts.js` — `camWind(state)` (pure, อ่าน state เดิม): เรียก `mixProfile` ตัวเดียวกับเสียง (weather/clock/crisis/rainLevel/season/reduceMotion) คืน `windGain` เดิมเป๊ะ (SUNNY 0 · CLOUDY 0.06 · STORM 0.10–0.17 · reduce motion 0); `camOsd(clockMin, tSec)` (pure) → `{day, hhmm, ss, text:'D01 06:00:05'}` วินาทีจริงจาก paint clock (reduce motion ตรึง 0.6), ปลอด garbage; `drawCctv` ส่ง `wind: camWind01` (= windGain/0.17 clamp 0..1) เข้า `camMotion`
+- IR กลางคืน: `paintFigure` เพิ่ม hotspot mode `NV` (เรืองเขียว-ขาวที่หัวใจ/ลำตัว จาก IR illuminator) + ตัวละครทุกชนิด/night egg; worker vest hotspot; NV sensor เพิ่ม IR illuminator pool (lighter, รูกลางสว่าง ตกขอบเร็ว) — ใช้เฉพาะ NV กลางคืน (`dataset.camIr`)
+- ฝนบนเลนส์: `paintLensRain(ctx,w,h,T,effMode,t,rm,storm)` — haze เบลอขอบ 4 ด้าน (radial + linear gradients) + หยดน้ำ 9 (ฝน) / 16 (พายุ) ไหลลงกระจกพร้อมหางน้ำ (gradient เท่านั้น ไม่ใช้ `ctx.filter`/offscreen), วาดหลัง sensor noise ก่อน punch/overlays; `dataset.camLens/camLensDrops/camBlur`
+- ระหว่าง incident (crisis active): `paintIncidentFeed(ctx,w,h,T,clockMin,tSec,t,rm,effMode)` — macroblock banding (ตารางบล็อก ~72×40) + dropped blocks (สุ่มตาม frame index 8 Hz) + tear lines 3 เส้น + OSD แถบบนตรงกลาง `REC ● Dxx HH:MM:SS · COMP ▼ NNN kbps` (วินาทีจริง), วาดทับ crisis overlay; reduce motion freeze (seed 0, tSec 0.6); `dataset.camFeed='incident'|'clip'|'live'`, `camOsd/camOsdSec`
+- `src/camera.js` — `camMotion` รับ `wind` 0..1: `wind > 0` เท่านั้นที่เพิ่ม shake/pan/roll จากลม (gust สองความถี่), `wind = 0` = ตัวเลขเดิมทุกค่า; return เพิ่ม `wind`; reduce motion ยังตรึง pan/roll/shake = 0; zoom coverage clamp เดิม
+- เทสต์/QA: `tests/s73Cam.test.mjs` +4 (wind identity/bounds/coverage, camWind = audio windGain ทุกเคส + storm seed จริง + storm_outage, camOsd, โครงสร้าง painter + Canvas 2D ล้วน) · `scripts/qa/run-s73.mjs` ใหม่ + `npm run qa:s73` 16 checks: IR (figLum 74.44 vs ctrl 51.43, camIr=1, NV กลางคืน), wet lens (SUNNY dry/STORM wet 16 drops blur 0.20, edge lum 87.57→136.78, animated storm frame avg 2.83 ms / max 3.75 ms < 6 ms), wind (gain 0/0.060/0.164, wind 0/0.353/0.962, shake 0→0.0048), incident (OSD 12:00:05→12:00:07 วินาทีจริงขณะเกมพัก, frame เปลี่ยน, live ไม่มี OSD, reduce motion freeze checksum เดิม 1.15 s), save keys เดิม + SAVE_VERSION 1 + ไม่มีคีย์ใหม่, `errors: []`, ภาพ `.qa/s73-nv-ir.png`, `.qa/s73-rain-lens.png`, `.qa/s73-incident.png` · แก้ check.mjs regex S16a เดิมให้รวม `wind: camWind01` + บล็อก S73 (+8 → 1033)
+- แก้ fixture QA เก่า? ไม่แก้ — พบว่า `run-s16a.mjs` (15/16) และ `run-s46.mjs` (7/8) ตกที่ "reduce motion" เพราะ S54 ให้ device prefs (localStorage) ชนะค่าในเซฟ แต่ QA เขียน reduceMotion ลงเซฟอย่างเดียว — ตรวจบน worktree ที่ HEAD ก่อน S73 (`git worktree` temp) แล้วได้ผล 15/16 และ 7/8 เท่ากัน → เป็นหนี้เดิม ไม่ใช่ regression ของ S73 (ไม่ได้แก้ในรอบนี้ นอกขอบเขต)
+
+**หลักฐาน:** `npm test` **601/601** (+4) · `npm run check` **1033/1033** (+8) · **`npm run qa:s73` 16/16** · regression `qa:s16a` 15/16, `qa:s46` 7/8 (เท่ากับ baseline HEAD ทุกข้อ; ข้อ reduce-motion ตกมาแต่ก่อน) — ไม่ได้รัน sim (ไม่แตะ `simulation.js`/`state.js`) — **ไม่ได้ดูภาพ** `.qa/s73-*.png` ด้วยตา (ตรวจเฉพาะตัวเลขพิกเซล/แฟลกที่ QA วัด); ต้องให้เจ้าของดูว่าภาพ IR hotspot/หยดน้ำ/แบนดิ้งดูสมจริงพอ
+
+**ต่อไป:** S74 ผลลัพธ์ที่มองเห็น (+S58a) — รายการอาหารเน่าจริง, กราฟละลาย, progress ซ่อม, สัญญาณ stress, epilogue หลายสำนวน (อ่าน state เดิม)
+
 ## 2026-12-29 — feat(s72): เสียงเชิงพื้นที่/วัสดุ (reverb ต่อฉาก, pan ตาม CAM, ไฟดับตายพร้อมกัน, รีเลย์ 3 วัสดุ, `qa:spatial` วัดโหนดจริง) — เสียงล้วน ไม่แตะสมดุล/state/sim/SAVE_VERSION 1
 
 **คิวงาน (S72 ใน `docs/REALISM_PLAN.md` §2):** reverb send ต่างกันต่อฉากชีวิต, pan ตาม CAM event จริง (`camEventPoint`), ไฟดับ = ฮัม+พัดลม+คอมพิวเตอร์ตายพร้อมกันมี decay + relay clunk สุดท้าย, เสียงคลิกรีเลย์หลายวัสดุสลับ, วัดด้วย `qa:spatial` (gain/pan/reverb จริง) โดยไม่แตะสมดุลเกม

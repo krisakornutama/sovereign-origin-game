@@ -9,6 +9,8 @@ import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewPara
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
 import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js';
+import { mixProfile } from '../audio.js'; // S73: the camera wind buffeting reads the same windGain as the audio wind bed
+import { rainLevelAt, seasonForDay } from '../weather.js';
 import {
   glowStroke,
   chartMarkers,
@@ -752,6 +754,45 @@ export function camSky(clockMin) {
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
+/**
+ * S73: wind seen by the CAM-01 housing — the exact windGain the audio wind bed uses (S15f/S68),
+ * computed from the same read-only state (0 on a calm day → camMotion stays untouched).
+ */
+export function camWind(state) {
+  const clockMin = state && Number.isFinite(Number(state.clockMin)) ? Number(state.clockMin) : 360;
+  const weather = state && state.weather ? String(state.weather.current || 'SUNNY') : 'SUNNY';
+  const active = state && state.crisis && state.crisis.active ? state.crisis.active : null;
+  let rainLevel = 1;
+  try {
+    rainLevel = state ? rainLevelAt(state, clockMin) : 1;
+  } catch {
+    rainLevel = 1;
+  }
+  const p = mixProfile({
+    clockMin,
+    weather,
+    crisis: !!active,
+    crisisId: active ? active.id : null,
+    reduceMotion: !!(state && state.settings && state.settings.reduceMotion),
+    rainLevel,
+    season: seasonForDay(dayOf(clockMin)).id,
+  });
+  return Number(p && p.windGain) || 0;
+}
+
+/**
+ * S73: camera OSD timestamp — game day + clock HH:MM and real ticking seconds (frozen under
+ * reduce motion because the caller passes a fixed tSec). Pure and deterministic.
+ */
+export function camOsd(clockMin, tSec) {
+  const c = Number(clockMin) || 0;
+  const day = dayOf(c);
+  const hhmm = fmtHM(c);
+  const sec = ((Math.floor(Number(tSec) || 0) % 60) + 60) % 60;
+  const ss = String(sec).padStart(2, '0');
+  return { day, hhmm, ss: sec, text: `D${String(day).padStart(2, '0')} ${hhmm}:${ss}` };
+}
+
 function parseRgb(color) {
   const c = String(color || '').trim();
   if (c.startsWith('#')) {
@@ -1146,6 +1187,18 @@ function paintFigure(ctx, x, y, hgt, o) {
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y - hh * 0.5, hh * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // S73: IR illuminator hotspot — the retro-reflective body core catches the camera's own IR lamp
+  if (mode === 'NV') {
+    const hy = y - hh * (crouch ? 0.46 : 0.6);
+    const g = ctx.createRadialGradient(x, hy, 1, x, hy, hh * 1.15);
+    g.addColorStop(0, withA(T.flash, 0.4));
+    g.addColorStop(0.35, withA(T.flash, 0.16));
+    g.addColorStop(1, withA(T.flash, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, hy, hh * 1.15, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = color;
@@ -2061,6 +2114,151 @@ function drawVisionOverlay(ctx, w, h, vis, targets, view, T, nowMs, clipOn, rm) 
 }
 
 /** Palette HUD text fallback (kept tiny so the overlay never hardcodes a colour). */
+/**
+ * S73: rain on the lens — soft wet edge haze (the blurred, pour-covered border of the frame) and
+ * out-of-focus droplets that slide down the glass. Paint-only, purely gradient based (no ctx.filter,
+ * no offscreen copies) so the animated storm frame stays inside the 6 ms budget.
+ */
+function paintLensRain(ctx, w, h, T, effMode, t, rm, storm) {
+  const time = rm ? 0.6 : t;
+  const drops = storm ? 16 : 9;
+  const tint = effMode === 'NV' ? [200, 236, 208] : effMode === 'THERMAL' ? [255, 214, 158] : [214, 232, 246];
+  const rg = (a) => `rgba(${tint[0]},${tint[1]},${tint[2]},${a})`;
+  ctx.save();
+  // wet glass edge blur: pale haze building up toward all four borders
+  const eg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+  eg.addColorStop(0, rg(0));
+  eg.addColorStop(0.6, rg(0.025));
+  eg.addColorStop(1, rg(storm ? 0.2 : 0.13));
+  ctx.fillStyle = eg;
+  ctx.fillRect(0, 0, w, h);
+  const er = Math.max(24, h * 0.055);
+  const tg = ctx.createLinearGradient(0, 0, 0, er * 2);
+  tg.addColorStop(0, rg(storm ? 0.22 : 0.14));
+  tg.addColorStop(1, rg(0));
+  ctx.fillStyle = tg;
+  ctx.fillRect(0, 0, w, er * 2);
+  const bg = ctx.createLinearGradient(0, h - er * 2, 0, h);
+  bg.addColorStop(0, rg(0));
+  bg.addColorStop(1, rg(storm ? 0.24 : 0.16));
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, h - er * 2, w, er * 2);
+  const lgf = ctx.createLinearGradient(0, 0, er, 0);
+  lgf.addColorStop(0, rg(storm ? 0.18 : 0.11));
+  lgf.addColorStop(1, rg(0));
+  ctx.fillStyle = lgf;
+  ctx.fillRect(0, 0, er, h);
+  const rgt = ctx.createLinearGradient(w - er, 0, w, 0);
+  rgt.addColorStop(0, rg(0));
+  rgt.addColorStop(1, rg(storm ? 0.18 : 0.11));
+  ctx.fillStyle = rgt;
+  ctx.fillRect(w - er, 0, er, h);
+  // sliding droplets (static when reduce motion freezes the paint clock)
+  for (let i = 0; i < drops; i++) {
+    const edge = i % 3 !== 0; // most drops cling to the frame edges → the border reads blurred
+    const bx = edge ? (i % 2 ? prand(i * 3.7 + 0.4) * w * 0.2 : w - prand(i * 5.3 + 0.9) * w * 0.2) : prand(i * 4.1 + 1.3) * w;
+    const speed = (9 + prand(i * 2.9 + 0.2) * 22) * (i % 2 ? 1.5 : 0.7) * (storm ? 1.6 : 1);
+    const r = Math.max(5, h * (0.016 + prand(i * 7.1 + 0.5) * (edge ? 0.045 : 0.026)));
+    const y = ((prand(i * 9.7 + 0.1) * (h + r * 4) + time * speed) % (h + r * 4)) - r * 2;
+    const x = bx + Math.sin(time * 0.7 + i * 1.9) * r * 0.5;
+    const cg = ctx.createRadialGradient(x - r * 0.25, y - r * 0.3, r * 0.1, x, y, r);
+    cg.addColorStop(0, rg(0.22));
+    cg.addColorStop(0.55, `rgba(${Math.round(tint[0] * 0.35)},${Math.round(tint[1] * 0.38)},${Math.round(tint[2] * 0.4)},0.22)`);
+    cg.addColorStop(1, 'rgba(10,16,20,0.1)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.82, r * 1.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rg(0.34);
+    ctx.lineWidth = Math.max(1, r * 0.11);
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.82, r * 1.12, 0, -2.5, -1.05);
+    ctx.stroke();
+    if (storm || i % 2 === 0) {
+      const sg = ctx.createLinearGradient(x, y - r * 3.4, x, y);
+      sg.addColorStop(0, rg(0));
+      sg.addColorStop(1, rg(0.16));
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = Math.max(1, r * 0.26);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.sin(i) * r * 0.2, y - r * 3.2);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * S73: degraded incident uplink — macroblock banding, dropped blocks, tear lines and the OSD
+ * timestamp with real ticking seconds + compressed-link tag. Only drawn while a crisis is active.
+ */
+function paintIncidentFeed(ctx, w, h, T, clockMin, tSec, t, rm, effMode) {
+  const seed = rm ? 0 : Math.floor(t * 8); // block pattern re-rolls ~8×/s; frozen under reduce motion
+  const dark = effMode === 'THERMAL' ? T.thermalBg : T.darkFade;
+  ctx.save();
+  // macroblock banding: 8-px-ish blocks with faint luminance steps (low bitrate)
+  const bw = Math.max(8, Math.round(w / 72));
+  const bh = Math.max(6, Math.round(h / 40));
+  let row = 0;
+  for (let by = 0; by < h; by += bh, row++) {
+    let col = 0;
+    for (let bx = 0; bx < w; bx += bw, col++) {
+      const n = prand(col * 0.73 + row * 1.91 + (row % 3) * 11.3);
+      if (n > 0.52) continue;
+      const a = 0.02 + n * 0.09;
+      ctx.fillStyle = n > 0.26 ? withA(T.flash, a) : withA(dark, a + 0.03);
+      ctx.fillRect(bx, by, bw, bh);
+    }
+    if (row % 3 === 0) {
+      ctx.fillStyle = withA(dark, 0.12);
+      ctx.fillRect(0, by, w, 1);
+    }
+  }
+  // dropped macroblocks rolling with the frame index (bigger flat patches)
+  for (let i = 0; i < 14; i++) {
+    const qx = Math.floor(prand(i * 3.3 + seed * 1.7) * 24) * bw;
+    const qy = Math.floor(prand(i * 7.9 + seed * 0.9) * 12) * bh * 2;
+    const qw = bw * (2 + Math.floor(prand(i * 1.9 + 0.4) * 4));
+    const qh = bh * (1 + Math.floor(prand(i * 5.1 + 0.8) * 2));
+    ctx.fillStyle = prand(i * 2.7 + seed) > 0.5 ? withA(T.flash, 0.06) : withA(dark, 0.16);
+    ctx.fillRect(qx, qy, qw, qh);
+  }
+  // tear lines: short horizontal strips shifted every frame
+  for (let i = 0; i < 3; i++) {
+    const ty = Math.floor(prand(i * 4.7 + seed * 2.3) * 28) * bh;
+    const tx = prand(i * 8.1 + seed * 1.3) * w * 0.7;
+    const tw = w * (0.14 + prand(i * 6.3 + seed) * 0.3);
+    const th = Math.max(2, bh * 0.5);
+    ctx.fillStyle = withA(T.flash, 0.14);
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = withA(dark, 0.2);
+    ctx.fillRect(tx, ty + th + 1, tw, 1.5);
+  }
+  // OSD: timestamp (real seconds) + compressed-link tag, top-centre clear of the HTML corner HUDs
+  const osd = camOsd(clockMin, tSec);
+  const kbps = 120 + Math.floor(prand(seed * 0.31 + 2.7) * 90);
+  const label = `REC ● ${osd.text}  ·  COMP ▼ ${kbps} kbps`;
+  ctx.font = `700 10px ${MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw2 = ctx.measureText(label).width + 18;
+  const bx2 = Math.round(w / 2 - tw2 / 2);
+  const by2 = 8;
+  ctx.fillStyle = withA(T.darkFade, 0.62);
+  ctx.fillRect(bx2, by2, tw2, 18);
+  ctx.strokeStyle = withA(T.flash, 0.22);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx2 + 0.5, by2 + 0.5, tw2 - 1, 17);
+  ctx.fillStyle = withA(T.alert || T.crimson || '#ff4d4d', 0.95);
+  ctx.beginPath();
+  ctx.arc(bx2 + 9, by2 + 9, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = P_hudText(T);
+  ctx.fillText(label, w / 2 + 4, by2 + 9.5);
+  ctx.restore();
+}
+
 function P_hudText(T) {
   return T.hudText || T.nightHudText || T.dayHudText || T.cyberCyan || '#e6f6ff';
 }
@@ -2104,8 +2302,11 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     : null;
   const visitorClueNow = visitorInfo ? visitorClueAt(visitorInfo, camEvent.progress) : '';
   const lightsOn = floodlit(state);
-  // S16a: camera head motion — hand-held drift + autofocus, PATROL sweep, motion-lock zoom + detection punch, storm shake
-  const motion = camMotion({ t, mode: effMode, daylight: sky.daylight, storm, event: camEvent, reduced: rm, seed: worldSeed });
+  // S73: wind buffeting on the housing uses the same windGain as the audio wind bed (0 on a calm day).
+  const windGain = camWind(state);
+  const camWind01 = Math.min(1, Math.max(0, windGain / 0.17));
+  // S16a: camera head motion — hand-held drift + autofocus, PATROL sweep, motion-lock zoom + detection punch, storm/wind shake
+  const motion = camMotion({ t, mode: effMode, daylight: sky.daylight, storm, event: camEvent, reduced: rm, seed: worldSeed, wind: camWind01 });
 
   canvas.dataset.camMode = effMode;
   canvas.dataset.camRequested = String(mode || 'AUTO').toUpperCase();
@@ -2138,6 +2339,17 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   canvas.dataset.camVisitorClue = visitorClueNow;
   canvas.dataset.camVisitorClues = visitorInfo ? visitorInfo.clues.map((c) => c.id).join(',') : '';
   canvas.dataset.camSecond = '0';
+  // S73: IR mode, wet lens, wind buffeting and the incident feed (banding + OSD seconds)
+  const osdNow = camOsd(clockMin, rm ? 0.6 : nowMs / 1000);
+  canvas.dataset.camWindGain = windGain.toFixed(3);
+  canvas.dataset.camWind = motion.wind.toFixed(3);
+  canvas.dataset.camIr = effMode === 'NV' && !sky.daylight ? '1' : '0';
+  canvas.dataset.camLens = rain ? 'wet' : 'dry';
+  canvas.dataset.camLensDrops = rain ? String(storm ? 16 : 9) : '0';
+  canvas.dataset.camBlur = rain ? (storm ? '0.20' : '0.13') : '0';
+  canvas.dataset.camFeed = crisis ? 'incident' : clip ? 'clip' : 'live';
+  canvas.dataset.camOsd = crisis ? osdNow.text : '';
+  canvas.dataset.camOsdSec = crisis ? String(osdNow.ss) : '';
 
   if (!camOn) {
     ctx.fillStyle = P.skyTop;
@@ -2311,6 +2523,16 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     ctx.arc(wx, wy - wh, wh * 0.28, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillRect(wx - wh * 0.2, wy - wh * 0.72, wh * 0.4, wh * 0.62);
+    if (effMode === 'NV') {
+      // S73: the worker's retro-reflective vest catches the IR illuminator too
+      const ig = ctx.createRadialGradient(wx, wy - wh * 0.45, 1, wx, wy - wh * 0.45, wh * 1.9);
+      ig.addColorStop(0, withA(T.flash, 0.32));
+      ig.addColorStop(1, withA(T.flash, 0));
+      ctx.fillStyle = ig;
+      ctx.beginPath();
+      ctx.arc(wx, wy - wh * 0.45, wh * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (effMode === 'THERMAL') {
       const wg = ctx.createRadialGradient(wx, wy - wh * 0.5, 1, wx, wy - wh * 0.5, wh * 2.2);
       wg.addColorStop(0, withA(T.thermalWarm, 0.5));
@@ -2563,6 +2785,16 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     vg.addColorStop(1, withA(T.nightDark, 0.74));
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
+    // S73: IR illuminator pool — the camera's own IR lamp lights the centre and falls off fast
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const irg = ctx.createRadialGradient(w * 0.5, h * 0.56, h * 0.04, w * 0.5, h * 0.56, h * 0.7);
+    irg.addColorStop(0, withA(T.flash, 0.1));
+    irg.addColorStop(0.5, withA(T.flash, 0.035));
+    irg.addColorStop(1, withA(T.flash, 0));
+    ctx.fillStyle = irg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   } else if (effMode === 'THERMAL') {
     ctx.fillStyle = withA(T.thermalBg, 0.14);
     for (let y = (frameIdx % 4) * 1.5; y < h; y += 6) ctx.fillRect(0, y, w, 1);
@@ -2587,6 +2819,8 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     ctx.fillRect(x, y, 1.4, 1.4);
   }
 
+  // S73: rain on the lens (wet edge blur + sliding droplets) sits on the glass, over the scene and sensor look.
+  if (rain) paintLensRain(ctx, w, h, T, effMode, t, rm, storm);
   // S16a: detection punch flash (the sensor kicks when the camera snaps onto motion) + clip playback chrome.
   if (motion.punch > 0.02) {
     ctx.fillStyle = withA(effMode === 'THERMAL' ? T.thermalHot : T.flash, 0.16 * motion.punch);
@@ -2603,7 +2837,11 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     canvas.dataset.visionTarget = opt.vision.selectedId || '';
     canvas.dataset.visionButtons = L ? L.buttons.map((b) => b.id).join(',') : '';
   }
-  if (crisis) drawCrisisOverlay(ctx, w, h, t, crisis, T);
+  if (crisis) {
+    drawCrisisOverlay(ctx, w, h, t, crisis, T);
+    // S73: while an incident is live the uplink degrades — macroblock banding, tear lines, seconds OSD.
+    paintIncidentFeed(ctx, w, h, T, clockMin, rm ? 0.6 : nowMs / 1000, t, rm, effMode);
+  }
   finishCamTiming(canvas, t0, cacheBuilt);
 }
 

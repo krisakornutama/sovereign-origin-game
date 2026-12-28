@@ -81,6 +81,7 @@
     "qa:season": "node scripts/qa/run-season-mix.mjs",
     "qa:people": "node scripts/qa/run-people.mjs",
     "qa:spatial": "node scripts/qa/run-spatial.mjs",
+    "qa:s73": "node scripts/qa/run-s73.mjs",
     "qa:season-sim": "node scripts/qa/run-season-sim.mjs",
     "qa:daylight": "node scripts/qa/run-daylight.mjs",
     "qa:s37": "node scripts/qa/run-s37.mjs",

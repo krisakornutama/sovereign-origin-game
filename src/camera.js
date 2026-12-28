@@ -210,6 +210,7 @@ export const CAM_ZOOM_MAX = 1.68;
  *   daylight real sky phase, storm = storm weather / crisis
  *   event    live event object ({kind, progress}) or null
  *   reduced  reduce motion → fixed framing (no drift, no sweep, no shake)
+ *   wind     S73: 0..1 buffeting from the audio wind bed (0 = no wind → numbers unchanged)
  * Returns panX / panY (fraction of frame width / height), zoom (>= 1), roll (radians),
  * shake (fraction of width), track ('idle' | 'moving' | 'locked'), detect (0..1),
  * punch (detection kick 0..1), sweep (-1..1, PATROL only), patrol (bool), lock (anchor or null).
@@ -223,9 +224,10 @@ export function camMotion(o = {}) {
   const patrol = mode === 'PATROL';
   const track = ev ? (detect > 0.15 ? 'locked' : 'moving') : 'idle';
   const lock = ev && detect > 0 ? camEventPoint(ev.kind, ev.progress) : null;
+  const wind = clampP(Number(o.wind) || 0);
 
   if (o.reduced) {
-    return { panX: 0, panY: 0, zoom: 1.04, roll: 0, shake: 0, track, detect, punch: 0, sweep: 0, patrol, lock };
+    return { panX: 0, panY: 0, zoom: 1.04, roll: 0, shake: 0, track, detect, punch: 0, sweep: 0, patrol, lock, wind: Math.round(wind * 1000) / 1000 };
   }
 
   const amp = mode === 'NV' ? 0.8 : mode === 'THERMAL' ? 0.7 : 1;
@@ -262,6 +264,12 @@ export function camMotion(o = {}) {
     shake += 0.0022 + 0.0018 * Math.sin(t * 7.3 + seed) * Math.sin(t * 2.1);
     roll += 0.0015 * Math.sin(t * 3.7);
   }
+  if (wind > 0) {
+    // S73: gusting wind buffets the housing (same windGain as the audio wind bed; 0 = untouched)
+    shake += wind * (0.0028 + 0.0016 * Math.sin(t * 6.1 + seed * 0.3) * Math.sin(t * 2.3 + 0.7));
+    panX += wind * 0.0016 * Math.sin(t * 3.4 + seed) * Math.sin(t * 1.3 + 0.5);
+    roll += wind * (0.0019 * Math.sin(t * 2.6 + seed * 0.6) + 0.0006 * Math.sin(t * 9.7 + 1.1));
+  }
 
   panX = Math.max(-CAM_PAN_MAX, Math.min(CAM_PAN_MAX, panX));
   panY = Math.max(-0.1, Math.min(0.1, panY));
@@ -281,6 +289,7 @@ export function camMotion(o = {}) {
     sweep: Math.round(sweep * 1000) / 1000,
     patrol,
     lock,
+    wind: Math.round(wind * 1000) / 1000,
   };
 }
 

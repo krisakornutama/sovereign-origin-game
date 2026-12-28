@@ -12,7 +12,7 @@ import { camEventAt, camTicker, cameraLive, camLastClip, camUnproject } from '..
 import { aiNodeRunning } from '../ai.js';
 import { hitTestVision } from '../cameraVision.js';
 import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../homeEvents.js';
-import { repairProgress } from '../outcomes.js';
+import { repairProgress, visitorTiming, knockTiming, cancelledVisits, cancelledKnocks } from '../outcomes.js';
 import { outpostChoices } from '../outpostEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
 import { knockNarrative, visitorNarrative, knockMemory, visitorMemory } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo) + S63 memory
@@ -652,6 +652,9 @@ export function createWarRoom(container, ctx) {
     // S71: what is said behind the door — picked from real weather, season and knock memory.
     const ktalk = h.kind === 'knock' && h.step === 'decide' ? peopleTalk(state, 'knock', h) : null;
     const talkHtml = ktalk && ktalk.key ? `<div class="dm-talk" data-b="peopleTalk" data-who="knock" data-mem="${esc(ktalk.memory)}" data-ctx="${esc(ktalk.ctx)}" data-season="${esc(ktalk.season)}" data-wx="${esc(ktalk.weather)}">${icon('user')}<span><b>${esc(t('talk.label'))}</b> ${esc(t(ktalk.key, ktalk.params))}</span></div>` : '';
+    // S71b: why this knock is late (heavy-rain delay) — from the live knock schedule row.
+    const ktim = knockTiming(state);
+    const ktimHtml = ktim && ktim.delayMin > 0 ? `<div class="dm-timing" data-b="knockTiming" data-delay="${ktim.delayMin}" data-base="${ktim.baseStartMin}">${icon('clock')}<span><b>${esc(t('timing.label'))}</b> ${esc(t('home.timing.delay', { m: ktim.delayMin, base: fmtHM(ktim.baseStartMin) }))}</span></div>` : '';
     refs.dmBody.innerHTML = `
       <div class="dm-event">
         <div class="dm-event-name">${esc(t(`home.${h.kind}.name`))} <span class="dm-event-step">· ${esc(stepLabel)}</span></div>
@@ -659,6 +662,7 @@ export function createWarRoom(container, ctx) {
         ${narrHtml}
         ${memHtml}
         ${talkHtml}
+        ${ktimHtml}
       </div>
       ${body}`;
   }
@@ -727,6 +731,16 @@ export function createWarRoom(container, ctx) {
     // S71: what the visitor says — picked from real weather, season and visitor memory.
     const vtalk = peopleTalk(state, 'visitor', stay);
     const vtalkHtml = vtalk.key ? `<div class="dm-talk" data-b="peopleTalk" data-who="visitor" data-mem="${esc(vtalk.memory)}" data-ctx="${esc(vtalk.ctx)}" data-season="${esc(vtalk.season)}" data-wx="${esc(vtalk.weather)}">${icon('user')}<span><b>${esc(t('talk.label'))}</b> ${esc(t(vtalk.key, vtalk.params))}</span></div>` : '';
+    // S71b: why this visitor is here at this minute (heavy-rain delay / persona habit) — from the schedule row.
+    const vtim = visitorTiming(state);
+    let vtimHtml = '';
+    if (vtim && (vtim.delayMin > 0 || vtim.personaShiftMin)) {
+      const base = fmtHM(vtim.baseStartMin);
+      const bits = [];
+      if (vtim.delayMin > 0) bits.push(t('visitor.timing.delay', { m: vtim.delayMin, base }));
+      if (vtim.personaShiftMin) bits.push(t('visitor.timing.persona', { d: (vtim.personaShiftMin > 0 ? '+' : '') + vtim.personaShiftMin, base }));
+      vtimHtml = `<div class="dm-timing" data-b="visitorTiming" data-delay="${vtim.delayMin}" data-persona="${vtim.personaShiftMin}" data-base="${vtim.baseStartMin}">${icon('clock')}<span><b>${esc(t('timing.label'))}</b> ${esc(bits.join(' · '))}</span></div>`;
+    }
     const clipBtn = `<button type="button" class="dm-btn dm-clip-btn${visitorPlaying ? ' is-playing' : ''}${camOn ? '' : ' is-disabled'}" data-action="visitor-clip" data-b="dmClipBtn" ${camOn ? '' : 'disabled'} title="${esc(t(camOn ? 'visitor.clip.title' : 'visitor.clip.camOff'))}">
         <span class="dm-ico">${icon(visitorPlaying ? 'play' : 'warroom')}</span>
         <span class="dm-text"><span class="dm-t">${esc(clipLabel)}</span><span class="dm-s">${esc(t(camOn ? 'visitor.clip.sub' : 'visitor.clip.camOff'))}</span></span>
@@ -746,6 +760,7 @@ export function createWarRoom(container, ctx) {
         ${vnarrHtml}
         ${vmemHtml}
         ${vtalkHtml}
+        ${vtimHtml}
         ${cluesHtml}
       </div>
       <div class="dm-actions">${clipBtn}</div>
@@ -841,9 +856,12 @@ export function createWarRoom(container, ctx) {
     // S26: the idle card also lists the latest home-event results — repaint when the log changes.
     const homeLog = !active && state.home && Array.isArray(state.home.log) ? state.home.log : [];
     const logSig = homeLog.length ? `|log:${homeLog.length}:${homeLog[0].id}:${homeLog[0].resolvedClock}` : '';
+    // S71b: a knock cancelled by storm / heavy rain leaves a note on the standby card.
+    const ckn = !active && !home && !stay && !oe ? cancelledKnocks((state.meta && state.meta.worldSeed) || 0, clock, 1, 1) : [];
+    const cknSig = ckn.length ? `|ckn:${ckn[0].day}:${ckn[0].baseStartMin}:${ckn[0].reason}` : '';
     const sig = active
       ? `${getLang()}|${active.id}|${rem}|${(active.meta && active.meta.container) || ''}|${state.ops.restoreDrill.verified ? 1 : 0}|${queueLen}`
-      : `${getLang()}|idle|${queueLen}${homeSig}${staySig}${outSig}${logSig}`;
+      : `${getLang()}|idle|${queueLen}${homeSig}${staySig}${outSig}${logSig}${cknSig}`;
     if (sig === lastMatrixSig) return;
     lastMatrixSig = sig;
 
@@ -879,7 +897,8 @@ export function createWarRoom(container, ctx) {
       const logHtml = logRows
         ? `<div class="dm-log" data-b="dmLog"><div class="dm-log-title">${esc(t('war.home.logTitle'))}</div>${logRows}</div>`
         : '';
-      refs.dmBody.innerHTML = `${logHtml}<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
+      const cknRow = ckn.length ? `<div class="dm-timing" data-b="knockCancelled" data-reason="${esc(ckn[0].reason)}" data-day="${ckn[0].day}">${icon('clock')}<span><b>${esc(t('timing.label'))}</b> ${esc(t(`home.knock.cancelled.${ckn[0].reason}`))}</span></div>` : '';
+      refs.dmBody.innerHTML = `${logHtml}${cknRow}<div class="dm-idle">${icon('shield')}<span>${esc(t('war.matrix.idle'))}</span></div>`;
       return;
     }
 
@@ -963,7 +982,12 @@ export function createWarRoom(container, ctx) {
     const clock = state.clockMin;
     const ev = live ? camEventAt(ws, clock) : null;
     const done = camTicker(ws, clock, 4);
-    const sig = `${getLang()}|${live ? 1 : 0}|${clock}|${ev ? ev.id : ''}|${done.map((e) => e.id).join(',')}`;
+    // S71b: cancelled visits (storm / heavy rain past cutoff) join the ticker with their reason.
+    const canc = cancelledVisits(ws, clock, 2, 2);
+    const doneRows = done.map((e) => ({ ...e, cancelled: false })).concat(
+      canc.map((c) => ({ id: `cancel:${c.day}:${c.baseStartMin}`, kind: 'visitor', day: c.day, startMin: c.baseStartMin, endMin: c.endMin, startAbs: (c.day - 1) * 1440 + c.baseStartMin, endAbs: c.endAbs, cancelled: true, reason: c.reason }))
+    ).sort((a, b) => b.endAbs - a.endAbs).slice(0, 4);
+    const sig = `${getLang()}|${live ? 1 : 0}|${clock}|${ev ? ev.id : ''}|${doneRows.map((e) => `${e.id}:${e.cancelled ? e.reason : e.weatherShift || ''}`).join(',')}`;
     if (sig === lastCamSig) return;
     lastCamSig = sig;
 
@@ -984,11 +1008,14 @@ export function createWarRoom(container, ctx) {
         `<span class="cam-tick is-live ${ev.kind === 'intruder' ? 'is-intruder' : 'is-amber'}" data-kind="${esc(ev.kind)}"><i class="cam-tick-dot"></i>${esc(t('war.cam.ticker.live'))} · <b>${esc(t(`war.cam.event.${ev.kind}`))}</b></span>`
       );
     }
-    for (const e of done) {
+    for (const e of doneRows) {
       if (rows.length >= 4) break;
-      rows.push(
-        `<span class="cam-tick ${e.kind === 'intruder' ? 'is-intruder' : ''}" data-kind="${esc(e.kind)}"><em>D${e.day} ${fmtHM((e.day - 1) * 1440 + e.startMin)}</em><b>${esc(t(`war.cam.event.${e.kind}`))}</b></span>`
-      );
+      const delayed = !e.cancelled && e.kind === 'visitor' && e.weatherShift === 'heavy_rain';
+      const note = e.cancelled
+        ? `<span class="cam-tick-note is-cancelled" data-cancelled="${esc(e.reason)}">${esc(t(e.reason === 'storm' ? 'war.cam.ticker.cancelled' : 'war.cam.ticker.cancelledHeavy'))}</span>`
+        : delayed ? `<span class="cam-tick-note" data-delay="45">${esc(t('war.cam.ticker.delayed', { m: 45 }))}</span>` : '';
+      const attrs = `${e.kind === 'intruder' ? ' is-intruder' : ''}${e.cancelled ? ' is-cancelled' : ''}`;
+      rows.push(`<span class="cam-tick${attrs}" data-kind="${esc(e.kind)}"${e.cancelled ? ` data-cancelled="${esc(e.reason)}"` : ''}${delayed ? ' data-delay="45"' : ''}><em>D${e.day} ${fmtHM((e.day - 1) * 1440 + e.startMin)}</em><b>${esc(t(`war.cam.event.${e.kind}`))}</b>${note}</span>`);
     }
     const label = `<span class="cam-tick-label">${esc(t('war.cam.log'))}</span>`;
     refs.camTicker.innerHTML = label + (rows.length ? rows.join('') : `<span class="cam-tick is-empty">${esc(t('war.cam.ticker.empty'))}</span>`);

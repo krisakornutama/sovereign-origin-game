@@ -2,6 +2,22 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s71b): เหตุผลเวลาของ S71 บนการ์ดผู้มาเยือน / การ์ดเคาะ / CAM ticker (มาช้าเพราะฝน +45 น. / ยกเลิกเพราะพายุ) — read-only over ฟิลด์ที่มีอยู่
+
+**คิวงาน:** ทำข้อ 1 ที่เสนอ: โชว์เหตุผลเวลาใน S71 บน CAM ticker / การ์ดผู้มาเยือน / การ์ดเคาะ (มาช้าเพราะฝน +45 น. / ยกเลิกเพราะพายุ) จากฟิลด์ที่มีอยู่แล้ว พร้อมเทสต์/QA และไม่แตะสมดุลเกม
+
+**ทำอะไร:**
+- `src/outcomes.js` เพิ่ม pure views (read-only): `visitorTiming(state)` (delay 45 น. จาก heavy rain + persona shift ±n น. + เวลาปกติ), `knockTiming(state)` (heavy rain delay), `cancelledVisits(worldSeed, clockMin, ...)` (ผู้มาเยือนที่พายุ/ฝนหนักกลืนไปแล้ว), `cancelledKnocks(...)` (คืนที่ไม่มีคนเคาะ)
+- UI WAR-ROOM: การ์ดผู้มาเยือน = บรรทัด timing (delay + นิสัย), การ์ดเคาะ = บรรทัด timing, CAM ticker = โน้ต "มาช้าเพราะฝน +45 น." บน visitor ที่ฝนหนัก + แถว cancelled "ยกเลิกเพราะพายุ"/"เลยกำหนดเพราะฝนหนัก", standby card = โน้ต "คืนนี้ไม่มีคนเคาะ — พายุกลบเสียงทั้งหมด"
+- i18n +9 คีย์ TH/EN, styles `.dm-timing` + `.cam-tick-note`/`.is-cancelled`
+- `tests/s71Timing.test.mjs` +7 · `scripts/qa/run-s71b.mjs` (`qa:s71b`) 9/9 · check block S71b (+4 → 1055)
+- ไม่แตะ `state.js`/`simulation.js`/`SAVE_VERSION 1` — ทุกอย่างคำนวณจาก schedule timing fields ที่มีอยู่ (weatherShift/personaShiftMin/baseStartMin)
+
+**หลักฐาน:** `npm test` **622/622** · `npm run check` **1055/1055** · **`qa:s71b` 9/9** · `qa:s74` 14/14 · `qa:s16a` 16/16 · `qa:s46` 8/8; ภาพ `.qa/s71b-*.png` ยังไม่ได้ตรวจตา · `qa:s15c`/`qa:s16c` มี failure ที่มีอยู่แล้ว (reduce-motion/visitor cue) ไม่เกี่ยว
+
+**ต่อไป:** S75 perf/เสถียรภาพ (`qa:perf`) หรือปิด S71/S74 ตามแผน
+
+
 ## 2026-12-29 — feat(s74): ผลลัพธ์ที่มองเห็น (รายการอาหารเน่าจริงต่อรายการ, ตู้แช่ "กำลังละลาย" + กราฟ, ซ่อมมี progress/เวลา, สัญญาณ stress บนการ์ด operator, epilogue 7 สำนวนจากสถิติรันจริง) — อ่าน state เดิมล้วน ไม่แตะสมดุล/`SAVE_VERSION 1`
 
 **คิวงาน (S74 ใน `docs/REALISM_PLAN.md` §2 — เจ้าของสั่ง):** รายการอาหารเน่าจริงต่อรายการ, ตู้แช่ละลายมีกราฟ+สถานะกำลังละลาย, ซ่อมมี progress/เวลา, stress สูงมีสัญญาณบนการ์ด operator, epilogue หลายสำนวนสุ่ม+อ้างสถิติรันจริง โดยอ่าน state เดิมไม่แตะสมดุลเกม

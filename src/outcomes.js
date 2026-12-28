@@ -12,7 +12,10 @@
 //   epiloguePick(state)      deterministic epilogue variant + real run stats for the victory modal
 
 import { summarizeRun } from './state.js';
-import { LEAK_STEP_MIN } from './homeEvents.js';
+import { LEAK_STEP_MIN, homeSchedule, KNOCK_LATEST_MIN } from './homeEvents.js';
+import { camSchedule, regularVisitorId, VISITOR_TIME_SHIFT, VISITOR_LATEST_REGULAR_MIN, VISITOR_LATEST_RARE_MIN } from './camera.js';
+import { visitorSchedule } from './visitors.js';
+import { WEATHER_DELAY_MIN, weatherDelay, worldWeatherAt } from './weather.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -206,4 +209,95 @@ export function epiloguePick(state) {
       rf: s.ruleFires,
     },
   };
+}
+
+// ── 6. S71 timing reasons — why a visit / knock came late or was cancelled ───────────────────
+
+/**
+ * S71: timing reason for the visitor waiting on the card. Reads the live schedule row for the
+ * event (worldSeed + day + startMin) — weatherShift / personaShiftMin / baseStartMin already exist
+ * on the schedule rows, so nothing is added to the save. Returns null when the event is not from
+ * the schedule (e.g. a hand-staged save) or when nothing shifted.
+ */
+export function visitorTiming(state) {
+  const ev = state && state.visitors && state.visitors.event;
+  if (!ev || !Number.isFinite(Number(ev.day)) || !Number.isFinite(Number(ev.startMin))) return null;
+  const ws = num(state.meta && state.meta.worldSeed);
+  const rows = visitorSchedule(ws, ev.day);
+  const row = rows.find((r) => r.startMin === ev.startMin && !!r.rare === !!ev.rare) || rows.find((r) => r.startMin === ev.startMin);
+  if (!row) return null;
+  const delayMin = row.weatherShift === "heavy_rain" ? WEATHER_DELAY_MIN : 0;
+  return {
+    delayed: delayMin > 0,
+    delayMin,
+    weatherShift: row.weatherShift || null,
+    personaShiftMin: row.personaShiftMin || 0,
+    baseStartMin: row.baseStartMin,
+    startMin: row.startMin,
+    visitorId: row.visitorId,
+    rare: !!row.rare,
+  };
+}
+
+/** S71: timing reason for the active knock (heavy rain delay), from the live knock schedule row. */
+export function knockTiming(state) {
+  const ev = state && state.home && state.home.event;
+  if (!ev || ev.kind !== "knock" || !Number.isFinite(Number(ev.day))) return null;
+  // The knock event stores its start minute in the id (`knock:<day>:<startMin>`), not as a field.
+  const startMin = Number.isFinite(Number(ev.startMin)) ? Number(ev.startMin) : Number(String(ev.id || "").split(":")[2]);
+  if (!Number.isFinite(startMin)) return null;
+  const ws = num(state.meta && state.meta.worldSeed);
+  const row = homeSchedule(ws, ev.day).find((r) => r.kind === "knock" && r.startMin === startMin);
+  if (!row) return null;
+  const delayMin = row.weatherShift === "heavy_rain" ? WEATHER_DELAY_MIN : 0;
+  return { delayed: delayMin > 0, delayMin, weatherShift: row.weatherShift || null, baseStartMin: row.baseStartMin, startMin: row.startMin };
+}
+
+/**
+ * S71: visitor slots that the weather cancelled (compare the live schedule with the neutral
+ * base schedule), whose base slot already ended before `clockMin`. Used by the CAM ticker to
+ * show "cancelled: storm / heavy rain". Deterministic, read-only.
+ */
+export function cancelledVisits(worldSeed, clockMin, count = 2, lookbackDays = 2) {
+  const ws = num(worldSeed);
+  const clock = Math.max(0, num(clockMin));
+  const day = Math.floor(clock / 1440) + 1;
+  const out = [];
+  for (let d = day; d >= Math.max(1, day - Math.max(1, lookbackDays)); d--) {
+    const base = camSchedule(ws, d, { weather: false, persona: false }).filter((e) => e.kind === "visitor");
+    const live = camSchedule(ws, d).filter((e) => e.kind === "visitor");
+    for (const b of base) {
+      if (live.some((l) => !!l.rare === !!b.rare)) continue;
+      const pid = b.rare ? "courier" : regularVisitorId(ws, d);
+      const shift = VISITOR_TIME_SHIFT[pid] || 0;
+      const latest = b.rare ? VISITOR_LATEST_RARE_MIN : VISITOR_LATEST_REGULAR_MIN;
+      const plan = weatherDelay(b.startMin + shift, latest, (m) => worldWeatherAt(ws, d, m));
+      if (!plan.cancelled) continue;
+      const endAbs = (d - 1) * 1440 + b.startMin + b.durMin;
+      if (endAbs > clock) continue;
+      out.push({ day: d, baseStartMin: b.startMin, endMin: b.durMin, endAbs, reason: plan.reason, visitorId: pid, rare: !!b.rare });
+    }
+  }
+  return out.sort((a, b) => b.endAbs - a.endAbs).slice(0, Math.max(1, Math.floor(Number(count) || 1)));
+}
+
+/** S71: knocks the weather cancelled (storm, or heavy rain past the 02:30 slot) for the ticker/standby. */
+export function cancelledKnocks(worldSeed, clockMin, count = 1, lookbackDays = 1) {
+  const ws = num(worldSeed);
+  const clock = Math.max(0, num(clockMin));
+  const day = Math.floor(clock / 1440) + 1;
+  const out = [];
+  for (let d = day; d >= Math.max(1, day - Math.max(1, lookbackDays)); d--) {
+    const base = homeSchedule(ws, d, { weather: false }).filter((r) => r.kind === "knock");
+    const live = homeSchedule(ws, d).filter((r) => r.kind === "knock");
+    for (const b of base) {
+      if (live.some((l) => l.startMin === b.startMin)) continue;
+      const plan = weatherDelay(b.startMin, KNOCK_LATEST_MIN, (m) => worldWeatherAt(ws, d, m));
+      if (!plan.cancelled) continue;
+      const startAbs = (d - 1) * 1440 + b.startMin;
+      if (startAbs > clock) continue;
+      out.push({ day: d, baseStartMin: b.startMin, startAbs, reason: plan.reason });
+    }
+  }
+  return out.sort((a, b) => b.startAbs - a.startAbs).slice(0, Math.max(1, Math.floor(Number(count) || 1)));
 }

@@ -2432,12 +2432,39 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   }
   ok(/export function drawFreezerChart\(canvas, history, state\)/.test(ocCh) && /freezerMelting/.test(ocCh) && /import \{ freezerView, pantryItems \} from '\.\.\/outcomes\.js'/.test(ocFarm) && /data-b="coldChart"/.test(ocFarm) && /data-b="pantryList"/.test(ocFarm) && /coldMelt/.test(ocFarm) && /import \{ freezerView \} from '\.\.\/outcomes\.js'/.test(ocCmd) && /kpiFreezer\.dataset\.melting/.test(ocCmd),
     'S74 UI: FARM cold card = MELTING chip + status + freezer graph + pantry ledger; COMMAND freezer KPI = กำลังละลาย + dataset melting/tone');
-  ok(/import \{ repairProgress \} from '\.\.\/outcomes\.js'/.test(ocWar) && /data-b="homeProgress"/.test(ocWar) && /home\.work\.progress/.test(ocWar) && /import \{ operatorSignal \} from '\.\.\/outcomes\.js'/.test(ocLife) && /data-b="stressSignal"/.test(ocLife) && /\.pantry-row/.test(ocCss) && /\.home-progress/.test(ocCss) && /\.stress-signal/.test(ocCss) && /\.cold-chart-wrap/.test(ocCss),
+  ok(/import \{[^}]*repairProgress[^}]*\} from '\.\.\/outcomes\.js'/.test(ocWar) && /data-b="homeProgress"/.test(ocWar) && /home\.work\.progress/.test(ocWar) && /import \{ operatorSignal \} from '\.\.\/outcomes\.js'/.test(ocLife) && /data-b="stressSignal"/.test(ocLife) && /\.pantry-row/.test(ocCss) && /\.home-progress/.test(ocCss) && /\.stress-signal/.test(ocCss) && /\.cold-chart-wrap/.test(ocCss),
     'S74 UI: WAR-ROOM repair card has a progress bar + elapsed/total/remaining text; LIFE operator card has the stress-signal chip; styles present');
   ok(/import \{ epiloguePick \} from '\.\/outcomes\.js'/.test(ocMain) && /epiloguePick\(state\)/.test(ocMain) && /t\(DAY90_EPILOGUE_KEY\)/.test(ocMain) && /'\.\/src\/outcomes\.js'/.test(read('sw.js')) && ocPk.scripts['qa:s74'] === 'node scripts/qa/run-s74.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s74.mjs')) && existsSync(join(ROOT, 'tests/s74Outcomes.test.mjs')),
     'S74 wiring: victory modal uses the picked epilogue (classic line kept as fallback), outcomes.js precached, qa:s74 script + tests/s74Outcomes.test.mjs exist');
   ok(/export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/outcomes|pantry|epiloguePick|freezerView|repairProgress|operatorSignal/.test(read('src/state.js')) && !/outcomes|pantry|freezerView|repairProgress|operatorSignal/.test(read('src/simulation.js')),
     'S74 is read-only: state.js / SAVE_VERSION 1 / simulation.js untouched (no balance formula, no save field)');
+}
+
+// ── S71b: why a visit / knock came late or was cancelled (read-only timing views) ─────────────
+{
+  const o71 = read('src/outcomes.js');
+  const w71 = read('src/ui/warRoom.js');
+  const i71 = read('src/i18n.js');
+  const c71 = read('styles/components.css');
+  const p71 = JSON.parse(read('package.json'));
+  ok(
+    /export function visitorTiming\(state\)/.test(o71) && /export function knockTiming\(state\)/.test(o71) &&
+      /export function cancelledVisits\(worldSeed, clockMin/.test(o71) && /export function cancelledKnocks\(worldSeed, clockMin/.test(o71) &&
+      /import \{ camSchedule, regularVisitorId, VISITOR_TIME_SHIFT/.test(o71) && /import \{ WEATHER_DELAY_MIN, weatherDelay, worldWeatherAt \}/.test(o71),
+    'S71b helpers: visitorTiming + knockTiming + cancelledVisits + cancelledKnocks derive the timing reason from the existing schedule fields (weatherShift / personaShiftMin / baseStartMin)');
+  ok(
+    ['timing.label', 'visitor.timing.delay', 'visitor.timing.persona', 'home.timing.delay', 'war.cam.ticker.delayed', 'war.cam.ticker.cancelled', 'war.cam.ticker.cancelledHeavy', 'home.knock.cancelled.storm', 'home.knock.cancelled.heavy_rain'].every((k) => i71.includes(`'${k}'`)),
+    'S71b copy: timing reason keys exist in TH and EN');
+  ok(
+    /import \{[^}]*visitorTiming[^}]*knockTiming[^}]*cancelledVisits[^}]*cancelledKnocks[^}]*\} from '\.\.\/outcomes\.js'/.test(w71) &&
+      /data-b="visitorTiming"/.test(w71) && /data-b="knockTiming"/.test(w71) && /data-b="knockCancelled"/.test(w71) &&
+      /cancelledVisits\(ws, clock, 2, 2\)/.test(w71) && /cancelledKnocks\(\(state\.meta && state\.meta\.worldSeed\) \|\| 0, clock, 1, 1\)/.test(w71) &&
+      /cam-tick-note/.test(w71) && /war\.cam\.ticker\.cancelled/.test(w71) && /\.dm-timing/.test(c71),
+    'S71b UI: visitor card = timing line (delay + persona), knock card = timing line, CAM ticker = late note + cancelled row, standby = cancelled knock note');
+  ok(
+    p71.scripts && p71.scripts['qa:s71b'] === 'node scripts/qa/run-s71b.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s71b.mjs')) && existsSync(join(ROOT, 'tests/s71Timing.test.mjs')) &&
+      /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/state\.(visitors|home)\.event\s*=/.test(o71) && !/worldSeed\s*=/.test(o71),
+    'S71b is read-only: schedule views only, no save field, SAVE_VERSION 1, qa:s71b + tests/s71Timing.test.mjs present');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

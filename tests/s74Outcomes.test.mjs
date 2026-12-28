@@ -294,7 +294,7 @@ test('s74: read-only wiring — outcomes.js has no DOM/storage, state schema and
   assert.ok(/import \{ freezerView, pantryItems \} from '\.\.\/outcomes\.js'/.test(read('src/ui/farm.js')) && /drawFreezerChart\(/.test(read('src/ui/farm.js')) && /data-b="pantryList"/.test(read('src/ui/farm.js')));
   assert.ok(/export function drawFreezerChart\(canvas, history, state\)/.test(read('src/ui/charts.js')));
   assert.ok(/import \{ freezerView \} from '\.\.\/outcomes\.js'/.test(read('src/ui/command.js')) && /kpiFreezer\.dataset\.melting/.test(read('src/ui/command.js')));
-  assert.ok(/import \{ repairProgress \} from '\.\.\/outcomes\.js'/.test(read('src/ui/warRoom.js')) && /data-b="homeProgress"/.test(read('src/ui/warRoom.js')) && /home\.work\.progress/.test(read('src/ui/warRoom.js')));
+  assert.ok(/import \{[^}]*repairProgress[^}]*\} from '\.\.\/outcomes\.js'/.test(read('src/ui/warRoom.js')) && /data-b="homeProgress"/.test(read('src/ui/warRoom.js')) && /home\.work\.progress/.test(read('src/ui/warRoom.js')));
   assert.ok(/import \{ operatorSignal \} from '\.\.\/outcomes\.js'/.test(read('src/ui/lifeOps.js')) && /data-b="stressSignal"/.test(read('src/ui/lifeOps.js')));
   assert.ok(/\.\/src\/outcomes\.js/.test(read('sw.js')), 'outcomes.js is precached');
 });

@@ -1871,6 +1871,17 @@ const DICT = {
   'alert.archive.after_crisis': ['ARCHIVE · หลังวิกฤตแรก — “พังไปสักอย่างไม่เป็นไร แค่คุณอย่าพัง ซ่อมทีละจุด แล้วจดไว้ว่าอะไรหัก หักเพราะอะไร”', 'ARCHIVE · after the first crisis — “Something breaking is fine. You breaking is not. Repair one thing at a time, and write down what snapped and why.”'],
   'alert.archive.day90': ['ARCHIVE · Day 90 — “พรุ่งนี้ประตูจะเปิด ผมไม่รู้ว่าคุณจะเลือกอะไร แต่ถ้าคุณอ่านถึงหน้านี้ แปลว่าคุณพิสูจน์แล้วว่าไม่ต้องรอใครมาช่วย”', 'ARCHIVE · Day 90 — “Tomorrow the gate opens. I do not know what you will choose, but if you are reading this page, you have already proven you never needed anyone to come save you.”'],
 
+  // ── S71b: why a visit / knock came late or was cancelled (from the schedule timing fields) ──
+  'timing.label': ['เวลา', 'Timing'],
+  'visitor.timing.delay': ['มาช้าเพราะฝนหนัก +{m} นาที (ปกติ {base})', 'Late: heavy rain +{m} min (usual {base})'],
+  'visitor.timing.persona': ['นิสัยประจำตัว {d} นาที (ปกติ {base})', 'Personal habit {d} min (usual {base})'],
+  'home.timing.delay': ['เคาะช้าเพราะฝนหนัก +{m} นาที (ปกติ {base})', 'Knock late: heavy rain +{m} min (usual {base})'],
+  'war.cam.ticker.delayed': ['มาช้าเพราะฝน +{m} น.', 'late: rain +{m} min'],
+  'war.cam.ticker.cancelled': ['ยกเลิกเพราะพายุ', 'cancelled: storm'],
+  'war.cam.ticker.cancelledHeavy': ['เลยกำหนดเพราะฝนหนัก', 'cancelled: heavy rain'],
+  'home.knock.cancelled.storm': ['คืนนี้ไม่มีคนเคาะ — พายุกลบเสียงทั้งหมด', 'No knock tonight — the storm swallowed every sound'],
+  'home.knock.cancelled.heavy_rain': ['คืนนี้ไม่มีคนเคาะ — ฝนหนักเกินกว่าจะเดินมาถึงหน้าประตู', 'No knock tonight — heavy rain kept everyone from the door'],
+
   // ── S74: visible consequences (pantry ledger, freezer melting, repair progress, stress signal, epilogue variants) ──
   'food.item.rice': ['ข้าวสารแห้ง', 'Dry rice'],
   'food.item.beans': ['ถั่วและเมล็ดแห้ง', 'Beans & pulses'],

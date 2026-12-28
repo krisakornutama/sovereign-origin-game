@@ -128,6 +128,41 @@ export function rainSpellAt(state, clockMin) {
   };
 }
 
+/**
+ * S71: the weather seed a run with `worldSeed` gets (state.weather.weatherSeed = mix32(seedInt, 0x77)),
+ * so pure schedule helpers can read the same weather as the live run without a full state.
+ */
+export function worldWeatherSeed(worldSeed) {
+  return mix32((Number(worldSeed) || 0) >>> 0, 0x77);
+}
+
+/** S71: weather block at a minute-of-day for (worldSeed, day) — same blocks as genDayWeather/weatherAt. */
+export function worldWeatherAt(worldSeed, day, minute) {
+  const entry = genDayWeather(worldWeatherSeed(worldSeed), Math.max(1, Math.floor(Number(day) || 1)));
+  const m = (((Number(minute) || 0) % 1440) + 1440) % 1440;
+  return entry.blocks[Math.min(3, Math.max(0, Math.floor(m / 360)))];
+}
+
+/** S71: heavy rain makes a visitor / knock arrive this much later (storm cancels instead). */
+export const WEATHER_DELAY_MIN = 45;
+
+/**
+ * S71: rain rule for a scheduled arrival — STORM cancels it outright; HEAVY_RAIN pushes it back
+ * by WEATHER_DELAY_MIN (cancelled when that passes `latestMin` or lands in a storm); dry/cloudy
+ * keeps the minute unchanged. `weatherAtMin(minute)` returns the weather at a minute-of-day.
+ * Returns { startMin | null, delayed, cancelled, reason: 'storm' | 'heavy_rain' | null, originalWeather }.
+ */
+export function weatherDelay(startMin, latestMin, weatherAtMin) {
+  const start = Math.max(0, Math.floor(Number(startMin) || 0));
+  const at = typeof weatherAtMin === 'function' ? weatherAtMin : () => 'SUNNY';
+  const originalWeather = at(start);
+  if (originalWeather === 'STORM') return { startMin: null, delayed: false, cancelled: true, reason: 'storm', originalWeather };
+  if (originalWeather !== 'HEAVY_RAIN') return { startMin: start, delayed: false, cancelled: false, reason: null, originalWeather };
+  const shifted = start + WEATHER_DELAY_MIN;
+  if (shifted <= latestMin && at(shifted) !== 'STORM') return { startMin: shifted, delayed: true, cancelled: false, reason: 'heavy_rain', originalWeather };
+  return { startMin: null, delayed: false, cancelled: true, reason: 'heavy_rain', originalWeather };
+}
+
 /** Shorthand: current rain intensity 0..1 for the audible weather bed (0 when not raining). */
 export function rainLevelAt(state, clockMin) {
   const spell = rainSpellAt(state, clockMin);

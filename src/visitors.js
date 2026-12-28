@@ -22,7 +22,7 @@
 // While a crisis is active the stay is frozen. `state.visitors` hydrates defensively so old saves
 // keep working without bumping SAVE_VERSION.
 
-import { camSchedule, cameraLive } from './camera.js';
+import { camSchedule, cameraLive, regularVisitorId, s71TimeFx } from './camera.js';
 import { pushAlert } from './alerts.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
 import { visitorNarrative, visitorResultEchoKey } from './originStory.js'; // Scope M: context narrative snapshot
@@ -170,17 +170,9 @@ function pickClue(weights, roll, exclude = null) {
   return best || 'help';
 }
 
-/** Regular (non-rare) cast pick for a day — deterministic and never the same as the previous day. */
+/** Regular (non-rare) cast pick for a day — same deterministic pick as camSchedule (S71: shared). */
 function regularPick(seed, day) {
-  const n = VISITOR_CAST.length;
-  let prev = -1;
-  let pick = 0;
-  for (let d = 1; d <= day; d++) {
-    pick = Math.floor(hash(seed * 1.73 + d * 19.37 + 3.1) * n) % n;
-    if (pick === prev) pick = (pick + 1 + Math.floor(hash(seed * 0.53 + d * 7.71) * (n - 1))) % n;
-    prev = pick;
-  }
-  return VISITOR_CAST[pick];
+  return CAST_BY_ID[regularVisitorId(seed, day)] || VISITOR_CAST[0];
 }
 
 /** Deterministic clue schedule for one visit (primary + optional secondary, never equal). */
@@ -205,12 +197,14 @@ export function visitorCluesFor(persona, worldSeed, day, slot) {
  * Row: { id, day, startMin, endMin, durMin, startAbs, deadlineMin, deadlineAbs, visitorId, trait,
  *        intent, rare, clues: [{ id, at }], look, seed }.
  */
-export function visitorSchedule(worldSeed, day) {
+export function visitorSchedule(worldSeed, day, fx = null) {
   const seed = Number(worldSeed) || 0;
   const d = Math.max(1, Math.floor(Number(day) || 1));
   const base = (d - 1) * 1440;
   const rows = [];
-  const visitors = camSchedule(seed, d)
+  // S71: camSchedule applies persona arrival offsets + rain rules (storm cancels, heavy rain delays
+  // 45 min); `fx` = { weather, persona } lets the balance probe neutralise them (pre-S71 timing).
+  const visitors = camSchedule(seed, d, fx)
     .filter((e) => e.kind === 'visitor')
     .sort((a, b) => a.startMin - b.startMin);
   visitors.forEach((ev, slot) => {
@@ -231,6 +225,11 @@ export function visitorSchedule(worldSeed, day) {
       clues: visitorCluesFor(persona, seed, d, slot),
       look: { ...persona.look },
       seed: Math.round(ev.seed * 1000) / 1000,
+      // S71 timing details (view-only): base window minute, persona shift, rain delay reason.
+      baseStartMin: Number.isFinite(ev.baseStartMin) ? ev.baseStartMin : ev.startMin,
+      personaShiftMin: ev.personaShiftMin || 0,
+      weatherShift: ev.weatherShift || null,
+      delayed: !!ev.delayed,
     });
   });
   return rows;
@@ -608,7 +607,6 @@ export function visitorChoose(state, seed, choiceId) {
  * is blocked by a home event or crisis the visitor is skipped (no card, no log, no effect).
  */
 export function stepVisitors(state, seed, events) {
-  void seed;
   if (!state || typeof state !== 'object') return;
   if (!state.visitors || typeof state.visitors !== 'object') state.visitors = defaultVisitorState();
   const V = state.visitors;
@@ -635,7 +633,9 @@ export function stepVisitors(state, seed, events) {
     const ws = (state.meta && state.meta.worldSeed) || 0;
     if (clock === 0) return;
     const day = dayOf(clock);
-    for (const row of visitorSchedule(ws, day)) {
+    // S71: persona arrival habits + rain rules come from the run's seed (constant neutral override for probes).
+    const fx = s71TimeFx(seed);
+    for (const row of visitorSchedule(ws, day, fx)) {
       if (row.startAbs === clock) {
         startVisitor(state, row, list);
         break;

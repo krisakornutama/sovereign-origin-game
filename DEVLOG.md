@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s71): ผู้มาเยือน/เคาะประตูเลื่อน-ยกเลิกตามพายุ/ฝนหนัก + เวลามาเยือนต่างตาม persona (S71 ส่วนที่เหลือ; มี neutral override + balance probe 4 สาย — **รอเจ้าของตรวจตัวเลขก่อนปิดเฟส**)
+
+**คิวงาน (S71 ส่วนที่เหลือ ใน `docs/REALISM_PLAN.md` §2 — เจ้าของอนุมัติ):** ผู้มาเยือน/เคาะประตูเลื่อนหรือยกเลิกตามพายุ-ฝนหนัก และเวลามาเยือนต่างกันตาม persona พร้อม balance probe เทียบ 4 สายก่อน-หลัง ให้เจ้าของตรวจตัวเลขก่อนปิดเฟส
+
+**ทำอะไร:**
+- `src/weather.js` — helper pure จาก worldSeed: `worldWeatherSeed(ws)` = `mix32(ws, 0x77)` (ตรงกับ `state.weather.weatherSeed` ของ run เดียวกัน), `worldWeatherAt(ws, day, minute)` (บล็อก 6 ชม. เดียวกับ `genDayWeather`, minute ห่อในวัน), `WEATHER_DELAY_MIN = 45`, `weatherDelay(startMin, latestMin, weatherAtMin)` → STORM = ยกเลิก (`reason:'storm'`), HEAVY_RAIN = เลื่อน +45 (ยกเลิกถ้าเกิน cutoff หรือบล็อกใหม่เป็น STORM), SUNNY/CLOUDY = เดิม
+- `src/camera.js` — `VISITOR_TIME_SHIFT` ต่อ persona: mae −40 · somsak −10 · tao +15 · fah +35 · kosin −25 · hood +55 · courier 0 (courier ยังอยู่หน้าต่าง 08:00); `regularVisitorId(seed, day)` ย้ายสูตร pick เดิมจาก `visitors.js` มาแชร์ (persona เดิมทุกวัน, ไม่ซ้ำวันติดกัน); `s71TimeFx(seed)` อ่าน `seed.constants.s71TimeFx` (default เปิด; `{weather:false, persona:false}` หรือ `false`/`null` = neutral; partial merge); `camSchedule(worldSeed, day, fx = null)` ใช้Persona offset ก่อน แล้วตัดสินฝนที่เวลานั้น (regular cutoff 18:00, courier 11:00) — แถว visitor มี `baseStartMin/personaId/personaShiftMin/weatherShift/delayed`, id ใช้ `visitor:${day}:${startMin}` ที่เลื่อนแล้ว; แถวอื่น (passerby/observer/intruder) ไม่เปลี่ยน
+- `src/visitors.js` — `regularPick` ใช้ `regularVisitorId`; `visitorSchedule(ws, day, fx = null)` ส่ง fx เข้า `camSchedule` และคัดลอกฟิลด์ timing; `stepVisitors(state, seed, events)` ใช้ `s71TimeFx(seed)` (เลิก `void seed;`) → UI เรียก default = เปิดใช้, probe ส่ง seed neutral = เวลาเดิม
+- `src/homeEvents.js` — `KNOCK_LATEST_MIN = 150` (02:30 สุดหน้าต่าง); `homeSchedule(ws, day, fx = null)` ให้ knock ผ่าน `weatherDelay(startMin, 150, …)` (พายุ = ยกเลิก, ฝนหนัก = +45 ถ้าไม่เกิน 02:30 ไม่งั้นยกเลิก), leak ไม่แตะ; แถว knock มี `baseStartMin/weatherShift/delayed`; `stepHomeEvents` ใช้ `s71TimeFx(seed)`
+- `scripts/balance-sim.mjs` — ผลลัพธ์ `runStrategy` เพิ่ม `visitorStats` + `homeStats` (ไม่เปลี่ยนสูตร/ผลของ run)
+- Balance probe: `scripts/qa/run-s71-time.mjs` + `npm run qa:s71-time` (8 checks, ~24 s, เขียน `.qa/s71-time.json`) — seed BEFORE = `constants.s71TimeFx = { weather:false, persona:false }`, AFTER = default; รัน 4 สาย × 90 วัน + ตรวจ neutral (`s71TimeFx=false` ≡ `{weather:false,persona:false}`), neutral schedule = หน้าต่าง CAM เดิมเป๊ะ, กฎฝน, persona offset, knock cutoff
+- เทสต์: `tests/s71Time.test.mjs` +7 (weather helpers, weatherDelay policy, neutral override, persona offsets, rain rules visitors, knock timing, runtime stepVisitors neutral vs default) · แก้ `tests/s16c.test.mjs` + `tests/s16d.test.mjs` ให้ตรวจหน้าต่างฐานด้วย neutral override (เพิ่มตรวจ default rows mirror default CAM ด้วย) · `scripts/check.mjs` บล็อก S71b (+8 → 1041) + แก้ assertion S16c เดิมให้ใช้ neutral
+- ไม่แตะ `state.js`, `simulation.js`, `SAVE_VERSION 1`, `SEASON_FX`
+
+**ผล баланса (90 วัน, seed เดียวกัน, BEFORE neutral → AFTER default):**
+- Δ ต่อสาย: steward runway −2.7d · visits −9 · gifts −7 · robbed −2 · rare −3 · knocks −6 · stress −1 · minSoc +0.5% · harvest เท่าเดิม · ผล victory เท่าเดิม; farmer runway −0.7d · visits −9 · gifts −7 · robbed −2 · rare −3 · knocks −7 · spoiled −4098 kcal · harvest เท่าเดิม; idle knocks −1 (เคาะแรกถูกพายุยกเลิก) ที่เหลือเท่าเดิม; careless เท่าเดิมทุกตัว
+- กลไก: ผู้มาเยือนน้อยลง ~9/90 วัน (12 แถวถูกพายุยกเลิก + 22 แถวเลื่อนจากฝนหนักในช่วง 90 วันของ WS ทดสอบ), ของขวัญ/โจรกรรมลดตามจำนวนครั้ง → steward/farmer อยู่รอดยากขึ้นเล็กน้อย
+
+**หลักฐาน:** `npm test` **608/608** (+7) · `npm run check` **1041/1041** (+8) · **`npm run qa:s71-time` 8/8** · `qa:people` 11/11 · `qa:s16b` 18/18 · `qa:s16c` 23/24 (ตกข้อ visitorArrive cue/toast — flaky คนละข้อกับ HEAD; worktree HEAD ได้ 23/24 เหมือนกัน) · `qa:s16d` 7/14 (worktree HEAD ได้ 7/14 เท่ากัน — หนี้เดิมเรื่องภาษา/reduce-motion) — **ไม่ได้ดูภาพ/ไม่ได้เล่นเอง**; ตัวเลข balance ข้างบนรอเจ้าของตรวจก่อนติ๊กปิด S71
+
+**หนี้/หมายเหตุ:** QA เก่า `qa:s16c`/`qa:s16d` ต้องรัน `npm run dev` ที่ localhost:5173 (หรือ `QA_URL`) — ใน shell นี้ `PORT` ถูกตั้งเป็น 61221 จึงต้องสั่ง `PORT=5173 HOST=127.0.0.1 node scripts/serve.mjs`; worktree temp ที่ใช้เทียบ HEAD ถูกลบแล้ว
+
+
 ## 2026-12-29 — feat(s73): CAM-01 สมจริงขึ้น (IR กลางคืน + hotspot บนคน, หยดน้ำ/ขอบเบลอกระจกตอนฝน, แถบบีบอัด + timestamp OSD วินาทีจริงระหว่าง incident, สั่นตามลม) — Canvas 2D ล้วน แก้เฉพาะภาพ ไม่แตะ state/สมดุล
 
 **คิวงาน (S73 ใน `docs/REALISM_PLAN.md` §2):** กลางคืน = IR mode (ขาวดำ-เขียว + IR hotspot บนคน), ฝน = หยดน้ำบนเลนส์ + blur ขอบ, clip ระหว่าง incident = แถบบีบอัด/banding + timestamp OSD วินาทีจริง, ความสั่นกล้องตามลม (ใช้ `windGain` เดิม); Canvas 2D ล้วน ไม่มี raster

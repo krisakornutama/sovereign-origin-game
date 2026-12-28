@@ -9,6 +9,8 @@
 // fence watching), intruder (crosses the beds at night; rare per night, seed + day driven).
 // Night eggs: eyes at the fence, a lamp inside the "empty" greenhouse, a figure by the shed.
 
+import { worldWeatherAt, weatherDelay } from './weather.js'; // S71: visitor arrivals follow the run's real weather
+
 const MIN_PER_DAY = 1440;
 
 /** Stable pseudo-random 0..1 from an integer. */
@@ -40,10 +42,74 @@ const RARE_DEFS = [
   { kind: 'visitor', base: 480, jitter: 30, dur: 16, night: false, chance: 0.18 }, // 08:00
 ];
 
-/** All events for one calendar day, sorted by start minute. */
-export function camSchedule(worldSeed, day) {
+// ── S71: visitor arrival timing (persona habits + rain) ─────────────────────────────────────
+// Arrival offsets per persona (minutes from the CAM-01 visitor window): mae comes early, fah/hood
+// drift in later, the courier keeps its 08:00 slot. Regular cast order matches visitors.js.
+const REGULAR_VISITOR_IDS = ['mae', 'somsak', 'tao', 'fah', 'kosin', 'hood'];
+export const VISITOR_TIME_SHIFT = Object.freeze({ mae: -40, somsak: -10, tao: 15, fah: 35, kosin: -25, hood: 55, courier: 0 });
+export const VISITOR_LATEST_REGULAR_MIN = 18 * 60; // a regular visitor never arrives after 18:00
+export const VISITOR_LATEST_RARE_MIN = 11 * 60; // the rare courier never arrives after 11:00
+/** S71: neutral override — seed.constants.s71TimeFx = { weather: false, persona: false } restores pre-S71 timing. */
+export const S71_TIME_NEUTRAL = Object.freeze({ weather: false, persona: false });
+export function s71TimeFx(seed) {
+  const raw = seed && seed.constants ? seed.constants.s71TimeFx : undefined;
+  if (raw === false || raw === null) return { weather: false, persona: false };
+  if (!raw || typeof raw !== 'object') return { weather: true, persona: true };
+  return { weather: raw.weather !== false, persona: raw.persona !== false };
+}
+/** S71: regular visit persona for a day — same deterministic pick as visitors.js (never repeats yesterday). */
+export function regularVisitorId(worldSeed, day) {
+  const n = REGULAR_VISITOR_IDS.length;
   const seed = Number(worldSeed) || 0;
   const d = Math.max(1, Math.floor(Number(day) || 1));
+  let prev = -1;
+  let pick = 0;
+  for (let x = 1; x <= d; x++) {
+    pick = Math.floor(hash(seed * 1.73 + x * 19.37 + 3.1) * n) % n;
+    if (pick === prev) pick = (pick + 1 + Math.floor(hash(seed * 0.53 + x * 7.71) * (n - 1))) % n;
+    prev = pick;
+  }
+  return REGULAR_VISITOR_IDS[pick];
+}
+/** Apply persona habit + rain to one base visitor row; returns null when the visit is cancelled. */
+function timeVisitorRow(row, seed, F) {
+  if (row.kind !== 'visitor') return row;
+  const d = row.day;
+  const pid = row.rare ? 'courier' : regularVisitorId(seed, d);
+  const baseStartMin = row.startMin;
+  let startMin = baseStartMin;
+  const personaShiftMin = F.persona ? VISITOR_TIME_SHIFT[pid] || 0 : 0;
+  startMin += personaShiftMin;
+  let weatherShift = null;
+  if (F.weather) {
+    const latest = row.rare ? VISITOR_LATEST_RARE_MIN : VISITOR_LATEST_REGULAR_MIN;
+    const plan = weatherDelay(startMin, latest, (m) => worldWeatherAt(seed, d, m));
+    if (plan.cancelled) return null;
+    startMin = plan.startMin;
+    weatherShift = plan.reason;
+  }
+  return {
+    ...row,
+    id: `visitor:${d}:${startMin}`,
+    startMin,
+    endMin: startMin + row.durMin,
+    baseStartMin,
+    personaId: pid,
+    personaShiftMin,
+    weatherShift,
+    delayed: !!weatherShift,
+  };
+}
+
+/**
+ * All events for one calendar day, sorted by start minute.
+ * S71: visitor rows carry persona arrival offsets and follow the run's weather (storm cancels,
+ * heavy rain delays 45 min) unless `fx` disables it ({ weather, persona } — probe neutral override).
+ */
+export function camSchedule(worldSeed, day, fx = null) {
+  const seed = Number(worldSeed) || 0;
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  const F = fx && typeof fx === 'object' ? { weather: fx.weather !== false, persona: fx.persona !== false } : { weather: true, persona: true };
   const out = [];
   const push = (def, idx) => {
     const j = hash(seed * 0.37 + d * 97.13 + idx * 13.7);
@@ -65,8 +131,13 @@ export function camSchedule(worldSeed, day) {
     const roll = hash(seed * 1.91 + d * 57.31 + (i + 9) * 23.3);
     if (roll < def.chance) push({ ...def, rare: true }, i + 20);
   });
+  const timed = [];
+  for (const e of out) {
+    const row = timeVisitorRow(e, seed, F);
+    if (row) timed.push(row);
+  }
   // Intruders don't visit every night; a hash gate keeps them rare but recurring.
-  return out
+  return timed
     .filter((e) => {
       if (e.kind !== 'intruder') return true;
       const gate = hash(seed * 3.17 + d * 41.9);

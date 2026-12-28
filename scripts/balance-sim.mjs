@@ -324,6 +324,9 @@ export function runStrategy(name, seed, days, seedInt, trace = false) {
       .reverse()
       .map((h) => ({ id: h.id, day: h.day, result: h.result, missed: h.missed || [] })), // S44: chronological
     crisisLog: (state.crisis && state.crisis.log ? state.crisis.log.length : 0),
+    // S71: visitor + home-event outcome counts so the timing probe can show before/after deltas.
+    visitorStats: { ...((state.visitors && state.visitors.stats) || {}) },
+    homeStats: { ...((state.home && state.home.stats) || {}) },
     hp: Math.round(state.operator.hp),
     stress: Math.round(state.operator.stress),
     xp: state.operator.xp,

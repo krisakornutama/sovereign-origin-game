@@ -25,6 +25,8 @@ import { pushAlert } from './alerts.js';
 import { clearRelayRestore } from './events.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
 import { knockNarrative } from './originStory.js'; // Scope M: context narrative snapshot for the log
+import { s71TimeFx } from './camera.js'; // S71: knock timing follows rain unless the probe neutral override is set
+import { worldWeatherAt, weatherDelay } from './weather.js';
 
 export const MAX_HOME_LOG = 16;
 export const HOME_START_DAY = 3; // grace: the first two days stay quiet while the player learns the loop
@@ -38,6 +40,9 @@ export const KNOCK_THIEF_STEAL_KCAL_FRAC = 0.08;
 export const LEAK_STEP_MIN = { locate: 15, rush: 5, valve: 10, plug_wet: 8, patch: 20, tape: 8, test: 10, skip: 2 };
 export const LEAK_FIX_XP = 12;
 export const LEAK_SKIP_XP = 4;
+
+/** S71: latest minute a delayed knock may still happen (the knock window ends at 02:30). */
+export const KNOCK_LATEST_MIN = 150;
 
 export const HOME_EVENT_DEFS = {
   knock: { id: 'knock', base: 0, jitter: 150, deadlineMin: 30, chance: 0.42, window: '00:00–02:30' },
@@ -69,17 +74,28 @@ function hash(n) {
  * Each event: { id, kind, day, startMin, deadlineMin, variant, startAbs, seed }.
  * knock = 00:00–02:30, leak = 08:00–17:00; a day can hold both (knock resolves by 03:00 at the latest).
  */
-export function homeSchedule(worldSeed, day) {
+export function homeSchedule(worldSeed, day, fx = null) {
   const ws = Number(worldSeed) || 0;
   const d = Math.max(1, Math.floor(Number(day) || 1));
   if (d < HOME_START_DAY) return [];
+  // S71: knocks follow the rain (storm cancels, heavy rain delays 45 min within the window);
+  // `fx = { weather: false }` restores the pre-S71 timing for the balance probe.
+  const F = fx && typeof fx === 'object' ? { weather: fx.weather !== false } : { weather: true };
   const out = [];
   for (const def of [HOME_EVENT_DEFS.knock, HOME_EVENT_DEFS.leak]) {
     const idx = def.id === 'knock' ? 1 : 2;
     const roll = hash(ws * 0.73 + d * 61.37 + idx * 17.9);
     if (roll >= def.chance) continue;
     const j = hash(ws * 1.31 + d * 43.11 + idx * 7.3);
-    const startMin = def.base + Math.floor(j * def.jitter);
+    const baseStartMin = def.base + Math.floor(j * def.jitter);
+    let startMin = baseStartMin;
+    let weatherShift = null;
+    if (def.id === 'knock' && F.weather) {
+      const plan = weatherDelay(baseStartMin, KNOCK_LATEST_MIN, (m) => worldWeatherAt(ws, d, m));
+      if (plan.cancelled) continue;
+      startMin = plan.startMin;
+      weatherShift = plan.reason;
+    }
     let variant = null;
     if (def.id === 'knock') {
       const v = hash(ws * 2.17 + d * 29.53 + 5.1);
@@ -94,6 +110,9 @@ export function homeSchedule(worldSeed, day) {
       variant,
       startAbs: (d - 1) * 1440 + startMin,
       seed: Math.round(j * 1000) / 1000,
+      baseStartMin,
+      weatherShift,
+      delayed: !!weatherShift,
     });
   }
   return out.sort((a, b) => a.startMin - b.startMin);
@@ -678,7 +697,6 @@ function completeWork(state, ev, events) {
  * While a crisis is active the home event is frozen (deadline, work timer and leak drain pause).
  */
 export function stepHomeEvents(state, seed, events) {
-  void seed;
   if (!state || typeof state !== 'object') return;
   if (!state.home || typeof state.home !== 'object') state.home = defaultHomeState();
   const H = state.home;
@@ -728,7 +746,9 @@ export function stepHomeEvents(state, seed, events) {
     }
     const ws = (state.meta && state.meta.worldSeed) || 0;
     const day = dayOf(clock);
-    for (const s of homeSchedule(ws, day)) {
+    // S71: knock timing follows the rain (seed constant override = pre-S71 probe baseline).
+    const fx = s71TimeFx(seed);
+    for (const s of homeSchedule(ws, day, fx)) {
       if (s.startAbs === clock) {
         if (s.kind === 'knock') startKnock(state, s, list);
         else startLeak(state, clock, list, false);

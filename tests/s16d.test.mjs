@@ -145,8 +145,10 @@ test('s16d: visitor intent spread and rare-day rate over a long horizon', () => 
   let rareDays = 0;
   const seen = new Set();
   const days = 365;
+  // S71: neutral timing override — storm-cancelled days are covered by tests/s71Time.test.mjs.
+  const BASE = { weather: false, persona: false };
   for (let d = 1; d <= days; d++) {
-    const rows = visitorSchedule(0x516d00, d);
+    const rows = visitorSchedule(0x516d00, d, BASE);
     assert.ok(rows.length >= 1 && rows.length <= 2, `day ${d} has 1–2 visitors`);
     for (const r of rows) {
       seen.add(r.visitorId);

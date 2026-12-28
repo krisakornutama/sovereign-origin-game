@@ -1189,22 +1189,23 @@ ok(['VISITOR_CAST','RARE_VISITOR_CAST','VISITOR_TRAITS','VISITOR_INTENTS','VISIT
 ok(visPure.VISITOR_CAST.length === 6 && visPure.RARE_VISITOR_CAST.length === 1 && visPure.VISITOR_CAST.every((p) => ['benign','neutral','hostile'].includes(p.intent) && p.outcomes.length >= 1) && visPure.VISITOR_TRAITS.every((trait) => { const g = visPure.VISITOR_CAST.filter((p) => p.trait === trait); return g.length === 2 && g.some((p) => p.intent !== 'hostile') && g.some((p) => p.intent !== 'benign'); }), 'cast: 6 recurring personas + rare courier; every trait mixes good/neutral and hostile intents (trait is only a hint)');
 {
   const ws = 0x516c01;
-  const rows = Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1));
-  const d1 = JSON.stringify(rows) === JSON.stringify(Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1)));
+  const BASE = { weather: false, persona: false }; // S71: neutral timing override = base windows
+  const rows = Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1, BASE));
+  const d1 = JSON.stringify(rows) === JSON.stringify(Array.from({ length: 60 }, (_, i) => visPure.visitorSchedule(ws, i + 1, BASE)));
   const camOk = rows.every((dayRows, i) => {
-    const camV = camPure.camSchedule(ws, i + 1).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+    const camV = camPure.camSchedule(ws, i + 1, BASE).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
     return dayRows.length === camV.length && dayRows.every((r, j) => r.startMin === camV[j].startMin && r.durMin === camV[j].durMin && r.rare === !!camV[j].rare && (r.rare ? r.visitorId === 'courier' : !!visPure.visitorPersona(r.visitorId)));
   });
   const noRepeat = Array.from({ length: 12 }, (_, k) => ws + k).every((w) => {
     let prev = null;
     for (let d = 1; d <= 30; d++) {
-      const reg = visPure.visitorSchedule(w, d).find((r) => !r.rare);
+      const reg = visPure.visitorSchedule(w, d, BASE).find((r) => !r.rare);
       if (!reg || reg.visitorId === prev) return false;
       prev = reg.visitorId;
     }
     return true;
   });
-  ok(d1 && camOk && noRepeat && visPure.visitorSchedule(ws, 3).every((r) => r.clues.length >= 1 && r.clues.length <= 2 && r.clues[0].at === 0.22 && r.clues.every((c) => visPure.VISITOR_CLUES.includes(c.id))), 'schedule is deterministic and mirrors the CAM-01 visitor windows (regular midday + rare 08:00 courier); consecutive days never repeat a regular persona');
+  ok(d1 && camOk && noRepeat && visPure.visitorSchedule(ws, 3, BASE).every((r) => r.clues.length >= 1 && r.clues.length <= 2 && r.clues[0].at === 0.22 && r.clues.every((c) => visPure.VISITOR_CLUES.includes(c.id))), 'schedule is deterministic and mirrors the CAM-01 visitor windows (regular midday + rare 08:00 courier); consecutive days never repeat a regular persona');
 }
 ok(/stepVisitors\(state, seed, events\)/.test(read('src/simulation.js')) && /visitors: defaultVisitorState\(\)/.test(read('src/state.js')) && /raw\.visitors = hydrateVisitors\(raw\.visitors\)/.test(read('src/state.js')) && /deadlineClock: Math\.round\(ev\.startClock\) \+ VISITOR_DEADLINE_MIN/.test(visSrc), 'stepMinute calls stepVisitors; state.visitors defaults + legacy saves hydrate defensively without a SAVE_VERSION bump');
 ok(/dryPct/.test(visSrc) && /if \(hostile && !cameraLive\(state\)\)/.test(visSrc) && /VISITOR_MAX_TRUST = 2/.test(visSrc) && /timeout\)[\s\S]{0,260}no reward, no penalty, no trust change/.test(visSrc) && /state\.crisis && state\.crisis\.active[\s\S]{0,80}ev\.deadlineClock \+= 1/.test(visSrc), 'outcomes: trust 0..2 gifts grow, hostile robbery escalates on return and adds +4 stress in a camera blind spot, timeout is a zero-effect no-op, crisis freezes the deadline');
@@ -2252,6 +2253,117 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S73 tests/s73Cam.test.mjs: camMotion wind identity/bounds, camWind = audio windGain, camOsd seconds, painter wiring + Canvas 2D only');
   ok(!/S73|paintLensRain|paintIncidentFeed|camWind\(/.test(read('src/simulation.js')) && !/S73|paintLensRain|paintIncidentFeed|camWind\(/.test(read('src/state.js')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/localStorage/.test(ch73.slice(ch73.indexOf('function paintLensRain'), ch73.indexOf('function P_hudText'))),
     'S73 is paint-only: simulation.js, state.js and SAVE_VERSION 1 untouched; the new painters never touch localStorage');
+}
+
+// ── S71b: visitor / knock timing — persona arrival offsets + rain rules (storm cancels, heavy rain +45) ──
+{
+  const cm = await import('../src/camera.js');
+  const wx = await import('../src/weather.js');
+  const vs = await import('../src/visitors.js');
+  const hm = await import('../src/homeEvents.js');
+  const ut = await import('../src/util.js');
+  const sd = await import('../src/seed.js');
+  const seedLive = await sd.loadSeed();
+  const BASE = { weather: false, persona: false };
+  const NEUTRAL = { weather: false };
+  const WS = 0x516c01;
+  ok(['worldWeatherSeed', 'worldWeatherAt', 'weatherDelay', 'WEATHER_DELAY_MIN'].every((k) => wx[k] !== undefined) && wx.WEATHER_DELAY_MIN === 45 && wx.worldWeatherSeed(WS) === ut.mix32(WS >>> 0, 0x77) && /worldWeatherSeed\(worldSeed\)/.test(read('src/weather.js')),
+    'S71 weather.js: worldWeatherSeed = mix32(worldSeed, 0x77) (same seed as state.weather.weatherSeed) + worldWeatherAt(worldSeed, day, minute) + weatherDelay policy');
+  {
+    const dayWx = wx.genDayWeather(wx.worldWeatherSeed(WS), 7);
+    const atOk = [0, 359, 360, 719, 720, 1079, 1080, 1439].every((m) => wx.worldWeatherAt(WS, 7, m) === dayWx.blocks[Math.floor(m / 360)]);
+    const storm = wx.weatherDelay(750, 1080, () => 'STORM');
+    const heavy = wx.weatherDelay(750, 1080, (m) => (m >= 795 ? 'SUNNY' : 'HEAVY_RAIN'));
+    const late = wx.weatherDelay(1060, 1080, () => 'HEAVY_RAIN');
+    const heavyStorm = wx.weatherDelay(750, 1080, (m) => (m >= 795 ? 'STORM' : 'HEAVY_RAIN'));
+    const dry = wx.weatherDelay(750, 1080, () => 'CLOUDY');
+    ok(atOk && storm.cancelled && storm.reason === 'storm' && heavy.delayed && heavy.startMin === 795 && late.cancelled && late.reason === 'heavy_rain' && heavyStorm.cancelled && !dry.delayed && dry.startMin === 750,
+      'S71 weatherDelay: STORM cancels, HEAVY_RAIN shifts +45 min (SUNNY after the shift), past the cutoff or into a storm cancels, CLOUDY/SUNNY unchanged');
+  }
+  {
+    const neutralSeed = { ...seedLive, constants: { ...seedLive.constants, s71TimeFx: { weather: false, persona: false } } };
+    const offSeed = { ...seedLive, constants: { ...seedLive.constants, s71TimeFx: false } };
+    const partSeed = { ...seedLive, constants: { ...seedLive.constants, s71TimeFx: { weather: false } } };
+    const live = cm.s71TimeFx(seedLive);
+    const neu = cm.s71TimeFx(neutralSeed);
+    ok(live.weather === true && live.persona === true && neu.weather === false && neu.persona === false && cm.s71TimeFx(offSeed).weather === false && cm.s71TimeFx(offSeed).persona === false && cm.s71TimeFx(partSeed).weather === false && cm.s71TimeFx(partSeed).persona === true,
+      'S71 s71TimeFx(seed): default on, { weather: false, persona: false } or false = neutral, partial override merges (weather off keeps persona on)');
+    const baseOk = Array.from({ length: 60 }, (_, i) => i + 1).every((d) => {
+      const rows = vs.visitorSchedule(WS, d, BASE);
+      const camV = cm.camSchedule(WS, d, BASE).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+      return rows.length === camV.length && rows.every((r, j) => r.startMin === camV[j].startMin && r.startMin === r.baseStartMin && r.personaShiftMin === 0 && r.weatherShift === null);
+    });
+    const liveOk = Array.from({ length: 60 }, (_, i) => i + 1).every((d) => {
+      const rows = vs.visitorSchedule(WS, d);
+      const camV = cm.camSchedule(WS, d).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+      return rows.length === camV.length && rows.every((r, j) => r.startMin === camV[j].startMin && r.id === `visitor:${d}:${r.startMin}` && r.startAbs === (d - 1) * 1440 + r.startMin);
+    });
+    ok(baseOk && liveOk, 'S71 neutral override restores the exact base CAM visitor windows (no shift / delay / cancel); default rows still mirror the default CAM windows');
+  }
+  {
+    let storms = 0, heavy = 0, personaOk = true, cancelOk = true, rareOk = true;
+    for (let d = 1; d <= 90; d++) {
+      const base = vs.visitorSchedule(WS, d, BASE);
+      const live = vs.visitorSchedule(WS, d);
+      for (const r of live) {
+        const b = base.find((x) => x.rare === r.rare);
+        if (!b) { cancelOk = false; continue; }
+        const shift = cm.VISITOR_TIME_SHIFT[r.visitorId] || 0;
+        const expect = b.startMin + shift + (r.weatherShift === 'heavy_rain' ? 45 : 0);
+        if (r.startMin !== expect || r.baseStartMin !== b.startMin || r.personaShiftMin !== shift) personaOk = false;
+        if (r.rare && r.startMin > cm.VISITOR_LATEST_RARE_MIN) rareOk = false;
+        if (!r.rare && r.startMin > cm.VISITOR_LATEST_REGULAR_MIN) personaOk = false;
+      }
+      for (const b of base) {
+        const liveW = live.find((x) => x.rare === b.rare);
+        const shiftB = b.rare ? 0 : (cm.VISITOR_TIME_SHIFT[b.visitorId] || 0);
+        const plan = wx.weatherDelay(b.startMin + shiftB, b.rare ? cm.VISITOR_LATEST_RARE_MIN : cm.VISITOR_LATEST_REGULAR_MIN, (m) => wx.worldWeatherAt(WS, d, m));
+        if (plan.cancelled) { if (liveW) cancelOk = false; else storms++; } else if (!liveW) cancelOk = false;
+      }
+      if (live.some((r) => r.weatherShift === 'heavy_rain')) heavy++;
+    }
+    const ws = Array.from({ length: 30 }, (_, k) => WS + k).map((w) => Object.keys(cm.VISITOR_TIME_SHIFT).filter((id) => id !== 'courier').map((id) => cm.VISITOR_TIME_SHIFT[id])).flat();
+    const distinct = new Set(ws).size === 6 && Object.values(cm.VISITOR_TIME_SHIFT).every((v) => Number.isFinite(v)) && cm.VISITOR_TIME_SHIFT.courier === 0;
+    ok(personaOk && cancelOk && rareOk && distinct && heavy >= 1 && storms >= 1,
+      `S71 visitor timing: rows = base + persona offset (+45 when heavy rain shifted); storm rows cancelled (${storms} in 90d); heavy-rain delayed days ${heavy}; courier keeps its 08:00 window`);
+  }
+  {
+    let knockStorm = 0, knockHeavy = 0, lateOk = true, sameOk = true, diffOk = true, anyDelay = false;
+    for (let ws = WS; ws < WS + 24; ws++) {
+      for (let d = 3; d <= 120; d++) {
+        const base = hm.homeSchedule(ws, d, NEUTRAL).filter((r) => r.kind === 'knock');
+        const live = hm.homeSchedule(ws, d).filter((r) => r.kind === 'knock');
+        const leaksB = hm.homeSchedule(ws, d, NEUTRAL).filter((r) => r.kind === 'leak').map((r) => r.id).join(',');
+        const leaksL = hm.homeSchedule(ws, d).filter((r) => r.kind === 'leak').map((r) => r.id).join(',');
+        if (leaksB !== leaksL) sameOk = false;
+        for (const r of live) {
+          if (r.startMin > hm.KNOCK_LATEST_MIN) lateOk = false;
+          const b = base[0];
+          if (!b) lateOk = false;
+          else {
+            const exp = b.startMin + (r.weatherShift === 'heavy_rain' ? 45 : 0);
+            if (r.startMin !== exp || r.variant !== b.variant) diffOk = false;
+            if (r.weatherShift === 'heavy_rain') anyDelay = true;
+          }
+        }
+        if (base.length && !live.length) {
+          { const w = wx.worldWeatherAt(ws, d, base[0].startMin); if (w === 'STORM' || w === 'HEAVY_RAIN') knockStorm++; else lateOk = false; }
+        }
+        if (live.some((r) => r.weatherShift === 'heavy_rain')) knockHeavy++;
+      }
+    }
+    ok(sameOk && diffOk && lateOk && knockStorm >= 1 && knockHeavy >= 1 && anyDelay,
+      `S71 knock timing: knock follows rain within the 02:30 window (storm cancels ${knockStorm}, heavy-rain delays ${knockHeavy} so far) — leaks untouched, variant kept`);
+  }
+  {
+    const pk = JSON.parse(read('package.json'));
+    const q = existsSync(join(ROOT, 'scripts/qa/run-s71-time.mjs')) ? read('scripts/qa/run-s71-time.mjs') : '';
+    ok(pk.scripts['qa:s71-time'] === 'node scripts/qa/run-s71-time.mjs' && q.length > 0 && /s71TimeFx/.test(q) && /before/.test(q) && /after/.test(q) && /VISITOR_TIME_SHIFT|worldWeatherAt/.test(q) && existsSync(join(ROOT, 'tests/s71Time.test.mjs')),
+      'S71 package.json qa:s71-time + scripts/qa/run-s71-time.mjs (4 strategies before/after via s71TimeFx neutral override) + tests/s71Time.test.mjs');
+    const stSrc = read('src/state.js');
+    ok(/export const SAVE_VERSION = 1;/.test(stSrc) && !/s71TimeFx|VISITOR_TIME_SHIFT|weatherDelay/.test(stSrc) && !/s71TimeFx|worldWeatherAt|weatherDelay/.test(read('src/simulation.js')) && /s71TimeFx\(seed\)/.test(read('src/visitors.js')) && /s71TimeFx\(seed\)/.test(read('src/homeEvents.js')),
+      'S71 timing is schedule-only: state.js / SAVE_VERSION 1 / simulation.js untouched; stepVisitors + stepHomeEvents read s71TimeFx(seed) and pass it to their schedules');
+  }
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

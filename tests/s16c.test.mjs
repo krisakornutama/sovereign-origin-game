@@ -117,10 +117,13 @@ test('s16c: cast is balanced (symmetric traits, hidden intents) and the rare vis
 });
 
 test('s16c: schedule mirrors CAM-01 visitor windows (regular midday + rare 08:00 courier), deterministic, no repeat personas', () => {
+  // S71: base windows are checked with the neutral timing override (persona offsets + rain rules are
+  // covered by tests/s71Time.test.mjs); both sides must mirror each other in either mode.
+  const BASE = { weather: false, persona: false };
   for (const ws of [WS, 424242, 0x51c0de]) {
     for (let d = 1; d <= 30; d++) {
-      const rows = visitorSchedule(ws, d);
-      const camVisitors = camSchedule(ws, d).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+      const rows = visitorSchedule(ws, d, BASE);
+      const camVisitors = camSchedule(ws, d, BASE).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
       assert.equal(rows.length, camVisitors.length, 'one visitor row per camera visitor event');
       rows.forEach((row, i) => {
         const ev = camVisitors[i];
@@ -150,11 +153,23 @@ test('s16c: schedule mirrors CAM-01 visitor windows (regular midday + rare 08:00
     // deterministic
     assert.deepEqual(visitorSchedule(ws, 9), visitorSchedule(ws, 9));
   }
+  // default (S71) rows still mirror the default CAM windows row-for-row
+  for (const ws of [WS, 424242, 0x51c0de]) {
+    for (let d = 1; d <= 30; d++) {
+      const liveRows = visitorSchedule(ws, d);
+      const liveCam = camSchedule(ws, d).filter((e) => e.kind === 'visitor').sort((a, b) => a.startMin - b.startMin);
+      assert.equal(liveRows.length, liveCam.length, 'default rows mirror default CAM visitor events');
+      liveRows.forEach((row, i) => {
+        assert.equal(row.startMin, liveCam[i].startMin);
+        assert.equal(row.id, `visitor:${d}:${liveCam[i].startMin}`);
+      });
+    }
+  }
   // consecutive days never show the same regular persona
   for (let ws = WS; ws < WS + 40; ws++) {
     let prev = null;
     for (let d = 1; d <= 40; d++) {
-      const regular = visitorSchedule(ws, d).find((r) => !r.rare);
+      const regular = visitorSchedule(ws, d, BASE).find((r) => !r.rare);
       assert.ok(regular, 'a regular visitor exists every day');
       assert.notEqual(regular.visitorId, prev, `seed ${ws} day ${d} repeats persona ${regular.visitorId}`);
       prev = regular.visitorId;
@@ -165,7 +180,7 @@ test('s16c: schedule mirrors CAM-01 visitor windows (regular midday + rare 08:00
   let rares = 0;
   let total = 0;
   for (let d = 1; d <= 90; d++) {
-    for (const r of visitorSchedule(WS, d)) {
+    for (const r of visitorSchedule(WS, d, BASE)) {
       total++;
       if (r.rare) rares++;
       else found.add(r.visitorId);
@@ -176,11 +191,13 @@ test('s16c: schedule mirrors CAM-01 visitor windows (regular midday + rare 08:00
   assert.ok(rares >= 5 && rares / total < 0.2, `rare courier stays rare (${rares}/${total})`);
   // rare visitor rolls differ across worlds (hash gate)
   const rareWorlds = new Set();
-  for (let ws = 1; ws <= 40; ws++) rareWorlds.add(visitorSchedule(ws, 7).some((r) => r.rare) ? 1 : 0);
+  for (let ws = 1; ws <= 40; ws++) rareWorlds.add(visitorSchedule(ws, 7, BASE).some((r) => r.rare) ? 1 : 0);
   assert.equal(rareWorlds.size, 2, 'rare window appears in some worlds and not others');
 
-  // visitorAt / visitorForEvent / visitorClueAt
-  const row = visitorSchedule(WS, 3)[0];
+  // visitorAt / visitorForEvent / visitorClueAt (default S71 schedule)
+  let row = visitorSchedule(WS, 3)[0];
+  for (let d = 3; !row && d < 12; d++) row = visitorSchedule(WS, d)[0];
+  assert.ok(row, 'a live visitor row exists in the first days');
   assert.equal(visitorAt(WS, row.startAbs)?.id, row.id);
   assert.equal(visitorAt(WS, row.startAbs + row.durMin), null);
   assert.equal(visitorForEvent(WS, { kind: 'visitor', day: 3, startMin: row.startMin })?.visitorId, row.visitorId);

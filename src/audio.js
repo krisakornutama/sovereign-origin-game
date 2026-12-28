@@ -2429,8 +2429,12 @@ export class AudioEngine {
     this._noise({ dur: 0.08, gain: 0.045, freq: 1900, q: 1.4, type: 'bandpass', when: 0.58, attack: 0.002, send: 0.12 });
   }
 
-  /** S16b: wooden knocks on the front door — four humanised raps on a hollow panel. */
-  _knock() {
+  /**
+   * S16b: wooden knocks on the front door — four humanised raps on a hollow panel.
+   * S71: `wet` = rain / storm at the door — the soaked panel swallows the bright partials, the
+   * raps decay slower and the whole hit sits ~3 dB lower (a softer knock in the rain).
+   */
+  _knock(wet = false) {
     const ctx = this.ctx;
     if (!ctx) return;
     const fScale = this._sfx.freqScale || 1;
@@ -2452,8 +2456,9 @@ export class AudioEngine {
         for (const [f, a, tau, ph] of base) {
           const inc = (((f * pitch * fScale) / sr) * 4096) % 4096;
           let p = (ph * 4096) % 4096;
-          let e = a * amp;
-          const m = Math.exp(-1 / (tau * sr));
+          const dampA = a * (wet ? (f >= 500 ? 0.35 : 0.8) : 1);
+          let e = dampA * amp;
+          const m = Math.exp(-1 / (tau * (wet ? 1.25 : 1) * sr));
           for (let i = 0; i < win; i++) {
             d[i0 + i] += tbl[p | 0] * e;
             p += inc; if (p >= 4096) p -= 4096;
@@ -2466,7 +2471,7 @@ export class AudioEngine {
           const n = Math.random() * 2 - 1;
           lp += (n - lp) * 0.3;
           hp += (lp - hp) * 0.06;
-          const burst = (lp - hp) * Math.exp(-t / 0.0045) * 1.15;
+          const burst = (lp - hp) * Math.exp(-t / 0.0045) * 1.15 * (wet ? 0.5 : 1);
           d[i0 + i] += burst * amp * Math.min(1, t / 0.0007);
         }
       }
@@ -2475,7 +2480,7 @@ export class AudioEngine {
       const sc = 0.9 / peak;
       for (let i = 0; i < len; i++) d[i] *= sc;
     }, false, RENDER_SR);
-    this._playBuffer(buf, 0, 0.34, { pan: -0.08, send: 0.16 });
+    this._playBuffer(buf, 0, wet ? 0.25 : 0.34, { pan: -0.08, send: wet ? 0.1 : 0.16 });
   }
 
   /** S16b: one water drip from the leaking pipe — a rising plink, a smaller second bubble and a tiny splash. */
@@ -2724,6 +2729,9 @@ export class AudioEngine {
           break;
         case 'knock':
           this._knock();
+          break;
+        case 'knockWet':
+          this._knock(true);
           break;
         case 'drip':
           this._drip();

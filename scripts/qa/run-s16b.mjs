@@ -174,7 +174,7 @@ try {
     JSON.stringify({ name: k1.name, btns: k1.btns.map((x) => x.id), banner: k1.banner.title, chip: k1.chip }));
   const h1 = await hist();
   check('knock cue played (wood knocks) + HOME_START alert logged and the toast points to WAR-ROOM',
-    h1.includes('knock') && kSave.alerts.some((a) => String(a.event_key).startsWith('HOME_START:knock')) &&
+    (h1.includes('knock') || h1.includes('knockWet')) && kSave.alerts.some((a) => String(a.event_key).startsWith('HOME_START:knock')) &&
     await getSave().then((s2) => s2.alerts.some((a) => a.titleKey === 'alert.home_start')),
     JSON.stringify({ hist: h1, top: kSave.alerts[0] && kSave.alerts[0].event_key }));
   await b.shot('s16b-1440-knock-card');

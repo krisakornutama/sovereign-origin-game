@@ -12,6 +12,7 @@ import { t, hasKey, effectListText } from '../i18n.js';
 import { fmtHM, clamp } from '../util.js';
 import { homePorchLightsOn } from '../homeEvents.js';
 import { knockNarrative, knockMemory } from '../originStory.js';
+import { peopleTalk } from '../originStory.js'; // S71: line picked by weather / season / memory
 import { icon, esc } from './dom.js';
 import { getCanvasTheme } from './charts.js';
 
@@ -500,6 +501,9 @@ export function createKnockDecision(modalRoot) {
     // S63: how the outpost remembers earlier knocks (answered vs not answered) — never the hidden identity.
     const kmem = knockMemory(state);
     const memHtml = kmem.key ? `<div class="dm-memory knock-memory" data-b="knockMemory" data-n="${kmem.knocks}" data-a="${kmem.answered}" data-i="${kmem.ignored}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(kmem.key, kmem.params))}</span></div>` : '';
+    // S71: what is said behind the door — picked from real weather, season and knock memory.
+    const ktalk = peopleTalk(state, 'knock', ev);
+    const talkHtml = ktalk.key ? `<div class="dm-talk knock-talk" data-b="peopleTalk" data-who="knock" data-mem="${esc(ktalk.memory)}" data-ctx="${esc(ktalk.ctx)}" data-season="${esc(ktalk.season)}" data-wx="${esc(ktalk.weather)}">${icon('user')}<span><b>${esc(t('talk.label'))}</b> ${esc(t(ktalk.key, ktalk.params))}</span></div>` : '';
     const choices = CHOICES.map((ch) => {
       const label = t(`home.choice.${ch.id}`);
       const sub = t(choiceSubKey(ch.id));
@@ -522,6 +526,7 @@ export function createKnockDecision(modalRoot) {
           <div class="knock-desc">${esc(t('home.knock.decide.desc', { m: rem }))}</div>
           ${narrHtml}
           ${memHtml}
+          ${talkHtml}
           <div class="knock-sensor ${lightsOn ? 'is-on' : 'is-off'}">${icon(lightsOn ? 'sun' : 'lock')}<div><b>${esc(t(lightsOn ? 'home.knock.sensorOn' : 'home.knock.sensorOff'))}</b><span>${esc(t('home.knock.sensorNote'))}</span></div></div>
           <div class="knock-choices">${choices}</div>
           <div class="modal-actions knock-actions">

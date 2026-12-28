@@ -15,6 +15,7 @@ import { homeChoices, LEAK_FIX_XP, LEAK_RATE_FULL, LEAK_RATE_VALVE } from '../ho
 import { outpostChoices } from '../outpostEvents.js';
 import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } from '../visitors.js';
 import { knockNarrative, visitorNarrative, knockMemory, visitorMemory } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo) + S63 memory
+import { peopleTalk } from '../originStory.js'; // S71: one line picked by weather / season / memory
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
@@ -640,12 +641,16 @@ export function createWarRoom(container, ctx) {
     // S63: earlier knocks at the front door (answered vs not answered) — never the hidden variant.
     const kmem = h.kind === 'knock' && h.step === 'decide' ? knockMemory(state) : null;
     const memHtml = kmem && kmem.key ? `<div class="dm-memory" data-b="dmMemory" data-kind="knock" data-n="${kmem.knocks}" data-a="${kmem.answered}" data-i="${kmem.ignored}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(kmem.key, kmem.params))}</span></div>` : '';
+    // S71: what is said behind the door — picked from real weather, season and knock memory.
+    const ktalk = h.kind === 'knock' && h.step === 'decide' ? peopleTalk(state, 'knock', h) : null;
+    const talkHtml = ktalk && ktalk.key ? `<div class="dm-talk" data-b="peopleTalk" data-who="knock" data-mem="${esc(ktalk.memory)}" data-ctx="${esc(ktalk.ctx)}" data-season="${esc(ktalk.season)}" data-wx="${esc(ktalk.weather)}">${icon('user')}<span><b>${esc(t('talk.label'))}</b> ${esc(t(ktalk.key, ktalk.params))}</span></div>` : '';
     refs.dmBody.innerHTML = `
       <div class="dm-event">
         <div class="dm-event-name">${esc(t(`home.${h.kind}.name`))} <span class="dm-event-step">· ${esc(stepLabel)}</span></div>
         <div class="dm-event-desc">${esc(homeDesc(state, h))}</div>
         ${narrHtml}
         ${memHtml}
+        ${talkHtml}
       </div>
       ${body}`;
   }
@@ -711,6 +716,9 @@ export function createWarRoom(container, ctx) {
     // S63: what this visitor remembers of the operator — from the existing met / refused / trust maps.
     const vmem = visitorMemory(state, stay.visitorId);
     const vmemHtml = vmem.key ? `<div class="dm-memory" data-b="dmMemory" data-kind="visitor" data-met="${vmem.met}" data-refused="${vmem.refused}" data-trust="${vmem.trust}">${icon('user')}<span><b>${esc(t('memory.label'))}</b> ${esc(t(vmem.key, vmem.params))}</span></div>` : '';
+    // S71: what the visitor says — picked from real weather, season and visitor memory.
+    const vtalk = peopleTalk(state, 'visitor', stay);
+    const vtalkHtml = vtalk.key ? `<div class="dm-talk" data-b="peopleTalk" data-who="visitor" data-mem="${esc(vtalk.memory)}" data-ctx="${esc(vtalk.ctx)}" data-season="${esc(vtalk.season)}" data-wx="${esc(vtalk.weather)}">${icon('user')}<span><b>${esc(t('talk.label'))}</b> ${esc(t(vtalk.key, vtalk.params))}</span></div>` : '';
     const clipBtn = `<button type="button" class="dm-btn dm-clip-btn${visitorPlaying ? ' is-playing' : ''}${camOn ? '' : ' is-disabled'}" data-action="visitor-clip" data-b="dmClipBtn" ${camOn ? '' : 'disabled'} title="${esc(t(camOn ? 'visitor.clip.title' : 'visitor.clip.camOff'))}">
         <span class="dm-ico">${icon(visitorPlaying ? 'play' : 'warroom')}</span>
         <span class="dm-text"><span class="dm-t">${esc(clipLabel)}</span><span class="dm-s">${esc(t(camOn ? 'visitor.clip.sub' : 'visitor.clip.camOff'))}</span></span>
@@ -729,6 +737,7 @@ export function createWarRoom(container, ctx) {
         <div class="dm-event-desc">${esc(t('visitor.card.desc', { m: rem }))}</div>
         ${vnarrHtml}
         ${vmemHtml}
+        ${vtalkHtml}
         ${cluesHtml}
       </div>
       <div class="dm-actions">${clipBtn}</div>

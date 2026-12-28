@@ -17,6 +17,8 @@
 // Pure logic (Node-safe, no DOM, no balance changes). TH/EN copy lives in src/i18n.js.
 
 import { pushAlert } from './alerts.js';
+import { seasonForDay } from './weather.js';
+import { dayOf } from './util.js';
 
 // ── 1. Prologue ───────────────────────────────────────────────────────────────
 
@@ -306,6 +308,65 @@ export function knockMemory(state) {
   const ignored = knocks - answered;
   const key = knocks <= 0 ? null : answered > 0 && ignored > 0 ? 'home.knock.memory.both' : answered > 0 ? 'home.knock.memory.answered' : 'home.knock.memory.ignored';
   return { knocks, answered, ignored, key, params: { n: knocks, a: answered, i: ignored } };
+}
+
+// ── 5c. S71: what people say — one dialogue line picked from a pool by real context ──
+//
+// Pure reads only: the speaking context is the live weather family, the season of the current
+// day and what the outpost remembers of this person (visitorMemory / knockMemory). The line is
+// chosen deterministically from the event's own start clock so every re-render shows the same
+// words, and hidden intent / hidden knock variant are never part of the result.
+
+const TALK_WET_SEASONS = new Set(['monsoon', 'late_monsoon', 'storm_season']);
+const TALK_HEAT_SEASONS = new Set(['dry_heat', 'heat_wave']);
+
+function talkHash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** S71: speech context — rainy/stormy weather wins, then the weather season of the current day. */
+export function peopleContext(state) {
+  const wx = weatherKind(state);
+  const clock = Number(state && state.clockMin);
+  const day = Number.isFinite(clock) ? dayOf(clock) : 1;
+  const season = seasonForDay(day).id;
+  const rainy = wx === 'rain' || wx === 'storm';
+  const group = rainy ? 'rain' : TALK_HEAT_SEASONS.has(season) ? 'heat' : TALK_WET_SEASONS.has(season) ? 'wet' : 'calm';
+  return { weather: wx, day, season, group, rainy };
+}
+
+function talkSeed(kind, ev, id) {
+  const start = Number(ev && ev.startClock);
+  const day = Number(ev && ev.day) || (Number.isFinite(start) ? dayOf(start) : 1);
+  const s = String(id || '');
+  let ch = 0;
+  for (let i = 0; i < s.length; i++) ch = (ch + s.charCodeAt(i) * (i + 3)) % 97;
+  return day * 53.17 + (Number.isFinite(start) ? start * 0.731 : 0) + ch * 7.13 + (kind === 'knock' ? 19.7 : 3.3);
+}
+
+/**
+ * S71: the line this person says right now (i18n key + params), picked from the pool for the
+ * real context. `kind` is 'visitor' (active stay / log entry) or 'knock' (active knock).
+ * Returns { key, params, line, ctx, memory, season, weather }; key is null for bad input.
+ */
+export function peopleTalk(state, kind, ev) {
+  if (!state || typeof state !== 'object') return { key: null, params: {}, line: null, ctx: null, memory: null, season: null, weather: null };
+  const context = peopleContext(state);
+  if (kind === 'visitor') {
+    const id = (ev && ev.visitorId) || 'mae';
+    const mem = visitorMemory(state, id);
+    const memory = !mem.key ? 'first' : mem.refused > 0 ? 'refused' : 'back';
+    const line = talkHash(talkSeed('visitor', ev, id)) < 0.5 ? 'a' : 'b';
+    return { key: `talk.visitor.${context.group}.${memory}.${line}`, params: { n: mem.met, r: mem.refused, t: mem.trust }, line, ctx: context.group, memory, season: context.season, weather: context.weather };
+  }
+  if (kind === 'knock') {
+    const km = knockMemory(state);
+    const memory = !km.key ? 'first' : km.ignored > 0 ? 'ignored' : 'answered';
+    const line = talkHash(talkSeed('knock', ev, 'door')) < 0.5 ? 'a' : 'b';
+    return { key: `talk.knock.${context.group}.${memory}.${line}`, params: { n: km.knocks, a: km.answered, i: km.ignored }, line, ctx: context.group, memory, season: context.season, weather: context.weather };
+  }
+  return { key: null, params: {}, line: null, ctx: null, memory: null, season: null, weather: null };
 }
 
 // ── 6. Day-90 framing (victory modal epilogue) ───────────────────────────────

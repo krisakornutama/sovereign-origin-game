@@ -12,6 +12,7 @@ import { homeChoices, LEAK_FIX_XP } from './homeEvents.js';
 import { activeOutpost, outpostChoices } from './outpostEvents.js';
 import { activeVisitor, visitorChoices, visitorCluesSeen } from './visitors.js';
 import { visitorMemory } from './originStory.js';
+import { peopleTalk } from './originStory.js'; // S71: line picked by weather / season / memory
 import { plotName, t } from './i18n.js';
 
 /** Home leak steps that actually ask the player to choose something (working = no choices). */
@@ -246,6 +247,8 @@ export function pendingDecision(state) {
       const descParams = { clues: clueText || '—', m: rem };
       // S63: what this visitor remembers of the operator (met / refused / trust) — shown in the popup.
       const vmem = visitorMemory(state, v.visitorId);
+      // S71: what the visitor says — same pool / same pick as the WAR-ROOM card.
+      const vtalk = peopleTalk(state, 'visitor', v);
       return {
         key: `visitor:${v.id != null ? v.id : `${v.day || 0}:${Math.round(Number(v.startClock) || 0)}`}`,
         kind: 'visitor',
@@ -260,6 +263,9 @@ export function pendingDecision(state) {
         descParams,
         memoryKey: vmem.key,
         memoryParams: vmem.params,
+        talkKey: vtalk.key,
+        talkParams: vtalk.params,
+        talkData: { who: 'visitor', memory: vtalk.memory, ctx: vtalk.ctx, season: vtalk.season, weather: vtalk.weather },
         icon: SITUATION_ICONS.visitor,
         rem,
         cue: DECISION_CUES['visitor:visitor'],

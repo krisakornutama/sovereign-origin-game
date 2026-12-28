@@ -76,6 +76,9 @@ export function createDecisionPopup(modalRoot) {
     const desc = t(dec.descKey, dec.descParams || {});
     // S63: optional "remembers you" line (visitor met / refused / trust).
     const memText = dec.memoryKey ? t(dec.memoryKey, dec.memoryParams || {}) : '';
+    // S71: what the person says — picked from real weather, season and memory (read-only).
+    const talkText = dec.talkKey ? t(dec.talkKey, dec.talkParams || {}) : '';
+    const td = dec.talkData || {};
     const choices = dec.choices.map((ch) => {
       const label = t(ch.labelKey);
       const sub = ch.subKey ? safeT(ch.subKey) : '';
@@ -103,6 +106,7 @@ export function createDecisionPopup(modalRoot) {
           <div class="decision-canvas-wrap"><canvas class="decision-canvas" role="img" aria-label="${esc(safeT(decisionArtKey(dec.situation)) || title)}"></canvas></div>
           <div class="decision-desc">${esc(desc)}</div>
           ${memText ? `<div class="dm-memory decision-memory" data-b="decisionMemory"><b>${esc(t('memory.label'))}</b> ${esc(memText)}</div>` : ''}
+          ${talkText ? `<div class="dm-talk decision-talk" data-b="decisionTalk" data-who="${esc(td.who || 'visitor')}" data-mem="${esc(td.memory || '')}" data-ctx="${esc(td.ctx || '')}" data-season="${esc(td.season || '')}" data-wx="${esc(td.weather || '')}"><b>${esc(t('talk.label'))}</b> ${esc(talkText)}</div>` : ''}
           <div class="decision-choices">${choices}</div>
           <div class="modal-actions decision-actions">
             <button type="button" class="btn btn-ghost" data-action="decision-later">${esc(t('decision.later'))}</button>

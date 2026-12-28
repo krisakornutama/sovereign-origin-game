@@ -98,6 +98,7 @@ import { routineForHour } from './scenes/life.js';
 import { lifeWeatherKey } from './scenes/life.js';
 import { applySceneRelief, sceneClockTarget } from './scenes/effects.js';
 import { DAY90_EPILOGUE_KEY } from './originStory.js';
+import { weatherKind } from './originStory.js';
 import { daylightKey } from './daylight.js';
 
 const TAB_FACTORIES = {
@@ -1014,7 +1015,9 @@ function processEvents(events) {
         const key = ev.alert?.event_key || '';
         if (key.startsWith('HOME_START:knock')) {
           // S16b: somebody is at the door in the dark — wooden knocks + a toast pointing at WAR-ROOM.
-          audio.play('knock');
+          // S71: in rain / storm the door is soaked — the same knock plays softer and duller ('knockWet').
+          const doorWx = state ? weatherKind(state) : 'sunny';
+          audio.play(doorWx === 'rain' || doorWx === 'storm' ? 'knockWet' : 'knock');
           if (shell) shell.toast(t('toast.home_knock'), 'warn', 5600);
           // S18a: pop the decision card with the front-door view; WAR-ROOM card stays as fallback.
           if (canAutoOpenKnock()) openKnockNow();

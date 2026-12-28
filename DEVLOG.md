@@ -2,6 +2,23 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-29 — feat(s71): ผู้คนสมจริง ระยะแรก (บทพูดตามอากาศ/ฤดู/ความจำ + เสียงเคาะตอนฝน) — อ่าน state เดิมเท่านั้น ไม่แตะสมดุล
+
+**คิวงาน (S71 ใน `docs/REALISM_PLAN.md` §2 — เฉพาะส่วนอ่านอย่างเดียว ตามที่เจ้าของสั่ง "ทำเท่าที่ไม่แตะสมดุลเกมก่อน"):** ให้ผู้มาเยือน/เคาะประตูมีชีวิตขึ้นจาก state จริง — บทพูดอ้างอิงความจำ + อากาศ + ฤดู (คัดจาก pool ต่อบริบท) และเสียงเคาะต่างกันตอนฝน — โดยไม่เปลี่ยนผลของตัวเลือก, ไม่เปลี่ยนตารางเวลาเข้า/ออก, ไม่แตะ `visitors.js`/`homeEvents.js`/`simulation.js`/`state.js`/`SAVE_VERSION 1`
+
+**ทำอะไร:**
+- `src/originStory.js` (pure) — `TALK_WET_SEASONS`/`TALK_HEAT_SEASONS`, `peopleContext(state)` → `{ weather, day, season, group, rainy }` (ฝน/พายุ → `rain` ก่อน; ไม่งั้นฤดูของวัน: `heat` = dry_heat/heat_wave, `wet` = monsoon/late_monsoon/storm_season, `calm` = early_dry), `peopleTalk(state, kind, ev)` → `{ key, params, line, ctx, memory, season, weather }` — visitor ใช้ `visitorMemory` (first/back/refused, params n/r/t) · knock ใช้ `knockMemory` (first/answered/ignored, params n/a/i); เลือกบรรทัด a/b จาก hash ของ `ev.startClock` + `ev.day` + id (deterministic, ไม่เปลี่ยนระหว่าง re-render); ไม่คืน hidden intent/variant; import เพิ่ม `seasonForDay` + `dayOf` (ไม่มี DOM)
+- `src/i18n.js` — +49 คีย์ TH/EN: `talk.label` + `talk.visitor.<rain|wet|heat|calm>.<first|back|refused>.<a|b>` (24) + `talk.knock.<rain|wet|heat|calm>.<first|answered|ignored>.<a|b>` (24)
+- UI (แสดงบรรทัด `คำพูด / THEY SAY` พร้อม `data-b="peopleTalk|decisionTalk"`, `data-who/mem/ctx/season/wx`): `src/ui/warRoom.js` (การ์ด knock + การ์ด visitor), `src/ui/knockDecision.js` (ป็อปอัป knock จังหวะ decide), `src/decisionMatrix.js` (`talkKey/talkParams/talkData` ใน visitor decision), `src/ui/decisionPopup.js` (บรรทัด `decisionTalk`), `styles/prologue.css` (บล็อก S71 `.dm-talk`/`.decision-talk`)
+- เสียงเคาะตอนฝน: `src/audio.js` — `_knock(wet = false)` (wet: partial ≥500 Hz ×0.35, ฐาน ×0.8, decay ×1.25, noise burst ×0.5, play gain 0.25 vs 0.34, send 0.1 vs 0.16) + cue ใหม่ `knockWet` ใน `play()` (event/ผลของ knock เดิมทุกอย่าง); `src/main.js` — ตอน `HOME_START:knock` เลือก `knockWet` เมื่อ `weatherKind(state)` เป็น rain/storm ไม่งั้น `knock` (import `weatherKind` บรรทัดแยก)
+- เทสต์/QA: `tests/peopleTalk.test.mjs` +6 (49 คีย์ TH/EN ครบ, context map ตามฤดู/ฝน, memory visitor/knock + params จริง, deterministic + pool ใช้จริง ≥2 แบบ, purity + ไม่รั่ว variant/intent + bad input); `scripts/qa/run-people.mjs` ใหม่ + `npm run qa:people` 11 checks (knock พายุ → `knockWet` + บท rain/first; knock แดด → `knock` + บทตามฤดู; visitor mae met 2 ในมรสุมพายุ → decisionTalk rain/back + การ์ด WAR-ROOM ตรงกัน; visitor tao heat_wave → heat/first ไม่มี memory line; save keys เดิม, SAVE_VERSION 1, `errors: []`, ภาพ `.qa/s71-knock-rain.png`, `.qa/s71-visitor-rain.png`, `.qa/s71-visitor-heat.png`); `scripts/qa/run-s16b.mjs` รับ cue `knock` หรือ `knockWet` (เดิมเช็คคำว่า knock ตรงตัว — วันฝนจะตก); `scripts/check.mjs` บล็อก S71 (+8 → 1011)
+
+**หลักฐาน:** `npm test` **590/590** (+6) · `npm run check` **1011/1011** (+8) · **`npm run qa:people` 11/11** · regression `qa:memory` 12/12 · `qa:origin` 22/22 · `qa:s16b` 18/18 (รอบแรก timeout ที่ขั้น injected knock timeout — flake ของจังหวะ 4× ไม่เกี่ยวกับ S71; รอบสองผ่านครบ) — ไม่ได้รัน `sim`/`sim:s16` ซ้ำ (ไม่ได้แตะ `simulation.js`/`state.js`/`life-probe`) — ยังไม่ได้ดูภาพ `.qa/s71-*.png` ด้วยตา และไม่ได้ยินเสียง `knockWet` จริง (ตรวจจากชื่อ cue ใน history + โค้ด gain)
+
+**ยังไม่ทำใน S71 (ต้องแตะ sim/timing → รออนุมัติ):** ผู้มาเยือน/เคาะประตูเลื่อนหรือยกเลิกตามพายุ-ฝนหนัก (`visitorSchedule`/`homeSchedule`) และเวลามาเยือนต่างกันตาม persona — สองข้อนี้เปลี่ยนตารางเวลาและผลลัพธ์ใน sim จึงต้องมี balance probe + เจ้าของอนุมัติเหมือน S70
+
+**ต่อไป:** เจ้าของตรวจภาพ/เสียง `.qa/s71-*.*` → ถ้าต้องการส่วนที่เหลือของ S71 (ตารางเวลาตามอากาศ/persona) ให้สั่งพร้อมเปิดทางแตะ sim; ไม่งั้นไป S72 เสียงเชิงพื้นที่/วัสดุ (เสียงล้วน)
+
 ## 2026-12-29 — ปิดเฟส S70: เจ้าของอนุมัติ baseline ฤดูกาลใหม่ (ไม่แก้ตัวคูณ)
 
 **คำตัดสินเจ้าของ:** "อนุมัติ baseline" — รับตาราง before/after ของ `f813c15` ตามที่เสนอ (steward victory 89.8/90 · runway 90.2d · minSoc 18.2% · farmer runway 8.6d · maxFrz 30.6°C · blackout 10 · spoil 149,306 kcal · idle/careless เท่าเดิม) → `SEASON_FX` คงเดิมทุกค่า ไม่มีการปรับคูณเพิ่ม

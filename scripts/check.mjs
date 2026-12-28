@@ -2155,6 +2155,40 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S70 keeps SAVE_VERSION 1, SW cache name and state.js untouched (seasonFx lives on seed.constants, no save schema change)');
 }
 
+// ── S71 people: contextual talk line (weather + season + memory) + wet-door knock (read-only) ──
+{
+  const os71 = read('src/originStory.js');
+  const au71 = read('src/audio.js');
+  const mn71 = read('src/main.js');
+  const wr71 = read('src/ui/warRoom.js');
+  const kd71 = read('src/ui/knockDecision.js');
+  const dm71 = read('src/decisionMatrix.js');
+  const dp71 = read('src/ui/decisionPopup.js');
+  const css71 = read('styles/prologue.css');
+  const i71 = read('src/i18n.js');
+  const pk71 = JSON.parse(read('package.json'));
+  const q71 = existsSync(join(ROOT, 'scripts/qa/run-people.mjs')) ? read('scripts/qa/run-people.mjs') : '';
+  ok(/export function peopleContext\(state\)/.test(os71) && /export function peopleTalk\(state, kind, ev\)/.test(os71) && /talk\.visitor\.\$\{context\.group\}\.\$\{memory\}\.\$\{line\}/.test(os71) && /talk\.knock\.\$\{context\.group\}\.\$\{memory\}\.\$\{line\}/.test(os71) && /const TALK_WET_SEASONS = new Set/.test(os71) && /const TALK_HEAT_SEASONS = new Set/.test(os71) && /\bdocument\b/.test(os71) === false && /\bwindow\b/.test(os71) === false,
+    'S71 originStory.js: pure peopleContext (weather + season group) + peopleTalk (visitor/knock pool line by context + memory, deterministic per start clock, no DOM)');
+  ok(/case 'knockWet':\s+this\._knock\(true\);/.test(au71) && /_knock\(wet = false\)/.test(au71) && /wet \? \(f >= 500 \? 0\.35 : 0\.8\) : 1/.test(au71) && /wet \? 0\.25 : 0\.34/.test(au71),
+    'S71 audio.js: knockWet = softer, duller soaked-door knock (same event, same effect)');
+  ok(/import \{ weatherKind \} from '\.\/originStory\.js';/.test(mn71) && /audio\.play\(doorWx === 'rain' \|\| doorWx === 'storm' \? 'knockWet' : 'knock'\)/.test(mn71),
+    'S71 main.js: storm/rain knock plays knockWet, otherwise the dry knock');
+  ok(/peopleTalk\(state, 'knock', h\)/.test(wr71) && /peopleTalk\(state, 'visitor', stay\)/.test(wr71) && /data-b="peopleTalk"/.test(wr71) && /const ktalk = peopleTalk\(state, 'knock', ev\)/.test(kd71) && /data-b="peopleTalk"/.test(kd71) && /talkKey: vtalk\.key/.test(dm71) && /talkParams: vtalk\.params/.test(dm71) && /const talkText = dec\.talkKey \? t\(dec\.talkKey, dec\.talkParams \|\| \{\}\) : ''/.test(dp71) && /data-b="decisionTalk"/.test(dp71),
+    'S71 UI: visitor + knock cards and popups show the talk line (peopleTalk / decisionTalk)');
+  ok(/\.dm-talk \{/.test(css71) && /\.dm-talk b \{/.test(css71) && /\.decision-talk \{/.test(css71),
+    'S71 styles/prologue.css: talk line style (.dm-talk)');
+  const need71 = [];
+  for (const who of ['visitor', 'knock']) for (const ctx of ['rain', 'wet', 'heat', 'calm']) for (const mem of who === 'visitor' ? ['first', 'back', 'refused'] : ['first', 'answered', 'ignored']) for (const line of ['a', 'b']) need71.push(`talk.${who}.${ctx}.${mem}.${line}`);
+  need71.push('talk.label');
+  const miss71 = need71.filter((k) => !new RegExp(`'${k.replace(/\./g, '\\.')}': \\['[^']+', '[^']+'\\]`).test(i71));
+  ok(miss71.length === 0, `S71 i18n: ${need71.length} talk keys have TH + EN` + (miss71.length ? ` (missing: ${miss71.join(', ')})` : ''));
+  ok(existsSync(join(ROOT, 'tests/peopleTalk.test.mjs')) && pk71.scripts['qa:people'] === 'node scripts/qa/run-people.mjs' && existsSync(join(ROOT, 'scripts/qa/run-people.mjs')) && /knockWet/.test(q71) && /decisionTalk/.test(q71) && /peopleTalk/.test(q71),
+    'S71 tests/peopleTalk.test.mjs + package.json qa:people + QA script cover the talk line and the wet-door knock');
+  ok(!/peopleTalk|knockWet|peopleContext|talk\./.test(read('src/visitors.js')) && !/peopleTalk|knockWet|peopleContext|talk\./.test(read('src/homeEvents.js')) && !/peopleTalk|knockWet|peopleContext|talk\./.test(read('src/simulation.js')) && !/peopleTalk|knockWet|peopleContext|talk\./.test(read('src/state.js')) && /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'S71 is read-only: visitors.js, homeEvents.js, simulation.js, state.js and SAVE_VERSION 1 are untouched (no choice outcome / schedule / timing change)');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

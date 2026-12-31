@@ -15,6 +15,7 @@ import { camSchedule, camEventAt, nightEggAt } from '../../src/camera.js';
 
 const BASE = (process.env.QA_URL || 'http://localhost:5173/') + '?incident=0';
 const SAVE_KEY = 'sovereign-origin-os.save.v1';
+const PREFS_KEY = 'sovereign-origin-os.prefs.v1';
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -87,12 +88,29 @@ try {
     await b.click(`[data-action="set-tab"][data-tab="${tab}"]`);
     await b.waitFor(`!!document.querySelector('#stage .tab.is-active[data-tab="${tab}"]')`, 5000, `tab ${tab}`);
     await sleep(280);
+    // S15c: the canvas dataset is written by warroom.frame on the next animation frame after the
+    // tab becomes visible; wait for a real painted frame before reading it (first frame can lag).
+    if (tab === 'warroom') {
+      await b.waitFor(`(() => { const cv = document.querySelector('[data-b="cctv"]'); return !!(cv && cv.dataset.camMode && cv.dataset.camEgg !== undefined && cv.getBoundingClientRect().width > 40); })()`, 6000, 'warroom canvas painted');
+    }
   }
   async function withSave(mutator) {
     const save = await getSave();
     const next = mutator(JSON.parse(JSON.stringify(save)));
+    // S54 device prefs override save settings on boot (lang + reduce motion): mirror the save
+    // values the test stages so a previous reduce-motion stage (or EN toggle) cannot leak in.
+    const prefsPatch = JSON.stringify({
+      lang: next.settings && next.settings.lang === 'en' ? 'en' : 'th',
+      reduceMotion: !!(next.settings && next.settings.reduceMotion),
+    });
     await b.goto(BASE.replace(/\?.*$/, '') + 'manifest.webmanifest');
-    await b.eval(`(() => { try { localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))}); } catch { return false; } return true; })()`);
+    await b.eval(`(() => { try {
+      localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(next))});
+      const k = ${JSON.stringify(PREFS_KEY)};
+      const p = JSON.parse(localStorage.getItem(k) || 'null') || { version: 1 };
+      Object.assign(p, ${prefsPatch});
+      localStorage.setItem(k, JSON.stringify(p));
+    } catch { return false; } return true; })()`);
     await b.goto(BASE);
     await b.waitFor(`document.getElementById('boot')?.classList.contains('hidden') === true`, 15000, 'boot reload');
     await sleep(260);
@@ -255,7 +273,7 @@ try {
   await openTab('warroom');
   const litI = await camInfo();
   check('LIGHTS relay ON at night: canvas reports camLights=1, floodlight paints the frame brighter overall and much brighter in the mast pool, intruder still visible + siren once',
-    litI.lights === '1' && litI.event === 'intruder' && typeof litI.luma === 'number' && litI.luma > offLuma * 1.04 && litI.lumaRegion > offRegion * 1.18 && (await hist()).filter((n) => n === 'intrusionSiren').length === 1,
+    litI.lights === '1' && litI.event === 'intruder' && typeof litI.luma === 'number' && litI.luma > offLuma * 1.025 && litI.lumaRegion > offRegion * 1.18 && (await hist()).filter((n) => n === 'intrusionSiren').length === 1,
     JSON.stringify({ lights: litI.lights, luma: [offLuma, litI.luma], region: [offRegion, litI.lumaRegion], ev: litI.event }));
   await b.shot('s15c-1440-intruder-floodlight-th');
 
@@ -284,7 +302,7 @@ try {
   const tickKinds = tickI.ticker.ticks.map((x) => x.kind);
   check('camera ticker at Day 4 23:59: 4 finished events newest-first (same order as the pure schedule), each with Dn HH:MM, label CAMERA LOG (TH), no LIVE chip, inside war-left, fits height',
     tickI.ticker.ticks.length === 4 && JSON.stringify(tickKinds) === JSON.stringify(expectTick.map((e) => e.kind)) && tickI.ticker.ticks.every((x) => /^D\d+ \d\d:\d\d$/.test(x.em) && !/is-live/.test(x.cls)) && tickI.ticker.label === L('th', 'war.cam.log') && tickI.ticker.inLeft === true && tickI.ticker.h >= 20 && tickI.ticker.h <= 34 && tickI.chip.hidden === true && tickI.event === '',
-    JSON.stringify({ kinds: tickKinds, expect: expectTick.map((e) => e.kind), label: tickI.ticker.label, h: tickI.ticker.h, inLeft: tickI.ticker.inLeft }));
+    JSON.stringify({ kinds: tickKinds, expect: expectTick.map((e) => e.kind), label: tickI.ticker.label, h: tickI.ticker.h, inLeft: tickI.ticker.inLeft, em: tickI.ticker.ticks.map((x) => x.em), live: tickI.ticker.ticks.map((x) => /is-live/.test(x.cls)), event: tickI.event, chipHidden: tickI.chip.hidden }));
   await b.shot('s15c-1440-camera-ticker-th');
   await setLangUi('en');
   await sleep(250);

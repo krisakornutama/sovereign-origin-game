@@ -34,9 +34,13 @@ import { visitorChoose } from '../../src/visitors.js';
 import { runRestoreDrill } from '../../src/ops.js';
 import { dayOf, hourOf } from '../../src/util.js';
 import { applySceneRelief, sceneClockTarget } from '../../src/scenes/effects.js';
+import { runStrategy } from '../balance-sim.mjs';
 
 const MODES = ['steward', 'life-senses', 'life-routine', 'life-all'];
-const CANONICAL_STEWARD = { daysLived: 89.75, runwayDays: 90.3, hp: 99, stress: 10, harvests: 19, spoiledKcal: 0, blackouts: 0 };
+// Compared fields must match `runStrategy('steward', ...)` from scripts/balance-sim.mjs. The
+// canonical numbers are computed live (not hard-coded) so balance changes never leave a stale
+// baseline behind; a mismatch now means the hand-kept stewardPolicy here drifted from canonical.
+const BASELINE_FIELDS = ['daysLived', 'runwayDays', 'hp', 'stress', 'harvests', 'spoiledKcal', 'blackouts'];
 
 function parseArgs(argv) {
   const out = { days: 90, seedInt: undefined, json: false, only: null };
@@ -280,21 +284,26 @@ async function main() {
   }
   const base = results.find((r) => r.mode === 'steward') || null;
   const failed = results.filter((r) => r.error);
-  const canonicalOk =
-    base &&
-    base.daysLived === CANONICAL_STEWARD.daysLived &&
-    base.runwayDays === CANONICAL_STEWARD.runwayDays &&
-    base.hp === CANONICAL_STEWARD.hp &&
-    base.stress === CANONICAL_STEWARD.stress &&
-    base.harvests === CANONICAL_STEWARD.harvests &&
-    base.spoiledKcal === CANONICAL_STEWARD.spoiledKcal &&
-    base.blackouts === CANONICAL_STEWARD.blackouts;
+  // Live canonical baseline (same seed / horizon / seedInt as the probe rows).
+  const canonical = base ? runStrategy('steward', seed, args.days, args.seedInt) : null;
+  const diffFields = base && canonical ? BASELINE_FIELDS.filter((k) => base[k] !== canonical[k]) : [];
+  const canonicalOk = !!base && !!canonical && diffFields.length === 0;
   if (args.json) {
-    console.log(JSON.stringify({ days: args.days, canonicalBaselineMatch: base ? canonicalOk : null, ok: failed.length === 0, results }, null, 2));
+    console.log(JSON.stringify({
+      days: args.days,
+      canonicalBaselineMatch: base ? canonicalOk : null,
+      canonical: canonical ? Object.fromEntries(BASELINE_FIELDS.map((k) => [k, canonical[k]])) : null,
+      diffFields,
+      ok: failed.length === 0,
+      results,
+    }, null, 2));
   } else {
     for (const r of results) console.log(fmt(r, base));
     console.log('');
-    if (base) console.log(`baseline check: steward row ${canonicalOk ? 'matches' : 'DIFFERS FROM'} the canonical npm run sim steward (days 89.75, runway 90.3d, hp 99, stress 10, harvests 19, spoiled 0, blackouts 0)`);
+    if (base) {
+      const shown = BASELINE_FIELDS.map((k) => `${k} ${canonical[k]}`).join(', ');
+      console.log(`baseline check: steward row ${canonicalOk ? 'matches' : `DIFFERS FROM (${diffFields.join(', ')})`} the canonical balance-sim steward (${shown})`);
+    }
     console.log(`LIFE phase-3 balance probe · horizon ${args.days}d · ${failed.length ? 'FAIL' : 'PASS'} — routine scenes + SENSES relief vs. the steward baseline`);
     for (const f of failed) console.error(`[${f.mode}] ${f.error}`);
   }

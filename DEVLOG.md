@@ -2,6 +2,20 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-31 — feat(p0): hybrid event/story state primitives (flags, evidenceLog, gateStyle)
+
+**คิวงาน:** Hybrid Event + CAM Plan P0 (`QUEUE.md`) — วาง primitives กลางของชั้นเหตุการณ์/เรื่องเล่า (`flags{}`, `evidenceLog[]`, `gateStyle`) แบบ pure + optional/hydrate เซฟเก่า + unit tests โดยยังไม่แตะ UI/`simulation.js`/สมดุล เพื่อให้ P1 (story beats) กับ P2 (rotating pool) ใช้ร่วมกัน
+
+**ทำอะไร:**
+- `src/storyState.js` ใหม่ (pure, Node-safe, import แค่ `./util.js`): `defaultStoryState()` = `{ flags:{}, evidenceLog:[], gateStyle:{ counts:{open,guarded,closed}, tone:'neutral' } }`; `hydrateStory()` คืน object ใหม่เสมอ ซ่อมเซฟเก่า/พัง (flags: key `[a-z][a-z0-9_]{0,63}` ค่า boolean/finite number/string trim ≤48, cap 96; evidence: id `[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}` dedupe, kind ตกเป็น `log` ถ้าไม่รู้จัก, `source` default `story`, `day` คำนวณจาก `clock` เสมอ, params เฉพาะ key `[a-z][a-z0-9_]{0,23}` สูงสุด 8, cap 40 เก็บใหม่สุด; gateStyle อ่าน counts แบบ flat หรือ `.counts` แล้ว recompute tone)
+- helpers: `normalizeFlagKey`/`sanitizeFlagValue`; `getFlag/setFlag (undefined|null = ลบ)/unsetFlag/hasFlag (strict true)/flagCount/bumpFlag (ปัด 3 ตำแหน่ง)` — flag cap 96 ปฏิเสธ key ใหม่แต่ยังเขียน key เดิมได้; `addEvidence (คืน entry หรือ null เมื่อซ้ำ/ไม่ผ่าน)/evidenceOf (ไม่สร้าง state.story)/hasEvidence/getEvidence`; `gateTone` (pure: neutral/open/guarded/closed/balanced — guarded ชนะเมื่อเท่าหรือนำ, นอกนั้นเทียบ open vs closed, เท่ากัน = balanced), `gateStyleOf`, `recordGateChoice(state, posture, count=1)`
+- `src/state.js`: import `{ defaultStoryState, hydrateStory }`, `story: defaultStoryState()` ใน `createInitialState`, `raw.story = hydrateStory(raw.story)` ท้าย `hydrateState` — optional field, `SAVE_VERSION 1` คงเดิม
+- `sw.js`: precache `./src/storyState.js` หลัง `originStory.js`; `scripts/check.mjs` บล็อก P0 3 checks (1064); `tests/storyState.test.mjs` 7 tests
+
+**หลักฐาน:** `npm test` **635/635** · `npm run check` **1064/1064** · `npm run sim` PASS เลขเดิม (idle 5.1/90 · steward 89.8/90 victory 87.5d 18.7% · farmer 90.0/90 playing 7.9d 30.6°C · careless 2.5/90) · `npm run sim:s16` PASS เลขเดิม (absent 89.8/90 62.3d · careful 84.7d · trusting 74.8d) · ยังไม่แตะ `simulation.js`/UI/สมดุล (P0 primitives-only; ตรวจใน `check.mjs`) · หนี้ภาพ/เสียงเดิมยังเหมือนก่อนหน้า
+
+**ต่อไป:** P1 — story beats 12–14 จังหวะในกรอบเวลา + เงื่อนไข flags, ใช้การ์ด/ป็อปอัปเดิมเท่านั้น, deterministic ตาม worldSeed, sim 20–50 seeds ไม่มีวิกฤต fatal ติดกัน + tests/QA → P2 rotating pool 24–30 แบบ + pacing/dedup → ปิด S75 (30-min `qa:perf` รอบใหม่กำลังรัน) → P4–P5
+
 ## 2026-12-31 — feat(p3): CAM-01 articulated walking rig + fix(sim) live baseline + fix(qa) s15c + Hybrid P0–P5 plan
 
 **คิวงาน:** โจทย์เจ้าของ 2026-12-31 (Hybrid plan) — (1) คนเดินใน CAM-01 ต้องดูเป็นคนเดินจริง ไม่ไถล; (2) แผนเหตุการณ์/เรื่องเล่าแบบไฮบริด (P0–P2: `flags{}`, `evidenceLog[]`, `gateStyle`, beat 12–14 จังหวะ + pool 24–30 แบบ) และ CAM-01 depth/lighting (P4–P5) ทำต่อจาก P3 โดยแยกคอมมิตฝั่ง events ออกจาก CAM; รอบนี้ส่ง P3 + ปิดหนี้ `sim:life`/`qa:s15c` + บันทึกแผน

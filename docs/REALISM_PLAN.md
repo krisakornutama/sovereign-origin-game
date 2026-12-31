@@ -54,7 +54,7 @@
 
 | เฟส | สถานะ | ขอบเขต / หลักฐาน |
 |---|---|---|
-| **P0** | ⬜ ยังไม่เริ่ม | Event/story state primitives แบบ pure: `flags{}`, `evidenceLog[]`, `gateStyle` (optional + default/hydrate เซฟเก่า) + helper + unit tests — ยังไม่แตะ UI/สมดุล |
+| **P0** | ✅ ส่งแล้ว 2026-12-31 (`b280908`) | `src/storyState.js` (pure, Node-safe, import แค่ `./util.js`): `defaultStoryState`/`hydrateStory` (optional `state.story` — flags{}, evidenceLog[], gateStyle{counts,tone}; cap flags 96 · evidence 40 · params 8; ซ่อมเซฟเก่าได้) + `getFlag/setFlag/unsetFlag/hasFlag/flagCount/bumpFlag` · `addEvidence/evidenceOf/hasEvidence/getEvidence` · `gateTone/gateStyleOf/recordGateChoice`; `state.js` createInitialState + hydrateState ต่อสาย, `sw.js` precache, `check.mjs` P0 3 checks, `tests/storyState.test.mjs` 7/7 — tests 635/635 · check 1064/1064 · sim/sim:s16 PASS เลขเดิม (ไม่แตะ `simulation.js`/UI) |
 | **P1** | ⬜ ยังไม่เริ่ม | Story beats 12–14 จังหวะในกรอบเวลา + เงื่อนไข flags; ใช้การ์ด/ป็อปอัปเดิมเท่านั้น; deterministic ตาม worldSeed; sim 20–50 seeds ไม่มีวิกฤต fatal ติดกัน + tests/QA |
 | **P2** | ⬜ ยังไม่เริ่ม | Rotating event pool 24–30 แบบ + pacing/dedup + ผูก flags/evidence; ไม่ซ้อนป็อปอัป; ตรวจ 20–50 seeds + QA |
 | **P3** | ✅ ส่งแล้ว 2026-12-31 (`0a64ea1`) | CAM-01 articulated walking rig: `src/ui/camActors.js` (pure Node-safe, zero imports) + `charts.js` ผูก 7 style (`passerby`/`visitor`/`observer`/`intruder`/`thermalSecond`/`worker`/`nightFigure`), stance lock + Hermite swing + two-bone IK + hip bob + idle sway + reduce-motion neutral; `qa:walk` 20/20 (avg 1.83 ms / max 2.25 ms), regression `qa:s73` 16/16 · `qa:cam` 13/13 · `qa:s15c` 24/24 · `qa:s16a` 16/16 · `qa:s16c` 24/24 · tests 628/628 · check 1061/1061 · sim/sim:s16/sim:life PASS |

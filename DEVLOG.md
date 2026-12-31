@@ -2,6 +2,20 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-31 — feat(p3): CAM-01 articulated walking rig + fix(sim) live baseline + fix(qa) s15c + Hybrid P0–P5 plan
+
+**คิวงาน:** โจทย์เจ้าของ 2026-12-31 (Hybrid plan) — (1) คนเดินใน CAM-01 ต้องดูเป็นคนเดินจริง ไม่ไถล; (2) แผนเหตุการณ์/เรื่องเล่าแบบไฮบริด (P0–P2: `flags{}`, `evidenceLog[]`, `gateStyle`, beat 12–14 จังหวะ + pool 24–30 แบบ) และ CAM-01 depth/lighting (P4–P5) ทำต่อจาก P3 โดยแยกคอมมิตฝั่ง events ออกจาก CAM; รอบนี้ส่ง P3 + ปิดหนี้ `sim:life`/`qa:s15c` + บันทึกแผน
+
+**ทำอะไร:**
+- **P3 `0a64ea1`:** `src/ui/camActors.js` ใหม่ (pure Node-safe, zero import, ไม่มี DOM/`ctx.filter`) — `actorPose` (deterministic gait: displacement-locked stance, Hermite swing, two-bone IK ขา/แขน, hip bob, idle sway, reduce-motion → neutral planted stance; anchors/extent/spine/footShadows) + `paintActor` (Canvas 2D, props หลัง bundle/pack/sack/forage, daylight key-light + rim); 7 style `passerby`/`visitor`/`observer`/`intruder`/`thermalSecond`/`worker`/`nightFigure`; `src/ui/charts.js` `paintFigure` → `paintActor(..., noIr: true)` คง S73 IR hotspot + `paintEyeShine`/`paintVisitorClue`/`paintCamEvent`/`paintNightEgg`/worker ใน `drawCctv` ผูก anchor ครบ; `sw.js` precache `./src/ui/camActors.js` หลัง `camIso.js`; `scripts/check.mjs` บล็อก P3 (1061 checks); `tests/p3Actors.test.mjs` 6 tests; `scripts/qa/run-walk.mjs` + `qa:walk` (20 checks: pure rig stance/vision budgets, in-page rig sheets painted pixels, live staged crops, reduce-motion diff, perf < 6 ms, save keys เดิม, `errors: []`)
+- **fix(sim) `627a8e4`:** `scripts/sim/life-probe.mjs` เลิก hard-code `CANONICAL_STEWARD` → `runStrategy('steward', seed, days, seedInt)` สดจาก `scripts/balance-sim.mjs` + `BASELINE_FIELDS`/`diffFields`
+- **fix(qa) `3443174`:** `scripts/qa/run-s15c.mjs` — mirror `lang`/`reduceMotion` ลง `sovereign-origin-os.prefs.v1` ใน `withSave()`, `openTab('warroom')` รอเฟรมที่วาดจริง (`camMode` + `camEgg` + rect > 40), เกณฑ์ floodlight mean luma ×1.025 (mast pool ยัง ×1.18), เพิ่ม detail ของ ticker
+- **Docs:** `QUEUE.md` (หัวข้อ Hybrid Event + CAM Plan P0–P5 + 4 แถว delivery log), `docs/REALISM_PLAN.md` (ตาราง P0–P5), `STATUS.md`, `DEVLOG.md` นี้
+
+**หลักฐาน:** `npm test` **628/628** · `npm run check` **1061/1061** · `qa:walk` **20/20** (perf avg 1.83 ms / max 2.25 ms; worker avg 1.48 / max 1.78 ms; reduce-motion diff ผ่าน) · `qa:s15c` **24/24** (baseline `30e0b58` ได้ 21/24 — ยืนยันว่า 3 ข้อที่ตกเป็น stale QA ไม่ใช่ P3 regression) · `qa:s73` 16/16 · `qa:cam` 13/13 · `qa:s16a` 16/16 · `qa:s16c` 24/24 · `sim` PASS (steward 89.8/90 victory 87.5d 18.7% · farmer 90.0/90 playing 7.9d 30.6°C blackout 10 spoil 145208 · idle 5.1/90 · careless 2.5/90) · `sim:s16` PASS (absent 89.8/90 62.3d · careful 84.7d · trusting 74.8d) · `sim:life` PASS (steward 89.75 87.5d hp 99 stress 9 harvests 19 spoiled 0 = canonical; life-all stress 2 relief 380.7) · ภาพ `.qa/walk-rig-{passerby,visitor,intruder,worker}.png` + `.qa/walk-*.png` + `.qa/s15c-1440-camera-ticker-th.png` + `.qa/s15c-1280-night-egg-rm.png` ตรวจตาแล้ว · ข้อจำกัด: `qa:walk` perf วัดใน headless Chrome; ยังไม่ได้เทียบความรู้สึกกับผู้เล่นจริง
+
+**ต่อไป:** ปิด S75 (`qa:perf` เหลือ 2 เกณฑ์: cold boot < 2 s — วัดรวม `sleep(400)`; farm @4x rAF p95 200ms > 150) → เริ่ม P0 (event/story state primitives) → P1 → P2 → P4 → P5; หนี้เดิม: ภาพ `.qa/s71b-*`/`s73-*`/`s74-*` ยังไม่ได้ตรวจตา, เจ้าของยังไม่ได้ยืนยันเสียง S68–S72 ด้วยหู
+
 ## 2026-12-29 — feat(s75): qa:perf (rAF p95/p99 ทุกแท็บ @4x, soak 30 นาที, cold boot, FF 90 วัน) — read-only
 
 **คิวงาน:** Start S75 performance and stability work per `docs/REALISM_PLAN.md`: add `qa:perf` measuring rAF p95/p99 on every tab at 4x speed and a 30-minute memory soak, without touching game balance or `SAVE_VERSION`

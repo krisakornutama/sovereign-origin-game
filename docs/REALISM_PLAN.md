@@ -48,6 +48,19 @@
 | **S76** จอ + Accessibility (ปิด S55/S56 เดิม) | fullscreen API + จำขนาด/zoom บน Electron (`desktop/`), text size S/M/L (CSS var `--ui-scale`), high-contrast mode, reduce flashes (ปิด crisis scanline/กระพริบ), controls reference modal (คีย์ลัด+เกมแพด), reset settings แยกจาก reset run; QA ขยาย `qa:settings` | `src/ui/settings.js`, `src/settingsPrefs.js`, `styles/*`, `desktop/*` | ❌ (prefs ใหม่ไม่แตะ save) |
 | **S77** 10 นาทีแรก + EN pass | title → prologue → tutorial → Incident Zero ไหลต่อเนื่อง + สอนระบบใหม่ของ S69–S70 (ฤดู/แสง), ตรวจ EN ทั้งเกม (Thai-leak scan + ภาพ EN ทุกแท็บ), เก็บภาพ `.qa/s77-*` ให้เจ้าของตรวจตา | `src/ui/bootIntro.js`, `src/ui/title.js`, `src/incidentZero.js`, i18n | ❌ |
 
+### Hybrid Event + CAM Plan P0–P5 (โจทย์เจ้าของ 2026-12-31)
+
+> แยกงานเหตุการณ์/เรื่องเล่า (P0 → P1 → P2) จากงาน CAM-01 (P3 → P4 → P5) คนละคอมมิต; ทุกเฟสยังคงกฎเหล็กเดิม (vanilla, 0 dependency, Canvas 2D ล้วน, `SAVE_VERSION 1`, ฟิลด์ใหม่ optional/hydrate default, ไม่ซ้อนป็อปอัป, ทุกเฟรม < 6 ms, QA `errors: []` + ภาพตรวจตา)
+
+| เฟส | สถานะ | ขอบเขต / หลักฐาน |
+|---|---|---|
+| **P0** | ⬜ ยังไม่เริ่ม | Event/story state primitives แบบ pure: `flags{}`, `evidenceLog[]`, `gateStyle` (optional + default/hydrate เซฟเก่า) + helper + unit tests — ยังไม่แตะ UI/สมดุล |
+| **P1** | ⬜ ยังไม่เริ่ม | Story beats 12–14 จังหวะในกรอบเวลา + เงื่อนไข flags; ใช้การ์ด/ป็อปอัปเดิมเท่านั้น; deterministic ตาม worldSeed; sim 20–50 seeds ไม่มีวิกฤต fatal ติดกัน + tests/QA |
+| **P2** | ⬜ ยังไม่เริ่ม | Rotating event pool 24–30 แบบ + pacing/dedup + ผูก flags/evidence; ไม่ซ้อนป็อปอัป; ตรวจ 20–50 seeds + QA |
+| **P3** | ✅ ส่งแล้ว 2026-12-31 (`0a64ea1`) | CAM-01 articulated walking rig: `src/ui/camActors.js` (pure Node-safe, zero imports) + `charts.js` ผูก 7 style (`passerby`/`visitor`/`observer`/`intruder`/`thermalSecond`/`worker`/`nightFigure`), stance lock + Hermite swing + two-bone IK + hip bob + idle sway + reduce-motion neutral; `qa:walk` 20/20 (avg 1.83 ms / max 2.25 ms), regression `qa:s73` 16/16 · `qa:cam` 13/13 · `qa:s15c` 24/24 · `qa:s16a` 16/16 · `qa:s16c` 24/24 · tests 628/628 · check 1061/1061 · sim/sim:s16/sim:life PASS |
+| **P4** | ⬜ ยังไม่เริ่ม | CAM-01 depth pass — มิติความลึก/บรรยากาศฉาก (Canvas 2D, แยกไฟล์, งบ < 6 ms/เฟรม) + tests/QA |
+| **P5** | ⬜ ยังไม่เริ่ม | CAM-01 lighting/signature pass — แสง/เงา/คืน-ฝน เข้ากับ S69/S73 โดยไม่แตะ event semantics + ภาพ `.qa/` ตรวจตา + regression |
+
 ### Steam (S8x) — ข้ามไว้ก่อนตามคำสั่งเจ้าของ
 ทุกอย่างใน `docs/STEAM_LAUNCH_CHECKLIST.md` (113 ช่องเปิด) ติดที่บัญชี Steamworks/ค่าธรรมเนียม/ทนาย/trailer = เจ้าของ/ภายนอก — agent เตรียม asset/เอกสารส่วนที่ทำได้ไปแล้ว (S1–S3b, S14, store copy ร่างไว้) เมื่อเจ้าของพร้อมค่อยเริ่ม M4/M5
 

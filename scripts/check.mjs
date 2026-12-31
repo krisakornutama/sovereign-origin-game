@@ -2500,6 +2500,30 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'P3 is paint-only: SAVE_VERSION 1, no rig/actor fields in state.js or simulation.js');
 }
 
+// ── Hybrid Event + CAM plan: P0 (event/story state primitives) ───────────────
+{
+  const ss = existsSync(join(ROOT, 'src/storyState.js')) ? read('src/storyState.js') : '';
+  const stt = read('src/state.js');
+  const sw4 = read('sw.js');
+  const imports = [...ss.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+  ok(
+    /export function defaultStoryState\(/.test(ss) && /export function hydrateStory\(/.test(ss) &&
+      /export function defaultGateStyle\(/.test(ss) && /export function gateTone\(/.test(ss) &&
+      /export function recordGateChoice\(/.test(ss) && /export function gateStyleOf\(/.test(ss) &&
+      /export function addEvidence\(/.test(ss) && /export function getEvidence\(/.test(ss) && /export function hasEvidence\(/.test(ss) &&
+      /export function setFlag\(/.test(ss) && /export function getFlag\(/.test(ss) && /export function hasFlag\(/.test(ss) && /export function bumpFlag\(/.test(ss) &&
+      imports.length === 1 && imports[0] === './util.js' && !/\bdocument\b|\bwindow\b|localStorage|requestAnimationFrame|alert\(/.test(ss),
+    'P0 storyState.js: pure flags/evidenceLog/gateStyle primitives (default + hydrate + helpers, only imports util.js, no DOM)');
+  ok(
+    /import \{ defaultStoryState, hydrateStory \} from '\.\/storyState\.js';/.test(stt) &&
+      /story: defaultStoryState\(\),/.test(stt) && /raw\.story = hydrateStory\(raw\.story\);/.test(stt) &&
+      /export const SAVE_VERSION = 1;/.test(stt) && sw4.includes("'./src/storyState.js'"),
+    'P0 state wiring: createInitialState + hydrateState fill optional state.story, sw.js precaches storyState.js, SAVE_VERSION 1');
+  ok(
+    !/storyState|state\.story|\.story\b/.test(read('src/simulation.js')) && existsSync(join(ROOT, 'tests/storyState.test.mjs')),
+    'P0 is primitives-only: simulation.js untouched (no balance hook yet), tests/storyState.test.mjs exists');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

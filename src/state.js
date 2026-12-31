@@ -19,6 +19,7 @@ import { defaultVisitorState, hydrateVisitors } from './visitors.js';
 import { defaultOutpostState, hydrateOutpost } from './outpostEvents.js';
 import { defaultOriginState, hydrateOrigin } from './originStory.js';
 import { defaultLifeState, hydrateLife } from './scenes/effects.js';
+import { defaultStoryState, hydrateStory } from './storyState.js';
 
 export const SAVE_KEY = 'sovereign-origin-os.save.v1';
 export const SAVE_VERSION = 1;
@@ -325,6 +326,8 @@ export function createInitialState(seed, opts = {}) {
     origin: defaultOriginState(),
     // S59 Phase 3: daily stress-relief ledger for OUTPOST LIFE scenes (once per scene per game day).
     life: defaultLifeState(),
+    // P0: hybrid event/story primitives — flags, evidenceLog, gateStyle (idle at boot; optional field).
+    story: defaultStoryState(),
   };
 
   // Sprint S13b: difficulty tier (normal = identity defaults) + player-chosen tutorial.
@@ -472,6 +475,8 @@ export function hydrateState(raw, seed) {
   });
   // S59 Phase 3: life-scene relief ledger (old saves → empty ledger; SAVE_VERSION stays 1).
   raw.life = hydrateLife(raw.life);
+  // P0: hybrid event/story primitives — old saves get idle flags / evidenceLog / gateStyle.
+  raw.story = hydrateStory(raw.story);
   return raw;
 }
 

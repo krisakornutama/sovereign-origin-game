@@ -2476,6 +2476,30 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
     'S75 is read-only: no balance change, SAVE_VERSION 1');
 }
 
+// ── P3: CAM-01 articulated walking rig (Canvas 2D paint-only, zero-dep, Node-safe pure pose) ──
+{
+  const ca3 = existsSync(join(ROOT, 'src/ui/camActors.js')) ? read('src/ui/camActors.js') : '';
+  const ch3 = read('src/ui/charts.js');
+  const sw3 = read('sw.js');
+  const pk3 = JSON.parse(read('package.json'));
+  ok(
+    /export function actorPose\(/.test(ca3) && /export function paintActor\(/.test(ca3) && /export const ACTOR_STYLES = (?:Object\.freeze\()?\{/.test(ca3) &&
+      !/\bimport\s/.test(ca3) && !/\brequire\(/.test(ca3) && !/ctx\.filter/.test(ca3) && !/\bdocument\.|\bwindow\.|localStorage/.test(ca3) &&
+      sw3.indexOf('./src/ui/camActors.js') > sw3.indexOf('./src/ui/camIso.js') && sw3.indexOf('./src/ui/camActors.js') > 0,
+    'P3 camActors.js: pure actorPose + Canvas 2D paintActor + ACTOR_STYLES, zero imports/DOM/ctx.filter, precached in sw.js after camIso.js');
+  ok(
+    /import \{ actorPose, paintActor \} from '\.\/camActors\.js';/.test(ch3) && /paintActor\(ctx, ps, \{[\s\S]{0,260}?noIr: true/.test(ch3) &&
+      /style: 'thermalSecond'/.test(ch3) && /style: 'passerby'/.test(ch3) && /style: 'intruder'/.test(ch3) && /style: 'visitor'/.test(ch3) &&
+      /style: 'observer'/.test(ch3) && /style: 'worker'/.test(ch3) && /style: 'nightFigure'/.test(ch3),
+    'P3 charts.js: paintFigure delegates to paintActor (S73 NV hotspot kept via noIr), all 7 CAM-01 figure styles wired');
+  ok(
+    pk3.scripts && pk3.scripts['qa:walk'] === 'node scripts/qa/run-walk.mjs' && existsSync(join(ROOT, 'scripts/qa/run-walk.mjs')) && existsSync(join(ROOT, 'tests/p3Actors.test.mjs')),
+    'P3 QA: qa:walk script + scripts/qa/run-walk.mjs + tests/p3Actors.test.mjs exist');
+  ok(
+    /export const SAVE_VERSION = 1;/.test(read('src/state.js')) && !/camActors|actorPose|paintActor/.test(read('src/state.js')) && !/camActors|actorPose|paintActor/.test(read('src/simulation.js')),
+    'P3 is paint-only: SAVE_VERSION 1, no rig/actor fields in state.js or simulation.js');
+}
+
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`);

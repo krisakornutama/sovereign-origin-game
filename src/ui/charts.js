@@ -9,6 +9,7 @@ import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewPara
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
 import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js';
+import { actorPose, paintActor } from './camActors.js'; // P3: articulated walking rig
 import { mixProfile } from '../audio.js'; // S73: the camera wind buffeting reads the same windGain as the audio wind bed
 import { rainLevelAt, seasonForDay } from '../weather.js';
 import {
@@ -1248,79 +1249,42 @@ export function camLightning(t) {
 
 // ── S15c: CAM-01 event figures, floodlights and night eggs (all paint-only) ──
 
-/** A stylised person silhouette with a soft ground shadow. */
-function paintFigure(ctx, x, y, hgt, o) {
-  const { color, shadow, stride = 0, crouch = false, alpha = 1, rim = null, armRaise = 0, mode = 'DAY', P, T } = o;
-  const hh = hgt * (crouch ? 0.72 : 1);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  // ground shadow (moves with the figure)
-  ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.ellipse(x - hh * 0.12, y + 1, hh * (crouch ? 0.56 : 0.36), hh * 0.09, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // thermal bloom behind hot bodies
-  if (mode === 'THERMAL') {
-    const g = ctx.createRadialGradient(x, y - hh * 0.5, 1, x, y - hh * 0.5, hh * 1.5);
-    g.addColorStop(0, withA(T.thermalWarm, 0.55));
-    g.addColorStop(1, withA(T.thermalWarm, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y - hh * 0.5, hh * 1.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+/**
+ * P3: person on the feed — delegated to the articulated rig in camActors.js.
+ * Keeps the legacy paintFigure(ctx, x, y, hgt, o) signature and the S73 IR-hotspot block here
+ * (a caller may pass a precomputed `pose`; otherwise a neutral/gait pose is built from o).
+ */
+function paintFigure(ctx, x, y, hgt, o = {}) {
+  const { color, shadow, rim = null, alpha = 1, mode = 'DAY', P, T, look = null, pose = null } = o;
+  const hh = hgt * (o.crouch ? 0.72 : 1);
+  const ps =
+    pose ||
+    actorPose({
+      style: o.style || (o.crouch ? 'intruder' : 'passerby'),
+      x, y, hgt,
+      facing: o.facing || 1,
+      phase: o.phase !== undefined ? o.phase : 0.08,
+      t: o.t || 0,
+      reduced: !!o.reduced,
+      idle: !!o.idle,
+      look,
+      armMode: o.armMode,
+    });
   // S73: IR illuminator hotspot — the retro-reflective body core catches the camera's own IR lamp
   if (mode === 'NV') {
-    const hy = y - hh * (crouch ? 0.46 : 0.6);
-    const g = ctx.createRadialGradient(x, hy, 1, x, hy, hh * 1.15);
+    const hx = ps.anchors.core.x;
+    const hy = ps.anchors.core.y;
+    const g = ctx.createRadialGradient(hx, hy, 1, hx, hy, hh * 1.15);
     g.addColorStop(0, withA(T.flash, 0.4));
     g.addColorStop(0.35, withA(T.flash, 0.16));
     g.addColorStop(1, withA(T.flash, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x, hy, hh * 1.15, 0, Math.PI * 2);
+    ctx.arc(hx, hy, hh * 1.15, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-  ctx.lineCap = 'round';
-  // legs (stride swings ±)
-  const legY = y;
-  const hipY = y - hh * (crouch ? 0.32 : 0.44);
-  ctx.lineWidth = Math.max(2, hh * 0.11);
-  ctx.beginPath();
-  ctx.moveTo(x, hipY);
-  ctx.lineTo(x + stride * hh * 0.16, legY);
-  ctx.moveTo(x, hipY);
-  ctx.lineTo(x - stride * hh * 0.16, legY - Math.abs(stride) * hh * 0.03);
-  ctx.stroke();
-  // torso
-  const torsoH = hh * (crouch ? 0.34 : 0.36);
-  ctx.beginPath();
-  ctx.roundRect ? ctx.roundRect(x - hh * 0.13, hipY - torsoH, hh * 0.26, torsoH + hh * 0.04, hh * 0.08) : ctx.rect(x - hh * 0.13, hipY - torsoH, hh * 0.26, torsoH);
-  ctx.fill();
-  // arms
-  ctx.lineWidth = Math.max(1.6, hh * 0.075);
-  ctx.beginPath();
-  ctx.moveTo(x - hh * 0.11, hipY - torsoH * 0.78);
-  ctx.lineTo(x - hh * (crouch ? 0.3 : 0.2) - stride * hh * 0.06, hipY - torsoH * 0.1 - armRaise * hh * 0.2);
-  ctx.moveTo(x + hh * 0.11, hipY - torsoH * 0.78);
-  ctx.lineTo(x + hh * (crouch ? 0.32 : 0.2) + stride * hh * 0.06, hipY - torsoH * 0.14 - armRaise * hh * 0.55);
-  ctx.stroke();
-  // head
-  const headY = hipY - torsoH - hh * 0.1;
-  ctx.beginPath();
-  ctx.arc(x + (crouch ? hh * 0.06 : 0), headY, hh * (crouch ? 0.13 : 0.15), 0, Math.PI * 2);
-  ctx.fill();
-  if (rim) {
-    // rim highlight when a floodlight catches the silhouette
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(x + (crouch ? hh * 0.06 : 0), headY, hh * (crouch ? 0.13 : 0.15), -1.9, -0.5);
-    ctx.stroke();
-  }
-  ctx.restore();
+  paintActor(ctx, ps, { color, shadow, rim, alpha, mode, P, T, look, noIr: true });
+  return ps;
 }
 
 /** Floodlight cones + ground pools from the real LIGHTS relay (left mast + guard-shed lamp). */
@@ -1389,11 +1353,13 @@ function paintFloodlights(ctx, w, h, horizon, span, P, T, t, effMode, sky, light
 }
 
 /** S16a: retro-reflective eye-shine — NV sees every pair of eyes; floodlit DAY gets a faint glint. */
-function paintEyeShine(ctx, x, y, hgt, crouch, P, T, effMode, rim, rm, t) {
+function paintEyeShine(ctx, x, y, hgt, crouch, P, T, effMode, rim, rm, t, headAnchor = null) {
   if (effMode === 'THERMAL') return;
   const hh = hgt * (crouch ? 0.72 : 1);
-  const headX = x + (crouch ? hh * 0.06 : 0);
-  const headY = y - hh * (crouch ? 0.32 : 0.44) - hh * (crouch ? 0.34 : 0.36) - hh * 0.1;
+  const headX = headAnchor && Number.isFinite(headAnchor.x) ? headAnchor.x : x + (crouch ? hh * 0.06 : 0);
+  const headY = headAnchor && Number.isFinite(headAnchor.y)
+    ? headAnchor.y
+    : y - hh * (crouch ? 0.32 : 0.44) - hh * (crouch ? 0.34 : 0.36) - hh * 0.1;
   ctx.save();
   if (effMode === 'NV') {
     const a = rm ? 0.95 : 0.78 + 0.22 * Math.abs(Math.sin(t * 2.3 + x * 0.05));
@@ -1569,7 +1535,7 @@ function paintVisitorLook(ctx, x, y, hh, look, body, P, T, effMode, rim) {
 }
 
 /** S16c: draw the behavioural clue the visitor shows at `clue.at` inside the arrival clip (feed / help / scout). */
-function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, mo) {
+function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, mo, pose = null) {
   const a = clamp01((p - clue.at) / 0.06);
   if (a <= 0) return;
   const glow = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : rim || P.glow, 0.85 * a);
@@ -1577,25 +1543,29 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
   ctx.save();
   ctx.globalAlpha = a;
   ctx.lineCap = 'round';
-  const headY = y - hh * 0.9;
+  // P3: clue overlays anchor to the rig's head / shoulder / hand instead of the old stick-figure geometry.
+  const anc = pose && pose.anchors ? pose.anchors : null;
+  const hd = anc && anc.head ? anc.head : { x, y: y - hh * 0.915, r: hh * 0.095 };
+  const fwd = pose && pose.facing ? pose.facing : -1;
+  const headY = hd.y;
   // pop ring so a newly revealed clue catches the eye
   const since = clamp01((p - clue.at) / 0.12);
   if (since < 1) {
     ctx.strokeStyle = withA(T.amber || T.flash, (1 - since) * 0.9);
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(x, y - hh * 1.25, hh * (0.14 + since * 0.35), 0, Math.PI * 2);
+    ctx.arc(hd.x, hd.y - hd.r * 1.7, hh * (0.14 + since * 0.35), 0, Math.PI * 2);
     ctx.stroke();
   }
   if (clue.id === 'feed') {
-    // feed scattered from an outstretched hand in little warm arcs + a feed bowl on the ground
+    // feed scattered from the outstretched hand in little warm arcs + a feed bowl on the ground
+    const hx = anc ? anc.handNear.x : x + fwd * hh * 0.26;
+    const hy = anc ? anc.handNear.y : y - hh * 0.56;
     ctx.fillStyle = warm;
-    const hx = x - hh * 0.26;
-    const hy = y - hh * 0.56;
     for (let k = 0; k < 7; k++) {
       const q = (rm ? 0.5 : (mo * 0.9 + k * 0.143) % 1 + k * 0.08) % 1;
-      const gx = hx - hh * (0.25 + q * 0.85) + (k - 3) * hh * 0.04;
-      const gy = hy + (y - hy) * q * q + q * hh * 0.1;
+      const gx = hx + fwd * hh * (0.08 + q * 0.72) + (k - 3) * fwd * hh * 0.035;
+      const gy = hy + (y - hy) * q * q + q * hh * 0.08;
       ctx.beginPath();
       ctx.arc(gx, gy, Math.max(1.3, hh * 0.032), 0, Math.PI * 2);
       ctx.fill();
@@ -1603,23 +1573,23 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
     ctx.strokeStyle = glow;
     ctx.lineWidth = Math.max(1.2, hh * 0.03);
     ctx.beginPath();
-    ctx.arc(x - hh * 0.62, y - hh * 0.02, hh * 0.15, Math.PI, 0);
+    ctx.arc(x + fwd * hh * 0.58, y - hh * 0.02, hh * 0.15, Math.PI, 0);
     ctx.stroke();
   } else if (clue.id === 'help') {
-    // arm stretched forward, open palm, pulsing ring
-    const sx = x + hh * 0.11;
-    const sy = y - hh * 0.62;
-    const px = x + hh * 0.5;
-    const py = y - hh * 0.72;
+    // arm stretched forward, open palm, pulsing ring (reinforces the rig's 'help' arm)
+    const sx = anc ? anc.shoulderNear.x : x + hh * 0.11;
+    const sy = anc ? anc.shoulderNear.y : y - hh * 0.62;
+    const px = anc ? anc.handNear.x : x + fwd * hh * 0.5;
+    const py = anc ? anc.handNear.y : y - hh * 0.72;
     ctx.strokeStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : rim || body, 0.95 * a);
-    ctx.lineWidth = Math.max(1.8, hh * 0.07);
+    ctx.lineWidth = Math.max(1.8, hh * 0.055);
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.lineTo(px, py);
     ctx.stroke();
     ctx.fillStyle = warm;
     ctx.beginPath();
-    ctx.arc(px, py, hh * 0.1, 0, Math.PI * 2);
+    ctx.arc(px, py, hh * 0.085, 0, Math.PI * 2);
     ctx.fill();
     const ring = rm ? 0.4 : (mo * 1.6) % 1;
     ctx.strokeStyle = withA(T.amber || T.flash, (1 - ring) * 0.8 * a);
@@ -1629,11 +1599,11 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
     ctx.stroke();
   } else if (clue.id === 'scout') {
     // shifty gaze: dashed sightline sweeping toward the gate / camera + an eye glyph beside the head
-    const ex = x + hh * 0.1;
-    const ey = headY;
+    const ex = anc && anc.eye ? anc.eye.x : hd.x + fwd * hd.r * 0.36;
+    const ey = anc && anc.eye ? anc.eye.y : headY;
     const look = rm ? 0.5 : 0.5 + 0.5 * Math.sin(mo * 2.4);
-    const tx = x + hh * (0.5 + look * 0.5);
-    const ty = y - hh * (0.5 - look * 0.2);
+    const tx = ex + fwd * hh * (0.35 + look * 0.3);
+    const ty = y - hh * (0.74 - look * 0.12);
     ctx.strokeStyle = glow;
     ctx.lineWidth = 1.2;
     ctx.setLineDash([3, 3]);
@@ -1642,16 +1612,16 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
     ctx.lineTo(tx, ty);
     ctx.stroke();
     ctx.setLineDash([]);
-    const gx = x - hh * 0.55;
-    const gy = headY - hh * 0.1;
+    const gx = hd.x - fwd * hh * 0.48;
+    const gy = headY - hd.r * 0.55;
     ctx.strokeStyle = warm;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(gx, gy, hh * 0.19, hh * 0.105, 0, 0, Math.PI * 2);
+    ctx.ellipse(gx, gy, hh * 0.17, hh * 0.095, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = warm;
     ctx.beginPath();
-    ctx.arc(gx + (look - 0.5) * hh * 0.14, gy, hh * 0.055, 0, Math.PI * 2);
+    ctx.arc(gx + (look - 0.5) * hh * 0.14, gy, hh * 0.052, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1661,6 +1631,7 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
  * Draw the live camera event figure. Returns true when the THERMAL-only second heat signature
  * was painted (the hidden accomplice behind the intruder), false otherwise.
  * S16c: `vinfo` carries the visitor persona look + clue schedule for visitor events (live or clip).
+ * P3: every figure is an articulated actorPose/paintFigure rig (stance-locked gait, IK limbs, anchors).
  */
 function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, vinfo = null) {
   const night = !sky.daylight;
@@ -1705,20 +1676,19 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     }
     // a second, cooler heat signature trails behind the intruder — only LWIR sees it
     if (ev.kind === 'intruder' && p > 0.14 && p < 0.9) {
-      const back = camEventPoint('intruder', Math.max(0, p - 0.17));
+      const q = Math.max(0, p - 0.17);
+      const back = camEventPoint('intruder', q);
       const sx = back.x * w + w * 0.045;
       const sy = horizon + (back.y - 0.07) * span;
       const pulse = rm ? 0.8 : 0.72 + 0.28 * Math.sin(t * 2.6);
+      const secLook = { item: 'pry' };
+      const secPose = actorPose({
+        style: 'thermalSecond', x: sx, y: sy, hgt: h * 0.064, facing: -1,
+        distance: (q * 0.72 * w) / (h * 0.064), t: mo, reduced: rm, armMode: 'pry', look: secLook,
+      });
       paintFigure(ctx, sx, sy, h * 0.064, {
-        color: withA(T.thermalWarm, 0.9 * pulse),
-        shadow: withA(P.dark, 0.35),
-        stride: 0,
-        crouch: true,
-        armRaise: 0.15,
-        mode: effMode,
-        P,
-        T,
-        rim: withA(T.thermalHot, 0.7 * pulse),
+        pose: secPose, color: withA(T.thermalWarm, 0.9 * pulse), shadow: withA(P.dark, 0.35), mode: effMode, P, T,
+        rim: withA(T.thermalHot, 0.7 * pulse), look: secLook,
       });
       second = true;
     }
@@ -1728,43 +1698,61 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     const x = pt.x * w;
     const y = horizon + pt.y * span;
     const hgt = h * 0.07;
-    paintFigure(ctx, x, y, hgt, { color: body, shadow, stride: rm ? 0.2 : Math.sin(mo * 6.5 + p * 24), armRaise: 0, mode: effMode, P, T, rim });
-    // small haversack / bundle so a passer-by reads differently from the operator
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(x + h * 0.022, y - h * 0.075, h * 0.022, h * 0.03, 2) : ctx.rect(x + h * 0.022, y - h * 0.075, h * 0.022, h * 0.03);
-    ctx.fill();
-    paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo);
+    const look = { item: 'bundle' };
+    // displacement-locked: phase = travel distance / stride cycle, so the stance foot never skates
+    const dist = (p * 1.12 * w) / hgt;
+    const pose = actorPose({ style: 'passerby', x, y, hgt, facing: 1, distance: dist, t: mo, reduced: rm, look, armMode: 'swing' });
+    paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T, look });
+    paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo, pose.anchors.head);
   } else if (ev.kind === 'visitor') {
-    const x = pt.x * w;
+    // Arrival choreography: two slow stance-locked steps (p 0 → 0.2) bring the visitor to the gate, then
+    // they stay planted at that gate spot (no idle drift) while waving / showing the clue gestures.
+    const pStop = 0.2;
+    const xWalk = pt.x * w;
+    const xGate = camEventPoint('visitor', pStop).x * w;
+    const x = p <= pStop ? xWalk : xGate;
     const y = horizon + pt.y * span;
     const hgt = h * 0.085;
-    const wave = rm ? 0.3 : 0.5 + 0.5 * Math.sin(mo * 4.2);
+    // 0.56 = double-support moment of this walk cycle; cycle length is fitted to the gate distance so the
+    // two steps are exactly stance-locked (distance / cycle = phase, no foot slip at any canvas aspect)
+    // x(p) = .565w − .055·p·w, so from p=0 to the gate (p=0.2) the visitor covers 0.011w = .055·pStop·w px
+    const vDist = (Math.min(p, pStop) * 0.055 * w) / hgt;
+    const vCycle = (pStop * 0.055 * w) / (hgt * 0.56);
+    const idle = p > pStop;
     let clueNow = null;
     if (vinfo && Array.isArray(vinfo.clues)) {
       for (const c of vinfo.clues) if (p >= c.at) clueNow = c;
     }
-    const arm = clueNow && clueNow.id === 'help' ? 0.85 : p > 0.25 && p < 0.8 ? wave : 0;
-    paintFigure(ctx, x, y, hgt, { color: body, shadow, stride: 0, armRaise: arm, mode: effMode, P, T, rim });
-    if (vinfo) paintVisitorLook(ctx, x, y, hgt, vinfo.look, body, P, T, effMode, rim);
-    if (clueNow) paintVisitorClue(ctx, clueNow, p, x, y, hgt, P, T, effMode, rim, body, rm, mo);
+    let armMode = 'swing';
+    if (clueNow && clueNow.id === 'help') armMode = 'help';
+    else if (clueNow && clueNow.id === 'feed') armMode = 'feed';
+    else if (clueNow && clueNow.id === 'scout') armMode = 'scout';
+    else if (p > 0.25 && p < 0.8) armMode = 'wave';
+    if (idle && armMode === 'swing') armMode = 'idle';
+    const look = vinfo ? vinfo.look : null;
+    const pose = actorPose({ style: 'visitor', x, y, hgt, facing: -1, distance: vDist, strideCycle: vCycle, idle, t: mo, reduced: rm, look, armMode });
+    paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T, look });
+    if (clueNow) paintVisitorClue(ctx, clueNow, p, x, y, hgt, P, T, effMode, rim, body, rm, mo, pose);
     if (effMode === 'NV') {
       // a bottle / metal buckle catches the IR illuminator
+      const gp = pose.anchors.buckle;
       ctx.fillStyle = withA(T.flash, 0.9);
-      ctx.fillRect(x - hgt * 0.12, y - hgt * 0.42, 2.2, 2.2);
+      ctx.fillRect(gp.x - 1.1, gp.y - 1.1, 2.2, 2.2);
     }
-    paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo);
+    paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo, pose.anchors.head);
   } else if (ev.kind === 'observer') {
     const x = pt.x * w;
     const y = horizon + pt.y * span;
-    paintFigure(ctx, x, y, h * 0.075, { color: body, shadow, stride: 0, armRaise: 0.18, mode: effMode, P, T, rim });
+    const hgt = h * 0.075;
+    const pose = actorPose({ style: 'observer', x, y, hgt, facing: -1, t: mo, reduced: rm, armMode: 'optics' });
+    paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T });
     // glint of raised optics (binoculars) — blinks slowly
-    const gy = y - h * 0.075 * 0.93;
+    const gb = pose.anchors.binoc;
     const gl = rm ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(mo * 1.3 + p * 6));
     ctx.fillStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : T.flash, gl);
-    ctx.fillRect(x + h * 0.012, gy - 1, 3, 2);
-    ctx.fillRect(x + h * 0.022, gy - 1, 3, 2);
-    paintEyeShine(ctx, x, y, h * 0.075, false, P, T, effMode, rim, rm, mo);
+    ctx.fillRect(gb.x - 2.4, gb.y - 1, 3, 2);
+    ctx.fillRect(gb.x + 1.6, gb.y - 1, 3, 2);
+    paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo, pose.anchors.head);
   } else if (ev.kind === 'intruder') {
     // crouched run across the foreground crop beds, right → left, with a hard shadow and faint motion trail
     // (kept low in the frame so the figure never hides behind the water tank / livestock target)
@@ -1781,15 +1769,11 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
       }
     }
     const hgt = h * 0.07;
-    paintFigure(ctx, x, y, hgt, { color: body, shadow, stride: rm ? 0 : Math.sin(mo * 9.5 + p * 30), crouch: true, armRaise: 0.1, mode: effMode, P, T, rim });
-    // the intruder carries a long tool/pry-bar that catches the light
-    ctx.strokeStyle = withA(rim || body, 0.85);
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(x + h * 0.03, y - h * 0.03);
-    ctx.lineTo(x + h * 0.055, y - h * 0.055);
-    ctx.stroke();
-    paintEyeShine(ctx, x, y, hgt, true, P, T, effMode, rim, rm, mo);
+    const look = { item: 'pry' };
+    const dist = (p * 0.72 * w) / hgt;
+    const pose = actorPose({ style: 'intruder', x, y, hgt, facing: -1, distance: dist, t: mo, reduced: rm, look, armMode: 'pry' });
+    paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T, look });
+    paintEyeShine(ctx, x, y, hgt, true, P, T, effMode, rim, rm, mo, pose.anchors.head);
   }
   return second;
 }
@@ -1842,10 +1826,12 @@ function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lig
     ctx.stroke();
   } else if (egg.kind === 'figure') {
     const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : withA(P.dark, 0.92);
-    paintFigure(ctx, x, y, h * 0.085, { color: col, shadow: withA(P.shadow, 0.4), stride: 0, armRaise: 0, mode: effMode, P, T, rim: lightsOn ? withA(P.glow, 0.9) : null });
+    const hgt = h * 0.085;
+    const pose = actorPose({ style: 'nightFigure', x, y, hgt, facing: 1, t: mo, reduced: rm, armMode: 'swing' });
+    paintFigure(ctx, x, y, hgt, { pose, color: col, shadow: withA(P.shadow, 0.4), mode: effMode, P, T, rim: lightsOn ? withA(P.glow, 0.9) : null });
     // a faint pale glint where the face should be — enough to make the player look twice
     ctx.fillStyle = withA(T.flash, rm ? 0.5 : 0.25 + 0.35 * Math.abs(Math.sin(mo * 0.7)));
-    ctx.fillRect(x - 1, y - h * 0.085 * 0.9, 2, 2);
+    ctx.fillRect(pose.head.x - 1, pose.head.y - pose.head.r * 0.12, 2, 2);
   }
   ctx.restore();
 }
@@ -2598,28 +2584,39 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
     const wx = w * (0.3 + 0.09 * Math.sin(t * 0.14));
     const wy = horizon + span * 0.42;
     const wh = Math.max(10, h * 0.052);
-    ctx.fillStyle = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
-    ctx.beginPath();
-    ctx.arc(wx, wy - wh, wh * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(wx - wh * 0.2, wy - wh * 0.72, wh * 0.4, wh * 0.62);
+    // P3: stride phase follows the arc length actually walked along the bed row (integral of |cos|),
+    // so the worker's planted foot is world-locked in both directions and reverses only at the turn.
+    const theta = t * 0.14;
+    const dir = Math.cos(theta) >= 0 ? 1 : -1;
+    const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
+    const fr = Math.abs(theta) - halfTurns * Math.PI;
+    const arc = halfTurns * 2 + (fr <= Math.PI / 2 ? Math.sin(fr) : 2 - Math.sin(fr));
+    const wLook = { hat: 'cap' };
+    const wCol = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
+    const wRim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.55) : null;
+    const wPose = actorPose({
+      style: 'worker', x: wx, y: wy, hgt: wh, facing: dir, distance: (0.09 * w * arc) / wh,
+      t: rm ? 0.6 : t, reduced: rm, look: wLook, armMode: 'swing',
+    });
+    paintFigure(ctx, wx, wy, wh, { pose: wPose, color: wCol, shadow: withA(P.shadow, lightsOn ? 0.42 : 0.3), rim: wRim, mode: effMode, P, T, look: wLook });
+    const wCore = wPose.anchors.core;
     if (effMode === 'NV') {
       // S73: the worker's retro-reflective vest catches the IR illuminator too
-      const ig = ctx.createRadialGradient(wx, wy - wh * 0.45, 1, wx, wy - wh * 0.45, wh * 1.9);
+      const ig = ctx.createRadialGradient(wCore.x, wCore.y, 1, wCore.x, wCore.y, wh * 1.9);
       ig.addColorStop(0, withA(T.flash, 0.32));
       ig.addColorStop(1, withA(T.flash, 0));
       ctx.fillStyle = ig;
       ctx.beginPath();
-      ctx.arc(wx, wy - wh * 0.45, wh * 1.9, 0, Math.PI * 2);
+      ctx.arc(wCore.x, wCore.y, wh * 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
     if (effMode === 'THERMAL') {
-      const wg = ctx.createRadialGradient(wx, wy - wh * 0.5, 1, wx, wy - wh * 0.5, wh * 2.2);
+      const wg = ctx.createRadialGradient(wCore.x, wCore.y, 1, wCore.x, wCore.y, wh * 2.2);
       wg.addColorStop(0, withA(T.thermalWarm, 0.5));
       wg.addColorStop(1, withA(T.thermalWarm, 0));
       ctx.fillStyle = wg;
       ctx.beginPath();
-      ctx.arc(wx, wy - wh * 0.5, wh * 2.2, 0, Math.PI * 2);
+      ctx.arc(wCore.x, wCore.y, wh * 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }

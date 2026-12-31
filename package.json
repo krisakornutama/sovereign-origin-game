@@ -93,7 +93,8 @@
     "qa:s71b": "node scripts/qa/run-s71b.mjs",
     "qa:perf": "node scripts/qa/run-s75.mjs",
     "qa:s75": "node scripts/qa/run-s75.mjs",
-    "qa:s74": "node scripts/qa/run-s74.mjs"
+    "qa:s74": "node scripts/qa/run-s74.mjs",
+    "qa:walk": "node scripts/qa/run-walk.mjs"
   },
   "engines": {
     "node": ">=20"

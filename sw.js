@@ -91,6 +91,7 @@ const PRECACHE = [
   './src/ui/about.js',
   './src/ui/ai.js',
   './src/ui/camIso.js',
+  './src/ui/camActors.js',
   './src/ui/charts.js',
   './src/ui/command.js',
   './src/ui/cyber.js',

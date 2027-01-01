@@ -2,6 +2,19 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 — feat(p1): hybrid story beats (14 timed beats, feed-only alerts, flags/evidence/gateStyle hooks)
+
+**คิวงาน:** Hybrid Event + CAM Plan P1 (`QUEUE.md`) — story beats 12–14 จังหวะในกรอบเวลา ใช้ primitives จาก P0 (`src/storyState.js`), deterministic ตาม worldSeed, ไม่ซ้อนป็อปอัป
+
+**ทำอะไร:**
+- `src/storyBeats.js` ใหม่ (pure, import แค่ `./alerts.js`/`./storyState.js`/`./util.js`): 14 beat `first_morning` [2,5] 07:10 → `last_stretch` [74,89] 07:20, `beatPlanDay/beatPlanClock` ต่อ seed, `stepStoryBeats` ยิงเงียบเป็น alert `STORY:<id>` (info/SYSTEM/source `story`) + flag `beat_<id>` + evidence `beat:<id>`; beat ที่เลยหน้าต่างแล้ว mark missed เงียบ, beat เดิมไม่ยิงซ้ำ, min gap กันยิงติดกัน
+- hook: `homeEvents.finishHome` (answered/ignored knock + `recordGateChoice` + flags), `visitors.finishVisitor` (greet/turn_away/ignore + `recordGateChoice` + clue evidence); `simulation.js` เรียก `stepStoryBeats` หลัง `stepOriginStory`; `main.js` `STORY:` แค่ `audio.play('info')` (ฟีดเท่านั้น ไม่มี toast/popup/siren)
+- i18n +31 คีย์ TH/EN (`alert.story.*` 14 + `story.evidence.*` 17); `sw.js` precache; `scripts/check.mjs` บล็อก P1; `tests/storyBeats.test.mjs` 13 tests; `scripts/sim-story.mjs` + npm `sim:story`; `scripts/qa/run-p1.mjs` + npm `qa:p1`; `scripts/balance-sim.mjs` `opts.collectStory`
+
+**หลักฐาน:** `npm test` **648/648** · `npm run check` **1072/1072** · `qa:p1` **12/12** `errors: []` (ภาพ `.qa/p1-feed-story.png`, `p1-feed-two-beats.png`, `p1-gate-guarded.png`, `p1-reload-feed.png`, `p1-legacy-silent.png` ตรวจตาแล้ว; legacy save ไม่มี `story` → default, beat วันเดิมไม่ยิงซ้ำหลัง reload) · `sim:story` PASS (20 seeds × 90d, victory d91 ทุก seed, beats avg 11.75 min 11 max 12, distinct 12/14, 2833 crises min gap 60m, determinism 2/2, 141068 ms; `answered_door`/`quiet_gate` 0/20 เพราะนโยบาย steward ต้อนรับทุกคน — unit + real-UI turn-away ครอบการยิงแล้ว) · `sim` PASS เลขเดิม (idle 5.1/90 BURNOUT 38.1d · steward 89.8/90 victory 87.5d 18.7% · farmer 90.0/90 7.9d 30.6°C · careless 2.5/90 28.3d) · `sim:s16` PASS เลขเดิม (absent 89.8/90 62.3d · careful 84.7d · trusting 74.8d)
+
+**ต่อไป:** P1 ยังไม่พอสำหรับประสบการณ์ผู้เล่น — ต้องเพิ่มจุดสังเกตบนฟีด + แฟ้มหลักฐาน/ประวัติผู้มาเยือน และนโยบายผสม/ปิดประตูใน `sim:story`; เจ้าของไม่รับ P3 เดิม (CAM-01 3D perspective ถูก S47 ถอดออกเป็น isometric + คนเดินยังไม่สมจริง) → ทำ P3R คืนฉาก 3D + คนเดินสมจริงก่อน P2/P4/P5
+
 ## 2026-12-31 — docs(s75): ปิดเฟส S75 (qa:perf 10/10 — cold boot 663 ms, rAF p95 ≤50 ms, soak 30 นาที heap −10%)
 
 **คิวงาน:** ปิดเฟส S75 (ประสิทธิภาพ/เสถียรภาพ) ตาม `docs/REALISM_PLAN.md` — `qa:perf` (`scripts/qa/run-s75.mjs`) วัด cold boot, rAF p95/p99 ทุกแท็บ @4x, memory soak 30 นาที, fast-forward 90 วัน

@@ -2,11 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMERAS, cameraById, nextCamera, cameraBase, cameraWindow, cameraCacheScale, applyCamBase } from '../src/cameras.js';
+import { paintCamLife, LIFE_ZONES } from '../src/ui/camLife.js';
 
-test('P4C registry: six unique perimeter cameras around the homestead', () => {
-  assert.equal(CAMERAS.length, 6);
-  assert.deepEqual(CAMERAS.map((c) => c.id), ['CAM-01', 'CAM-02', 'CAM-03', 'CAM-04', 'CAM-05', 'CAM-06']);
-  assert.equal(new Set(CAMERAS.map((c) => c.zone)).size, 6);
+test('P4C/P4D registry: eight unique perimeter cameras around the homestead', () => {
+  assert.equal(CAMERAS.length, 8);
+  assert.deepEqual(CAMERAS.map((c) => c.id), ['CAM-01', 'CAM-02', 'CAM-03', 'CAM-04', 'CAM-05', 'CAM-06', 'CAM-07', 'CAM-08']);
+  assert.equal(new Set(CAMERAS.map((c) => c.zone)).size, 8);
   assert.equal(CAMERAS[0].zoom, 1); // CAM-01 = the unchanged full front-yard view
   for (const c of CAMERAS) {
     assert.ok(c.fx > 0 && c.fx < 1 && c.fy > 0 && c.fy < 1, `${c.id} focus`);
@@ -20,7 +21,8 @@ test('cameraById falls back to CAM-01; nextCamera walks the ring; cache scale fo
   assert.equal(cameraById(undefined).id, 'CAM-01');
   assert.equal(cameraById(CAMERAS[4]).id, 'CAM-05');
   assert.equal(nextCamera('CAM-01'), 'CAM-02');
-  assert.equal(nextCamera('CAM-06'), 'CAM-01');
+  assert.equal(nextCamera('CAM-06'), 'CAM-07');
+  assert.equal(nextCamera('CAM-08'), 'CAM-01');
   assert.equal(cameraCacheScale('CAM-01'), 1);
   assert.equal(cameraCacheScale('CAM-02'), 3);
   assert.equal(cameraCacheScale('CAM-04'), 2);
@@ -58,4 +60,18 @@ test('applyCamBase composes zoom + pan, clamps to the cover limit, and leaves CA
   const identity = { zoom: 1.03, panX: 0.01, panY: 0, roll: 0 };
   assert.equal(applyCamBase(identity, cameraBase('CAM-01')), identity);
   assert.equal(applyCamBase(identity, cameraBase('unknown')), identity);
+});
+
+test('P4D camLife: every camera zone paints its own animals (hens, dog, goats, birds)', () => {
+  assert.deepEqual([...LIFE_ZONES].sort(), CAMERAS.map((c) => c.zone).sort());
+  const P = { hot: '#fff', dark: '#111', stroke: '#888', glow: '#0ff', fog: '#aaa', sun: '#ff0', shadow: '#000', bedRow: '#963', groundTop: '#333', groundBottom: '#222', box: '#0ff' };
+  for (const z of LIFE_ZONES) {
+    let ops = 0;
+    const ctx = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? () => { ops += 1; } : undefined), set: () => true });
+    paintCamLife(ctx, 645, 333, 173, 160, P, {}, 12.34, { zone: z, mode: 'DAY', reduced: false });
+    assert.ok(ops > 40, z + ' ops ' + ops);
+    // NV / THERMAL must also paint without throwing
+    paintCamLife(ctx, 645, 333, 173, 160, P, {}, 7.7, { zone: z, mode: 'NV', reduced: false });
+    paintCamLife(ctx, 645, 333, 173, 160, P, {}, 0.6, { zone: z, mode: 'THERMAL', reduced: true });
+  }
 });

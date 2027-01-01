@@ -2,6 +2,24 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 — feat(p4d): กล้องวงจรปิด 8 ตัวรอบบ้าน + คนเดิน/สัตว์เดินตามกล้อง (`GOALS.md` เป้าหมายปัจจุบัน)
+
+**คิวงาน:** เจ้าของสั่ง "ออกแบบและสร้างกล้องวงจรปิดหลาย ๆ ที่พร้อมภาพคนเดิน ... มีสัตว์มีอะไรเดินไปมา ตามกล้อง มีไก่ก็มีอะไร และมีกล้องหลาย ๆ ตัวรอบบ้านบ้าง หน้าถนนบ้าง นำ plan นี้ขึ้นคิวด้วย พร้อมตั้งเป็นเป้าหมาย" (2027-01-01) → ตั้ง `GOALS.md` (เป้าหมายปัจจุบัน = P4D) + คิว P4D ใน `QUEUE.md`
+
+**ทำอะไร:**
+- `GOALS.md` ใหม่ (ราก repo): เป้าหมายปัจจุบัน P4D + เกณฑ์รับ + เป้าหมายถัดไป (P4 depth pass ยังไม่เริ่ม)
+- `src/cameras.js`: เพิ่ม CAM-07 ลานหน้า · หน้าบ้าน (fx .50 fy .66 zoom 1.70) · CAM-08 ประตูรั้ว · หน้าถนน (fx .44 fy .48 zoom 1.50) → รวม 8 กล้อง; `src/ui/camScene.js` `paintCamZone()` เพิ่มฉากหน้าโซน `yard` (ราวตากผ้า+ขั้นบันได) และ `gate` (ประตูเหล็ก รั้ว/ลูกกรง/เสา)
+- `src/ui/camLife.js` ใหม่ (pure Canvas 2D zero imports, ~390 บรรทัด): สัตว์ประจำโซน — `paintHen` (ไก่/ไก่ตัวผู้ จิกข้าว/ก้าวขา/หาง/หวี/จะงอย/ตา), `paintDog` (หมาเดินตรวจ ขา 4 ข้างก้าวสลับ + หางส่าย), `paintGoat` (แพะเล็มหญ้า เขางุ้ม/เครา), `paintBird` (นกเกาะ/กระโดด) + `LIFE` ตารางตำแหน่งต่อโซน (north/coop/greenhouse/tank/beds/yard/gate/road) + `LIFE_ZONES`; สีจาก palette เดิม (DAY/NV/THERMAL) + deterministic ตาม `t` (หยุดเมื่อ reduce motion)
+- `src/ui/charts.js`: `CAM_WALKERS` + `paintCamWalkers()` — คนงาน/ผู้มาเยือน/คนเดินผ่าน เดิน ping-pong ตามเส้นทางในทุกโซน (ใช้ `actorPose`+`paintFigure` rig เดิม) เรียกคู่กับ `paintCamLife` ทุกเฟรมใน transform ของกล้อง (ก่อน event figure)
+- `src/ui/warRoom.js`: ปุ่มเลือกกล้องย่อเป็นเลข 2 หลัก `01..08` (ให้พอดี 8 ปุ่ม) + HUD กลางล่างขึ้น `CAM-xx · ชื่อโซน`; `src/i18n.js`: `cam.zone.yard`, `cam.zone.gate` (TH/EN); `sw.js`: precache `./src/ui/camLife.js`
+- `tests/cameras.test.mjs`: อัปเดต 8 กล้อง + test camLife (ทุกโซน paint ได้ทั้ง DAY/NV/THERMAL); `scripts/qa/run-cam-multi.mjs` ครอบ 8 กล้อง; `scripts/check.mjs` +3 checks P4D (1084 ทั้งหมด)
+
+**หลักฐาน:** `npm run qa:cam-multi` **17/17** (สลับครบ 8 กล้อง, 8 เฟรมต่างกัน, HUD/โซนตรง, cache hit, ms < 6, NV CAM-02, พอดี 1440×900/1280×800, เซฟ byte-identical, errors []) · `npm run check` **1084/1084** (รวม `npm test` 654 ข้อ) · `qa:cam` **13/13** · `npm run test` เฉพาะ `tests/cameras.test.mjs` 6/6 · ภาพ `.qa/p4c-CAM-01..08.png` + `p4c-CAM-02-nv.png` (ดูแล้ว: CAM-01 ไก่+หมา, CAM-02 ตาข่ายเล้าไก่+คนงาน+สัตว์, CAM-07 ราวตากผ้า+คน 2+หมา+ไก่, CAM-08 ประตูเหล็ก+คนเดิน+หมา+ไก่)
+
+**ปัญหาที่พบ:** `check.mjs` มีตัวแปร `lifeSrc` ชื่อซ้ำ (rename เป็น `camLifeSrc`); anchor check เดิมมี backslash ทำให้ patch ต้องเลี่ยง; ยังไม่ได้ให้เจ้าของตรวจภาพด้วยตา (ผมดูภาพ headless เองเท่านั้น)
+
+**ต่อไป:** รอเจ้าของตรวจภาพ P4D (ทักได้ว่าอยากให้สัตว์/คนสมจริงหรือหนาแน่นขึ้นหรือไม่) → คิวถัดไป P4 depth pass ตาม `GOALS.md`; ยังไม่แตะ P2/P5
+
 ## 2027-01-01 — feat(p4c): กล้องวงจรปิดหลายมุมรอบบ้าน 6 ตัว (CAM-01..CAM-06)
 
 **คิวงาน:** เจ้าของขอ "เพิ่มกล้องวงจรปิดหลาย ๆ มุม สร้างหลาย ๆ ที่รอบบ้าน" (2027-01-01) พร้อมภาพตัวอย่างCAM-02 (IR thermal) — P4C (คิวแทรกก่อน P2/P4/P5; ไม่แตะ logic เกม/เซฟ)

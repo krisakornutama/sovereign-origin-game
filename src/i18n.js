@@ -482,6 +482,8 @@ const DICT = {
   'cam.zone.tank': ['ถังน้ำ · เพิงยาม · ตะวันออก', 'WATER TANK · SHED · EAST'],
   'cam.zone.beds': ['แปลงผัก · ใต้-ตะวันตก', 'CROP BEDS · SOUTH-WEST'],
   'cam.zone.road': ['ถนน · แนวต้นไม้ · ใต้', 'DIRT ROAD · TREELINE · SOUTH'],
+  'cam.zone.yard': ['ลานหน้า · หน้าบ้าน', 'FRONT YARD · PORCH'],
+  'cam.zone.gate': ['ประตูรั้ว · หน้าถนน', 'GATE · ROADSIDE'],
   // S15c: CAM-01 events (passerby / visitor / observer / intruder) + camera ticker
   'war.cam.log': ['บันทึกกล้อง', 'CAMERA LOG'],
   'war.cam.event.passerby': ['คนเดินผ่าน', 'PASSERBY'],

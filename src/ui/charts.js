@@ -9,7 +9,8 @@ import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewPara
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
 import { camPuddles, paintCamScene } from './camScene.js';
-import { paintCamZone } from './camScene.js'; // P4C: zone foreground detail for CAM-02..CAM-06
+import { paintCamZone } from './camScene.js'; // P4C: zone foreground detail for CAM-02..CAM-08
+import { paintCamLife } from './camLife.js'; // P4D: ambient animals per camera zone (hens, dog, goats, birds)
 import { cameraById, cameraBase, applyCamBase, cameraWindow } from '../cameras.js'; // P4C: CCTV camera registry // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
 import { actorPose, paintActor } from './camActors.js'; // P3/P3R: articulated walking rig + realistic human painter
 import { mixProfile } from '../audio.js'; // S73: the camera wind buffeting reads the same windGain as the audio wind bed
@@ -2163,6 +2164,39 @@ function P_hudText(T) {
   return T.hudText || T.nightHudText || T.dayHudText || T.cyberCyan || '#e6f6ff';
 }
 
+// P4D: residents and passers-by walking their own routes inside each camera zone (view-only,
+// deterministic in the paint clock). Every camera shows people going somewhere, not only the
+// scheduled CAM-01 events. [style, ground depth, x0, x1, speed (cycles/s), phase, height/h]
+const CAM_WALKERS = {
+  north: [{ style: 'visitor', y: 0.42, x0: 0.28, x1: 0.62, sp: 0.07, ph: 1.3, hf: 0.17 }],
+  coop: [{ style: 'worker', y: 0.56, x0: 0.52, x1: 0.66, sp: 0.05, ph: 0.4, hf: 0.19 }],
+  greenhouse: [{ style: 'worker', y: 0.50, x0: 0.10, x1: 0.30, sp: 0.05, ph: 2.1, hf: 0.18 }],
+  tank: [{ style: 'worker', y: 0.50, x0: 0.56, x1: 0.78, sp: 0.055, ph: 0.8, hf: 0.19 }],
+  beds: [{ style: 'worker', y: 0.70, x0: 0.18, x1: 0.50, sp: 0.06, ph: 2.6, hf: 0.22 }],
+  yard: [{ style: 'visitor', y: 0.50, x0: 0.30, x1: 0.68, sp: 0.08, ph: 0.2, hf: 0.2 }, { style: 'worker', y: 0.60, x0: 0.60, x1: 0.34, sp: 0.06, ph: 3.3, hf: 0.18 }],
+  gate: [{ style: 'passerby', y: 0.36, x0: 0.20, x1: 0.80, sp: 0.12, ph: 1.0, hf: 0.15 }],
+  road: [{ style: 'passerby', y: 0.10, x0: 0.30, x1: 0.72, sp: 0.08, ph: 2.2, hf: 0.06 }],
+};
+function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zone) {
+  const list = CAM_WALKERS[zone];
+  if (!list) return;
+  const tt = Number(t) || 0;
+  for (const wl of list) {
+    const cycle = (((tt * wl.sp + wl.ph) % 2) + 2) % 2;
+    const k = cycle < 1 ? cycle : 2 - cycle;
+    const dirSign = cycle < 1 ? 1 : -1;
+    const px = (wl.x0 + (wl.x1 - wl.x0) * k) * w;
+    const py = horizon + span * wl.y;
+    const hh = Math.max(8, h * wl.hf);
+    const facing = (wl.x1 >= wl.x0 ? 1 : -1) * dirSign;
+    const look = wl.style === 'worker' ? { hat: 'cap' } : null;
+    const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
+    const rim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.55) : null;
+    const pose = actorPose({ style: wl.style, x: px, y: py, hgt: hh, facing, distance: Math.abs(px - wl.x0 * w) / hh, t: rm ? 0.6 : tt, reduced: rm, look, armMode: 'swing' });
+    paintFigure(ctx, px, py, hh, { pose, color: col, shadow: withA(P.shadow, lightsOn ? 0.4 : 0.28), rim, mode: effMode, P, T, look });
+  }
+}
+
 /** CCTV procedural camera scene (see drawCctv). */
 export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const t0 = performance.now();
@@ -2463,6 +2497,10 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
       ctx.fill();
     }
   }
+
+  // P4D: ambient farm life of the active camera zone — animals + extra walkers on their own routes.
+  paintCamLife(ctx, w, h, horizon, span, P, T, t, { zone: cam.zone, mode: effMode, reduced: rm });
+  paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, cam.zone);
 
   // S15c: live camera event (passerby / visitor / observer / intruder) + rare night egg.
   // S16a: paintCamEvent returns true when the THERMAL-only second heat signature is on screen.

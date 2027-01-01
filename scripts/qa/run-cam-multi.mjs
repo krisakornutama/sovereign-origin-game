@@ -1,5 +1,5 @@
 // scripts/qa/run-cam-multi.mjs — P4C browser QA: multi-camera CCTV around the homestead.
-// Verifies the WAR-ROOM CCTV card offers six perimeter cameras (CAM-01..CAM-06): the picker row
+// Verifies the WAR-ROOM CCTV card offers eight perimeter cameras (CAM-01..CAM-08): the picker row
 // renders all six, picking one switches the painted vantage (dataset.camId / camZone / base zoom),
 // the HUD clock + zone readout follow, every camera paints a distinct, non-empty frame inside the
 // frame-time budget, NV mode works on a zoomed camera, CAM-01 stays the default full view, and the
@@ -83,9 +83,9 @@ try {
   const s0 = await snap();
   await b.shot('p4c-CAM-01');
   check('CCTV card opens on CAM-01 (default, base zoom 1.000) with the full front-yard feed still painted',
-    s0 && s0.cam === 'CAM-01' && s0.zone === 'north' && s0.bz === '1.000' && s0.mode === 'DAY' && s0.drawn > 500 && s0.clock.startsWith('CAM-01 · DAY') && s0.zoneTxt === t('cam.zone.north'),
+    s0 && s0.cam === 'CAM-01' && s0.zone === 'north' && s0.bz === '1.000' && s0.mode === 'DAY' && s0.drawn > 500 && s0.clock.startsWith('CAM-01 · DAY') && s0.zoneTxt === `CAM-01 · ${t('cam.zone.north')}`,
     JSON.stringify({ cam: s0 && s0.cam, bz: s0 && s0.bz, clock: s0 && s0.clock, zone: s0 && s0.zoneTxt }));
-  check('picker row lists all six perimeter cameras (CAM-01..CAM-06) with CAM-01 active',
+  check('picker row lists all eight perimeter cameras (CAM-01..CAM-08) with CAM-01 active',
     s0 && s0.btns.join(',') === CAMERAS.map((c) => c.id).join(',') && s0.active === 'CAM-01',
     s0 && JSON.stringify({ btns: s0.btns, active: s0.active }));
 
@@ -96,17 +96,17 @@ try {
     await b.shot(`p4c-${cam.id}`);
     sums[cam.id] = s.sum;
     const okCam = s && s.cam === cam.id && s.zone === cam.zone && Number(s.bz) === cam.zoom && s.active === cam.id &&
-      s.clock.startsWith(`${cam.id} · DAY`) && s.zoneTxt === t(`cam.zone.${cam.zone}`) && s.drawn > 500 && s.cache === 'hit' &&
+      s.clock.startsWith(`${cam.id} · DAY`) && s.zoneTxt === `${cam.id} · ${t(`cam.zone.${cam.zone}`)}` && s.drawn > 500 && s.cache === 'hit' &&
       s.sum !== s0.sum && s.sum !== sums[`CAM-0${CAMERAS.indexOf(cam)}`] && s.ms < 6;
     check(`${cam.id} (${cam.zone}): own vantage (zoom ${cam.zoom}), HUD clock + zone label follow, distinct frame, built then cached, avg ${s ? s.ms.toFixed(2) : '?'} ms < 6 ms`, okCam,
       JSON.stringify({ cam: s && s.cam, bz: s && s.bz, clock: s && s.clock, zone: s && s.zoneTxt, ms: s && s.ms, cache: s && s.cache }));
   }
-  check('all six cameras paint six different frames', new Set(Object.values(sums)).size === CAMERAS.length, JSON.stringify(sums));
+  check('all eight cameras paint eight different frames', new Set(Object.values(sums)).size === CAMERAS.length, JSON.stringify(sums));
 
   // ── C. back to CAM-01 restores the full view ──
   const back = await pickCam('CAM-01');
   check('picking CAM-01 again restores the full front-yard view (base zoom 1.000, north zone)',
-    back && back.cam === 'CAM-01' && back.bz === '1.000' && back.zoneTxt === t('cam.zone.north') && back.clock.startsWith('CAM-01 · DAY'), JSON.stringify({ cam: back && back.cam, bz: back && back.bz }));
+    back && back.cam === 'CAM-01' && back.bz === '1.000' && back.zoneTxt === `CAM-01 · ${t('cam.zone.north')}` && back.clock.startsWith('CAM-01 · DAY'), JSON.stringify({ cam: back && back.cam, bz: back && back.bz }));
 
   // ── D. NV mode works on a zoomed camera ──
   const zDay = await pickCam('CAM-02');

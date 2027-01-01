@@ -11,6 +11,8 @@ export const CAMERAS = Object.freeze([
   Object.freeze({ id: 'CAM-04', zone: 'tank', fx: 0.70, fy: 0.54, zoom: 1.75 }), // east: water tank + guard shed roofline
   Object.freeze({ id: 'CAM-05', zone: 'beds', fx: 0.36, fy: 0.74, zoom: 2.10 }), // south-west: crop beds
   Object.freeze({ id: 'CAM-06', zone: 'road', fx: 0.50, fy: 0.30, zoom: 1.80 }), // south: dirt road + tree line
+  Object.freeze({ id: 'CAM-07', zone: 'yard', fx: 0.50, fy: 0.66, zoom: 1.70 }), // front yard: hens, dog, people crossing
+  Object.freeze({ id: 'CAM-08', zone: 'gate', fx: 0.44, fy: 0.48, zoom: 1.50 }), // roadside gate: fence, road passers-by, hens
 ]);
 
 const r4 = (v) => Math.round(v * 10000) / 10000;

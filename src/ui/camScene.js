@@ -769,6 +769,35 @@ export function paintCamZone(c, w, h, P, sky, opt) {
     c.beginPath(); c.ellipse((x0 + x1) / 2, y0, (x1 - x0) / 2, (V(1) - V(0)) * 0.032, 0, 0, Math.PI * 2); c.stroke();
     c.beginPath(); c.moveTo(U(0.02), V(0.88)); c.lineTo(U(0.3), V(0.88)); c.quadraticCurveTo(U(0.4), V(0.88), U(0.4), V(0.99)); c.stroke();
     c.fillStyle = withA(P.dark, 0.5); c.fillRect(U(0.02), V(0.83), UW * 0.05, (V(1) - V(0)) * 0.17);
+  } else if (zone === 'yard') {
+    // clothesline with washing across the top + porch step edge at the bottom
+    c.strokeStyle = darkA; c.lineWidth = Math.max(1.6, h * 0.006);
+    c.beginPath(); c.moveTo(U(0.05), V(0.56)); c.lineTo(U(0.05), V(0.24)); c.stroke();
+    c.beginPath(); c.moveTo(U(0.95), V(0.56)); c.lineTo(U(0.95), V(0.24)); c.stroke();
+    c.lineWidth = Math.max(0.8, h * 0.0026);
+    c.beginPath(); c.moveTo(U(0.05), V(0.27)); c.quadraticCurveTo(U(0.5), V(0.36), U(0.95), V(0.27)); c.stroke();
+    const cloth = [0.16, 0.34, 0.52, 0.7];
+    for (let i = 0; i < cloth.length; i++) {
+      const ux = cloth[i], wv = 0.285 + 0.05 * Math.sin(Math.PI * (ux - 0.05) / 0.9);
+      c.fillStyle = withA(P.glow, night ? 0.16 : 0.24);
+      c.beginPath(); c.moveTo(U(ux), V(wv)); c.lineTo(U(ux + 0.1), V(wv + 0.008)); c.lineTo(U(ux + 0.1), V(wv + 0.14)); c.lineTo(U(ux), V(wv + 0.14)); c.closePath(); c.fill();
+      c.strokeStyle = darkB; c.lineWidth = 1; c.stroke();
+    }
+    c.fillStyle = withA(P.dark, 0.42); c.fillRect(U(0), V(0.93), UW, (V(1) - V(0)) * 0.09);
+    c.strokeStyle = withA(P.glow, night ? 0.16 : 0.24); c.lineWidth = Math.max(1, h * 0.004);
+    c.beginPath(); c.moveTo(U(0), V(0.93)); c.lineTo(U(1), V(0.93)); c.stroke();
+  } else if (zone === 'gate') {
+    // steel gate across the foreground: two posts, rails, bars and a diagonal brace
+    const xa = U(0.07), xb = U(0.93), yt = V(0.5), yb = V(1.02);
+    c.strokeStyle = darkA; c.lineWidth = Math.max(2.2, h * 0.009);
+    c.beginPath(); c.moveTo(xa, V(0.3)); c.lineTo(xa, yb); c.stroke();
+    c.beginPath(); c.moveTo(xb, V(0.36)); c.lineTo(xb, yb); c.stroke();
+    c.lineWidth = Math.max(1.6, h * 0.006);
+    for (const ry of [0.54, 0.78, 0.96]) { c.beginPath(); c.moveTo(xa, V(ry)); c.lineTo(xb, V(ry)); c.stroke(); }
+    c.beginPath(); c.moveTo(xa, V(0.54)); c.lineTo(xb, V(0.96)); c.stroke();
+    c.lineWidth = Math.max(0.8, h * 0.0026);
+    for (let i = 1; i < 12; i++) { const xx = xa + (xb - xa) * (i / 12); c.beginPath(); c.moveTo(xx, V(0.54)); c.lineTo(xx, V(0.96)); c.stroke(); }
+    c.fillStyle = withA(P.dark, 0.5); c.fillRect(xa - UW * 0.02, V(0.585), (xb - xa) + UW * 0.04, (V(1) - V(0)) * 0.02);
   } else if (zone === 'beds') {
     // raised-bed plank across the bottom + soil furrows + seedlings in the foreground
     const top = V(0.74);

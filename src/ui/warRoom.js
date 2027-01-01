@@ -279,7 +279,7 @@ export function createWarRoom(container, ctx) {
     refs.camPicker.innerHTML = CAMERAS.map((c) => {
       const on = c.id === cur.id;
       const name = `${c.id} · ${t(`cam.zone.${c.zone}`)}`;
-      return `<button type="button" class="cam-pick-btn${on ? ' is-active' : ''}" role="tab" aria-selected="${on ? 'true' : 'false'}" data-action="pick-camera" data-cam="${esc(c.id)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(c.id)}</button>`;
+      return `<button type="button" class="cam-pick-btn${on ? ' is-active' : ''}" role="tab" aria-selected="${on ? 'true' : 'false'}" data-action="pick-camera" data-cam="${esc(c.id)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(c.id.slice(-2))}</button>`;
     }).join('');
   }
   // S16a: ▶ CLIP playback state (view-only, never saved) — replays the latest finished event.
@@ -1081,7 +1081,7 @@ export function createWarRoom(container, ctx) {
     renderCamPicker();
     const camCur = cameraById(camId);
     refs.cctvClock.textContent = `${camCur.id} · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
-    if (refs.cctvZone) refs.cctvZone.textContent = t(`cam.zone.${camCur.zone}`);
+    if (refs.cctvZone) refs.cctvZone.textContent = `${camCur.id} · ${t(`cam.zone.${camCur.zone}`)}`;
     const daylight = isDaylightClock(state.clockMin);
     const effMode = effectiveCamMode(camMode, daylight);
     lastClip = camOn ? camLastClip((state.meta && state.meta.worldSeed) || 0, state.clockMin) : null;

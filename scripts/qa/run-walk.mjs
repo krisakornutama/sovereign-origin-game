@@ -834,7 +834,7 @@ try {
       const horizon = c0.h * 0.52;
       const span = c0.h - horizon;
       const phaseOf = (tSec) => {
-        const theta = tSec * 0.14;
+        const theta = tSec * 0.80;
         const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
         const fr = Math.abs(theta) - halfTurns * Math.PI;
         const arc = halfTurns * 2 + (fr <= Math.PI / 2 ? Math.sin(fr) : 2 - Math.sin(fr));

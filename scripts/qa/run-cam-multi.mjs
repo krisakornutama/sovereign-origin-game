@@ -71,12 +71,19 @@ try {
     };
   })()`;
   const snap = () => b.eval(SNAP);
+  // A cache key can flip once when the live clock crosses a dawn/weather boundary (e.g. sunrise ≈ 06:39);
+  // poll briefly so "built then cached" is judged after the static cache has settled, not on the flip frame.
+  const settleHit = async () => {
+    let s = await snap();
+    for (let i = 0; i < 20 && (!s || s.cache !== 'hit'); i++) { await sleep(150); s = await snap(); }
+    return s;
+  };
   const pickCam = async (id) => {
     await b.click(`.cam-pick-btn[data-cam="${id}"]`);
     await sleep(450); // let the first frame rebuild the static cache for the new vantage
-    await snap();
+    await settleHit();
     await sleep(900); // settle the frame-time average
-    return snap();
+    return settleHit();
   };
 
   // ── A. default: CAM-01, picker row, HUD ──

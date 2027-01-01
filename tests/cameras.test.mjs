@@ -75,3 +75,38 @@ test('P4D camLife: every camera zone paints its own animals (hens, dog, goats, b
     paintCamLife(ctx, 645, 333, 173, 160, P, {}, 0.6, { zone: z, mode: 'THERMAL', reduced: true });
   }
 });
+
+test('P4E walkers: stroller gait keeps the stance foot world-locked and steps with a real cadence', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { actorPose, ACTOR_STYLES } = await import('../src/ui/camActors.js');
+  const st = ACTOR_STYLES.stroller;
+  assert.ok(st && st.duty >= 0.55 && st.duty < 0.7, 'walking duty (no flight phase)');
+  assert.ok(st.lift >= 0.05 && st.armSwing >= 0.7, 'clear foot lift + arm swing');
+  const src = readFileSync(new URL('../src/ui/charts.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const CAM_WALKERS = {'), src.indexOf('function paintCamWalkers('));
+  const entries = block.match(/\{ style: '/g) || [];
+  assert.ok(entries.length >= 10, 'walker entries ' + entries.length);
+  assert.ok((block.match(/rig: 'stroller'/g) || []).length === entries.length, 'every walker uses the stroller rig');
+  assert.ok(/stride: 0\.(8|9)\d, cad: 0\.\d\d, pause: \d/.test(block), 'cadence + pause fields present');
+  assert.ok(/distance: walked \/ hh, idle, t: rm \? 0\.6 : tt/.test(src), 'gait phase comes from walked distance');
+  // walk the stroller rig forward at its own stride length: the stance foot must not move on the ground
+  const H = 90, stride = 0.9, x0 = 100, y = 200;
+  const heelX = [];
+  let kneeA = null, kneeB = null, swingLift = 0;
+  for (let i = 0; i <= 30; i++) {
+    const p = 0.03 + (i / 30) * 0.52;
+    const x = x0 + p * stride * H;
+    const ps = actorPose({ style: 'stroller', x, y, hgt: H, facing: 1, strideCycle: stride, distance: p * stride });
+    heelX.push(ps.near.heel.x);
+    if (i === 0) kneeA = ps.near.knee;
+    if (i === 30) kneeB = ps.near.knee;
+  }
+  const spread = Math.max(...heelX) - Math.min(...heelX);
+  assert.ok(spread < 1e-6, 'stance foot slides ' + spread + ' px');
+  assert.ok(Math.hypot(kneeA.x - kneeB.x, kneeA.y - kneeB.y) > 2, 'knee moves through stance');
+  for (let p = 0.62; p < 0.96; p += 0.04) {
+    const ps = actorPose({ style: 'stroller', x: x0 + p * stride * H, y, hgt: H, facing: 1, strideCycle: stride, distance: p * stride });
+    swingLift = Math.max(swingLift, ps.near.lift);
+  }
+  assert.ok(swingLift > H * 0.05, 'swing foot lifts ' + swingLift + ' px');
+});

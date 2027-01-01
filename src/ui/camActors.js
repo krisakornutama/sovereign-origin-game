@@ -65,6 +65,7 @@ export const ACTOR_STYLES = Object.freeze({
   observer: { duty: 0.62, strideCycle: 1.0, lift: 0.03, ext: 0.975, bob: 0.01, lean: 0.03, crouch: 0, headComp: 0.85, armDrop: 0.8, armSwing: 0.3, hipSway: 0.004, idleSway: 0.006, footSpread: 0.06, armMode: 'optics' },
   intruder: { duty: 0.36, strideCycle: 1.50, lift: 0.075, ext: 0.93, bob: 0.010, lean: 0.06, crouch: 1.0, headComp: 0.52, armDrop: 0.46, armSwing: 0.7, hipSway: 0.004, idleSway: 0.004, footSpread: 0.085, armMode: 'pry' },
   thermalSecond: { duty: 0.36, strideCycle: 1.50, lift: 0.06, ext: 0.93, bob: 0.010, lean: 0.08, crouch: 0.92, headComp: 0.52, armDrop: 0.46, armSwing: 0.55, hipSway: 0.003, idleSway: 0.004, footSpread: 0.08, armMode: 'pry' },
+  stroller: { duty: 0.60, strideCycle: 0.92, lift: 0.06, ext: 0.975, bob: 0.016, lean: 0.075, crouch: 0, headComp: 0.8, armDrop: 0.74, armSwing: 0.8, hipSway: 0.006, idleSway: 0.007, footSpread: 0.05 },
   worker: { duty: 0.62, strideCycle: 0.82, lift: 0.035, ext: 0.97, bob: 0.012, lean: 0.05, crouch: 0, headComp: 0.8, armDrop: 0.75, armSwing: 0.55, hipSway: 0.006, idleSway: 0.006, footSpread: 0.05 },
   nightFigure: { duty: 0.62, strideCycle: 1.1, lift: 0.04, ext: 0.975, bob: 0.01, lean: 0.02, crouch: 0, headComp: 0.85, armDrop: 0.86, armSwing: 0.25, hipSway: 0.004, idleSway: 0.007, footSpread: 0.05 },
 });

@@ -2168,35 +2168,61 @@ function P_hudText(T) {
 // deterministic in the paint clock). Every camera shows people going somewhere, not only the
 // scheduled CAM-01 events. [style, ground depth, x0, x1, speed (cycles/s), phase, height/h]
 const CAM_WALKERS = {
-  north: [{ style: 'visitor', y: 0.42, x0: 0.28, x1: 0.62, sp: 0.07, ph: 1.3, hf: 0.17 }],
-  coop: [{ style: 'worker', y: 0.56, x0: 0.52, x1: 0.66, sp: 0.05, ph: 0.4, hf: 0.19 }],
-  greenhouse: [{ style: 'worker', y: 0.50, x0: 0.10, x1: 0.30, sp: 0.05, ph: 2.1, hf: 0.18 }],
-  tank: [{ style: 'worker', y: 0.50, x0: 0.56, x1: 0.78, sp: 0.055, ph: 0.8, hf: 0.19 }],
-  beds: [{ style: 'worker', y: 0.70, x0: 0.18, x1: 0.50, sp: 0.06, ph: 2.6, hf: 0.22 }],
-  yard: [{ style: 'visitor', y: 0.50, x0: 0.30, x1: 0.68, sp: 0.08, ph: 0.2, hf: 0.2 }, { style: 'worker', y: 0.60, x0: 0.60, x1: 0.34, sp: 0.06, ph: 3.3, hf: 0.18 }],
-  gate: [{ style: 'passerby', y: 0.36, x0: 0.20, x1: 0.80, sp: 0.12, ph: 1.0, hf: 0.15 }],
-  road: [{ style: 'passerby', y: 0.10, x0: 0.30, x1: 0.72, sp: 0.08, ph: 2.2, hf: 0.06 }],
+  north: [
+    { style: 'visitor', rig: 'stroller', y: 0.43, x0: 0.28, x1: 0.62, stride: 0.92, cad: 0.90, pause: 1.6, ph: 0.0, hf: 0.17 },
+    { style: 'worker', rig: 'stroller', y: 0.50, x0: 0.70, x1: 0.44, stride: 0.86, cad: 0.85, pause: 2.2, ph: 3.1, hf: 0.18, hat: true },
+  ],
+  coop: [{ style: 'worker', rig: 'stroller', y: 0.56, x0: 0.44, x1: 0.68, stride: 0.86, cad: 0.85, pause: 2.0, ph: 0.6, hf: 0.19, hat: true }],
+  greenhouse: [{ style: 'worker', rig: 'stroller', y: 0.50, x0: 0.10, x1: 0.34, stride: 0.84, cad: 0.80, pause: 2.4, ph: 1.9, hf: 0.18, hat: true }],
+  tank: [{ style: 'worker', rig: 'stroller', y: 0.50, x0: 0.52, x1: 0.80, stride: 0.86, cad: 0.86, pause: 2.0, ph: 0.8, hf: 0.19, hat: true }],
+  beds: [{ style: 'worker', rig: 'stroller', y: 0.70, x0: 0.14, x1: 0.52, stride: 0.90, cad: 0.84, pause: 2.2, ph: 2.6, hf: 0.22, hat: true }],
+  yard: [
+    { style: 'visitor', rig: 'stroller', y: 0.50, x0: 0.28, x1: 0.70, stride: 0.92, cad: 0.92, pause: 1.5, ph: 0.2, hf: 0.20 },
+    { style: 'worker', rig: 'stroller', y: 0.61, x0: 0.64, x1: 0.34, stride: 0.84, cad: 0.82, pause: 2.0, ph: 3.0, hf: 0.18, hat: true },
+  ],
+  gate: [{ style: 'passerby', rig: 'stroller', y: 0.36, x0: 0.16, x1: 0.84, stride: 0.95, cad: 0.95, pause: 1.0, ph: 1.0, hf: 0.15 }],
+  road: [
+    { style: 'passerby', rig: 'stroller', y: 0.10, x0: 0.24, x1: 0.76, stride: 0.92, cad: 0.90, pause: 0.8, ph: 2.2, hf: 0.075 },
+    { style: 'visitor', rig: 'stroller', y: 0.14, x0: 0.72, x1: 0.30, stride: 0.88, cad: 0.86, pause: 1.4, ph: 5.3, hf: 0.08 },
+  ],
 };
+// P4E: real walking cadence — each walker covers `stride` body-heights per gait cycle at `cad` cycles/s
+// (≈ 0.8 H/s, a human walking pace), pauses at each end of the route, then turns and walks back.
+// Gait phase = distance walked / stride, so the stance foot is world-locked and never skates.
 function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zone) {
   const list = CAM_WALKERS[zone];
   if (!list) return;
   const tt = Number(t) || 0;
   for (const wl of list) {
-    const cycle = (((tt * wl.sp + wl.ph) % 2) + 2) % 2;
-    const k = cycle < 1 ? cycle : 2 - cycle;
-    const dirSign = cycle < 1 ? 1 : -1;
+    const hh = Math.max(10, h * wl.hf);
+    const spanX = (wl.x1 - wl.x0) * w;
+    const dist = Math.abs(spanX);
+    const stridePx = wl.stride * hh;
+    const speed = stridePx * wl.cad;
+    const walkT = dist / Math.max(1, speed);
+    const pauseT = wl.pause;
+    const period = 2 * (walkT + pauseT);
+    const tau = ((((tt + wl.ph) % period) + period) % period);
+    const stopCyc = Math.round(dist / stridePx);
+    const stopDist = stopCyc * stridePx;
+    let k, dirSign, idle = false, walked;
+    if (tau < walkT) { k = tau / walkT; dirSign = 1; walked = speed * tau; }
+    else if (tau < walkT + pauseT) { k = 1; dirSign = 1; idle = true; walked = stopDist; }
+    else if (tau < 2 * walkT + pauseT) { const u = tau - walkT - pauseT; k = 1 - u / walkT; dirSign = -1; walked = stopDist + speed * u; }
+    else { k = 0; dirSign = -1; idle = true; walked = stopDist; }
     const px = (wl.x0 + (wl.x1 - wl.x0) * k) * w;
     const py = horizon + span * wl.y;
-    const hh = Math.max(8, h * wl.hf);
-    const facing = (wl.x1 >= wl.x0 ? 1 : -1) * dirSign;
-    const look = wl.style === 'worker' ? { hat: 'cap' } : null;
+    const facing = (spanX >= 0 ? 1 : -1) * dirSign;
+    const look = wl.hat ? { hat: 'cap' } : null;
     const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
     const rim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.55) : null;
-    const pose = actorPose({ style: wl.style, x: px, y: py, hgt: hh, facing, distance: Math.abs(px - wl.x0 * w) / hh, t: rm ? 0.6 : tt, reduced: rm, look, armMode: 'swing' });
+    const pose = actorPose({
+      style: wl.rig || wl.style, x: px, y: py, hgt: hh, facing, strideCycle: wl.stride,
+      distance: walked / hh, idle, t: rm ? 0.6 : tt, reduced: rm, look, armMode: 'swing',
+    });
     paintFigure(ctx, px, py, hh, { pose, color: col, shadow: withA(P.shadow, lightsOn ? 0.4 : 0.28), rim, mode: effMode, P, T, look });
   }
 }
-
 /** CCTV procedural camera scene (see drawCctv). */
 export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const t0 = performance.now();
@@ -2458,12 +2484,12 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   }
   const workerAwake = sky.hour >= 6 && sky.hour < 22;
   if (workerAwake) {
-    const wx = w * (0.3 + 0.09 * Math.sin(t * 0.14));
+    const wx = w * (0.3 + 0.09 * Math.sin(t * 0.80));
     const wy = horizon + span * 0.42;
     const wh = Math.max(10, h * 0.18); // P3R: worker matches the other figures (~18% of frame height)
     // P3: stride phase follows the arc length actually walked along the bed row (integral of |cos|),
     // so the worker's planted foot is world-locked in both directions and reverses only at the turn.
-    const theta = t * 0.14;
+    const theta = t * 0.80;
     const dir = Math.cos(theta) >= 0 ? 1 : -1;
     const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
     const fr = Math.abs(theta) - halfTurns * Math.PI;

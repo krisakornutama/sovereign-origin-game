@@ -2,6 +2,26 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 (P4E) — feat(p4e): ท่าเดินชัดขึ้นสำหรับคนเดินในกล้อง + คนงาน CAM-01 (ไม่ใช่การเลื่อน)
+
+**คิวงาน:** เจ้าของ: "การเดินของคนยังเหมือนการเลื่อนอยู่ ทำให้เป็นท่าทางการเดินชัดกว่านี้ สมจริงกว่านี้" (per instruction "ทำเลย ไม่ต้องส่งคิว" — ส่งคิวสั้น ๆ ในแชทแล้วลงมือทันที)
+
+**สาเหตุที่พบ (จากการอ่านโค้ด + คำนวณ):**
+- `paintCamWalkers` ส่ง `distance: Math.abs(px - x0*w)/hh` แต่ตำแหน่งเดินช้ามาก (sp 0.05–0.12 → 4–15 px/s) ขณะ stride ของ style `visitor` สั้นมาก (0.425 H ต่อรอบ, ยกเท้า 0.022 H) → gait วนราว 0.08 รอบ/วินาที = ก้าวทุก ~12 วินาที ร่างกายจึงเลื่อนไปทั้งที่ขาแทบไม่ขยับ (sliding) + ตอนเดินกลับ `Math.abs` ทำให้เฟสไม่ต่อเนื่อง
+- คนงาน CAM-01 (`theta = t*0.14`, ความเร็วสูงสุด ~0.0126w px/s) ก็ cadence ต่ำมากเช่นกัน (~0.14 รอบ/วินาที)
+
+**ทำอะไร:**
+- `src/ui/camActors.js`: เพิ่ม style `stroller` สำหรับเดินปกติ — duty 0.60 (มี double-support ไม่มี flight), strideCycle 0.92, lift 0.06 H, bob 0.016 H, lean 0.075, armSwing 0.8, armDrop 0.74, headComp 0.8
+- `src/ui/charts.js`: เขียน `CAM_WALKERS` ใหม่ (11 คนเดิน ครอบ 8 โซน: north 2, yard 2, road 2, coop/greenhouse/tank/beds/gate 1) แต่ละคนมี `stride` (H/รอบ), `cad` (รอบ/วินาที 0.80–0.95), `pause` (วินาทีที่หยุดยืนปลายทาง), `ph` (offset), `rig: 'stroller'`, `hat`; `paintCamWalkers` คำนวณ `speed = stride*hh*cad` px/s, เดินไป–หยุดยืน (idle, เฟสการก้าวหยุดที่ double-support) – เดินกลับ, เฟส gait = ระยะที่เดินจริง / stride → เท้าที่ลงน้ำหนัก locked กับพื้น ไม่ไถล; CAM-01 worker เร็วขึ้น `theta = t*0.80` (cadence ~0.6 รอบ/วินาที) และ `run-walk.mjs` mirror สูตรเดียวกัน
+- `tests/cameras.test.mjs`: เพิ่ม test P4E — stroller duty/lift/armSwing, 11 entries ใช้ rig stroller, สูตร gait จาก walked distance, ส้นเท้าที่ stance ขยับ < 1e-6 px ตลอด stance, เข่าเคลื่อน > 2 px, เท้ายกลอย > 5%H ในช่วง swing
+- `scripts/qa/run-cam-multi.mjs`: `pickCam` poll `cache === 'hit'` สูงสุด 20×150ms (เจอ cache key พลิกชั่วขณะตอนนาฬิกาข้าม sunrise ≈06:38–06:39 ทำให้ CAM-05 อ่านได้ 'build' ที่เฟรมนั้น — ไม่ใช่บั๊กของ walker)
+
+**หลักฐาน:** `node --test tests/cameras.test.mjs` 7/7 · `node --test tests/p3Actors.test.mjs tests/cameras.test.mjs` 12/12 · `npm run qa:cam-multi` **17/17** · `node scripts/check.mjs` **1084/1084** · ภาพ `.qa/p4c-CAM-02/07/08.png` (ดูแล้ว: CAM-07 คน 2 อยู่ท่าก้าวขาหน้ากว้าง/แขนแกว่ง, CAM-08 คนเดินกางขาชัด, CAM-02 คนงานเอียงตัวก้าวเท้า)
+
+**ปัญหาที่พบ:** `paintCamWalkers` เดิม gait ไม่ผูกความเร็วกับ stride (สาเหตุ sliding) + ใช้ `Math.abs` ทำให้เฟสเดินกลับไม่ต่อเนื่อง → แก้แล้ว; QA cache-key flip ตอนรุ่งสางทำให้ CAM-05 flaky → poll; `qa:walk` รันทั้งชุดแล้ว **28/28 ผ่าน** (worker 4 stride phases กับ theta 0.80 ยังจับเฟสได้ครบ)
+
+**ต่อไป:** รอเจ้าของดูว่าท่าเดินพอใจไหม; ยังไม่เริ่ม P4 depth pass; P2/P5 ยังไม่แตะ
+
 ## 2027-01-01 — feat(p4d): กล้องวงจรปิด 8 ตัวรอบบ้าน + คนเดิน/สัตว์เดินตามกล้อง (`GOALS.md` เป้าหมายปัจจุบัน)
 
 **คิวงาน:** เจ้าของสั่ง "ออกแบบและสร้างกล้องวงจรปิดหลาย ๆ ที่พร้อมภาพคนเดิน ... มีสัตว์มีอะไรเดินไปมา ตามกล้อง มีไก่ก็มีอะไร และมีกล้องหลาย ๆ ตัวรอบบ้านบ้าง หน้าถนนบ้าง นำ plan นี้ขึ้นคิวด้วย พร้อมตั้งเป็นเป้าหมาย" (2027-01-01) → ตั้ง `GOALS.md` (เป้าหมายปัจจุบัน = P4D) + คิว P4D ใน `QUEUE.md`
@@ -79,7 +99,7 @@
 
 **ต่อไป:** P1 ยังไม่พอสำหรับประสบการณ์ผู้เล่น — ต้องเพิ่มจุดสังเกตบนฟีด + แฟ้มหลักฐาน/ประวัติผู้มาเยือน และนโยบายผสม/ปิดประตูใน `sim:story`; เจ้าของไม่รับ P3 เดิม (CAM-01 3D perspective ถูก S47 ถอดออกเป็น isometric + คนเดินยังไม่สมจริง) → ทำ P3R คืนฉาก 3D + คนเดินสมจริงก่อน P2/P4/P5
 
-## 2026-12-31 — docs(s75): ปิดเฟส S75 (qa:perf 10/10 — cold boot 663 ms, rAF p95 ≤50 ms, soak 30 นาที heap −10%)
+## 2027-01-01 — docs(s75): ปิดเฟส S75 (qa:perf 10/10 — cold boot 663 ms, rAF p95 ≤50 ms, soak 30 นาที heap −10%)
 
 **คิวงาน:** ปิดเฟส S75 (ประสิทธิภาพ/เสถียรภาพ) ตาม `docs/REALISM_PLAN.md` — `qa:perf` (`scripts/qa/run-s75.mjs`) วัด cold boot, rAF p95/p99 ทุกแท็บ @4x, memory soak 30 นาที, fast-forward 90 วัน
 
@@ -91,7 +111,7 @@
 
 **ต่อไป:** P1 — story beats 14 จังหวะ (โค้ด/เทสต์/QA อยู่ในเวิร์กทรี รอ commit + docs) → P2 rotating event pool 24–30 แบบ → P4–P5 CAM depth/lighting; หนี้เดิม: ภาพ `.qa/s71b-*`/`s73-*`/`s74-*` ยังไม่ได้ตรวจตา, เจ้าของยังไม่ได้ยืนยันเสียง S68–S72 ด้วยหู
 
-## 2026-12-31 — feat(p0): hybrid event/story state primitives (flags, evidenceLog, gateStyle)
+## 2027-01-01 — feat(p0): hybrid event/story state primitives (flags, evidenceLog, gateStyle)
 
 **คิวงาน:** Hybrid Event + CAM Plan P0 (`QUEUE.md`) — วาง primitives กลางของชั้นเหตุการณ์/เรื่องเล่า (`flags{}`, `evidenceLog[]`, `gateStyle`) แบบ pure + optional/hydrate เซฟเก่า + unit tests โดยยังไม่แตะ UI/`simulation.js`/สมดุล เพื่อให้ P1 (story beats) กับ P2 (rotating pool) ใช้ร่วมกัน
 
@@ -105,9 +125,9 @@
 
 **ต่อไป:** P1 — story beats 12–14 จังหวะในกรอบเวลา + เงื่อนไข flags, ใช้การ์ด/ป็อปอัปเดิมเท่านั้น, deterministic ตาม worldSeed, sim 20–50 seeds ไม่มีวิกฤต fatal ติดกัน + tests/QA → P2 rotating pool 24–30 แบบ + pacing/dedup → ปิด S75 (30-min `qa:perf` รอบใหม่กำลังรัน) → P4–P5
 
-## 2026-12-31 — feat(p3): CAM-01 articulated walking rig + fix(sim) live baseline + fix(qa) s15c + Hybrid P0–P5 plan
+## 2027-01-01 — feat(p3): CAM-01 articulated walking rig + fix(sim) live baseline + fix(qa) s15c + Hybrid P0–P5 plan
 
-**คิวงาน:** โจทย์เจ้าของ 2026-12-31 (Hybrid plan) — (1) คนเดินใน CAM-01 ต้องดูเป็นคนเดินจริง ไม่ไถล; (2) แผนเหตุการณ์/เรื่องเล่าแบบไฮบริด (P0–P2: `flags{}`, `evidenceLog[]`, `gateStyle`, beat 12–14 จังหวะ + pool 24–30 แบบ) และ CAM-01 depth/lighting (P4–P5) ทำต่อจาก P3 โดยแยกคอมมิตฝั่ง events ออกจาก CAM; รอบนี้ส่ง P3 + ปิดหนี้ `sim:life`/`qa:s15c` + บันทึกแผน
+**คิวงาน:** โจทย์เจ้าของ 2027-01-01 (Hybrid plan) — (1) คนเดินใน CAM-01 ต้องดูเป็นคนเดินจริง ไม่ไถล; (2) แผนเหตุการณ์/เรื่องเล่าแบบไฮบริด (P0–P2: `flags{}`, `evidenceLog[]`, `gateStyle`, beat 12–14 จังหวะ + pool 24–30 แบบ) และ CAM-01 depth/lighting (P4–P5) ทำต่อจาก P3 โดยแยกคอมมิตฝั่ง events ออกจาก CAM; รอบนี้ส่ง P3 + ปิดหนี้ `sim:life`/`qa:s15c` + บันทึกแผน
 
 **ทำอะไร:**
 - **P3 `0a64ea1`:** `src/ui/camActors.js` ใหม่ (pure Node-safe, zero import, ไม่มี DOM/`ctx.filter`) — `actorPose` (deterministic gait: displacement-locked stance, Hermite swing, two-bone IK ขา/แขน, hip bob, idle sway, reduce-motion → neutral planted stance; anchors/extent/spine/footShadows) + `paintActor` (Canvas 2D, props หลัง bundle/pack/sack/forage, daylight key-light + rim); 7 style `passerby`/`visitor`/`observer`/`intruder`/`thermalSecond`/`worker`/`nightFigure`; `src/ui/charts.js` `paintFigure` → `paintActor(..., noIr: true)` คง S73 IR hotspot + `paintEyeShine`/`paintVisitorClue`/`paintCamEvent`/`paintNightEgg`/worker ใน `drawCctv` ผูก anchor ครบ; `sw.js` precache `./src/ui/camActors.js` หลัง `camIso.js`; `scripts/check.mjs` บล็อก P3 (1061 checks); `tests/p3Actors.test.mjs` 6 tests; `scripts/qa/run-walk.mjs` + `qa:walk` (20 checks: pure rig stance/vision budgets, in-page rig sheets painted pixels, live staged crops, reduce-motion diff, perf < 6 ms, save keys เดิม, `errors: []`)

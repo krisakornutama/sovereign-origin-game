@@ -2,6 +2,19 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 — docs(plan): เจ้าของไม่รับ P3 — ตั้ง P3R (คืนฉาก 3D + คนเดินสมจริง) เป็นคิวแรก
+
+**คิวงาน:** แก้แผนหลังเจ้าของส่งภาพอ้างอิง CAM-01 (2027-01-01) และชี้ว่า S47 เอาฉาก 3D เดิมออก + คนเดินยังไม่สมจริง
+
+**ทำอะไร:**
+- ตรวจหลักฐาน: ภาพอ้างอิงเจ้าของ (`pasted-image-1.jpg`) = CAM-01 ฉาก 2.5D/3D perspective ก่อน S47 (`6cd9635`: ท้องฟ้า/ภูเขา/ทุ่งนา/บ้านเรือนมีระยะ) ซึ่ง S47 (`004923e`) ถอดออกแล้วแทนด้วย isometric; P3 (`0a64ea1`) เปลี่ยนแค่ rig เชิงกลไก — รูปคนใน `.qa/walk-*.png` ยังเป็น silhouette สีเข้มสูง ~0.07h (~21–40 px) และ `qa:walk` 20/20 วัด stance/pixel/perf ไม่ได้วัดความเป็นคน
+- `QUEUE.md`/`docs/REALISM_PLAN.md`: เปลี่ยน P3 → ❌ (เจ้าของไม่รับ 2027-01-01) · เพิ่ม **P3R** คิวแรกก่อน P2/P4/P5 พร้อมเกณฑ์รับภาพ (ฉาก 3D perspective กลับมาเป็นค่าเริ่มต้น; คนระยะกลาง ≥ 18% ของความสูงภาพ ≈ 55 px ที่ 300 px; สัดส่วน/เสื้อผ้า/สีผิว/ผม/แสงเงา/ปริมาตร/เงาพื้น; ท่าเดิน heel strike → stance → toe-off + แขนสวนจังหวะ ไม่ไถล; `.qa/p3r-*.png` 4 ตัวละคร × 4 เฟส + ภาพเต็ม 1440×900 + crop 2×; เจ้าของตอบรับภาพก่อนปิด; ตรวจ FPS บน GPU จริงก่อน P4/P5)
+- เพิ่มหนี้: P1b (จุดสังเกตบนฟีด/แฟ้มหลักฐาน `evidenceLog` + ประวัติผู้มาเยือน + epilogue ตาม `gateStyle`/sim นโยบายผสม-ปิดประตู), ทบทวนสมดุล absent/steward, หนี้ภาพ `.qa/s71b-*`/`s73-*`/`s74-*` + เสียง S68–S72 + README, รายการก่อน Steam (atomic save + `.bak`, offline 100%, Deck 1280×800 + gamepad, About/License, Demo Day 1–15, trailer hook, EN native tone, human playtest)
+
+**หลักฐาน:** เอกสารเท่านั้น — `docs/REALISM_PLAN.md` (P3 ❌, P3R + เกณฑ์รับ, P2/P4/P5 ⛔), `QUEUE.md` (คิว P3R/P1b/หนี้), `STATUS.md`, `DEVLOG.md` นี้ · งานก่อนหน้าในรอบเดียวกันส่งแล้ว: `b01183e` docs(s75) · `b769d88` feat(p1) (tests 648/648 · check 1072/1072 · `qa:p1` 12/12 · `sim:story` PASS) · `8141e7e` docs(p1)
+
+**ต่อไป:** P3R — คืนฉาก CAM-01 3D perspective (`6cd9635`) + คนเดินสมจริง + `.qa/p3r-*.png` ให้เจ้าของตรวจก่อนเริ่มอย่างอื่น
+
 ## 2027-01-01 — feat(p1): hybrid story beats (14 timed beats, feed-only alerts, flags/evidence/gateStyle hooks)
 
 **คิวงาน:** Hybrid Event + CAM Plan P1 (`QUEUE.md`) — story beats 12–14 จังหวะในกรอบเวลา ใช้ primitives จาก P0 (`src/storyState.js`), deterministic ตาม worldSeed, ไม่ซ้อนป็อปอัป

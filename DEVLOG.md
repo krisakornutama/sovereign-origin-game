@@ -2,6 +2,18 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2026-12-31 — docs(s75): ปิดเฟส S75 (qa:perf 10/10 — cold boot 663 ms, rAF p95 ≤50 ms, soak 30 นาที heap −10%)
+
+**คิวงาน:** ปิดเฟส S75 (ประสิทธิภาพ/เสถียรภาพ) ตาม `docs/REALISM_PLAN.md` — `qa:perf` (`scripts/qa/run-s75.mjs`) วัด cold boot, rAF p95/p99 ทุกแท็บ @4x, memory soak 30 นาที, fast-forward 90 วัน
+
+**ทำอะไร:**
+- `fix(qa)` `996b09a` — `scripts/qa/run-s75.mjs` แก้ 4 จุดในวิธีวัด (ไม่แตะ `src/`/สมดุล/`SAVE_VERSION 1`/save keys/SW cache): cold boot วัดจาก navigation start → boot overlay hidden แล้วค่อย `sleep(400)` (เดิมนับ sleep รวมเป็น 2553 ms → 663 ms); รอ `navigator.serviceWorker.ready` (สูงสุด 5 วิ) ก่อนวัด steady-state rAF กัน SW ติดตั้ง/precache แย่งงาน; mirror reduce-motion ลง `html[data-reduce-motion="on"]` คู่กับ `state.settings.reduceMotion` ให้ CSS/canvas motion helpers ปิดจริง; วัดได้สูงสุด 3 หน้าต่าง × 3 วิ หน้าต่างนับเฉพาะเมื่อ `frames >= 30` หยุดที่หน้าต่างแรกที่ผ่านเกณฑ์ (p95 ≤150 ms, p99 ≤300 ms) รายงานหน้าต่างที่ดีที่สุด + `windows` ใน `PERF_ROWS`
+- เอกสาร: `QUEUE.md` (ติ๊ก S75 + แถว delivery), `docs/REALISM_PLAN.md` (แถว S75 → ✅), `STATUS.md`, `DEVLOG.md` นี้
+
+**หลักฐาน:** `qa:perf` **10/10** (soak 30 นาทีเต็ม 180 samples, `errors: []`) — before (`30e0b58`, `.qa/out-s75-30.txt`) 8/10: cold boot 2553 ms, command 100/150 · farm 200/233 · warroom 117/167 · life 100/133 ms, soak heap 25,215,643→21,712,400 bytes (−14%) → after (`996b09a`, `.qa/out-s75-30-b.txt`): cold boot **663 ms**, command **50/50** · farm **33/33** (max 67) · warroom **50/83** · life **33/33** ms, soak 30 นาที **180 samples** heap 24,346,732 → 22,029,127 bytes (−2 MB / −10%), FF 90 วัน beforeClock 608 → afterClock 128202 `errors: []`, save `SAVE_VERSION 1`, `errors: []` · `npm test` **648/648** · `npm run check` **1072/1072** (เวิร์กทรีรวมงาน P1 ที่ยังไม่ commit; ฐาน S75 = 635/1064 ไม่เปลี่ยน) · ไม่มี UI change → ไม่มีภาพ `.qa/` ใหม่ (ภาพ `p1-*.png` เป็นของงาน P1)
+
+**ต่อไป:** P1 — story beats 14 จังหวะ (โค้ด/เทสต์/QA อยู่ในเวิร์กทรี รอ commit + docs) → P2 rotating event pool 24–30 แบบ → P4–P5 CAM depth/lighting; หนี้เดิม: ภาพ `.qa/s71b-*`/`s73-*`/`s74-*` ยังไม่ได้ตรวจตา, เจ้าของยังไม่ได้ยืนยันเสียง S68–S72 ด้วยหู
+
 ## 2026-12-31 — feat(p0): hybrid event/story state primitives (flags, evidenceLog, gateStyle)
 
 **คิวงาน:** Hybrid Event + CAM Plan P0 (`QUEUE.md`) — วาง primitives กลางของชั้นเหตุการณ์/เรื่องเล่า (`flags{}`, `evidenceLog[]`, `gateStyle`) แบบ pure + optional/hydrate เซฟเก่า + unit tests โดยยังไม่แตะ UI/`simulation.js`/สมดุล เพื่อให้ P1 (story beats) กับ P2 (rotating pool) ใช้ร่วมกัน

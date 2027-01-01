@@ -96,18 +96,19 @@ function target(id, kind, labelKey, descKey, descParams, sceneRect, confidence, 
 /** Human figure at a grounded (x, groundY) point. Sizes mirror paintCamEvent/paintFigure. */
 function figureRect(kind, x, groundY, w, h) {
   if (kind === 'intruder') {
-    const hh = h * 0.05; // crouched figure is lower than a standing silhouette
-    return rect(x - Math.max(hh * 0.72, w * 0.032), groundY - hh * 1.02, Math.max(hh * 1.5, w * 0.07), hh * 1.14);
+    // P3R: crouched runner — rig top 0.719H, half-width ≤ 0.45H at hgt = 0.25h
+    const hgt = h * 0.25;
+    return rect(x - hgt * 0.5, groundY - hgt * 0.73, hgt, hgt * 0.8);
   }
   if (kind === 'visitor') {
-    const hgt = h * 0.085;
+    const hgt = h * 0.20;
     return rect(x - hgt * 0.44, groundY - hgt * 1.16, hgt * 0.88, hgt * 1.3);
   }
   if (kind === 'observer') {
-    const hgt = h * 0.075;
+    const hgt = h * 0.18;
     return rect(x - hgt * 0.32, groundY - hgt * 1.1, hgt * 0.64, hgt * 1.24);
   }
-  const hgt = h * 0.07;
+  const hgt = h * 0.18;
   return rect(x - hgt * 0.4, groundY - hgt * 1.1, hgt * 0.8, hgt * 1.24);
 }
 
@@ -282,7 +283,7 @@ export function visionTargets(state, opts = {}) {
   if (hour >= 6 && hour < 22) {
     const wx = w * (0.3 + 0.09 * Math.sin(t * 0.14));
     const wy = horizon + span * 0.42;
-    const wh = Math.max(10, h * 0.052);
+    const wh = Math.max(10, h * 0.18); // P3R: same ~18% frame height as charts.js paintCamEvent worker
     out.push(
       target(
         'person_worker',

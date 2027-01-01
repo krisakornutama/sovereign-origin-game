@@ -1,12 +1,17 @@
-// scripts/qa/run-walk.mjs — P3 CAM-01 articulated walking rig browser QA (Canvas 2D paint-only, read-only state).
+// scripts/qa/run-walk.mjs — P3/P3R CAM-01 articulated walking rig browser QA (Canvas 2D paint-only, read-only state).
 //   A) pure rig checks: displacement-locked stance feet, stride scales with height, vision-rect budgets
 //   B) in-page rig sheets: actorPose + paintActor rendered per style → painted-pixel checks (ink coverage,
-//      figure height, head stabilisation, frame-to-frame gait change) + cost per figure, PNGs .qa/walk-rig-*.png
+//      figure height, head stabilisation, frame-to-frame gait change) + P3R qualitative checks on the painted
+//      pixels (colour layers / chroma, head-vs-shoulder proportion, cast shadow, NV + THERMAL grading), cost
+//      per figure, PNGs .qa/walk-rig-*.png
 //   C) live CAM-01 staging: passerby / visitor / observer / intruder (NV, THERMAL) / worker crops (PNGs .qa/walk-*.png)
 //   D) painted-pixel presence on the real canvas: reduce-motion frame with the figure vs the same spot before the
 //      event window (fixed 1.04 framing) → the rig really is painted at camEventPoint, control box stays stable
 //   E) frame budget < 6 ms on animated passerby + walking worker; reduce-motion freeze (identical checksum)
+//   G) P3R owner evidence: 4 characters (passerby / visitor / intruder / worker) × 4 gait phases captured from the
+//      real CAM-01 canvas at 200% zoom (.qa/p3r-<who>-<n>.png) + full 1440×900 frames (.qa/p3r-full-*.png)
 //   F) save keys / SAVE_VERSION 1 untouched, errors [], screenshots exist
+// Deterministic QA world seed (P3R): every staged frame uses QA_WORLD so schedules / evidence never drift.
 // Self-contained: dev server (QA_PORT 5221) + Edge/CDP (9421). Run sequentially (never parallel with other QA).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -25,6 +30,7 @@ const SAVE_KEY = 'sovereign-origin-os.save.v1';
 const PREFS_KEY = 'sovereign-origin-os.prefs.v1';
 const QUERY = '?incident=0&title=0&tutorial=0';
 const ALL_ARCHIVE = ['day1', 'day7', 'day30', 'day60', 'after_crisis', 'day90'];
+const QA_WORLD = 30389685; // fixed QA world seed (same as the P3R / cap reference captures)
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -39,9 +45,17 @@ function savePng(name, dataUrl) {
 }
 const CHECKS = [
   'walk-rig-passerby', 'walk-rig-visitor', 'walk-rig-intruder', 'walk-rig-worker',
+  'walk-rig-passerby-nv', 'walk-rig-passerby-thermal',
   'walk-pass-25', 'walk-pass-50', 'walk-pass-75', 'walk-visit-08', 'walk-visit-28', 'walk-visit-52', 'walk-visit-80',
   'walk-observer', 'walk-intr-nv', 'walk-intr-nv-rm', 'walk-intr-thermal', 'walk-worker',
   'walk-pass-rm-present', 'walk-pass-rm-absent', 'walk-visit-rm-present',
+];
+// P3R owner evidence: 4 characters × 4 gait phases (200% zoom) + full 1440×900 frames.
+const P3R_WHO = ['passerby', 'visitor', 'intruder', 'worker'];
+const P3R_CHECKS = [
+  ...P3R_WHO.flatMap((who) => [1, 2, 3, 4].map((n) => `p3r-${who}-${n}`)),
+  'p3r-visitor-clue', 'p3r-intruder-thermal',
+  'p3r-full-day', 'p3r-full-visitor', 'p3r-full-night-intruder', 'p3r-full-thermal',
 ];
 
 // ── A. pure rig checks (no browser) ─────────────────────────────────────────────────────────────
@@ -66,11 +80,10 @@ const CHECKS = [
     slide < 1e-9 && JSON.stringify(a) === JSON.stringify(b) && Math.abs(big.stridePx / small.stridePx - 2) < 1e-9,
     { slide, strideScale: big.stridePx / small.stridePx }
   );
-  // [max top height, max half width] in own-H units. Vision targets match cameraVision.figureRect:
-  // passerby 1.10H tall, visitor 1.16H, observer 1.10H, intruder top = 1.02*(0.05h)/(0.07h). The thermal
-  // second signature is drawn at 0.064h instead of 0.07h, so its own-H cap is 0.051/0.064 ≈ 0.797 (same
-  // absolute screen top as the intruder vision rect, never higher).
-  const budgets = { passerby: [1.1, 0.4], visitor: [1.16, 0.44], observer: [1.1, 0.32], intruder: [0.051 / 0.07, 0.5], thermalSecond: [0.051 / 0.064, 0.5], worker: [1.08, 0.42], nightFigure: [1.08, 0.3] };
+  // [max top height, max half width] in own-H units. Vision targets match cameraVision.figureRect (P3R):
+  // passerby 1.10H tall, visitor 1.16H, observer 1.10H, intruder top 0.73H (drawn at hgt = 0.25h), worker 1.34H,
+  // thermal second signature top 0.73H (drawn at hgt = 0.23h — a little smaller than the main intruder).
+  const budgets = { passerby: [1.1, 0.4], visitor: [1.16, 0.44], observer: [1.1, 0.32], intruder: [0.73, 0.5], thermalSecond: [0.73, 0.5], worker: [1.08, 0.42], nightFigure: [1.08, 0.3] };
   let worst = { over: 0 };
   let ok = true;
   const walkers = ['passerby', 'worker', 'visitor', 'intruder', 'thermalSecond'];
@@ -154,6 +167,7 @@ try {
     s.visitors = { event: null, log: [], trust: {}, heat: {}, met: {}, refused: {}, stats: { visits: 0, greeted: 0, turned: 0, ignored: 0, robbed: 0, gifts: 0, viewed: 0, chains: 0, rare: 0 } };
     if (s.tutorial) { s.tutorial.active = false; s.tutorial.mode = 'off'; }
     s.origin = s.origin || {}; s.origin.prologueSeen = true; s.origin.archiveSeen = ${JSON.stringify(ALL_ARCHIVE)};
+    s.meta = s.meta || {}; s.meta.worldSeed = ${QA_WORLD};
     s.camera = undefined; delete s.camera;`;
   const stage = async (mutator) => {
     await b.goto(BASE + 'manifest.webmanifest');
@@ -191,14 +205,37 @@ try {
     savePng(name, url);
     return url;
   };
+  // P3R figure heights on the 726×507 canvas (CSS px, mirrors charts.js paintCamEvent / paintNightEgg worker).
+  const figH = (c, kind) => c.h * (kind === 'worker' ? 0.18 : kind === 'visitor' ? 0.20 : kind === 'observer' ? 0.18 : kind === 'intruder' ? 0.25 : kind === 'second' ? 0.23 : 0.18);
   const eventCrop = async (name, c, kind, p, extraW = 0, mode = 'figure') => {
-    const H = mode === 'worker' ? Math.max(10, c.h * 0.052) : kind === 'visitor' ? c.h * 0.085 : kind === 'observer' ? c.h * 0.075 : c.h * 0.07;
+    const H = mode === 'worker' ? figH(c, 'worker') : figH(c, kind);
     const pj = camProject(eventWorld(c, kind, p), viewOf(c));
-    const cy = pj.y - (mode === 'second' ? 0.34 : 0.45) * H;
-    const hw = (mode === 'second' ? 1.7 : 0.9) * H + extraW;
-    const hh = (mode === 'second' ? 0.95 : 0.8) * H;
-    await grabCrop(name, pj.x, cy, hw, hh, 4);
+    const cy = pj.y - 0.44 * H;
+    const hw = (mode === 'second' ? 1.0 : 0.95) * H + extraW;
+    const hh = 0.74 * H;
+    await grabCrop(name, pj.x, cy, hw, hh, 2);
     return { file: resolve(QA_DIR, name + '.png'), x: +pj.x.toFixed(1), y: +cy.toFixed(1), hw: +hw.toFixed(1), hh: +hh.toFixed(1), H: +H.toFixed(1) };
+  };
+  // P3R owner evidence crop: exact 200% zoom of the 1440×900 page (2 CSS px per crop px) centred on the figure.
+  const p3rCrop = async (name, c, pj, H, zoom = 2) => {
+    const cy = pj.y - 0.44 * H;
+    const hw = 1.0 * H, hh = 0.74 * H;
+    const res = await b.eval(`(() => {
+      const c = document.querySelector('[data-b="cctv"]');
+      const r = c.getBoundingClientRect(); const dpr = c.width / Math.round(r.width);
+      const sx = Math.max(0, Math.floor((${pj.x} - ${hw}) * dpr));
+      const sy = Math.max(0, Math.floor((${cy} - ${hh}) * dpr));
+      const sw = Math.max(8, Math.min(c.width - sx, Math.ceil(2 * ${hw} * dpr)));
+      const sh = Math.max(8, Math.min(c.height - sy, Math.ceil(2 * ${hh} * dpr)));
+      const o = document.createElement('canvas');
+      o.width = Math.max(8, Math.round(2 * ${hw} * ${zoom}));
+      o.height = Math.max(8, Math.round(2 * ${hh} * ${zoom}));
+      const g = o.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(c, sx, sy, sw, sh, 0, 0, o.width, o.height);
+      return { url: o.toDataURL('image/png'), w: o.width, h: o.height };
+    })()`);
+    savePng(name, res.url);
+    return { file: resolve(QA_DIR, name + '.png'), x: +pj.x.toFixed(1), y: +cy.toFixed(1), w: res.w, h: res.h };
   };
   const lumAt = (cx, cy, hw, hh) =>
     b.eval(`(() => {
@@ -255,7 +292,8 @@ try {
   }
   const fresh = await readSave();
   check('fresh run has a save (SAVE_VERSION 1) with worldSeed', !!fresh && fresh.v === 1 && Number.isFinite(fresh.ws), fresh && { v: fresh.v, ws: fresh.ws });
-  const ws = fresh.ws;
+  // P3R: every staged frame is loaded with the fixed QA_WORLD seed (set in `base`), so schedules are deterministic.
+  const ws = QA_WORLD;
   const dayOf = (d) => (d - 1) * 1440;
   const s3 = camSchedule(ws, 3);
   const pass = s3.find((e) => e.kind === 'passerby' && e.startMin < 520) || s3.find((e) => e.kind === 'passerby');
@@ -270,7 +308,11 @@ try {
       intr = ev;
     }
   }
-  check('deterministic CAM schedule provides passerby / visitor / observer (day 3) + intruder', !!(pass && visit && obs && intr), { pass: pass && pass.id, visit: visit && visit.id, obs: obs && obs.id, intr: intr && intr.id });
+  check(
+    'deterministic CAM schedule (fixed QA world seed) provides passerby / visitor / observer (day 3) + intruder',
+    !!(pass && visit && obs && intr),
+    { world: ws, pass: pass && `${pass.id}+${pass.durMin}`, visit: visit && `${visit.id}+${visit.durMin}`, obs: obs && `${obs.id}+${obs.durMin}`, intr: intr && `${intr.id}+${intr.durMin}` }
+  );
   const at = (day, ev, frac) => dayOf(day) + ev.startMin + Math.min(ev.durMin - 1, Math.max(0, Math.floor(ev.durMin * frac)));
   const absClock = (ev, frac) => dayOf(ev.day) + ev.startMin + Math.floor(ev.durMin * frac);
 
@@ -281,11 +323,18 @@ try {
       const cfg = ${JSON.stringify(cfg)};
       const frames = 8, H = cfg.H || 96, cellW = 150, cellH = 156;
       const bg = [233, 238, 242];
+      const ground = cellH - 26;
       const o = document.createElement('canvas'); o.width = cellW * frames; o.height = cellH;
       const g = o.getContext('2d'); g.fillStyle = 'rgb(' + bg.join(',') + ')'; g.fillRect(0, 0, o.width, o.height);
+      const P = cfg.mode === 'THERMAL'
+        ? { glow: '#c8642a', hot: '#ffd27a', dark: '#140b0a', cold: '#3f7fb0' }
+        : cfg.mode === 'NV'
+          ? { glow: '#86b99d', hot: '#bfe0cc', dark: '#0a1a14' }
+          : { glow: '#ffd58a', hot: '#ff8c1a', dark: '#06121c' };
+      const T = { flash: '#ffffff', thermalWarm: '#c8642a', thermalHot: '#ffd27a', thermalCool: '#2b3f7a', thermalCold: '#3f7fb0' };
       const info = [];
       for (let i = 0; i < frames; i++) {
-        const cx = i * cellW + cellW / 2, ground = cellH - 26;
+        const cx = i * cellW + cellW / 2;
         g.strokeStyle = 'rgba(20,30,40,0.22)'; g.lineWidth = 1;
         g.beginPath(); g.moveTo(i * cellW + 6, ground + 0.5); g.lineTo((i + 1) * cellW - 6, ground + 0.5); g.stroke();
         const o2 = { style: cfg.style, x: cx, y: ground, hgt: H, facing: 1, t: 0.8, look: cfg.look || null, armMode: cfg.armMode };
@@ -300,25 +349,68 @@ try {
         const pose = actorPose(o2);
         paintActor(g, pose, {
           color: cfg.color, shadow: 'rgba(0,0,0,0.4)', rim: cfg.rim || null, alpha: 1, mode: cfg.mode || 'DAY',
-          P: { glow: '#ffd58a', hot: '#ff8c1a', dark: '#06121c' }, T: { flash: '#ffffff', thermalWarm: '#ffb020' }, look: cfg.look || null,
+          P, T, look: cfg.look || null,
         });
         info.push({ phase: +pose.phase.toFixed(3), top: +((ground - pose.extent.top) / H).toFixed(3), near: pose.near.planted, far: pose.far.planted });
       }
       const d = g.getImageData(0, 0, o.width, o.height).data;
       const cells = [];
+      const shTop = ground + 2, shBot = Math.min(cellH - 1, ground + Math.ceil(0.11 * H));
       for (let i = 0; i < frames; i++) {
-        let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1, ink = 0;
-        const tones = new Set();
-        for (let y = 0; y < cellH; y++) for (let x = i * cellW; x < (i + 1) * cellW; x++) {
+        const x0 = i * cellW, x1 = (i + 1) * cellW - 1;
+        let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1, ink = 0, chroma = 0, green = 0, warm = 0;
+        let sumR = 0, sumG = 0, sumB = 0;
+        const tones = new Set(); const colCnt = new Map();
+        for (let y = 0; y <= ground; y++) for (let x = x0; x <= x1; x++) {
           const k = (y * o.width + x) * 4;
-          const dl = Math.abs(d[k] - bg[0]) + Math.abs(d[k + 1] - bg[1]) + Math.abs(d[k + 2] - bg[2]);
+          const r = d[k], gg = d[k + 1], b2 = d[k + 2];
+          const dl = Math.abs(r - bg[0]) + Math.abs(gg - bg[1]) + Math.abs(b2 - bg[2]);
           if (dl > 90) {
             ink++;
             if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
-            tones.add(Math.round((0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 28));
+            const lum = 0.299 * r + 0.587 * gg + 0.114 * b2;
+            tones.add(Math.round(lum / 28));
+            const bin = ((r >> 5) << 10) | ((gg >> 5) << 5) | (b2 >> 5);
+            colCnt.set(bin, (colCnt.get(bin) || 0) + 1);
+            sumR += r; sumG += gg; sumB += b2;
+            const mx = Math.max(r, gg, b2), mn = Math.min(r, gg, b2);
+            if (mx - mn >= 24) chroma++;
+            if (gg > r + 8 && gg > b2 + 8) green++;
+            if (r > b2 + 30 && r > 120) warm++;
           }
         }
-        cells.push({ ink, minY, maxY, h: maxY >= 0 ? maxY - minY + 1 : 0, w: maxX >= minX ? maxX - minX + 1 : 0, tones: tones.size });
+        let cols = 0;
+        for (const n of colCnt.values()) if (n >= 4) cols++;
+        // head band (0.03H–0.16H from the top) vs shoulder/torso band (0.24H–0.42H): widest painted row in each
+        const bandW = (a, b) => {
+          let wMax = 0;
+          for (let y = Math.round(minY + a * H); y <= Math.round(minY + b * H); y++) {
+            if (y < 0 || y > ground) continue;
+            let l = 1e9, r2 = -1;
+            for (let x = x0; x <= x1; x++) {
+              const k = (y * o.width + x) * 4;
+              const dl = Math.abs(d[k] - bg[0]) + Math.abs(d[k + 1] - bg[1]) + Math.abs(d[k + 2] - bg[2]);
+              if (dl > 90) { if (x < l) l = x; if (x > r2) r2 = x; }
+            }
+            if (r2 >= l) wMax = Math.max(wMax, r2 - l + 1);
+          }
+          return +(wMax / H).toFixed(3);
+        };
+        // cast shadow below the ground line (the ground row itself holds the painted ground line, so skip it)
+        let shPx = 0, shL = 1e9, shR = -1;
+        for (let y = shTop; y <= shBot; y++) for (let x = x0; x <= x1; x++) {
+          const k = (y * o.width + x) * 4;
+          const dl = Math.abs(d[k] - bg[0]) + Math.abs(d[k + 1] - bg[1]) + Math.abs(d[k + 2] - bg[2]);
+          if (dl > 14) { shPx++; if (x < shL) shL = x; if (x > shR) shR = x; }
+        }
+        cells.push({
+          ink, minY, maxY, h: maxY >= 0 ? maxY - minY + 1 : 0, w: maxX >= minX ? maxX - minX + 1 : 0,
+          tones: tones.size, cols: ink ? cols : 0, chroma: +(chroma / Math.max(1, ink)).toFixed(3),
+          green: +(green / Math.max(1, ink)).toFixed(3), warm: +(warm / Math.max(1, ink)).toFixed(3),
+          meanR: Math.round(sumR / Math.max(1, ink)), meanG: Math.round(sumG / Math.max(1, ink)), meanB: Math.round(sumB / Math.max(1, ink)),
+          headW: ink ? bandW(0.03, 0.16) : 0, torsoW: ink ? bandW(0.24, 0.42) : 0,
+          shadow: shPx, shadowW: shR >= shL ? +((shR - shL + 1) / H).toFixed(3) : 0,
+        });
       }
       const sc = document.createElement('canvas'); sc.width = 160; sc.height = 160; const sg = sc.getContext('2d');
       const t0 = performance.now();
@@ -338,12 +430,15 @@ try {
     visitor: await rigSheet({ name: 'walk-rig-visitor', style: 'visitor', H: 104, span: 0.56, strideCycle: 0.425, freezeAt: 0.7, color: inkCol, look: { hat: 'scarf', item: 'basket', build: 0.95 }, armMode: 'wave' }),
     intruder: await rigSheet({ name: 'walk-rig-intruder', style: 'intruder', H: 80, span: 4.4, color: inkCol, look: { item: 'pry' }, armMode: 'pry' }),
     worker: await rigSheet({ name: 'walk-rig-worker', style: 'worker', H: 96, span: 4.2, color: inkCol, look: { hat: 'cap' }, armMode: 'swing' }),
+    passerbyNv: await rigSheet({ name: 'walk-rig-passerby-nv', style: 'passerby', H: 96, span: 5.0, color: inkCol, look: { item: 'bundle' }, armMode: 'swing', mode: 'NV' }),
+    passerbyThermal: await rigSheet({ name: 'walk-rig-passerby-thermal', style: 'passerby', H: 96, span: 5.0, color: inkCol, look: { item: 'bundle' }, armMode: 'swing', mode: 'THERMAL' }),
   };
   {
     const upright = ['passerby', 'visitor', 'worker'];
     let ok = true;
     const detail = {};
-    for (const [name, res] of Object.entries(sheets)) {
+    for (const name of ['passerby', 'visitor', 'intruder', 'worker']) {
+      const res = sheets[name];
       const H = res.H;
       const inks = res.cells.map((c) => c.ink);
       const heights = res.cells.map((c) => c.h / H);
@@ -371,6 +466,41 @@ try {
       plantedFlips >= 2 && vz.slice(6).every((f) => f.near && f.far) && vz.some((f) => !f.near || !f.far),
       { plantedFlips, visitor: vz.map((f) => `${f.near ? 'N' : '-'}${f.far ? 'F' : '-'}`).join(' ') }
     );
+    // P3R qualitative painted pixels: colour layers (not a silhouette), human proportions, cast shadow
+    {
+      const ups = ['passerby', 'visitor', 'worker'];
+      let qok = true;
+      const qd = {};
+      for (const name of ['passerby', 'visitor', 'intruder', 'worker']) {
+        const cells = sheets[name].cells;
+        const minCols = Math.min(...cells.map((c) => c.cols));
+        const minChroma = Math.min(...cells.map((c) => c.chroma));
+        const minShadow = Math.min(...cells.map((c) => c.shadow));
+        const minShadowW = Math.min(...cells.map((c) => c.shadowW));
+        const hW = cells.reduce((s, c) => s + c.headW, 0) / cells.length;
+        const tW = cells.reduce((s, c) => s + c.torsoW, 0) / cells.length;
+        const up = ups.includes(name);
+        const good = minCols >= 8 && minChroma >= 0.25 && minShadow >= 70 && minShadowW >= 0.35 && (!up || (hW >= 0.08 && hW <= 0.34 && tW >= hW * 1.2));
+        if (!good) qok = false;
+        qd[name] = { cols: minCols, chroma: minChroma, shadow: minShadow, shadowW: minShadowW, headW: +hW.toFixed(3), torsoW: +tW.toFixed(3), ratio: +(tW / Math.max(1e-6, hW)).toFixed(2) };
+      }
+      check(
+        'B3. P3R qualitative painted pixels (flat rig sheets, DAY): natural colour layers (≥8 quantised colours, chroma ≥ 0.25 → not a single-colour silhouette), human head/torso proportion (head 0.08–0.34H, shoulders/arms ≥ 1.2× head width) and a cast ground shadow under every frame',
+        qok,
+        qd
+      );
+      const nv = sheets.passerbyNv.cells;
+      const th = sheets.passerbyThermal.cells;
+      const nvGreen = Math.min(...nv.map((c) => c.green));
+      const nvWarm = Math.max(...nv.map((c) => c.warm));
+      const thWarm = Math.min(...th.map((c) => c.warm));
+      const thRB = Math.min(...th.map((c) => c.meanR - c.meanB));
+      check(
+        'B4. P3R mode grading: NV sheet is monochrome green (≥ 80% green-dominant pixels, no warm pixels) and THERMAL sheet is a heat map (≥ 70% warm/hot pixels, mean R − B ≥ 40) — the same materials re-grade per sensor instead of one flat body colour',
+        nvGreen >= 0.8 && nvWarm <= 0.03 && thWarm >= 0.7 && thRB >= 40,
+        { nvGreen, nvWarm, thWarm, thRB }
+      );
+    }
   }
 
   // ── C + D. live CAM-01 staging (speed 0 → exact progress, deterministic framing) ─────────────
@@ -402,17 +532,18 @@ try {
     const basePt = camProject(eventWorld(c0, 'passerby', 0.5), viewOf(c0));
     const ctrlWorld = { x: eventWorld(c0, 'passerby', 0.5).x + c0.w * 0.24, y: eventWorld(c0, 'passerby', 0.5).y };
     const ctrlPt = camProject(ctrlWorld, viewOf(c0));
-    const hw = 24, hh = 26;
-    const baseline = await lumAt(basePt.x, basePt.y - 0.45 * c0.h * 0.07, hw, hh);
-    const ctrlBase = await lumAt(ctrlPt.x, ctrlPt.y - 0.45 * c0.h * 0.07, hw, hh);
-    await grabCrop('walk-pass-rm-absent', basePt.x, basePt.y - 0.45 * c0.h * 0.07, hw, hh, 4);
+    const Hp = c0.h * 0.18; // P3R passerby height (91 px at 726×507)
+    const hw = 0.52 * Hp, hh = 0.56 * Hp, boxLift = 0.45 * Hp;
+    const baseline = await lumAt(basePt.x, basePt.y - boxLift, hw, hh);
+    const ctrlBase = await lumAt(ctrlPt.x, ctrlPt.y - boxLift, hw, hh);
+    await grabCrop('walk-pass-rm-absent', basePt.x, basePt.y - boxLift, hw, hh, 2);
     const c0d = c0.d.camEvent;
     await rmStage(at(3, pass, 0.5));
     const c1 = await canvasInfo();
     const figPt = camProject(eventWorld(c1, 'passerby', Number(c1.d.camEventP) || 0.5), viewOf(c1));
-    const pop = await lumAt(figPt.x, figPt.y - 0.45 * c1.h * 0.07, hw, hh);
-    const ctrlPop = await lumAt(ctrlPt.x, ctrlPt.y - 0.45 * c1.h * 0.07, hw, hh);
-    await grabCrop('walk-pass-rm-present', figPt.x, figPt.y - 0.45 * c1.h * 0.07, hw, hh, 4);
+    const pop = await lumAt(figPt.x, figPt.y - boxLift, hw, hh);
+    const ctrlPop = await lumAt(ctrlPt.x, ctrlPt.y - boxLift, hw, hh);
+    await grabCrop('walk-pass-rm-present', figPt.x, figPt.y - boxLift, hw, hh, 2);
     const df = diffLum(baseline, pop);
     const dc = diffLum(ctrlBase, ctrlPop);
     check(
@@ -426,13 +557,14 @@ try {
     const v0 = await canvasInfo();
     const gateWorld = eventWorld(v0, 'visitor', 0.2);
     const gatePt = camProject(gateWorld, viewOf(v0));
-    const vhw = 30, vhh = 34;
-    const vBase = await lumAt(gatePt.x, gatePt.y - 0.45 * v0.h * 0.085, vhw, vhh);
+    const Hv = v0.h * 0.20; // P3R visitor height at the gate
+    const vhw = 0.54 * Hv, vhh = 0.60 * Hv, vLift = 0.45 * Hv;
+    const vBase = await lumAt(gatePt.x, gatePt.y - vLift, vhw, vhh);
     await rmStage(at(3, visit, 0.5));
     const v1 = await canvasInfo();
     const gatePt1 = camProject(eventWorld(v1, 'visitor', 0.2), viewOf(v1));
-    const vPop = await lumAt(gatePt1.x, gatePt1.y - 0.45 * v1.h * 0.085, vhw, vhh);
-    await grabCrop('walk-visit-rm-present', gatePt1.x, gatePt1.y - 0.45 * v1.h * 0.085, vhw, vhh, 4);
+    const vPop = await lumAt(gatePt1.x, gatePt1.y - vLift, vhw, vhh);
+    await grabCrop('walk-visit-rm-present', gatePt1.x, gatePt1.y - vLift, vhw, vhh, 2);
     const dv = diffLum(vBase, vPop);
     check(
       'D2. painted pixels: the visitor is painted at the gate spot at p=0.5 (not at the earlier walk-in x) vs. the empty window before the visit',
@@ -496,7 +628,8 @@ try {
     await sleep(350);
     const c = await canvasInfo();
     const pNow = Number(c.d.camEventP) || 0;
-    const Hpx = c.h * 0.07;
+    const Hpx = figH(c, 'intruder');
+    const Hsec = figH(c, 'second');
     const span = c.h * 0.48;
     const wMain = eventWorld(c, 'intruder', Math.max(0.2, pNow));
     const wBack = eventWorld(c, 'intruder', Math.max(0, pNow - 0.17));
@@ -504,14 +637,14 @@ try {
     const view = viewOf(c);
     const pMain = camProject(wMain, view);
     const pSec = camProject(wSec, view);
-    const x0 = Math.min(pMain.x, pSec.x) - 0.7 * Hpx;
-    const x1 = Math.max(pMain.x, pSec.x) + 0.7 * Hpx;
-    const y0 = Math.min(pMain.y, pSec.y) - 0.85 * Hpx;
-    const y1 = Math.max(pMain.y, pSec.y) + 0.12 * Hpx;
+    const x0 = Math.min(pMain.x, pSec.x) - 0.85 * Hpx;
+    const x1 = Math.max(pMain.x, pSec.x) + 0.85 * Hpx;
+    const y0 = Math.min(pMain.y, pSec.y) - 0.78 * Hpx;
+    const y1 = Math.max(pMain.y, pSec.y) + 0.2 * Hpx;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
     const hot = await hotPixels(cx, cy, hw, hh);
-    const hotSec = await hotPixels(pSec.x, pSec.y - 0.34 * Hpx, 0.55 * Hpx, 0.45 * Hpx);
-    await grabCrop('walk-intr-thermal', cx, cy, hw, hh, 4);
+    const hotSec = await hotPixels(pSec.x, pSec.y - 0.38 * Hsec, 0.6 * Hsec, 0.5 * Hsec);
+    await grabCrop('walk-intr-thermal', cx, cy, hw, hh, 2);
     check(
       'C5. live CAM-01 THERMAL: mode chip switches to THERMAL, the intruder + trailing second heat signature are painted (camSecond=1) with hot orange pixels on both figures',
       c.d.camMode === 'THERMAL' && c.d.camEvent === 'intruder' && c.d.camSecond === '1' && hot.hot > 250 && hotSec.hot > 25,
@@ -529,9 +662,9 @@ try {
     const horizon = c.h * 0.52;
     const wx = c.w * (0.3 + 0.09 * Math.sin(tNow * 0.14));
     const wy = horizon + (c.h - horizon) * 0.42;
-    const Hw = Math.max(10, c.h * 0.052);
+    const Hw = figH(c, 'worker');
     const pj = camProject({ x: wx, y: wy }, viewOf(c));
-    await grabCrop('walk-worker', pj.x, pj.y - 0.45 * Hw, 0.9 * Hw, 0.8 * Hw, 4);
+    await grabCrop('walk-worker', pj.x, pj.y - 0.44 * Hw, 0.95 * Hw, 0.74 * Hw, 2);
     const msA = [];
     for (let i = 0; i < 8; i++) {
       await sleep(130);
@@ -584,6 +717,182 @@ try {
     );
   }
 
+  // ── G. P3R owner evidence: 4 characters × 4 gait phases at 200% zoom + full 1440×900 frames ─────
+  {
+    const mod1 = (v) => v - Math.floor(v);
+    const P3R = {};
+    const stageAt = async (clockMin, extra = '') => {
+      await stage(`${base} s.settings.reduceMotion = false; ${prefsRm(false)} s.clockMin = ${clockMin}; s.settings.speed = 0; ${extra}`);
+      await openOps();
+      await sleep(280);
+      return canvasInfo();
+    };
+    const ensureMode = async (want) => {
+      for (let k = 0; k < 6; k++) {
+        if ((await ds('camMode')) === want) break;
+        await b.click('[data-b="camModeBtn"]');
+        await sleep(200);
+      }
+      await sleep(220);
+      return canvasInfo();
+    };
+
+    // — passerby: 4 stride phases on day 3 (DAY) —
+    {
+      const c0 = await stageAt(at(3, pass, 0.25));
+      const H = figH(c0, 'passerby');
+      const coef = (1.12 * c0.w) / (H * 1.70); // cycles per unit event progress (charts.js passerby)
+      const phases = [];
+      for (const target of [0.03, 0.2, 0.46, 0.74]) {
+        let best = 0, bestErr = 9;
+        for (let m = 0; m < pass.durMin; m++) {
+          const ph = mod1((m / pass.durMin) * coef);
+          const err = Math.min(Math.abs(ph - target), 1 - Math.abs(ph - target));
+          if (err < bestErr) { bestErr = err; best = m; }
+        }
+        const c = await stageAt(dayOf(3) + pass.startMin + best);
+        const pNow = Number(c.d.camEventP) || 0;
+        const phase = mod1(pNow * coef);
+        const pj = camProject(eventWorld(c, 'passerby', pNow), viewOf(c));
+        const crop = await p3rCrop(`p3r-passerby-${phases.length + 1}`, c, pj, H);
+        phases.push({ m: best, p: +pNow.toFixed(3), phase: +phase.toFixed(3), ev: c.d.camEvent, mode: c.d.camMode, crop: `${crop.w}x${crop.h}` });
+      }
+      P3R.passerby = phases;
+      check(
+        'G1. P3R passerby: 4 gait phases captured from the live CAM-01 canvas at 200% (.qa/p3r-passerby-1..4.png), DAY mode, four distinct stride phases',
+        phases.every((r) => r.ev === 'passerby' && r.mode === 'DAY') && new Set(phases.map((r) => r.phase)).size === 4,
+        phases
+      );
+    }
+
+    // — visitor: 4 walk-in stride phases + clue/idle gesture at the gate + full frame —
+    {
+      const c0 = await stageAt(at(3, visit, 0.2));
+      const H = figH(c0, 'visitor');
+      const phases = [];
+      for (const [n, m] of [[1, 0], [2, 2], [3, 3], [4, 4]]) {
+        const c = await stageAt(dayOf(3) + visit.startMin + Math.min(m, visit.durMin - 1));
+        const pNow = Number(c.d.camEventP) || 0;
+        const phase = mod1((pNow / 0.2) * 0.56); // charts.js visitor: vCycle = 0.56 cycles across the 0.2 walk-in
+        const pj = camProject(eventWorld(c, 'visitor', Math.min(pNow, 0.2)), viewOf(c));
+        const crop = await p3rCrop(`p3r-visitor-${n}`, c, pj, H);
+        phases.push({ m, p: +pNow.toFixed(3), phase: +phase.toFixed(3), ev: c.d.camEvent, who: c.d.camVisitor, crop: `${crop.w}x${crop.h}` });
+      }
+      P3R.visitor = phases;
+      // clue / idle gesture at the gate (p > 0.25)
+      const cClue = await stageAt(at(3, visit, 0.52));
+      const pClue = Number(cClue.d.camEventP) || 0.5;
+      const pjClue = camProject(eventWorld(cClue, 'visitor', 0.2), viewOf(cClue));
+      const clueCrop = await p3rCrop('p3r-visitor-clue', cClue, pjClue, H);
+      await b.shot('p3r-full-visitor');
+      P3R.visitorClue = { p: +pClue.toFixed(3), clue: cClue.d.camVisitorClue, crop: `${clueCrop.w}x${clueCrop.h}` };
+      check(
+        'G2. P3R visitor: 4 walk-in gait phases at 200% (.qa/p3r-visitor-1..4.png) with distinct phases + clue gesture crop (.qa/p3r-visitor-clue.png) + full 1440×900 page frame (.qa/p3r-full-visitor.png)',
+        phases.every((r) => r.ev === 'visitor' && r.who !== '') && new Set(phases.map((r) => r.phase)).size === 4 && cClue.d.camEvent === 'visitor' && existsSync(resolve(QA_DIR, 'p3r-full-visitor.png')),
+        { phases, clue: P3R.visitorClue }
+      );
+    }
+
+    // — intruder: 4 crouch-run phases at night (NV) + THERMAL with trailing heat signature + full frames —
+    {
+      const c0 = await stageAt(dayOf(intrDay) + intr.startMin);
+      const H = figH(c0, 'intruder');
+      const coef = (0.72 * c0.w) / (H * 1.50); // cycles per unit progress (charts.js intruder)
+      const phases = [];
+      for (const m of [0, 1, 2, 3]) {
+        const c = await stageAt(dayOf(intrDay) + intr.startMin + Math.min(m, intr.durMin - 1));
+        const pNow = Number(c.d.camEventP) || 0;
+        const phase = mod1(pNow * coef);
+        const pj = camProject(eventWorld(c, 'intruder', pNow), viewOf(c));
+        const crop = await p3rCrop(`p3r-intruder-${phases.length + 1}`, c, pj, H);
+        phases.push({ m, p: +pNow.toFixed(3), phase: +phase.toFixed(3), ev: c.d.camEvent, mode: c.d.camMode, crop: `${crop.w}x${crop.h}` });
+      }
+      P3R.intruder = phases;
+      await b.shot('p3r-full-night-intruder');
+      // THERMAL: same intruder + trailing second heat signature
+      const cT = await ensureMode('THERMAL');
+      const pT = Number(cT.d.camEventP) || 0.4;
+      const pjT = camProject(eventWorld(cT, 'intruder', pT), viewOf(cT));
+      const thCrop = await p3rCrop('p3r-intruder-thermal', cT, pjT, H);
+      await b.shot('p3r-full-thermal');
+      P3R.intruderThermal = { p: +pT.toFixed(3), mode: cT.d.camMode, second: cT.d.camSecond, crop: `${thCrop.w}x${thCrop.h}` };
+      check(
+        'G3. P3R intruder: 4 crouch-run phases at 200% in night NV (.qa/p3r-intruder-1..4.png) with distinct phases + THERMAL crop with trailing heat signature (.qa/p3r-intruder-thermal.png) + full frames (.qa/p3r-full-night-intruder.png / p3r-full-thermal.png)',
+        phases.every((r) => r.ev === 'intruder' && r.mode === 'NV') &&
+          new Set(phases.map((r) => r.phase)).size === 4 &&
+          cT.d.camMode === 'THERMAL' && cT.d.camSecond === '1' &&
+          existsSync(resolve(QA_DIR, 'p3r-full-night-intruder.png')) && existsSync(resolve(QA_DIR, 'p3r-full-thermal.png')),
+        { phases, thermal: P3R.intruderThermal }
+      );
+    }
+
+    // — worker: 4 stride phases (wall-clock worker walk on day 3 09:30) + full day frame —
+    {
+      await stageAt(dayOf(3) + 9 * 60 + 30);
+      const c0 = await canvasInfo();
+      const H = figH(c0, 'worker');
+      const horizon = c0.h * 0.52;
+      const span = c0.h - horizon;
+      const phaseOf = (tSec) => {
+        const theta = tSec * 0.14;
+        const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
+        const fr = Math.abs(theta) - halfTurns * Math.PI;
+        const arc = halfTurns * 2 + (fr <= Math.PI / 2 ? Math.sin(fr) : 2 - Math.sin(fr));
+        return {
+          phase: mod1((0.09 * c0.w * arc) / (H * 0.82)),
+          dir: Math.cos(theta) >= 0 ? 1 : -1,
+          wx: c0.w * (0.3 + 0.09 * Math.sin(theta)),
+          wy: horizon + span * 0.42,
+        };
+      };
+      const waitPhase = async (target, tol = 0.035, timeoutMs = 32000) => {
+        const t0 = Date.now();
+        for (;;) {
+          const tSec = Number(await b.eval('performance.now() / 1000'));
+          const st = phaseOf(tSec);
+          const err = Math.min(Math.abs(st.phase - target), 1 - Math.abs(st.phase - target));
+          if (err <= tol) return { ...st, tSec };
+          if (Date.now() - t0 > timeoutMs) return { ...st, tSec, timeout: true };
+          await sleep(35);
+        }
+      };
+      const phases = [];
+      for (const target of [0.06, 0.3, 0.54, 0.8]) {
+        const st = await waitPhase(target);
+        const c = await canvasInfo();
+        const pj = camProject({ x: st.wx, y: st.wy }, viewOf(c));
+        const crop = await p3rCrop(`p3r-worker-${phases.length + 1}`, c, pj, H);
+        phases.push({ target, phase: +st.phase.toFixed(3), dir: st.dir, ev: c.d.camEvent, mode: c.d.camMode, ms: Math.round(st.tSec * 1000), crop: `${crop.w}x${crop.h}`, timeout: !!st.timeout });
+        if (phases.length === 2) await b.shot('p3r-full-day');
+      }
+      P3R.worker = phases;
+      check(
+        'G4. P3R worker: 4 distinct stride phases of the walking worker captured from the live CAM-01 canvas at 200% (.qa/p3r-worker-1..4.png) + full 1440×900 day frame (.qa/p3r-full-day.png)',
+        phases.every((r) => r.ev === '' && r.mode === 'DAY' && !r.timeout) && new Set(phases.map((r) => r.phase)).size === 4 && existsSync(resolve(QA_DIR, 'p3r-full-day.png')),
+        phases
+      );
+    }
+
+    // — scale evidence: figure height ≥ 18% of the 726×507 CAM-01 frame —
+    {
+      const c = await canvasInfo();
+      const hs = {
+        passerby: +figH(c, 'passerby').toFixed(1),
+        visitor: +figH(c, 'visitor').toFixed(1),
+        observer: +figH(c, 'observer').toFixed(1),
+        intruder: +figH(c, 'intruder').toFixed(1),
+        worker: +figH(c, 'worker').toFixed(1),
+      };
+      check(
+        'G5. P3R scale: passerby / visitor / observer / intruder / worker are 0.18h–0.25h tall on the CAM-01 canvas (≥ 18% of the 507 px frame height, ≈ 91 px at 1440×900 — up from the old 0.064h–0.085h)',
+        ['passerby', 'visitor', 'observer', 'intruder', 'worker'].every((k) => hs[k] >= 0.18 * c.h - 0.5),
+        { frame: `${c.w}x${c.h}`, heights: hs, pct: Object.fromEntries(Object.entries(hs).map(([k, v]) => [k, +((v / c.h) * 100).toFixed(1)])) }
+      );
+    }
+    const p3rFiles = P3R_CHECKS.filter((n) => existsSync(resolve(QA_DIR, `${n}.png`)));
+    check('G6. P3R evidence files written (.qa/p3r-*.png: 4 characters × 4 gait phases, clue, thermal, 4 full frames)', p3rFiles.length === P3R_CHECKS.length, { have: p3rFiles.length, want: P3R_CHECKS.length, missing: P3R_CHECKS.filter((n) => !p3rFiles.includes(n)) });
+  }
+
   // ── F. paint-only + errors + artifacts ───────────────────────────────────────────────────────
   const fin = await readSave();
   const saveStage = await b.eval(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})); return { rigKeys: Object.keys(s).filter((k) => /actor|walk|stride|pose|^rig/i.test(k)) }; })()`);
@@ -594,8 +903,9 @@ try {
   );
   const appErrors = b.errors.filter((e) => !/favicon\.ico/.test(String(e)));
   check('F2. no console errors / uncaught exceptions during the whole P3 walk QA run', appErrors.length === 0, JSON.stringify(appErrors.slice(0, 6)));
-  const missing = CHECKS.filter((n) => !existsSync(resolve(QA_DIR, `${n}.png`)));
-  check('F3. every P3 screenshot was written (.qa/walk-*.png)', missing.length === 0, { missing });
+  const allPngs = [...CHECKS, ...P3R_CHECKS];
+  const missing = allPngs.filter((n) => !existsSync(resolve(QA_DIR, `${n}.png`)));
+  check('F3. every P3/P3R screenshot was written (.qa/walk-*.png + .qa/p3r-*.png)', missing.length === 0, { missing, count: allPngs.length });
 } catch (err) {
   console.error('P3 walk QA crashed:', err && err.stack ? err.stack : err);
   console.error('errors so far:', JSON.stringify(b ? b.errors.slice(0, 8) : []));

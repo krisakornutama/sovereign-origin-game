@@ -8,8 +8,8 @@ import { easeOutCubic, reducedMotion } from './motion.js';
 import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewParams, camProject } from '../camera.js';
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
-import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js';
-import { actorPose, paintActor } from './camActors.js'; // P3: articulated walking rig
+import { camPuddles, paintCamScene } from './camScene.js'; // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
+import { actorPose, paintActor } from './camActors.js'; // P3/P3R: articulated walking rig + realistic human painter
 import { mixProfile } from '../audio.js'; // S73: the camera wind buffeting reads the same windGain as the audio wind bed
 import { rainLevelAt, seasonForDay } from '../weather.js';
 import {
@@ -1017,191 +1017,13 @@ function getCamStatic(canvas, w, h, key, paint) {
   return off;
 }
 
-const CAM_MASTER = new WeakMap();
-
-/** Deterministic wet-road puddle layout on the isometric loop road (shared by static wet paint + live ripples). */
-function camPuddles(w, h) {
-  const { sc, ox, oy } = isoCover(w, h);
-  return ISO_PUDDLES.map(([dx, dy, drx, dry], i) => ({
-    px: ox + dx * sc, py: oy + dy * sc, rx: drx * sc, ry: dry * sc, z: i % 3 === 0 ? 0.7 : 0.4,
-  }));
-}
-
-/** Rain puddles + wet sheen drawn over the cached static scene (mode-aware colours). */
-function paintIsoWet(c, w, h, eff, night) {
-  const strength = eff === 'NV' || eff === 'THERMAL' ? 1 : night ? 0.72 : 1;
-  c.save();
-  // damp cool sheen across the whole frame (screen → lifts rainy luminance)
-  c.globalCompositeOperation = 'screen';
-  const sg = c.createLinearGradient(0, 0, 0, h);
-  sg.addColorStop(0, `rgba(172,198,226,${0.16 * strength})`);
-  sg.addColorStop(1, `rgba(140,170,204,${0.1 * strength})`);
-  c.fillStyle = sg;
-  c.fillRect(0, 0, w, h);
-  // puddles along the loop road
-  for (const pd of camPuddles(w, h)) {
-    const { px, py, rx, ry } = pd;
-    if (px + rx < -8 || px - rx > w + 8 || py + ry < -8 || py - ry > h + 8) continue;
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = strength;
-    c.fillStyle = eff === 'NV' ? 'rgba(26,66,38,0.55)' : eff === 'THERMAL' ? 'rgba(10,20,40,0.5)' : 'rgba(72,62,46,0.42)';
-    c.beginPath();
-    c.ellipse(px + 1.5, py + 2, rx * 1.12, ry * 1.25, 0, 0, Math.PI * 2);
-    c.fill();
-    const wg = c.createLinearGradient(px, py - ry, px, py + ry);
-    if (eff === 'NV') {
-      wg.addColorStop(0, 'rgba(214,255,224,0.92)');
-      wg.addColorStop(1, 'rgba(112,192,132,0.74)');
-    } else if (eff === 'THERMAL') {
-      wg.addColorStop(0, 'rgba(255,224,158,0.86)');
-      wg.addColorStop(1, 'rgba(146,96,126,0.72)');
-    } else {
-      wg.addColorStop(0, 'rgba(218,238,252,0.95)');
-      wg.addColorStop(0.55, 'rgba(154,194,224,0.88)');
-      wg.addColorStop(1, 'rgba(96,136,168,0.82)');
-    }
-    c.fillStyle = wg;
-    c.beginPath();
-    c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-    c.fill();
-    // sky glint
-    c.fillStyle = eff === 'NV' ? 'rgba(242,255,248,0.86)' : eff === 'THERMAL' ? 'rgba(255,240,200,0.82)' : 'rgba(255,255,255,0.84)';
-    c.beginPath();
-    c.ellipse(px - rx * 0.28, py - ry * 0.3, rx * 0.44, ry * 0.3, -0.06, 0, Math.PI * 2);
-    c.fill();
-    // thin reflective rim
-    c.globalAlpha = strength * 0.72;
-    c.strokeStyle = eff === 'NV' ? 'rgba(190,242,202,0.6)' : eff === 'THERMAL' ? 'rgba(255,214,170,0.55)' : 'rgba(228,244,255,0.68)';
-    c.lineWidth = Math.max(1, 1.2);
-    c.beginPath();
-    c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-    c.stroke();
-  }
-  c.restore();
-}
-
 /**
- * Static CAM-01 scene: isometric homestead master paint (src/ui/camIso.js) graded per camera mode,
- * real clock (day / dawn / dusk / night) and real weather (wet puddles, fog).
- * S47: replaces the former horizon perspective backdrop with the owner-approved isometric look.
+ * P3R: static CAM-01 scene — the 3D perspective homestead (src/ui/camScene.js) painted into the
+ * offscreen cache per camera mode, real clock (day / dawn / dusk / night) and real weather
+ * (wet road + puddles, fog). The old isometric scene (camIso.js, S47) is no longer the default.
  */
 function paintCamStatic(c, w, h, P, sky, opt) {
-  const eff = opt.effMode || 'DAY';
-  const day = !!sky.daylight;
-  const night = !day;
-  const tw = day ? Math.max(0, Math.min(1, Number(sky.twilight) || 0)) : 0;
-  const wet = !!opt.wet;
-  // master (neutral daylight isometric homestead): painted once per canvas size, shared by every grade
-  const canvas = opt.canvas;
-  let master = canvas ? CAM_MASTER.get(canvas) : null;
-  const pw = c.canvas.width, ph = c.canvas.height;
-  if (!master || master.pw !== pw || master.ph !== ph) {
-    const mcv = document.createElement('canvas');
-    mcv.width = pw;
-    mcv.height = ph;
-    const mc = mcv.getContext('2d');
-    const dpr = w ? pw / w : 1;
-    mc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintIsoHomestead(mc, w, h);
-    master = { pw, ph, cv: mcv };
-    if (canvas) CAM_MASTER.set(canvas, master);
-  }
-  c.drawImage(master.cv, 0, 0, w, h);
-
-  let lights = 0;
-  c.save();
-  if (eff === 'NV') {
-    // night vision: green monochrome from master luminance + pale far haze → deep green foreground
-    c.globalCompositeOperation = 'color';
-    c.fillStyle = '#2aa842';
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'multiply';
-    const ng = c.createLinearGradient(0, 0, 0, h);
-    ng.addColorStop(0, 'rgba(120,188,124,1)');
-    ng.addColorStop(0.46, 'rgba(62,142,78,1)');
-    ng.addColorStop(1, 'rgba(14,48,24,1)');
-    c.fillStyle = ng;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'screen';
-    const hz = c.createLinearGradient(0, h * 0.14, 0, h * 0.62);
-    hz.addColorStop(0, 'rgba(168,232,176,0.36)');
-    hz.addColorStop(0.55, 'rgba(128,206,146,0.2)');
-    hz.addColorStop(1, 'rgba(128,206,146,0)');
-    c.fillStyle = hz;
-    c.fillRect(0, 0, w, h);
-  } else if (eff === 'THERMAL') {
-    // thermal: desaturate luminance → cool/warm vertical map + hot building cores
-    c.globalCompositeOperation = 'saturation';
-    c.fillStyle = '#808080';
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'color';
-    const tg = c.createLinearGradient(0, 0, 0, h);
-    tg.addColorStop(0, '#1d4068');
-    tg.addColorStop(0.42, '#46326e');
-    tg.addColorStop(0.74, '#a84c2e');
-    tg.addColorStop(1, '#e2b244');
-    c.fillStyle = tg;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'multiply';
-    c.fillStyle = 'rgba(128,100,124,0.9)';
-    c.fillRect(0, 0, w, h);
-    lights = 0.55;
-  } else if (night) {
-    // natural night: navy multiply + cool moonlight screen + warm window/lamp glows
-    c.globalCompositeOperation = 'multiply';
-    const ng = c.createLinearGradient(0, 0, 0, h);
-    ng.addColorStop(0, '#4a5a84');
-    ng.addColorStop(0.55, '#34406a');
-    ng.addColorStop(1, '#222b48');
-    c.fillStyle = ng;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'screen';
-    const mg = c.createLinearGradient(0, 0, 0, h * 0.72);
-    mg.addColorStop(0, 'rgba(108,140,204,0.3)');
-    mg.addColorStop(1, 'rgba(20,30,60,0)');
-    c.fillStyle = mg;
-    c.fillRect(0, 0, w, h);
-    lights = 1;
-  } else if (tw > 0.02) {
-    // DAY / PATROL dawn/dusk: evening = deep amber-orange glow; dawn = rosy-gold sunrise
-    const evening = sky.dayP > 0.5;
-    const a = Math.min(1, tw);
-    c.globalCompositeOperation = 'soft-light';
-    c.fillStyle = evening ? `rgba(255,126,44,${0.6 * a})` : `rgba(255,158,96,${0.56 * a})`;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'multiply';
-    c.fillStyle = evening ? `rgba(255,214,170,${0.42 * a})` : `rgba(255,226,196,${0.4 * a})`;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'screen';
-    const sx = w * (0.1 + 0.8 * sky.dayP);
-    const wg = c.createRadialGradient(sx, h * 0.1, 10, sx, h * 0.1, w * 0.55);
-    wg.addColorStop(0, evening ? `rgba(255,176,80,${0.4 * a})` : `rgba(255,206,150,${0.38 * a})`);
-    wg.addColorStop(0.5, evening ? `rgba(255,150,70,${0.14 * a})` : `rgba(255,190,140,${0.12 * a})`);
-    wg.addColorStop(1, 'rgba(255,160,80,0)');
-    c.fillStyle = wg;
-    c.fillRect(0, 0, w, h);
-  } else {
-    // clear noon: gentle sun-warm wash, keep natural greens
-    c.globalCompositeOperation = 'soft-light';
-    c.fillStyle = 'rgba(255,240,196,0.10)';
-    c.fillRect(0, 0, w, h);
-  }
-  c.restore();
-  if (lights > 0) paintIsoLights(c, w, h, lights);
-  if (opt.foggy) {
-    c.save();
-    if (eff === 'THERMAL') c.globalCompositeOperation = 'screen';
-    c.fillStyle = withA(P.fog, Math.min(0.3, 0.14 + (wet ? 0.08 : 0)));
-    c.fillRect(0, 0, w, h);
-    const fgd = c.createLinearGradient(0, 0, 0, h);
-    fgd.addColorStop(0, withA(P.fog, 0.2));
-    fgd.addColorStop(0.5, withA(P.fog, 0.06));
-    fgd.addColorStop(1, withA(P.fog, 0));
-    c.fillStyle = fgd;
-    c.fillRect(0, 0, w, h);
-    c.restore();
-  }
-  if (wet) paintIsoWet(c, w, h, eff, night);
+  paintCamScene(c, w, h, P, sky, opt);
 }
 
 /**
@@ -1291,9 +1113,8 @@ function paintFigure(ctx, x, y, hgt, o = {}) {
 function paintFloodlights(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn) {
   if (!lightsOn) return;
   const night = !sky.daylight;
-  // S47: isometric night grade has more lit detail than the old flat backdrop, so the masts burn a little
-  // stronger at night to keep the floodlit pools clearly readable against the homestead.
-  const strength = night ? 1.3 : 0.32;
+  // P3R: the 3D backdrop is much darker at night than the old iso grade, so the masts burn hotter at night.
+  const strength = night ? 1.85 : 0.32;
   const color = effMode === 'THERMAL' ? T.thermalWarm : effMode === 'NV' ? P.glow : T.flash;
   const lampX = w * 0.06;
   const baseY = horizon + span * 0.33;
@@ -1682,11 +1503,12 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
       const sy = horizon + (back.y - 0.07) * span;
       const pulse = rm ? 0.8 : 0.72 + 0.28 * Math.sin(t * 2.6);
       const secLook = { item: 'pry' };
+      const secH = h * 0.23; // P3R: realistic scale (crouched visual ≈ 0.17h)
       const secPose = actorPose({
-        style: 'thermalSecond', x: sx, y: sy, hgt: h * 0.064, facing: -1,
-        distance: (q * 0.72 * w) / (h * 0.064), t: mo, reduced: rm, armMode: 'pry', look: secLook,
+        style: 'thermalSecond', x: sx, y: sy, hgt: secH, facing: -1,
+        distance: (q * 0.72 * w) / secH, t: mo, reduced: rm, armMode: 'pry', look: secLook,
       });
-      paintFigure(ctx, sx, sy, h * 0.064, {
+      paintFigure(ctx, sx, sy, secH, {
         pose: secPose, color: withA(T.thermalWarm, 0.9 * pulse), shadow: withA(P.dark, 0.35), mode: effMode, P, T,
         rim: withA(T.thermalHot, 0.7 * pulse), look: secLook,
       });
@@ -1697,7 +1519,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
   if (ev.kind === 'passerby') {
     const x = pt.x * w;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.07;
+    const hgt = h * 0.18; // P3R: realistic human scale on the 3D road (≥ 18% of frame height)
     const look = { item: 'bundle' };
     // displacement-locked: phase = travel distance / stride cycle, so the stance foot never skates
     const dist = (p * 1.12 * w) / hgt;
@@ -1712,7 +1534,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     const xGate = camEventPoint('visitor', pStop).x * w;
     const x = p <= pStop ? xWalk : xGate;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.085;
+    const hgt = h * 0.20; // P3R: visitor stands closest to the gate camera
     // 0.56 = double-support moment of this walk cycle; cycle length is fitted to the gate distance so the
     // two steps are exactly stance-locked (distance / cycle = phase, no foot slip at any canvas aspect)
     // x(p) = .565w − .055·p·w, so from p=0 to the gate (p=0.2) the visitor covers 0.011w = .055·pStop·w px
@@ -1736,22 +1558,24 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     if (effMode === 'NV') {
       // a bottle / metal buckle catches the IR illuminator
       const gp = pose.anchors.buckle;
+      const gs = Math.max(2.2, hgt * 0.03);
       ctx.fillStyle = withA(T.flash, 0.9);
-      ctx.fillRect(gp.x - 1.1, gp.y - 1.1, 2.2, 2.2);
+      ctx.fillRect(gp.x - gs * 0.5, gp.y - gs * 0.5, gs, gs);
     }
     paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo, pose.anchors.head);
   } else if (ev.kind === 'observer') {
     const x = pt.x * w;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.075;
+    const hgt = h * 0.18;
     const pose = actorPose({ style: 'observer', x, y, hgt, facing: -1, t: mo, reduced: rm, armMode: 'optics' });
     paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T });
     // glint of raised optics (binoculars) — blinks slowly
     const gb = pose.anchors.binoc;
     const gl = rm ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(mo * 1.3 + p * 6));
+    const gw = Math.max(3, hgt * 0.042);
     ctx.fillStyle = withA(effMode === 'NV' || effMode === 'THERMAL' ? P.hot : T.flash, gl);
-    ctx.fillRect(gb.x - 2.4, gb.y - 1, 3, 2);
-    ctx.fillRect(gb.x + 1.6, gb.y - 1, 3, 2);
+    ctx.fillRect(gb.x - gw * 0.9, gb.y - gw * 0.32, gw, gw * 0.66);
+    ctx.fillRect(gb.x + gw * 0.4, gb.y - gw * 0.32, gw, gw * 0.66);
     paintEyeShine(ctx, x, y, hgt, false, P, T, effMode, rim, rm, mo, pose.anchors.head);
   } else if (ev.kind === 'intruder') {
     // crouched run across the foreground crop beds, right → left, with a hard shadow and faint motion trail
@@ -1768,7 +1592,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
         ctx.stroke();
       }
     }
-    const hgt = h * 0.07;
+    const hgt = h * 0.25; // P3R: crouched run reads ≈ 0.18h tall on the foreground beds
     const look = { item: 'pry' };
     const dist = (p * 0.72 * w) / hgt;
     const pose = actorPose({ style: 'intruder', x, y, hgt, facing: -1, distance: dist, t: mo, reduced: rm, look, armMode: 'pry' });
@@ -1826,12 +1650,13 @@ function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lig
     ctx.stroke();
   } else if (egg.kind === 'figure') {
     const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : withA(P.dark, 0.92);
-    const hgt = h * 0.085;
+    const hgt = h * 0.18;
     const pose = actorPose({ style: 'nightFigure', x, y, hgt, facing: 1, t: mo, reduced: rm, armMode: 'swing' });
     paintFigure(ctx, x, y, hgt, { pose, color: col, shadow: withA(P.shadow, 0.4), mode: effMode, P, T, rim: lightsOn ? withA(P.glow, 0.9) : null });
     // a faint pale glint where the face should be — enough to make the player look twice
+    const gn = Math.max(2, hgt * 0.028);
     ctx.fillStyle = withA(T.flash, rm ? 0.5 : 0.25 + 0.35 * Math.abs(Math.sin(mo * 0.7)));
-    ctx.fillRect(pose.head.x - 1, pose.head.y - pose.head.r * 0.12, 2, 2);
+    ctx.fillRect(pose.head.x - gn * 0.5, pose.head.y - pose.head.r * 0.12, gn, gn);
   }
   ctx.restore();
 }
@@ -2349,6 +2174,8 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
   const effMode = effectiveCamMode(mode, sky.daylight);
   const P = camPalette(T, effMode, sky);
+  // P3R: shared sun azimuth for figure cast shadows (same real sun that moves the building shadows)
+  P.sunDx = sky.daylight ? Math.cos(Math.PI * sky.dayP) * (1 - sky.sunEl * 0.5) : 0;
   const horizon = h * 0.52;
   const span = h - horizon;
   // S15c: deterministic camera events + night eggs + real floodlights (paint-only).
@@ -2450,7 +2277,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}|${rain ? 1 : 0}`;
   const hadCache = CAM_CACHE.get(canvas);
   const cacheBuilt = !(hadCache && hadCache.key === cacheKey);
-  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain, canvas }));
+  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain }));
   canvas.dataset.camCache = cacheBuilt ? 'build' : 'hit';
   ctx.drawImage(off, 0, 0, w, h);
 
@@ -2583,7 +2410,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   if (workerAwake) {
     const wx = w * (0.3 + 0.09 * Math.sin(t * 0.14));
     const wy = horizon + span * 0.42;
-    const wh = Math.max(10, h * 0.052);
+    const wh = Math.max(10, h * 0.18); // P3R: worker matches the other figures (~18% of frame height)
     // P3: stride phase follows the arc length actually walked along the bed row (integral of |cos|),
     // so the worker's planted foot is world-locked in both directions and reverses only at the turn.
     const theta = t * 0.14;
@@ -2758,8 +2585,8 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
 
   // ── rain streaks + storm lightning ──
   if (rain) {
-    // S46: drop ripples spreading across the wet-road puddles (same layout as the cached static paint)
-    const puddles = camPuddles(w, h);
+    // S46/P3R: drop ripples spreading across the wet-road puddles (same layout as the cached static paint)
+    const puddles = camPuddles(w, horizon, span);
     ctx.save();
     ctx.lineWidth = 1;
     for (let i = 0; i < puddles.length; i++) {

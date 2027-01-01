@@ -149,7 +149,7 @@ test('p3: every rig stays inside the CAM-01 vision rects (figureRect) in gait, i
     passerby: { top: 1.1, half: 0.4 },
     visitor: { top: 1.16, half: 0.44 },
     observer: { top: 1.1, half: 0.32 },
-    intruder: { top: (1.02 * 0.05) / 0.07, half: 0.72 * 0.05 / 0.07 },
+    intruder: { top: 0.73, half: 0.5 },
     worker: { top: 1.34, half: 0.55 },
   };
   const visLook = { hat: 'brim', item: 'basket', build: 1.05 };
@@ -176,9 +176,9 @@ test('p3: every rig stays inside the CAM-01 vision rects (figureRect) in gait, i
       assert.ok(half <= lim.half + 1e-6, `${style}: half-width ${half.toFixed(3)}H ≤ ${lim.half.toFixed(3)}H`);
     }
   }
-  // thermal second signature is intentionally a little smaller than the main intruder
+  // thermal second signature is intentionally a little smaller than the main intruder (P3R: 0.23h tall, ≤ 0.73 own-H)
   const sec = actorPose({ style: 'thermalSecond', x: 300, y: 400, hgt: 64, facing: 1, distance: 1.1 });
-  assert.ok((400 - sec.extent.top) / 64 <= 1.02 * 0.05 / 0.07, 'thermal second signature fits the vision height budget');
+  assert.ok((400 - sec.extent.top) / 64 <= 0.73, 'thermal second signature fits the vision height budget');
 });
 
 test('p3: visitor walks two stance-locked steps to the gate, then both feet stay planted while the pose idles', () => {

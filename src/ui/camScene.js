@@ -691,3 +691,115 @@ export function paintCamScene(c, w, h, P, sky, opt) {
   }
   c.restore();
 }
+
+/**
+ * P4C: zone-specific foreground detail for the auxiliary perimeter cameras (CAM-02..CAM-06).
+ * Painted into the static cache in full-scene space; `opt.camWin` is the visible part of the scene
+ * seen by the active camera (fractions from cameraWindow()), so U(u) / V(v) map into its frame.
+ */
+export function paintCamZone(c, w, h, P, sky, opt) {
+  const zone = opt && opt.zone;
+  if (!zone || zone === 'north') return;
+  const win = (opt && opt.camWin) || { x: 0, y: 0, w: 1, h: 1 };
+  const U = (u) => (win.x + u * win.w) * w;
+  const V = (v) => (win.y + v * win.h) * h;
+  const UW = win.w * w;
+  const night = !sky.daylight;
+  const darkA = withA(P.dark, 0.58);
+  const darkB = withA(P.dark, 0.36);
+  const lite = withA(P.glow, night ? 0.24 : 0.3);
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  if (zone === 'coop') {
+    // wire-mesh curtain of the coop run in front of the lens + a hanging feeder
+    c.fillStyle = withA(P.dark, 0.5);
+    c.fillRect(U(0), V(0), UW, (V(1) - V(0)) * 0.05);
+    c.strokeStyle = withA(P.dark, night ? 0.4 : 0.32);
+    c.lineWidth = Math.max(0.7, h * 0.0022);
+    for (let i = 0; i < 9; i++) {
+      const vv = 0.55 + i * 0.056;
+      c.beginPath(); c.moveTo(U(0), V(vv)); c.lineTo(U(1), V(vv)); c.stroke();
+    }
+    for (let i = 0; i < 14; i++) {
+      const uu = i / 13;
+      c.beginPath(); c.moveTo(U(uu), V(0.05)); c.lineTo(U(uu), V(1)); c.stroke();
+    }
+    c.strokeStyle = darkA; c.lineWidth = Math.max(1.6, h * 0.007);
+    c.beginPath(); c.moveTo(U(0.02), V(0.52)); c.lineTo(U(0.98), V(0.5)); c.stroke();
+    const fx = U(0.86), fy = V(0.74), fr = Math.max(4, UW * 0.05);
+    c.strokeStyle = darkA; c.lineWidth = Math.max(1, h * 0.003);
+    c.beginPath(); c.moveTo(fx, V(0.05)); c.lineTo(fx, fy - fr); c.stroke();
+    c.fillStyle = withA(P.dark, 0.55);
+    c.beginPath(); c.ellipse(fx, fy, fr, fr * 0.62, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(fx - fr * 0.8, fy + fr * 0.35); c.lineTo(fx + fr * 0.8, fy + fr * 0.35); c.lineTo(fx + fr * 0.45, fy + fr * 1.2); c.lineTo(fx - fr * 0.45, fy + fr * 1.2); c.closePath(); c.fill();
+    c.strokeStyle = lite; c.lineWidth = 1;
+    c.beginPath(); c.ellipse(fx, fy, fr, fr * 0.62, 0, Math.PI * 0.15, Math.PI * 0.85); c.stroke();
+  } else if (zone === 'greenhouse') {
+    // eave strut overhead + irrigation risers with spray arcs + tall leaves at the left edge
+    c.fillStyle = withA(P.dark, 0.42);
+    c.beginPath(); c.moveTo(U(0), V(0)); c.lineTo(U(0.42), V(0)); c.lineTo(U(0), V(0.16)); c.closePath(); c.fill();
+    c.strokeStyle = darkA; c.lineWidth = Math.max(1.4, h * 0.006);
+    c.beginPath(); c.moveTo(U(0.03), V(0.14)); c.lineTo(U(0.32), V(0.03)); c.stroke();
+    for (let i = 0; i < 4; i++) {
+      const bx = U(0.22 + i * 0.2), by = V(0.9), rh = (V(1) - V(0)) * 0.2;
+      c.strokeStyle = withA(P.fog, 0.32); c.lineWidth = Math.max(0.8, h * 0.0025);
+      c.beginPath(); c.moveTo(bx, by - rh); c.quadraticCurveTo(bx - UW * 0.08, by - rh * 1.2, bx - UW * 0.15, by); c.stroke();
+      c.beginPath(); c.moveTo(bx, by - rh); c.quadraticCurveTo(bx + UW * 0.08, by - rh * 1.2, bx + UW * 0.15, by); c.stroke();
+      c.strokeStyle = darkA; c.lineWidth = Math.max(1.5, h * 0.006);
+      c.beginPath(); c.moveTo(bx, by + 4); c.lineTo(bx, by - rh); c.stroke();
+    }
+    c.fillStyle = withA(P.dark, 0.35);
+    for (let i = 0; i < 5; i++) {
+      const lx = U(0.03 + i * 0.04), ly = V(1.02), lh = (V(1) - V(0)) * (0.2 + 0.05 * (i % 2));
+      c.beginPath(); c.moveTo(lx - UW * 0.02, ly); c.quadraticCurveTo(lx - UW * 0.05, ly - lh * 0.6, lx - UW * 0.01, ly - lh); c.quadraticCurveTo(lx + UW * 0.035, ly - lh * 0.5, lx + UW * 0.02, ly); c.closePath(); c.fill();
+    }
+  } else if (zone === 'tank') {
+    // corrugated tank wall on the right + outlet pipe elbow bottom-left
+    const x0 = U(0.78), x1 = U(0.995), y0 = V(0.2), y1 = V(1.02);
+    c.fillStyle = withA(P.dark, 0.46);
+    c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.strokeStyle = lite; c.lineWidth = Math.max(0.8, h * 0.0022);
+    for (let i = 1; i < 11; i++) {
+      const xx = x0 + (x1 - x0) * (i / 11);
+      c.beginPath(); c.moveTo(xx, y0 + 2); c.lineTo(xx, y1); c.stroke();
+    }
+    c.strokeStyle = darkA; c.lineWidth = Math.max(2, h * 0.008);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.stroke();
+    c.beginPath(); c.ellipse((x0 + x1) / 2, y0, (x1 - x0) / 2, (V(1) - V(0)) * 0.032, 0, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(U(0.02), V(0.88)); c.lineTo(U(0.3), V(0.88)); c.quadraticCurveTo(U(0.4), V(0.88), U(0.4), V(0.99)); c.stroke();
+    c.fillStyle = withA(P.dark, 0.5); c.fillRect(U(0.02), V(0.83), UW * 0.05, (V(1) - V(0)) * 0.17);
+  } else if (zone === 'beds') {
+    // raised-bed plank across the bottom + soil furrows + seedlings in the foreground
+    const top = V(0.74);
+    c.fillStyle = withA(P.dark, 0.44);
+    c.beginPath(); c.moveTo(U(0.06), top); c.lineTo(U(0.96), top); c.lineTo(U(1.04), V(1.04)); c.lineTo(U(-0.04), V(1.04)); c.closePath(); c.fill();
+    c.strokeStyle = withA(P.glow, night ? 0.2 : 0.3); c.lineWidth = Math.max(1.6, h * 0.007);
+    c.beginPath(); c.moveTo(U(0.04), top); c.lineTo(U(0.97), top); c.stroke();
+    c.strokeStyle = darkA; c.lineWidth = Math.max(1, h * 0.004);
+    for (let i = 0; i < 3; i++) {
+      const yy = top + (V(1.04) - top) * (0.3 + i * 0.26);
+      c.beginPath(); c.moveTo(U(0.04 - i * 0.02), yy); c.lineTo(U(0.98 + i * 0.02), yy); c.stroke();
+    }
+    c.fillStyle = withA(P.glow, night ? 0.18 : 0.26);
+    for (let i = 0; i < 9; i++) {
+      const sx = U(0.1 + i * 0.1), sy = V(0.72), sh = (V(1) - V(0)) * (0.035 + 0.012 * (i % 3));
+      c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sx - sh * 0.9, sy - sh * 0.8, sx - sh * 0.5, sy - sh * 1.5); c.quadraticCurveTo(sx - sh * 0.1, sy - sh * 0.7, sx, sy); c.fill();
+      c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sx + sh * 0.9, sy - sh * 0.8, sx + sh * 0.5, sy - sh * 1.5); c.quadraticCurveTo(sx + sh * 0.1, sy - sh * 0.7, sx, sy); c.fill();
+    }
+  } else if (zone === 'road') {
+    // utility pole + sagging wires + roadside reflector post
+    c.strokeStyle = darkA; c.lineWidth = Math.max(2.2, h * 0.009);
+    c.beginPath(); c.moveTo(U(0.1), V(0.1)); c.lineTo(U(0.1), V(0.94)); c.stroke();
+    c.lineWidth = Math.max(1.8, h * 0.006);
+    c.beginPath(); c.moveTo(U(0.04), V(0.13)); c.lineTo(U(0.16), V(0.13)); c.stroke();
+    c.lineWidth = Math.max(0.7, h * 0.0022);
+    for (let i = 0; i < 3; i++) {
+      const wy = V(0.13 + i * 0.022), ey = V(0.2 + i * 0.03);
+      c.beginPath(); c.moveTo(U(0.1), wy); c.quadraticCurveTo(U(0.55), wy + (V(1) - V(0)) * 0.09, U(1.04), ey); c.stroke();
+    }
+    c.fillStyle = withA(P.dark, 0.5); c.fillRect(U(0.86), V(0.52), UW * 0.03, (V(1) - V(0)) * 0.5);
+    c.fillStyle = withA(P.glow, night ? 0.55 : 0.4); c.fillRect(U(0.862), V(0.55), UW * 0.026, (V(1) - V(0)) * 0.035);
+  }
+  c.restore();
+}

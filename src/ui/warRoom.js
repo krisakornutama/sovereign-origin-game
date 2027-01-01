@@ -18,6 +18,7 @@ import { activeVisitor, visitorCluesSeen, VISITOR_CLIP_MS, VISITOR_CHOICES } fro
 import { knockNarrative, visitorNarrative, knockMemory, visitorMemory } from '../originStory.js'; // Scope M: context narrative (signal → motive → echo) + S63 memory
 import { peopleTalk } from '../originStory.js'; // S71: one line picked by weather / season / memory
 import { drawCctv, getCanvasTheme, nextCamMode, effectiveCamMode } from './charts.js';
+import { CAMERAS, cameraById } from '../cameras.js'; // P4C: perimeter camera registry (multi-camera picker)
 import { reducedMotion } from './motion.js';
 import { icon, esc } from './dom.js';
 import { createCyber } from './cyber.js';
@@ -123,6 +124,8 @@ export function createWarRoom(container, ctx) {
                 <div class="cctv-hud tr is-rec" data-b="cctvRec">REC</div>
                 <div class="cctv-hud bl" data-b="cctvMode">${t('war.cctv.ir')}</div>
                 <div class="cctv-hud br" data-b="cctvVision">–</div>
+                <div class="cam-picker" data-b="camPicker" role="tablist" aria-label="${esc(t('war.cam.pick'))}"></div>
+                <div class="cctv-hud bc" data-b="cctvZone">–</div>
                 <input type="range" class="clip-seek hidden" data-b="clipSeek" min="0" max="1000" step="1" value="0" hidden aria-label="${esc(t('war.cam.playback.seek'))}" title="${esc(t('war.cam.playback.seek'))}" />
                 <div class="cctv-clipdesc hidden" data-b="clipDesc"></div>
                 <div class="cctv-msg hidden" data-b="cctvMsg"><b>${t('war.cctv.noSignal')}</b><span>${t('war.cctv.offSub')}</span></div>
@@ -234,6 +237,8 @@ export function createWarRoom(container, ctx) {
     cctvMode: $('[data-b="cctvMode"]'),
     cctvRec: $('[data-b="cctvRec"]'),
     cctvVision: $('[data-b="cctvVision"]'),
+    camPicker: $('[data-b="camPicker"]'),
+    cctvZone: $('[data-b="cctvZone"]'),
     clipDesc: $('[data-b="clipDesc"]'),
     cctvMsg: $('[data-b="cctvMsg"]'),
     mPower: $('[data-b="mPower"]'),
@@ -262,6 +267,21 @@ export function createWarRoom(container, ctx) {
   let lastViewSig = '';
   let lastCamSig = '';
   let camMode = 'AUTO';
+  // P4C: selected perimeter camera (view-only, never saved) + the picker's last render signature.
+  let camId = 'CAM-01';
+  let lastCamPickSig = '';
+  function renderCamPicker() {
+    const cur = cameraById(camId);
+    camId = cur.id;
+    const sig = `${getLang()}|${camId}`;
+    if (sig === lastCamPickSig || !refs.camPicker) return;
+    lastCamPickSig = sig;
+    refs.camPicker.innerHTML = CAMERAS.map((c) => {
+      const on = c.id === cur.id;
+      const name = `${c.id} · ${t(`cam.zone.${c.zone}`)}`;
+      return `<button type="button" class="cam-pick-btn${on ? ' is-active' : ''}" role="tab" aria-selected="${on ? 'true' : 'false'}" data-action="pick-camera" data-cam="${esc(c.id)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(c.id)}</button>`;
+    }).join('');
+  }
   // S16a: ▶ CLIP playback state (view-only, never saved) — replays the latest finished event.
   let lastClip = null;
   let camPlaying = false;
@@ -1058,7 +1078,10 @@ export function createWarRoom(container, ctx) {
     // ── CCTV HUD ──
     refs.camChip.className = `chip ${camOn ? 'is-emerald is-pulse' : 'is-crimson'}`;
     refs.camChipText.textContent = camOn ? t('war.cctv.live') : t('war.cctv.standby');
-    refs.cctvClock.textContent = `CAM-01 · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
+    renderCamPicker();
+    const camCur = cameraById(camId);
+    refs.cctvClock.textContent = `${camCur.id} · DAY ${String(dayOf(state.clockMin)).padStart(2, '0')} ${fmtHM(state.clockMin)}`;
+    if (refs.cctvZone) refs.cctvZone.textContent = t(`cam.zone.${camCur.zone}`);
     const daylight = isDaylightClock(state.clockMin);
     const effMode = effectiveCamMode(camMode, daylight);
     lastClip = camOn ? camLastClip((state.meta && state.meta.worldSeed) || 0, state.clockMin) : null;
@@ -1188,7 +1211,7 @@ export function createWarRoom(container, ctx) {
     if (rect.width < 40 || rect.height < 40) return;
     // S16a: ▶ CLIP — replay the latest finished event in the same canvas (loop, ~3–9 s real time).
     // S16c: a visitor's arrival clip takes priority while it is being played (loops ~3.6 s).
-    const opt = { vision };
+    const opt = { vision, cam: camId }; // P4C: paint the selected camera's vantage
     const stay = activeVisitor(state);
     let clipProgress = null;
     if (visitorPlaying && stay && cameraLive(state)) {
@@ -1308,6 +1331,13 @@ export function createWarRoom(container, ctx) {
     },
     cycleCamMode() {
       camMode = nextCamMode(camMode);
+    },
+    /** P4C: switch the live feed to another perimeter camera (view-only, never saved). */
+    pickCamera(id) {
+      const next = cameraById(id).id;
+      if (next === camId) return false;
+      camId = next;
+      return true;
     },
     cycleCamPlayback() {
       if (!lastClip) return false;

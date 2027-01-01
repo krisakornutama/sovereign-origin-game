@@ -8,7 +8,9 @@ import { easeOutCubic, reducedMotion } from './motion.js';
 import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewParams, camProject } from '../camera.js';
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
-import { camPuddles, paintCamScene } from './camScene.js'; // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
+import { camPuddles, paintCamScene } from './camScene.js';
+import { paintCamZone } from './camScene.js'; // P4C: zone foreground detail for CAM-02..CAM-06
+import { cameraById, cameraBase, applyCamBase, cameraWindow } from '../cameras.js'; // P4C: CCTV camera registry // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
 import { actorPose, paintActor } from './camActors.js'; // P3/P3R: articulated walking rig + realistic human painter
 import { mixProfile } from '../audio.js'; // S73: the camera wind buffeting reads the same windGain as the audio wind bed
 import { rainLevelAt, seasonForDay } from '../weather.js';
@@ -1001,16 +1003,22 @@ function camPalette(T, effMode, sky) {
 const CAM_CACHE = new WeakMap();
 
 /** Offscreen cache for the static layers (sky, stars, mountains, ground, beds, buildings, fence). */
-function getCamStatic(canvas, w, h, key, paint) {
+function getCamStatic(canvas, w, h, key, paint, scale = 1) {
   const e = CAM_CACHE.get(canvas);
-  if (e && e.key === key && e.off.width === canvas.width && e.off.height === canvas.height) {
+  // P4C: a zoomed camera (scale > 1) paints its static cache at a higher resolution, so the crop
+  // stays sharp when blitted through the view zoom (capped so large canvases never blow memory).
+  const cap = Math.max(1, Math.floor(4096 / Math.max(1, canvas.width)));
+  const k = Math.max(1, Math.min(3, cap, Math.round(Number(scale) || 1)));
+  const ow = canvas.width * k;
+  const oh = canvas.height * k;
+  if (e && e.key === key && e.off.width === ow && e.off.height === oh) {
     return e.off;
   }
   const off = document.createElement('canvas');
-  off.width = canvas.width;
-  off.height = canvas.height;
+  off.width = ow;
+  off.height = oh;
   const c = off.getContext('2d');
-  const dpr = canvas.width / w;
+  const dpr = (canvas.width / w) * k;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   paint(c);
   CAM_CACHE.set(canvas, { key, off });
@@ -1024,6 +1032,7 @@ function getCamStatic(canvas, w, h, key, paint) {
  */
 function paintCamStatic(c, w, h, P, sky, opt) {
   paintCamScene(c, w, h, P, sky, opt);
+  paintCamZone(c, w, h, P, sky, opt); // P4C: per-camera zone foreground (no-op for CAM-01)
 }
 
 /**
@@ -2174,6 +2183,9 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const camOn = state.energy.relays.CAMERAS.on && !state.energy.inverter.blackout;
   const effMode = effectiveCamMode(mode, sky.daylight);
   const P = camPalette(T, effMode, sky);
+  // P4C: the active perimeter camera (default CAM-01 = full front-yard view, identical to before).
+  const cam = cameraById(opt && opt.cam ? opt.cam : 'CAM-01');
+  const camBase = cameraBase(cam);
   // P3R: shared sun azimuth for figure cast shadows (same real sun that moves the building shadows)
   P.sunDx = sky.daylight ? Math.cos(Math.PI * sky.dayP) * (1 - sky.sunEl * 0.5) : 0;
   const horizon = h * 0.52;
@@ -2200,8 +2212,12 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   const camWind01 = Math.min(1, Math.max(0, windGain / 0.17));
   // S16a: camera head motion — hand-held drift + autofocus, PATROL sweep, motion-lock zoom + detection punch, storm/wind shake
   const motion = camMotion({ t, mode: effMode, daylight: sky.daylight, storm, event: camEvent, reduced: rm, seed: worldSeed, wind: camWind01 });
+  applyCamBase(motion, camBase); // P4C: compose the selected camera's base view with the rig motion
 
   canvas.dataset.camMode = effMode;
+  canvas.dataset.camId = cam.id;
+  canvas.dataset.camZone = cam.zone;
+  canvas.dataset.camBaseZoom = camBase.zoom.toFixed(3);
   canvas.dataset.camRequested = String(mode || 'AUTO').toUpperCase();
   canvas.dataset.camPhase = sky.daylight ? 'day' : 'night';
   canvas.dataset.camHour = sky.hour.toFixed(2);
@@ -2274,10 +2290,10 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
 
   // ── static layers via offscreen cache ──
   const phaseKey = effMode === 'DAY' || effMode === 'PATROL' ? sky.phaseKey : 'x';
-  const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}|${rain ? 1 : 0}`;
+  const cacheKey = `${w}x${h}|${effMode}|${phaseKey}|${sky.daylight ? 1 : 0}|${foggy ? 1 : 0}|${rain ? 1 : 0}|${cam.id}`;
   const hadCache = CAM_CACHE.get(canvas);
   const cacheBuilt = !(hadCache && hadCache.key === cacheKey);
-  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain }));
+  const off = getCamStatic(canvas, w, h, cacheKey, (c) => paintCamStatic(c, w, h, P, sky, { effMode, foggy, wet: rain, cam: cam.id, zone: cam.zone, camWin: cameraWindow(cam) }), camBase.zoom);
   canvas.dataset.camCache = cacheBuilt ? 'build' : 'hit';
   ctx.drawImage(off, 0, 0, w, h);
 

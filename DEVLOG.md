@@ -2,6 +2,24 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 — feat(p4c): กล้องวงจรปิดหลายมุมรอบบ้าน 6 ตัว (CAM-01..CAM-06)
+
+**คิวงาน:** เจ้าของขอ "เพิ่มกล้องวงจรปิดหลาย ๆ มุม สร้างหลาย ๆ ที่รอบบ้าน" (2027-01-01) พร้อมภาพตัวอย่างCAM-02 (IR thermal) — P4C (คิวแทรกก่อน P2/P4/P5; ไม่แตะ logic เกม/เซฟ)
+
+**ทำอะไร:**
+- `src/cameras.js` ใหม่ (pure, zero imports, Node-safe): ทะเบียนกล้อง 6 ตัวรอบบ้าน — CAM-01 ลานหน้า/ประตูเหนือ (มุมเต็มเดิม zoom 1.00) · CAM-02 เล้าไก่ ตอ.เฉียงเหนือ (2.05) · CAM-03 โรงเรือนกระจก ตะวันตก (1.95) · CAM-04 ถังน้ำ/เพิงยาม ตะวันออก (1.75) · CAM-05 แปลงผัก ใต้-ตะวันตก (2.10) · CAM-06 ถนน/แนวต้นไม้ ใต้ (1.80) + `cameraById / nextCamera / cameraBase / cameraWindow / cameraCacheScale / applyCamBase`
+- `src/ui/charts.js` `drawCctv`: reads `opt.cam` → กล้องปัจจุบัน; มุมกล้อง = ซูม+เลื่อนโฟกัส (clamp ไม่ให้เห็นขอบฉาก) ทับด้วย rig motion เดิม; static cache key เพิ่ม `cam.id` + วาด cache ความละเอียดสูงตามซูม (คมตอนซูม, cap 4096px); dataset ใหม่ `camId / camZone / camBaseZoom`; ส่ง `zone/camWin` ให้ `paintCamZone`
+- `src/ui/camScene.js`: `paintCamZone(c,w,h,P,sky,opt)` — ฉากหน้าเฉพาะโซนในพิกัดเต็มฉาก: CAM-02 ตาข่ายเล้าไก่+รางอาหารแขวน · CAM-03 ชายคา+หัวสปริงเกลอร์+ใบไม้ · CAM-04 ผนังถังน้ำ corrugated+ข้อต่อท่อ · CAM-05 ขอบแปลงไม้+ต้นกล้า · CAM-06 เสาไฟ+สายไฟหย่อน+เสาสะท้อนแสง; CAM-01 ไม่มี (ภาพเดิมเป๊ะ)
+- `src/ui/warRoom.js`: แถบเลือกกล้อง `.cam-picker` (ปุ่ม CAM-01..CAM-06, `data-action="pick-camera"`) + HUD ซ้ายบนขึ้นรหัสกล้องจริง + HUD กลางล่าง `.cctv-hud.bc` บอกโซน (i18n TH/EN `cam.zone.*`, `war.cam.pick`); `pickCamera(id)` view-only ไม่เก็บใน state/เซฟ
+- `src/main.js`: action `pick-camera` → `actions.pickCamera(el.dataset.cam)`; `styles/crisis.css`: CSS `.cam-picker/.cam-pick-btn/.cctv-hud.bc`; `sw.js` precache `./src/cameras.js`
+- `scripts/qa/run-cam-multi.mjs` ใหม่ + `npm run qa:cam-multi`; `tests/cameras.test.mjs` ใหม่ (5 tests); `scripts/check.mjs` เพิ่ม 8 checks P4C
+
+**หลักฐาน:** `qa:cam-multi` **15/15** (สลับได้ครบ 6 กล้อง, dataset/HUD/โซนตรง, 6 เฟรมต่างกัน, cache hit, camMsAvg 1.4–2.0 ms < 6 ms, NV บน CAM-02, พอดี 1440×900 และ 1280×800, เซฟไม่เปลี่ยน byte-identical, errors []) · `npm test` **653/653** (ใน check) · `npm run check` **1081/1081** · `qa:cam` **13/13** · ภาพ `.qa/p4c-CAM-01..06.png`, `.qa/p4c-CAM-02-nv.png` (ดูด้วยตาแล้ว: CAM-02 ตาข่าย+ถัง/เพิง, CAM-03 โรงเรือน+ใบไม้, CAM-04 ถังน้ำ, CAM-05 แปลงผัก+คนงาน, CAM-06 ถนน+เสาไฟ, NV เขียวใช้ได้)
+
+**ปัญหาที่พบ:** ข้อความใน block comment ของ `camScene.js`/`cameras.js` มีคำว่า "window" ทำให้ check "no DOM globals" ตก — แก้ถ้อยคำแล้ว; check เดิมบังคับรูปแบบ `const motion = camMotion({...});` และ `camViewParams(w, h, motion, t)` ตรงตัว จึงรวมมุมกล้องผ่าน `applyCamBase(motion, camBase)` แทนการเปลี่ยน signature
+
+**ต่อไป:** รอเจ้าของตรวจภาพ P4C; ยังไม่ทำ P4 — depth pass (ฟ้าฝน/เงา/แสงสมจริงขึ้น) และไม่แตะ P2/P4/P5 จนกว่าเจ้าของจะรับ
+
 ## 2027-01-01 — feat(p3r): คืนฉาก CAM-01 3D perspective + คนเดินสมจริง (`031842a`)
 
 **คิวงาน:** P3R (คิวแรกก่อน P2/P4/P5) ตาม `docs/REALISM_PLAN.md` — เจ้าของไม่รับ P3 เดิม (2027-01-01)

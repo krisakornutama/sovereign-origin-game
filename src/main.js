@@ -2316,6 +2316,15 @@ const actions = {
       updateAll();
     }
   },
+  // P4C: switch the CCTV card to another perimeter camera (view-only; never touches state/save).
+  pickCamera(id) {
+    const mod = modules.warroom;
+    if (mod && mod.pickCamera) {
+      mod.pickCamera(id);
+      audio.play('click');
+      updateAll();
+    }
+  },
   cycleCamPlayback() {
     const mod = modules.warroom;
     if (mod && mod.cycleCamPlayback) {
@@ -2882,6 +2891,9 @@ function dispatchClick(action, el) {
       break;
     case 'cam-mode':
       actions.cycleCamMode();
+      break;
+    case 'pick-camera':
+      actions.pickCamera(el.dataset.cam);
       break;
     case 'cam-playback':
       if (!actions.cycleCamPlayback() && shell) shell.toast(t('war.cam.playback.empty'), 'info', 2800);

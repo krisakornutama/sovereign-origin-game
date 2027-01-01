@@ -809,6 +809,19 @@ ok(/data-action="cam-mode"/.test(warUi) && /cycleCamMode\(\)/.test(warUi) && /ef
 ok(/case 'cam-mode'/.test(mainUi) && /cycleCamMode\(\)/.test(mainUi), 'main.js handles the cam-mode action without touching game state or save');
 ok(['auto','day','nv','thermal','patrol'].every((m) => i18nUi.includes('war.cctv.camMode.' + m)) && i18nUi.includes('war.cctv.modeThermal') && i18nUi.includes('war.cctv.subThermal') && i18nUi.includes('war.cctv.subPatrol'), 'i18n has TH/EN strings for all camera modes');
 
+// ── P4C: multi-camera CCTV around the homestead ──
+const camRegSrc = existsSync(join(ROOT, 'src/cameras.js')) ? read('src/cameras.js') : '';
+ok(/export const CAMERAS = Object\.freeze\(\[/.test(camRegSrc) && (camRegSrc.match(/id: 'CAM-0\d'/g) || []).length === 6 && /export function cameraById\(/.test(camRegSrc) && /export function cameraBase\(/.test(camRegSrc) && /export function cameraWindow\(/.test(camRegSrc) && /export function applyCamBase\(/.test(camRegSrc) && !/^import\s/m.test(camRegSrc) && !/(?<![.\w])\b(document|window|localStorage)\b/.test(camRegSrc.replace(/\/\/[^\n]*/g, '')), 'P4C cameras.js: six perimeter cameras around the homestead (pure registry, zero imports, no DOM)');
+ok(/export function paintCamZone\(c, w, h, P, sky, opt\)/.test(camSceneSrc) && ['coop', 'greenhouse', 'tank', 'beds', 'road'].every((z) => camSceneSrc.includes("zone === '" + z + "'")), 'P4C camScene.js paints a distinct foreground for each auxiliary camera zone (coop / greenhouse / tank / beds / road)');
+ok(/paintCamZone\(c, w, h, P, sky, opt\)/.test(camSrc) && /cameraById\(opt && opt\.cam/.test(camSrc) && /applyCamBase\(motion, camBase\)/.test(camSrc) && /canvas\.dataset\.camId = cam\.id/.test(camSrc) && camSrc.includes('|${cam.id}`;') && /cameraWindow\(cam\)/.test(camSrc), 'P4C charts.js: drawCctv paints the selected camera vantage (opt.cam → camId / camZone / base zoom), static cache keyed per camera');
+ok(/data-b="camPicker"/.test(warUi) && /data-action="pick-camera"/.test(warUi) && /pickCamera\(id\)/.test(warUi) && /cam: camId/.test(warUi) && warUi.includes('camCur.id') && /cam\.zone\./.test(warUi), 'P4C warRoom.js: six-camera picker row, HUD clock + zone label follow the selected camera, frame passes opt.cam');
+ok(/case 'pick-camera'/.test(mainUi) && /actions\.pickCamera\(el\.dataset\.cam\)/.test(mainUi) && /pickCamera\(id\) \{/.test(mainUi), 'P4C main.js handles the pick-camera action (view-only, never touches state or save)');
+ok(['north', 'coop', 'greenhouse', 'tank', 'beds', 'road'].every((z) => i18nUi.includes("'cam.zone." + z + "'")) && i18nUi.includes("'war.cam.pick'"), 'P4C i18n has TH/EN names for all six camera zones + picker label');
+const cr4c = read('styles/crisis.css');
+ok(/\.cam-picker \{/.test(cr4c) && /\.cam-pick-btn \{/.test(cr4c) && /\.cam-pick-btn\.is-active \{/.test(cr4c) && /\.cctv-hud\.bc \{/.test(cr4c), 'P4C CSS: camera picker row + active chip + centre zone readout styled in the HUD language');
+const pkg4c = JSON.parse(read('package.json'));
+ok(pkg4c.scripts['qa:cam-multi'] === 'node scripts/qa/run-cam-multi.mjs' && existsSync(join(ROOT, 'scripts/qa/run-cam-multi.mjs')) && existsSync(join(ROOT, 'tests/cameras.test.mjs')) && read('sw.js').includes('./src/cameras.js'), 'P4C QA wiring: npm run qa:cam-multi + tests/cameras.test.mjs exist and sw.js precaches src/cameras.js');
+
 // ── S11: Data-viz Depth ──
 console.log('\n[18] Data-viz Depth (S11 glow charts, markers, crosshair, power flow, arc gauges)');
 const dvSrc = read('src/ui/dataviz.js');

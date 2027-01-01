@@ -474,6 +474,14 @@ const DICT = {
   'war.cctv.modeDay': ['DAYLIGHT · 30 FPS · H.265', 'DAYLIGHT · 30 FPS · H.265'],
   'war.cctv.modeNight': ['NIGHT VISION · IR 850nm · 30 FPS · H.265', 'NIGHT VISION · IR 850nm · 30 FPS · H.265'],
   'war.cctv.vision': ['กล้อง: {s}', 'CAMERA: {s}'],
+  // P4C: multi-camera CCTV around the homestead
+  'war.cam.pick': ['เลือกกล้องวงจรปิด', 'Pick CCTV camera'],
+  'cam.zone.north': ['ลานหน้า · ประตูเหนือ', 'FRONT YARD · NORTH GATE'],
+  'cam.zone.coop': ['เล้าไก่ · ตอ.เฉียงเหนือ', 'COOP · NORTH-EAST'],
+  'cam.zone.greenhouse': ['โรงเรือนกระจก · ตะวันตก', 'GREENHOUSE · WEST'],
+  'cam.zone.tank': ['ถังน้ำ · เพิงยาม · ตะวันออก', 'WATER TANK · SHED · EAST'],
+  'cam.zone.beds': ['แปลงผัก · ใต้-ตะวันตก', 'CROP BEDS · SOUTH-WEST'],
+  'cam.zone.road': ['ถนน · แนวต้นไม้ · ใต้', 'DIRT ROAD · TREELINE · SOUTH'],
   // S15c: CAM-01 events (passerby / visitor / observer / intruder) + camera ticker
   'war.cam.log': ['บันทึกกล้อง', 'CAMERA LOG'],
   'war.cam.event.passerby': ['คนเดินผ่าน', 'PASSERBY'],

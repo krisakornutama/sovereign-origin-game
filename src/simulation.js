@@ -20,6 +20,7 @@ import { stepOutpostEvents } from './outpostEvents.js';
 import { pendingDecision } from './decisionMatrix.js'; // S41: timed events must stop REST/MEDITATE/STUDY
 import { plotName } from './i18n.js';
 import { stepOriginStory, cropDeathCause, spoilageCause } from './originStory.js'; // Scope M: archive beats + loss causes
+import { stepStoryBeats } from './storyBeats.js'; // P1: story layer beats (feed-only, flags + evidence, no balance effect)
 import { computeRunwayDays, stepOps } from './ops.js';
 import { diversionCapacityW, evaluateRules, worstContainerStatus } from './rules.js';
 import { seasonForDay, stepWeather } from './weather.js';
@@ -804,6 +805,7 @@ export function stepMinute(state, seed) {
   stepCyberAi(state, seed, events); // S15e: Cyber AI monitor — no-op in MANUAL (default)
   stepCyberSignal(state, seed, events); // S23: AI SIGNAL budget — daily digest + near-miss warning (feed-only)
   stepOriginStory(state, seed, events); // Scope M: The Origin Will — predecessor archive beats (feed-only, one per tick)
+  stepStoryBeats(state, seed, events); // P1: story layer — at most one quiet beat per day (feed-only, flags + evidence only)
   updateHistory(state, seed, clock);
   if (minute === 0) dailyRollover(state);
   checkEndConditions(state, seed, events);

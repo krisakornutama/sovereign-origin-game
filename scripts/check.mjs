@@ -385,6 +385,13 @@ for (const d of directivesSpec.DIRECTIVE_DEFS) families.push([`directive.${d.id}
 for (const k of relayKeys) families.push(['energy.relay', [k]], ['energy.relaySub', [k]]);
 // Rule names: `ruleName(id)` looks up `rule.<id>.name` for every seed rule.
 const RULE_IDS = seed.automationRules.map((r) => r.id);
+// P1: story layer — 14 beat alerts (`alert.story.<id>`) + evidence labels (`story.evidence.<id>`,
+// plus one clue label per visitor clue: clue_feed / clue_help / clue_scout).
+const storySpec = await import('../src/storyBeats.js');
+families.push(
+  ['alert.story', storySpec.STORY_BEAT_IDS],
+  ['story.evidence', [...storySpec.STORY_BEAT_IDS, 'clue_feed', 'clue_help', 'clue_scout']]
+);
 const missingFam = [];
 for (const [fam, vals] of families) {
   for (const v of vals) if (!DICT.has(`${fam}.${v}`)) missingFam.push(`${fam}.${v}`);
@@ -2146,7 +2153,7 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
   for (const k of ['season.early_dry', 'season.dry_heat', 'season.monsoon', 'season.storm_season', 'season.heat_wave', 'season.late_monsoon', 'why.season.title', 'why.season.l1', 'why.season.l2', 'why.season.l3', 'why.season.l4']) {
     ok(i18n70.includes(`'${k}':`), `S70 i18n key ${k} (TH + EN)`);
   }
-  ok(/export function runStrategy\(name, seed, days, seedInt, trace = false\)/.test(bs70) && /const isMain = !!process\.argv\[1\] && import\.meta\.url === pathToFileURL\(process\.argv\[1\]\)\.href;/.test(bs70) && /if \(isMain\) process\.exitCode = await main\(\);/.test(bs70),
+  ok(/export function runStrategy\(name, seed, days, seedInt, trace = false(?:, opts = \{\})?\)/.test(bs70) && /const isMain = !!process\.argv\[1\] && import\.meta\.url === pathToFileURL\(process\.argv\[1\]\)\.href;/.test(bs70) && /if \(isMain\) process\.exitCode = await main\(\);/.test(bs70),
     'S70 scripts/balance-sim.mjs: runStrategy exported, main() only runs when executed directly');
   ok(t70.includes('seasonFxFor') && t70.includes('solarRawW') && t70.includes('NEUTRAL_SEASON_FX') && t70.includes('whyLines') && t70.includes('byte-identical') && t70.includes('why season explainer'),
     'S70 tests/seasonFx.test.mjs: table/neutral contract, day-1 byte-identical baseline, solar/freezer/rain/soil effects, why explainer (TH/EN)');
@@ -2520,8 +2527,63 @@ console.log('\n[47] knock real outcomes + result phase + CAM-01 intruder alert (
       /export const SAVE_VERSION = 1;/.test(stt) && sw4.includes("'./src/storyState.js'"),
     'P0 state wiring: createInitialState + hydrateState fill optional state.story, sw.js precaches storyState.js, SAVE_VERSION 1');
   ok(
-    !/storyState|state\.story|\.story\b/.test(read('src/simulation.js')) && existsSync(join(ROOT, 'tests/storyState.test.mjs')),
-    'P0 is primitives-only: simulation.js untouched (no balance hook yet), tests/storyState.test.mjs exists');
+    !/state\.story|\.story\b/.test(read('src/simulation.js')) && existsSync(join(ROOT, 'tests/storyState.test.mjs')),
+    'P0 stays primitives-only: simulation.js never reads state.story directly (P1 enters via storyBeats.js), tests/storyState.test.mjs exists');
+}
+
+// ── Hybrid Event + CAM plan: P1 (14 time-windowed story beats + hooks) ───────
+{
+  const sb = existsSync(join(ROOT, 'src/storyBeats.js')) ? read('src/storyBeats.js') : '';
+  const sbImports = [...sb.matchAll(/from '([^']+)';/g)].map((m) => m[1]).sort();
+  const sbCode = sb.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  ok(
+    /export const STORY_BEATS = /.test(sb) && /export const STORY_BEAT_IDS = /.test(sb) && /export const STORY_BEAT_COUNT = /.test(sb) &&
+      /export const STORY_MIN_GAP_DAYS = 2;/.test(sb) && /export function stepStoryBeats\(state, seed, events\)/.test(sb) &&
+      /export function beatPlanDay\(/.test(sb) && /export function beatFlagKey\(/.test(sb) && /export function beatStatus\(/.test(sb) &&
+      /export function storyBeatSummary\(/.test(sb) && /export function firedBeatIds\(/.test(sb) &&
+      JSON.stringify(sbImports) === JSON.stringify(['./alerts.js', './storyState.js', './util.js']) &&
+      !/\bdocument\b|\bwindow\b|localStorage|setTimeout|setInterval|requestAnimationFrame|Math\.random|Date\.now|performance\.now/.test(sbCode) &&
+      !/toast|modal|popup|innerHTML|knockDecision|decisionMatrix|showModal/.test(sbCode),
+    'P1 storyBeats.js: 14-beat table + deterministic planning + one-per-day step (pure: only alerts/storyState/util, no DOM/RNG/timers/popups)');
+  ok(
+    storySpec.STORY_BEAT_COUNT === 14 && storySpec.STORY_BEATS.length === 14 && new Set(storySpec.STORY_BEAT_IDS).size === 14 &&
+      storySpec.STORY_BEATS.every((b, i) => /^[a-z][a-z0-9_]*$/.test(b.id) && b.ord === i + 1 && b.openDay >= 2 && b.closeDay <= 89 &&
+        b.openDay <= b.closeDay && Number.isInteger(b.fireMin) && b.fireMin >= 0 && b.fireMin <= 1439 && typeof b.when === 'function' &&
+        b.flag === `beat_${b.id}` && b.alertKey === `alert.story.${b.id}` && b.evidenceKey === `story.evidence.${b.id}`) &&
+      DICT.has('alert.story.first_morning') && DICT.has('story.evidence.clue_scout'),
+    'P1 beat table: 14 valid beats (id/ord/window/fireMin/when/flag/alert+evidence keys) with TH/EN i18n under alert.story.* + story.evidence.*');
+  const he = read('src/homeEvents.js');
+  const vs = read('src/visitors.js');
+  const sim = read('src/simulation.js');
+  const mainSrc = read('src/main.js');
+  ok(
+    /import \{ bumpFlag, recordGateChoice, setFlag \} from '\.\/storyState\.js';/.test(he) &&
+      /if \(ev\.kind === 'knock'\) \{[\s\S]{0,700}?recordGateChoice\(state, choice === 'open' \? 'open' : choice === 'talk' \? 'guarded' : 'closed'\);[\s\S]{0,500}?answered_knock[\s\S]{0,500}?ignored_knock/.test(he),
+    'P1 homeEvents hook: resolved knock records gate posture (open/guarded/closed), knock_count and answered/opened/talked/ignored flags');
+  ok(
+    /import \{ addEvidence, bumpFlag, recordGateChoice, setFlag \} from '\.\/storyState\.js';/.test(vs) &&
+      /recordGateChoice\(state, choice === 'greet' \? 'open' : choice === 'turn_away' \? 'guarded' : 'closed'\);/.test(vs) &&
+      /greeted_visitor/.test(vs) && /robbed_by_visitor/.test(vs) && /turned_away_visitor/.test(vs) && /ignored_visitor/.test(vs) &&
+      /addEvidence\(state, \{[\s\S]{0,220}?id: `clue:\$\{persona\.id\}:\$\{clueId\}`/.test(vs),
+    'P1 visitors hook: resolution records gate posture, visitor flags and deduped clue evidence (clue:<persona>:<clue>)');
+  ok(
+    /import \{ stepStoryBeats \} from '\.\/storyBeats\.js';/.test(sim) && /stepOriginStory\(state, seed, events\);[\s\S]{0,400}?stepStoryBeats\(state, seed, events\);/.test(sim) &&
+      !/stepStoryBeats\(state, seed, events\)[\s\S]{0,200}?stepStoryBeats\(state, seed, events\)/.test(sim),
+    'P1 simulation wiring: stepStoryBeats called once per tick right after stepOriginStory');
+  const sw5 = read('sw.js');
+  ok(
+    sw5.includes("'./src/storyBeats.js'") && sw5.indexOf('./src/storyBeats.js') > sw5.indexOf('./src/storyState.js'),
+    'P1 sw.js: src/storyBeats.js added to PRECACHE after storyState.js');
+  const storyBranch = (mainSrc.match(/else if \(key\.startsWith\('STORY:'\)\) \{[\s\S]*?\n\s*\} else if/) || [''])[0];
+  ok(
+    storyBranch.includes("audio.play('info')") && !/shell\.toast|openKnockNow|showModal|decisionMatrix|knockDecision/.test(storyBranch),
+    'P1 main.js: STORY:* alert events stay feed-only (quiet info cue; no toast, popup or modal)');
+  const pk1 = JSON.parse(read('package.json'));
+  ok(
+    existsSync(join(ROOT, 'tests/storyBeats.test.mjs')) && existsSync(join(ROOT, 'scripts/sim-story.mjs')) &&
+      pk1.scripts['sim:story'] === 'node scripts/sim-story.mjs' && pk1.scripts['qa:p1'] === 'node scripts/qa/run-p1.mjs' &&
+      /export const SAVE_VERSION = 1;/.test(read('src/state.js')),
+    'P1 deliverables: tests/storyBeats.test.mjs + scripts/sim-story.mjs + npm scripts sim:story/qa:p1 exist, SAVE_VERSION stays 1');
 }
 
 console.log(`\ncheck: ${checks - failures.length}/${checks} passed`);

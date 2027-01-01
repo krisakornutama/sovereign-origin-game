@@ -26,6 +26,7 @@ import { camSchedule, cameraLive, regularVisitorId, s71TimeFx } from './camera.j
 import { pushAlert } from './alerts.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
 import { visitorNarrative, visitorResultEchoKey } from './originStory.js'; // Scope M: context narrative snapshot
+import { addEvidence, bumpFlag, recordGateChoice, setFlag } from './storyState.js'; // P1: gate posture, flags, clue evidence
 
 export const MAX_VISITOR_LOG = 16;
 export const VISITOR_DEADLINE_MIN = 60; // how long a visitor waits at the gate before leaving
@@ -580,6 +581,29 @@ function finishVisitor(state, ev, choice, opts, events) {
     cooldownMin: 0,
   });
   events.push({ type: 'visitor', kind: 'resolved', choice, visitorId: persona.id, tone, chain, effects, entry });
+  // P1: story layer — gate posture (greet → open, turn_away → guarded, ignore/timeout → closed),
+  // what the player did, and one clue evidence entry per observed clue (deduped by persona + clue).
+  // Flags and evidence only: no resource effect, no RNG draw.
+  recordGateChoice(state, choice === 'greet' ? 'open' : choice === 'turn_away' ? 'guarded' : 'closed');
+  bumpFlag(state, 'visitor_count', 1);
+  if (choice === 'greet') {
+    setFlag(state, 'greeted_visitor', true);
+    if (hostile) setFlag(state, 'robbed_by_visitor', true);
+  } else if (choice === 'turn_away') {
+    setFlag(state, 'turned_away_visitor', true);
+  } else {
+    setFlag(state, 'ignored_visitor', true);
+  }
+  for (const clueId of entry.clues) {
+    if (!clueId) continue;
+    addEvidence(state, {
+      id: `clue:${persona.id}:${clueId}`,
+      kind: 'clue',
+      source: 'visitor',
+      key: `story.evidence.clue_${clueId}`,
+      clock,
+    });
+  }
   return { entry, tone, sfx };
 }
 

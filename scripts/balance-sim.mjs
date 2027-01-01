@@ -35,6 +35,8 @@ import { resolveCrisis } from '../src/events.js';
 import { acceptDirective } from '../src/directives.js';
 import { visitorChoose } from '../src/visitors.js';
 import { runRestoreDrill } from '../src/ops.js';
+import { firedBeatIds, storyBeatSummary } from '../src/storyBeats.js'; // P1: optional story telemetry (opts.collectStory)
+import { evidenceOf, gateStyleOf } from '../src/storyState.js';
 import { dayOf, fmtHM, hourOf } from '../src/util.js';
 
 const STRATEGIES = ['idle', 'steward', 'farmer', 'careless'];
@@ -220,11 +222,13 @@ function badWeather(w) {
   return w === 'HEAVY_RAIN' || w === 'STORM';
 }
 
-export function runStrategy(name, seed, days, seedInt, trace = false) {
+export function runStrategy(name, seed, days, seedInt, trace = false, opts = {}) {
   const state = createInitialState(seed, seedInt != null ? { seedInt } : {});
   const endClock = state.clockMin + days * 1440;
   const acc = { lastStudy: -1e9 };
   const nan = [];
+  const storyOn = !!(opts && opts.collectStory); // P1: opt-in story telemetry; default result shape unchanged
+  const crisisStarts = [];
   let minSoc = state.energy.battery.soc;
   let maxFreezer = state.freezer.tempC;
   let maxBattery = state.energy.battery.tempC; // S44: battery thermal reachability telemetry
@@ -248,6 +252,7 @@ export function runStrategy(name, seed, days, seedInt, trace = false) {
         if (e.type === 'alert' && e.alert && e.alert.titleKey === 'alert.crisis_start') {
           const id = e.alert.titleParams && e.alert.titleParams.event;
           if (id) crisisMix[id] = (crisisMix[id] || 0) + 1;
+          if (storyOn) crisisStarts.push(state.clockMin);
         }
       }
       ticks += 1;
@@ -332,6 +337,21 @@ export function runStrategy(name, seed, days, seedInt, trace = false) {
     xp: state.operator.xp,
     nan,
     error,
+    ...(storyOn
+      ? {
+          story: {
+            fired: firedBeatIds(state),
+            summary: storyBeatSummary(state),
+            evidence: evidenceOf(state).map((e) => ({ id: e.id, kind: e.kind, source: e.source, key: e.key, clock: e.clock, day: e.day })),
+            gate: gateStyleOf(state),
+            flags: { ...((state.story && state.story.flags) || {}) },
+            // Count from alertState, not from tick events: rest6h() inside the policy advances minutes
+            // internally and discards its event array, so an outer-loop count can miss a rest-time fire.
+            storyAlerts: Object.entries(state.alertState || {}).filter(([k, v]) => k.startsWith('STORY:') && v && v.active && v.lastSentClock >= 0).length,
+            crisisStarts,
+          },
+        }
+      : {}),
   };
 }
 

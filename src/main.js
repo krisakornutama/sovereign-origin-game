@@ -1077,6 +1077,9 @@ function processEvents(events) {
           // Scope M: predecessor archive beats are quiet info entries — never siren/warn.
           audio.play('info');
           if (shell) shell.toast(alertText(ev.alert, state), 'info', 6000);
+        } else if (key.startsWith('STORY:')) {
+          // P1: story-layer beats are quiet feed-only records — never a popup, toast or siren.
+          audio.play('info');
         } else if (sev === 'critical') {
           const now = performance.now();
           if (now - lastCritSound > 1500) {

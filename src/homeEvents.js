@@ -25,6 +25,7 @@ import { pushAlert } from './alerts.js';
 import { clearRelayRestore } from './events.js';
 import { addOperatorXp, clamp, dayOf } from './util.js';
 import { knockNarrative } from './originStory.js'; // Scope M: context narrative snapshot for the log
+import { bumpFlag, recordGateChoice, setFlag } from './storyState.js'; // P1: gate posture + story flags (no balance effect)
 import { s71TimeFx } from './camera.js'; // S71: knock timing follows rain unless the probe neutral override is set
 import { worldWeatherAt, weatherDelay } from './weather.js';
 
@@ -423,6 +424,21 @@ function finishHome(state, choice, opts, events) {
   if (H.log.length > MAX_HOME_LOG) H.log.length = MAX_HOME_LOG;
   H.event = null;
   events.push({ type: 'home', kind: 'resolved', event: ev.kind, choice, effects: merged, entry });
+  // P1: story layer — every resolved knock records the gate posture and what the player did
+  // (open → open, talk → guarded, ignore/timeout → closed). Flags only: no resource effect.
+  if (ev.kind === 'knock') {
+    recordGateChoice(state, choice === 'open' ? 'open' : choice === 'talk' ? 'guarded' : 'closed');
+    bumpFlag(state, 'knock_count', 1);
+    if (choice === 'open') {
+      setFlag(state, 'answered_knock', true);
+      setFlag(state, 'opened_door', true);
+    } else if (choice === 'talk') {
+      setFlag(state, 'answered_knock', true);
+      setFlag(state, 'talked_at_door', true);
+    } else {
+      setFlag(state, 'ignored_knock', true);
+    }
+  }
   return entry;
 }
 

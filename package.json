@@ -17,6 +17,7 @@
     "sim": "node scripts/balance-sim.mjs",
     "sim:s16": "node scripts/balance-s16.mjs",
     "sim:life": "node scripts/sim/life-probe.mjs",
+    "sim:story": "node scripts/sim-story.mjs",
     "check": "node scripts/check.mjs",
     "qa:layout": "node scripts/qa/run-layout.mjs",
     "qa:s1": "node scripts/qa/run-s1.mjs",
@@ -92,6 +93,7 @@
     "qa:s71-time": "node scripts/qa/run-s71-time.mjs",
     "qa:s71b": "node scripts/qa/run-s71b.mjs",
     "qa:perf": "node scripts/qa/run-s75.mjs",
+    "qa:p1": "node scripts/qa/run-p1.mjs",
     "qa:s75": "node scripts/qa/run-s75.mjs",
     "qa:s74": "node scripts/qa/run-s74.mjs",
     "qa:walk": "node scripts/qa/run-walk.mjs"

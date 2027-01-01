@@ -2,6 +2,21 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-01 — feat(p3r): คืนฉาก CAM-01 3D perspective + คนเดินสมจริง (`031842a`)
+
+**คิวงาน:** P3R (คิวแรกก่อน P2/P4/P5) ตาม `docs/REALISM_PLAN.md` — เจ้าของไม่รับ P3 เดิม (2027-01-01)
+
+**ทำอะไร:**
+- `src/ui/camScene.js` ใหม่ (zero imports, Node-safe, Canvas 2D): ฉาก 3D perspective ตามโค้ดก่อน S47 (`6cd9635`) — ท้องฟ้า→horizon `h*0.52`, ภูเขา 3 ชั้น + aerial perspective + depth fog, ถนนดินไปยัง vanishing point (ร่องล้อ/ก้อนหิน/แอ่งน้ำ `camPuddles`), แปลงผัก, เรือนกระจกโค้ง, ถังน้ำ, เพิงยาม, รั้วรอบค่าย
+- `src/ui/charts.js`: ใช้ `camScene.js` เป็นฉากเริ่มต้น (S47 isometric `camIso.js` ยังเก็บเป็นทางเลือก ไม่ใช่ default), ความสูงคน P3R (passerby/observer/worker 0.18h · visitor 0.20h · thermalSecond 0.23h · intruder 0.25h), `P.sunDx` ร่วมกัน, floodlight กลางคืน strength 1 → 1.85 (สระไฟ mast ใน `qa:s15c` +10% → +26%)
+- `src/ui/camActors.js` P3R human painter: วัสดุธรรมชาติ (skin/hair/coat/pants/hat/shoe/prop ต่อ style), grade DAY/NV/THERMAL, แขนขาเรียวมี highlight + core shadow, ลำตัวมีแสงเงา + รอยพับ, หัวมีผม/หู/ตา/จมูก/ปาก, เงาพื้น + เงาเท้า, gait refinements, wave มือข้างแก้ม, ชุดผู้บุกรุกน้ำตาลมะกอก/กรมท่า
+- ปิด FAIL สุดท้ายของ `qa:walk` B3: visitor rig sheet headW 0.292 → 0.251H (มือโบกจาก 0.115H/0.186H เหนือหัว → 0.072H/0.105H ระดับแก้ม), intruder chroma 0.047 → 0.415 (ชุด `#5a4e38` + กางเกง `#3c4a63`)
+- `src/cameraVision.js` `figureRect` ตามความสูงใหม่; `sw.js` precache `camScene.js`; `scripts/check.mjs` checks P3R (check camScene ไม่นับ `P.window`/คอมเมนต์เป็น DOM global); `scripts/qa/run-walk.mjs` B3/B4 qualitative checks + G1–G6; `tests/p3Actors.test.mjs` ปรับ budget
+
+**หลักฐาน:** `qa:walk` **28/28** · `npm test` **648/648** · `npm run check` **1073/1073** · `qa:s73` **16/16** · `qa:cam` **13/13** · `qa:s15c` **24/24** · `qa:s16a` **16/16** · `qa:s16c` **24/24** · `qa:p1` **12/12** · `sim`/`sim:s16`/`sim:life`/`sim:story` PASS · ภาพ `.qa/p3r-*.png` (4 ตัว × 4 เฟส + full frames + 200% crops + visitor clue + intruder thermal) และ `.qa/walk-rig-*.png`; `qa:s16c` สุ่ม worldSeed เองและล้ม 23/24 เป็นครั้งคราวบน base `fab1847` เช่นกัน ไม่ใช่ regression
+
+**ต่อไป:** รอเจ้าของตรวจภาพ/ตอบรับ P3R → เริ่ม P1b/P2/P4/P5; ห้ามปิด P3R ด้วยตัวเลข QA อย่างเดียว
+
 ## 2027-01-01 — docs(plan): เจ้าของไม่รับ P3 — ตั้ง P3R (คืนฉาก 3D + คนเดินสมจริง) เป็นคิวแรก
 
 **คิวงาน:** แก้แผนหลังเจ้าของส่งภาพอ้างอิง CAM-01 (2027-01-01) และชี้ว่า S47 เอาฉาก 3D เดิมออก + คนเดินยังไม่สมจริง

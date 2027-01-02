@@ -2,6 +2,29 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-02 — fix(p4f): คนช่วงปกติไม่เต็มกล้อง + ท่าเดินสมจริง
+
+**คิวงาน:** เจ้าของ: "เริ่มลงมือ P4F ตามคิวเลย: แก้ให้คนช่วงปกติไม่เต็มกล้อง (สัดส่วนคนไม่คูณซูม, ไม่หยุดยืนยาว, จำนวนพอดี) และทำท่าเดินให้สมจริงขึ้น แล้วรายงานหลักฐานพร้อมภาพ"
+
+**สาเหตุ:** `paintCamWalkers` / `paintCamLife` / คนงาน CAM-01 / ตัวละคร event วาดใน transform ซูมของกล้อง → ความสูงคนบนเฟรม = hf × zoom (CAM-02..08 = 0.17–0.24 ของเฟรม); walker หยุดยืน pause 1.5–2.4 วิ; CAM-01 มี 2 walker + คนงาน = 3 คน; ท่าเดิน stroller lift 0.06, armSwing 0.8, ไม่มี torso rock / elbow bend
+
+**ทำอะไร:**
+- `src/ui/charts.js`: `figZ = max(0.5, view.zoom)`; walker `hh = max(6, h*hf/vz)`; คนงาน CAM-01 `h*0.115/figZ`; ตัวละคร event / nightEgg หารด้วย `z`; `paintCamLife` รับ `zoom`; `canvas.dataset.camFigureH`; `CAM_WALKERS` ใหม่ 9 คน (north/yard 1 คน, road 2 คนไกล), hf 0.075–0.115, pause 0.30–0.35 วิ
+- `src/ui/camLife.js`: ขนาดสัตว์หารด้วย zoom
+- `src/ui/camActors.js`: stroller lift 0.07, armSwing 0.9, armDrop 0.76, `gaitPitch` 0.02 (ตัวโคลงต่อก้าว), elbow bend ตอนแขนสวิงไปหน้า
+- tests/QA: `tests/cameras.test.mjs` +2 P4F tests; `scripts/qa/run-p4f.mjs` ใหม่ + npm `qa:p4f`; `scripts/qa/run-walk.mjs` figH worker 0.18 → 0.115 + G5; `scripts/check.mjs` P4F checks; `package.json` qa:p4f
+
+**หลักฐาน:**
+- `node scripts/check.mjs` → `check: 1087/1087 passed` (exit 0)
+- `node --test tests/cameras.test.mjs` → pass 9 / fail 0
+- `node scripts/qa/run-p4f.mjs` → `P4F normal-time people QA: 19/19 passed`: ทุกกล้อง CAM-01..08 `event=""` (stage เวลา 08:00, speed 0), `camFigureH` 0.08–0.115, avg 1.70–2.24 ms < 6 ms; C1 แถบ walker CAM-01 เปลี่ยน 3818 / 3033 px ใน 1.2 วิ (clock 1×); save byte-identical
+- ภาพ: `.qa/p4f-CAM-01..08.png`, `.qa/p4f-CAM-01-walk-a/b.png` — เปิดดูแล้ว (ย่อ 1000 px): CAM-01 เห็นคน 2 คนตัวเล็ก ≈11% เฟรม, CAM-03/CAM-07 2 คน, CAM-04 1 คน; CAM-02 ไม่เห็นคน (walker ถูกถังน้ำบัง/อยู่นอกจังหวะ), CAM-06 ไม่เห็นคน (walker ถนนชิดขอบล่าง)
+- `npm run build` / `build:verify`: ไม่มีสคริปต์นี้ใน repo → ไม่ได้รัน
+
+**ปัญหาที่พบ:** CAM-06 (road) walker อยู่ชิดขอบล่างเกือบไม่เห็น; CAM-02 (coop) walker ถูกถังน้ำบังในบางจังหวะ; คนงาน CAM-01 ยังถูกวาดในทุกกล้อง (เป็นคนระดับฉาก) → แก้ต่อใน P4G (ฉากบ้าน 3D เดียว) / P4H (จุดกล้องจริง)
+
+**ต่อไป:** รอเจ้าของดูภาพ/ตอบรับ P4F → P4G → P4H; อัปเดต Issue #1 (https://github.com/krisakornutama/sovereign-origin-game/issues/1)
+
 ## 2027-01-02 — docs(p4fgh): คิวหลัก P4F–P4H (คนไม่เต็มกล้อง · ฉากบ้าน 3D เดียว · กล้องหลายจุด)
 
 **คิวงาน:** เจ้าของ: "เขียนขึ้นคิวหลักที่ต้องแก้บน github ด่วนเลย" — 3 ข้อ: (1) ทำไมช่วงปกติคนมายืนเล่นเต็มกล้อง การเดินยังไม่สมจริง (2) ภาพ 3D ของบ้านที่เคยทำไปแล้ว ทำไมไม่ใช้ตัวนั้นแทน (3) กล้องควรมีหลายจุดที่สมเหตุสมผล เล้าไก่ บ่อปลา แปลงผัก ปลูกข้าว ให้ชัด/สมจริงขึ้น

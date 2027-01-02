@@ -65,7 +65,9 @@ export const ACTOR_STYLES = Object.freeze({
   observer: { duty: 0.62, strideCycle: 1.0, lift: 0.03, ext: 0.975, bob: 0.01, lean: 0.03, crouch: 0, headComp: 0.85, armDrop: 0.8, armSwing: 0.3, hipSway: 0.004, idleSway: 0.006, footSpread: 0.06, armMode: 'optics' },
   intruder: { duty: 0.36, strideCycle: 1.50, lift: 0.075, ext: 0.93, bob: 0.010, lean: 0.06, crouch: 1.0, headComp: 0.52, armDrop: 0.46, armSwing: 0.7, hipSway: 0.004, idleSway: 0.004, footSpread: 0.085, armMode: 'pry' },
   thermalSecond: { duty: 0.36, strideCycle: 1.50, lift: 0.06, ext: 0.93, bob: 0.010, lean: 0.08, crouch: 0.92, headComp: 0.52, armDrop: 0.46, armSwing: 0.55, hipSway: 0.003, idleSway: 0.004, footSpread: 0.08, armMode: 'pry' },
-  stroller: { duty: 0.60, strideCycle: 0.92, lift: 0.06, ext: 0.975, bob: 0.016, lean: 0.075, crouch: 0, headComp: 0.8, armDrop: 0.74, armSwing: 0.8, hipSway: 0.006, idleSway: 0.007, footSpread: 0.05 },
+  // P4F: relaxed adult walk — higher swing-foot lift, larger arm swing that bends the elbow on the forward swing,
+  // a slight torso rock on every step (gaitPitch) with the head kept level.
+  stroller: { duty: 0.60, strideCycle: 0.92, lift: 0.07, ext: 0.975, bob: 0.018, lean: 0.08, crouch: 0, headComp: 0.82, armDrop: 0.76, armSwing: 0.9, hipSway: 0.007, idleSway: 0.007, footSpread: 0.05, gaitPitch: 0.02 },
   worker: { duty: 0.62, strideCycle: 0.82, lift: 0.035, ext: 0.97, bob: 0.012, lean: 0.05, crouch: 0, headComp: 0.8, armDrop: 0.75, armSwing: 0.55, hipSway: 0.006, idleSway: 0.006, footSpread: 0.05 },
   nightFigure: { duty: 0.62, strideCycle: 1.1, lift: 0.04, ext: 0.975, bob: 0.01, lean: 0.02, crouch: 0, headComp: 0.85, armDrop: 0.86, armSwing: 0.25, hipSway: 0.004, idleSway: 0.007, footSpread: 0.05 },
 });
@@ -232,7 +234,9 @@ export function actorPose(opts = {}) {
   }
 
   // ── torso + stabilised head ─────────────────────────────────────────────────
-  const leanTot = st.lean + num(o.lean, 0) + crouch * 1.02;
+  // P4F: while walking the torso rocks slightly twice per gait cycle (once per step); the head stays level.
+  const gaitRock = gait && !idleReq && st.gaitPitch ? st.gaitPitch * Math.sin(TAU * 2 * c + 0.5) : 0;
+  const leanTot = st.lean + num(o.lean, 0) + crouch * 1.02 + gaitRock;
   const sinL = Math.sin(leanTot);
   const cosL = Math.cos(leanTot);
   const neckBase = { x: hipX + sinL * torsoLen, y: hipY + cosL * torsoLen };
@@ -252,8 +256,10 @@ export function actorPose(opts = {}) {
     // Counter-swing: the near arm is fully back at the near heel strike (c = 0) and fully forward at the far
     // heel strike (c = 0.5), opposite its same-side leg; the forward swing lifts the hand slightly.
     let sw = armSwingOn ? -Math.cos(phaseLeg) : reduced ? 0 : 0.14 * Math.sin(tEff * 0.9 + i * 1.3);
-    let tx = shoulder.x + sw * st.armSwing * 0.112 * H;
-    let ty = shoulder.y - armLen * (st.armDrop - (armSwingOn ? 0.06 * Math.max(0, sw) * st.armSwing : 0));
+    // P4F: the forward-swinging arm bends at the elbow and lifts the hand; the back swing stays almost straight.
+    const fwdSwing = armSwingOn ? Math.max(0, sw) : 0;
+    let tx = shoulder.x + sw * st.armSwing * (0.112 - 0.022 * fwdSwing) * H;
+    let ty = shoulder.y - armLen * (st.armDrop - 0.11 * fwdSwing * st.armSwing);
     const near = i === 0;
     if (near && armMode === 'wave') {
       // open-hand greeting beside the face: hand waves at cheek height, clear of the nose, elbow at shoulder level

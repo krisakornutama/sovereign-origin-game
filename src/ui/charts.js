@@ -1464,7 +1464,7 @@ function paintVisitorClue(ctx, clue, p, x, y, hh, P, T, effMode, rim, body, rm, 
  * S16c: `vinfo` carries the visitor persona look + clue schedule for visitor events (live or clip).
  * P3: every figure is an articulated actorPose/paintFigure rig (stance-locked gait, IK limbs, anchors).
  */
-function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, vinfo = null) {
+function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, vinfo = null, zoom = 1) {
   const night = !sky.daylight;
   const body =
     effMode === 'THERMAL' ? withA(P.hot, 0.96) : effMode === 'NV' ? withA(P.hot, 0.92) : night ? withA(P.star, 0.5) : withA(P.dark, 0.92);
@@ -1473,6 +1473,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
   const p = ev.progress;
   const mo = rm ? 0.4 : t; // reduce motion freezes the limb motion at a neutral pose
   const pt = camEventPoint(ev.kind, p);
+  const z = Math.max(0.5, Number(zoom) || 1); // P4F: event figure heights divide by the camera zoom (visible-frame share stays the same)
   let second = false;
 
   // S16a: THERMAL — heat left behind (footprints fade with age) + a warm handprint on the gate.
@@ -1513,7 +1514,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
       const sy = horizon + (back.y - 0.07) * span;
       const pulse = rm ? 0.8 : 0.72 + 0.28 * Math.sin(t * 2.6);
       const secLook = { item: 'pry' };
-      const secH = h * 0.23; // P3R: realistic scale (crouched visual ≈ 0.17h)
+      const secH = (h * 0.23) / z; // P4F: crouched visual ≈ 17% of the visible frame
       const secPose = actorPose({
         style: 'thermalSecond', x: sx, y: sy, hgt: secH, facing: -1,
         distance: (q * 0.72 * w) / secH, t: mo, reduced: rm, armMode: 'pry', look: secLook,
@@ -1529,7 +1530,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
   if (ev.kind === 'passerby') {
     const x = pt.x * w;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.18; // P3R: realistic human scale on the 3D road (≥ 18% of frame height)
+    const hgt = (h * 0.18) / z; // P4F: 18% of the visible frame on the 3D road at any camera zoom
     const look = { item: 'bundle' };
     // displacement-locked: phase = travel distance / stride cycle, so the stance foot never skates
     const dist = (p * 1.12 * w) / hgt;
@@ -1544,7 +1545,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
     const xGate = camEventPoint('visitor', pStop).x * w;
     const x = p <= pStop ? xWalk : xGate;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.20; // P3R: visitor stands closest to the gate camera
+    const hgt = (h * 0.20) / z; // P4F: 20% of the visible frame, visitor stands closest to the gate camera
     // 0.56 = double-support moment of this walk cycle; cycle length is fitted to the gate distance so the
     // two steps are exactly stance-locked (distance / cycle = phase, no foot slip at any canvas aspect)
     // x(p) = .565w − .055·p·w, so from p=0 to the gate (p=0.2) the visitor covers 0.011w = .055·pStop·w px
@@ -1576,7 +1577,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
   } else if (ev.kind === 'observer') {
     const x = pt.x * w;
     const y = horizon + pt.y * span;
-    const hgt = h * 0.18;
+    const hgt = (h * 0.18) / z;
     const pose = actorPose({ style: 'observer', x, y, hgt, facing: -1, t: mo, reduced: rm, armMode: 'optics' });
     paintFigure(ctx, x, y, hgt, { pose, color: body, shadow, rim, mode: effMode, P, T });
     // glint of raised optics (binoculars) — blinks slowly
@@ -1602,7 +1603,7 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
         ctx.stroke();
       }
     }
-    const hgt = h * 0.25; // P3R: crouched run reads ≈ 0.18h tall on the foreground beds
+    const hgt = (h * 0.25) / z; // P4F: crouched run reads ≈ 18% of the visible frame on the foreground beds
     const look = { item: 'pry' };
     const dist = (p * 0.72 * w) / hgt;
     const pose = actorPose({ style: 'intruder', x, y, hgt, facing: -1, distance: dist, t: mo, reduced: rm, look, armMode: 'pry' });
@@ -1613,9 +1614,10 @@ function paintCamEvent(ctx, ev, w, h, horizon, span, P, T, t, effMode, sky, ligh
 }
 
 /** Rare night easter eggs: eyes at the fence, a lamp in the greenhouse, a figure by the shed. */
-function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm) {
+function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zoom = 1) {
   if (sky.daylight) return;
   const mo = rm ? 0 : t;
+  const z = Math.max(0.5, Number(zoom) || 1);
   const x = w * egg.x;
   const y = horizon + h * 0.0 + egg.y * (h - horizon);
   ctx.save();
@@ -1637,7 +1639,7 @@ function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lig
     const ghX = w * 0.13;
     const ghW = w * 0.27;
     const ghY = horizon + span * 0.1;
-    const ghH = h * 0.15;
+    const ghH = (h * 0.15) / z;
     const lx = x;
     const ly = ghY + ghH * 0.52;
     const flick = rm ? 0.55 : 0.42 + 0.2 * Math.sin(mo * 3.1 + egg.phase * 9) + 0.08 * Math.sin(mo * 11.7);
@@ -1660,7 +1662,7 @@ function paintNightEgg(ctx, egg, w, h, horizon, span, P, T, t, effMode, sky, lig
     ctx.stroke();
   } else if (egg.kind === 'figure') {
     const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : withA(P.dark, 0.92);
-    const hgt = h * 0.18;
+    const hgt = (h * 0.18) / z;
     const pose = actorPose({ style: 'nightFigure', x, y, hgt, facing: 1, t: mo, reduced: rm, armMode: 'swing' });
     paintFigure(ctx, x, y, hgt, { pose, color: col, shadow: withA(P.shadow, 0.4), mode: effMode, P, T, rim: lightsOn ? withA(P.glow, 0.9) : null });
     // a faint pale glint where the face should be — enough to make the player look twice
@@ -2167,34 +2169,38 @@ function P_hudText(T) {
 // P4D: residents and passers-by walking their own routes inside each camera zone (view-only,
 // deterministic in the paint clock). Every camera shows people going somewhere, not only the
 // scheduled CAM-01 events. [style, ground depth, x0, x1, speed (cycles/s), phase, height/h]
+// P4F: people in normal time — one walker per zone (the road keeps two far passers-by), every figure at most
+// 0.12 of the visible frame height, and a turn pause of at most 0.5 s so nobody stands in front of the camera.
+// Heights are measured against the visible frame: paintCamWalkers divides them by the camera zoom.
 const CAM_WALKERS = {
   north: [
-    { style: 'visitor', rig: 'stroller', y: 0.43, x0: 0.28, x1: 0.62, stride: 0.92, cad: 0.90, pause: 1.6, ph: 0.0, hf: 0.17 },
-    { style: 'worker', rig: 'stroller', y: 0.50, x0: 0.70, x1: 0.44, stride: 0.86, cad: 0.85, pause: 2.2, ph: 3.1, hf: 0.18, hat: true },
+    { style: 'visitor', rig: 'stroller', y: 0.40, x0: 0.26, x1: 0.58, stride: 0.92, cad: 0.90, pause: 0.35, ph: 0.0, hf: 0.105 },
   ],
-  coop: [{ style: 'worker', rig: 'stroller', y: 0.56, x0: 0.44, x1: 0.68, stride: 0.86, cad: 0.85, pause: 2.0, ph: 0.6, hf: 0.19, hat: true }],
-  greenhouse: [{ style: 'worker', rig: 'stroller', y: 0.50, x0: 0.10, x1: 0.34, stride: 0.84, cad: 0.80, pause: 2.4, ph: 1.9, hf: 0.18, hat: true }],
-  tank: [{ style: 'worker', rig: 'stroller', y: 0.50, x0: 0.52, x1: 0.80, stride: 0.86, cad: 0.86, pause: 2.0, ph: 0.8, hf: 0.19, hat: true }],
-  beds: [{ style: 'worker', rig: 'stroller', y: 0.70, x0: 0.14, x1: 0.52, stride: 0.90, cad: 0.84, pause: 2.2, ph: 2.6, hf: 0.22, hat: true }],
+  coop: [{ style: 'worker', rig: 'stroller', y: 0.52, x0: 0.44, x1: 0.68, stride: 0.86, cad: 0.85, pause: 0.35, ph: 0.6, hf: 0.11, hat: true }],
+  greenhouse: [{ style: 'worker', rig: 'stroller', y: 0.48, x0: 0.10, x1: 0.34, stride: 0.84, cad: 0.80, pause: 0.35, ph: 1.9, hf: 0.105, hat: true }],
+  tank: [{ style: 'worker', rig: 'stroller', y: 0.48, x0: 0.52, x1: 0.80, stride: 0.86, cad: 0.86, pause: 0.35, ph: 0.8, hf: 0.11, hat: true }],
+  beds: [{ style: 'worker', rig: 'stroller', y: 0.60, x0: 0.14, x1: 0.52, stride: 0.90, cad: 0.84, pause: 0.35, ph: 2.6, hf: 0.115, hat: true }],
   yard: [
-    { style: 'visitor', rig: 'stroller', y: 0.50, x0: 0.28, x1: 0.70, stride: 0.92, cad: 0.92, pause: 1.5, ph: 0.2, hf: 0.20 },
-    { style: 'worker', rig: 'stroller', y: 0.61, x0: 0.64, x1: 0.34, stride: 0.84, cad: 0.82, pause: 2.0, ph: 3.0, hf: 0.18, hat: true },
+    { style: 'visitor', rig: 'stroller', y: 0.48, x0: 0.28, x1: 0.70, stride: 0.92, cad: 0.92, pause: 0.35, ph: 0.2, hf: 0.11 },
   ],
-  gate: [{ style: 'passerby', rig: 'stroller', y: 0.36, x0: 0.16, x1: 0.84, stride: 0.95, cad: 0.95, pause: 1.0, ph: 1.0, hf: 0.15 }],
+  gate: [{ style: 'passerby', rig: 'stroller', y: 0.36, x0: 0.16, x1: 0.84, stride: 0.95, cad: 0.95, pause: 0.35, ph: 1.0, hf: 0.10 }],
   road: [
-    { style: 'passerby', rig: 'stroller', y: 0.10, x0: 0.24, x1: 0.76, stride: 0.92, cad: 0.90, pause: 0.8, ph: 2.2, hf: 0.075 },
-    { style: 'visitor', rig: 'stroller', y: 0.14, x0: 0.72, x1: 0.30, stride: 0.88, cad: 0.86, pause: 1.4, ph: 5.3, hf: 0.08 },
+    { style: 'passerby', rig: 'stroller', y: 0.10, x0: 0.24, x1: 0.76, stride: 0.92, cad: 0.90, pause: 0.30, ph: 2.2, hf: 0.075 },
+    { style: 'visitor', rig: 'stroller', y: 0.14, x0: 0.72, x1: 0.30, stride: 0.88, cad: 0.86, pause: 0.30, ph: 5.3, hf: 0.08 },
   ],
 };
 // P4E: real walking cadence — each walker covers `stride` body-heights per gait cycle at `cad` cycles/s
-// (≈ 0.8 H/s, a human walking pace), pauses at each end of the route, then turns and walks back.
+// (≈ 0.8 H/s, a human walking pace), turns around after a short pause (≤ 0.5 s), then walks back.
 // Gait phase = distance walked / stride, so the stance foot is world-locked and never skates.
-function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zone) {
+function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zone, zoom = 1) {
   const list = CAM_WALKERS[zone];
   if (!list) return;
   const tt = Number(t) || 0;
+  // P4F: the walkers are painted inside the camera zoom transform, so the height divides by the zoom
+  // and the figure stays wl.hf of the VISIBLE frame height in every camera (walk speed / cadence stay real).
+  const vz = Math.max(0.5, Number(zoom) || 1);
   for (const wl of list) {
-    const hh = Math.max(10, h * wl.hf);
+    const hh = Math.max(6, (h * wl.hf) / vz);
     const spanX = (wl.x1 - wl.x0) * w;
     const dist = Math.abs(spanX);
     const stridePx = wl.stride * hh;
@@ -2285,6 +2291,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   canvas.dataset.camCrisis = crisis || '';
   canvas.dataset.camSun = sky.sunEl.toFixed(3);
   canvas.dataset.camReduced = rm ? '1' : '0';
+  canvas.dataset.camFigureH = Math.max(...((CAM_WALKERS[cam.zone] || []).map((x) => x.hf)), cam.zone === 'north' && sky.hour >= 6 && sky.hour < 22 ? 0.115 : 0).toFixed(3);
   canvas.dataset.camEvent = camEvent ? camEvent.kind : '';
   canvas.dataset.camEventKey = camEvent ? camEvent.key : '';
   canvas.dataset.camEventP = camEvent ? camEvent.progress.toFixed(3) : '';
@@ -2342,6 +2349,9 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   // S16a: apply the rig motion to the whole scene (framing only — sensor overlay and HUD stay fixed)
   // S18b: camViewParams is the single source for this transform; the vision overlay uses the same view.
   const view = camViewParams(w, h, motion, t);
+  // P4F: one scale for every person / animal painted in the zoomed scene — height / view.zoom, so the camera
+  // zoom (1.50–2.10× on CAM-02..08) no longer enlarges people beyond their real share of the visible frame.
+  const figZ = Math.max(0.5, Number(view.zoom) || 1);
   ctx.save();
   ctx.translate(w / 2, h / 2);
   ctx.rotate(view.roll);
@@ -2486,7 +2496,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   if (workerAwake) {
     const wx = w * (0.3 + 0.09 * Math.sin(t * 0.80));
     const wy = horizon + span * 0.42;
-    const wh = Math.max(10, h * 0.18); // P3R: worker matches the other figures (~18% of frame height)
+    const wh = Math.max(6, (h * 0.115) / figZ); // P4F: worker is ~11.5% of the VISIBLE frame at any camera zoom (was 18% × zoom)
     // P3: stride phase follows the arc length actually walked along the bed row (integral of |cos|),
     // so the worker's planted foot is world-locked in both directions and reverses only at the turn.
     const theta = t * 0.80;
@@ -2525,16 +2535,16 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   }
 
   // P4D: ambient farm life of the active camera zone — animals + extra walkers on their own routes.
-  paintCamLife(ctx, w, h, horizon, span, P, T, t, { zone: cam.zone, mode: effMode, reduced: rm });
-  paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, cam.zone);
+  paintCamLife(ctx, w, h, horizon, span, P, T, t, { zone: cam.zone, mode: effMode, reduced: rm, zoom: figZ });
+  paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, cam.zone, figZ);
 
   // S15c: live camera event (passerby / visitor / observer / intruder) + rare night egg.
   // S16a: paintCamEvent returns true when the THERMAL-only second heat signature is on screen.
   if (camEvent) {
-    const second = paintCamEvent(ctx, camEvent, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, visitorInfo);
+    const second = paintCamEvent(ctx, camEvent, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, visitorInfo, figZ);
     canvas.dataset.camSecond = second ? '1' : '0';
   }
-  if (camEgg) paintNightEgg(ctx, camEgg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm);
+  if (camEgg) paintNightEgg(ctx, camEgg, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, figZ);
 
   const visionActive = state.ops.containers.VISION.status === 'ACTIVE';
   for (const tg of targets) {

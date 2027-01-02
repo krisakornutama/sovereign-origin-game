@@ -205,8 +205,9 @@ try {
     savePng(name, url);
     return url;
   };
-  // P3R figure heights on the 726×507 canvas (CSS px, mirrors charts.js paintCamEvent / paintNightEgg worker).
-  const figH = (c, kind) => c.h * (kind === 'worker' ? 0.18 : kind === 'visitor' ? 0.20 : kind === 'observer' ? 0.18 : kind === 'intruder' ? 0.25 : kind === 'second' ? 0.23 : 0.18);
+  // P3R/P4F figure heights on the 726×507 canvas (CSS px, mirrors charts.js paintCamEvent / paintNightEgg / worker).
+  // P4F: the normal-time worker is 0.115h of the visible frame; event figures stay 0.18h–0.25h.
+  const figH = (c, kind) => c.h * (kind === 'worker' ? 0.115 : kind === 'visitor' ? 0.20 : kind === 'observer' ? 0.18 : kind === 'intruder' ? 0.25 : kind === 'second' ? 0.23 : 0.18);
   const eventCrop = async (name, c, kind, p, extraW = 0, mode = 'figure') => {
     const H = mode === 'worker' ? figH(c, 'worker') : figH(c, kind);
     const pj = camProject(eventWorld(c, kind, p), viewOf(c));
@@ -873,7 +874,7 @@ try {
       );
     }
 
-    // — scale evidence: figure height ≥ 18% of the 726×507 CAM-01 frame —
+    // — scale evidence (P4F): event figures 18–25% of the visible frame; normal-time worker 11.5% —
     {
       const c = await canvasInfo();
       const hs = {
@@ -884,8 +885,8 @@ try {
         worker: +figH(c, 'worker').toFixed(1),
       };
       check(
-        'G5. P3R scale: passerby / visitor / observer / intruder / worker are 0.18h–0.25h tall on the CAM-01 canvas (≥ 18% of the 507 px frame height, ≈ 91 px at 1440×900 — up from the old 0.064h–0.085h)',
-        ['passerby', 'visitor', 'observer', 'intruder', 'worker'].every((k) => hs[k] >= 0.18 * c.h - 0.5),
+        'G5. P4F scale: event figures (passerby / visitor / observer / intruder) stay 0.18h–0.25h of the visible frame, the normal-time worker is 0.115h (≤ 12%) on the CAM-01 canvas',
+        ['passerby', 'visitor', 'observer', 'intruder'].every((k) => hs[k] >= 0.18 * c.h - 0.5) && hs.worker <= 0.12 * c.h + 0.5 && hs.worker >= 0.10 * c.h,
         { frame: `${c.w}x${c.h}`, heights: hs, pct: Object.fromEntries(Object.entries(hs).map(([k, v]) => [k, +((v / c.h) * 100).toFixed(1)])) }
       );
     }

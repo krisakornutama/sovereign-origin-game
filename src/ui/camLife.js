@@ -329,6 +329,7 @@ export function paintCamLife(ctx, w, h, horizon, span, P, T, t, opt) {
   const L = LIFE[opt && opt.zone];
   if (!L || !(w > 0) || !(h > 0)) return;
   const mode = (opt && opt.mode) || 'DAY';
+  const z = Math.max(0.5, Number(opt && opt.zoom) || 1); // P4F: divide animal sizes by the camera zoom (they are painted in zoomed scene space)
   const tt = Number(t) || 0;
   const items = [];
   for (const a of L.hens || []) items.push({ kind: 'hen', a });
@@ -341,19 +342,19 @@ export function paintCamLife(ctx, w, h, horizon, span, P, T, t, opt) {
     const [xf, yd, sh, ph, amp = 0.05] = it.a;
     if (it.kind === 'dog') {
       const u = Math.sin(tt * 0.16 + ph);
-      paintDog(ctx, (xf + amp * u) * w, horizon + span * yd, h * sh, Math.cos(tt * 0.16 + ph) >= 0 ? 1 : -1, tt * 7 + ph * 2, P, mode);
+      paintDog(ctx, (xf + amp * u) * w, horizon + span * yd, (h * sh) / z, Math.cos(tt * 0.16 + ph) >= 0 ? 1 : -1, tt * 7 + ph * 2, P, mode);
     } else if (it.kind === 'goat') {
       const u = Math.sin(tt * 0.12 + ph);
       const graze = Math.max(0, Math.sin(tt * 0.35 + ph * 1.7));
-      paintGoat(ctx, (xf + amp * u) * w, horizon + span * yd, h * sh, Math.cos(tt * 0.12 + ph) >= 0 ? 1 : -1, tt * 3.2 + ph, graze * graze, P, mode);
+      paintGoat(ctx, (xf + amp * u) * w, horizon + span * yd, (h * sh) / z, Math.cos(tt * 0.12 + ph) >= 0 ? 1 : -1, tt * 3.2 + ph, graze * graze, P, mode);
     } else if (it.kind === 'bird') {
       const x = (xf + 0.01 * Math.sin(tt * 0.5 + ph)) * w;
       const hop = Math.max(0, Math.sin(tt * 1.4 + ph * 2.1)) * h * 0.012;
-      paintBird(ctx, x, horizon - h * yd - h * 0.01, h * sh, Math.sin(tt * 0.31 + ph) >= 0 ? 1 : -1, hop, P, mode);
+      paintBird(ctx, x, horizon - h * yd - h * 0.01 / z, (h * sh) / z, Math.sin(tt * 0.31 + ph) >= 0 ? 1 : -1, hop, P, mode);
     } else {
       const u = Math.sin(tt * 0.2 + ph);
       const peck = Math.pow(Math.max(0, Math.sin(tt * 1.6 + ph * 2.3)), 3);
-      paintHen(ctx, (xf + amp * u) * w, horizon + span * yd, h * sh, Math.cos(tt * 0.2 + ph) >= 0 ? 1 : -1, peck, tt * 5.5 + ph * 3, P, mode, it.kind === 'rooster');
+      paintHen(ctx, (xf + amp * u) * w, horizon + span * yd, (h * sh) / z, Math.cos(tt * 0.2 + ph) >= 0 ? 1 : -1, peck, tt * 5.5 + ph * 3, P, mode, it.kind === 'rooster');
     }
   }
 }

@@ -85,7 +85,7 @@ test('P4E walkers: stroller gait keeps the stance foot world-locked and steps wi
   const src = readFileSync(new URL('../src/ui/charts.js', import.meta.url), 'utf8');
   const block = src.slice(src.indexOf('const CAM_WALKERS = {'), src.indexOf('function paintCamWalkers('));
   const entries = block.match(/\{ style: '/g) || [];
-  assert.ok(entries.length >= 10, 'walker entries ' + entries.length);
+  assert.ok(entries.length >= 9, 'walker entries ' + entries.length);
   assert.ok((block.match(/rig: 'stroller'/g) || []).length === entries.length, 'every walker uses the stroller rig');
   assert.ok(/stride: 0\.(8|9)\d, cad: 0\.\d\d, pause: \d/.test(block), 'cadence + pause fields present');
   assert.ok(/distance: walked \/ hh, idle, t: rm \? 0\.6 : tt/.test(src), 'gait phase comes from walked distance');
@@ -109,4 +109,62 @@ test('P4E walkers: stroller gait keeps the stance foot world-locked and steps wi
     swingLift = Math.max(swingLift, ps.near.lift);
   }
   assert.ok(swingLift > H * 0.05, 'swing foot lifts ' + swingLift + ' px');
+});
+
+test('P4F people in normal time: visible height <= 12% of frame in every camera, short turns, no crowd', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/ui/charts.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const CAM_WALKERS = {'), src.indexOf('// P4E: real walking cadence'));
+  const rows = [...block.matchAll(/\{ style: '(\w+)', rig: 'stroller', y: ([\d.]+), x0: [\d.]+, x1: [\d.]+, stride: ([\d.]+), cad: ([\d.]+), pause: ([\d.]+), ph: [\d.]+, hf: ([\d.]+)/g)]
+    .map((m) => ({ style: m[1], y: +m[2], stride: +m[3], cad: +m[4], pause: +m[5], hf: +m[6] }));
+  assert.ok(rows.length >= 9, 'parsed walkers ' + rows.length);
+  for (const r of rows) {
+    assert.ok(r.hf <= 0.12, 'walker height ' + r.hf + ' > 0.12 of visible frame');
+    assert.ok(r.pause <= 0.5, 'walker pause ' + r.pause + ' s > 0.5 s');
+    assert.ok(r.stride >= 0.8 && r.stride <= 1.0 && r.cad >= 0.75 && r.cad <= 1.0, 'real stride / cadence');
+  }
+  // every zone has at most one normal-time walker; only the far road keeps two passers-by
+  const zones = block.split(/\n  (\w+): /).slice(1);
+  for (let i = 0; i < zones.length; i += 2) {
+    const z = zones[i];
+    const n = (zones[i + 1].match(/rig: 'stroller'/g) || []).length;
+    assert.ok(z === 'road' ? n === 2 : n === 1, z + ' walkers ' + n);
+  }
+  // the zoom compensation is wired: walkers, zone life, CAM-01 worker and event figures divide by view.zoom
+  assert.ok(/const figZ = Math\.max\(0\.5, Number\(view\.zoom\) \|\| 1\);/.test(src), 'figZ from view.zoom');
+  assert.ok(/paintCamWalkers\(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, cam\.zone, figZ\)/.test(src), 'walkers get figZ');
+  assert.ok(/paintCamLife\(ctx, w, h, horizon, span, P, T, t, \{ zone: cam\.zone, mode: effMode, reduced: rm, zoom: figZ \}\)/.test(src), 'life gets figZ');
+  assert.ok(/const hh = Math\.max\(6, \(h \* wl\.hf\) \/ vz\);/.test(src), 'walker height divided by zoom');
+  assert.ok(/const wh = Math\.max\(6, \(h \* 0\.115\) \/ figZ\);/.test(src), 'worker height divided by zoom');
+  assert.ok(/const hgt = \(h \* 0\.18\) \/ z;/.test(src) && /const hgt = \(h \* 0\.20\) \/ z;/.test(src), 'event figures divided by zoom');
+  assert.ok(/no longer enlarges people beyond their real share of the visible frame/.test(src), 'P4F note in drawCctv');
+});
+
+test('P4F walk: torso rocks per step, arms swing opposite the legs, heel lifts at push-off, both feet never float', async () => {
+  const { actorPose, ACTOR_STYLES } = await import('../src/ui/camActors.js');
+  const st = ACTOR_STYLES.stroller;
+  assert.ok(st.gaitPitch > 0.01 && st.gaitPitch < 0.05, 'small torso rock ' + st.gaitPitch);
+  const H = 90, stride = 0.92, y = 200;
+  const at = (c) => actorPose({ style: 'stroller', x: 100 + c * stride * H, y, hgt: H, facing: 1, strideCycle: stride, distance: c * stride });
+  // arms counter-swing: near hand behind the shoulder at the near heel strike, in front at the far heel strike
+  const a0 = at(0), a5 = at(0.5);
+  const rel0 = a0.armNear.hand.x - a0.armNear.shoulder.x;
+  const rel5 = a5.armNear.hand.x - a5.armNear.shoulder.x;
+  assert.ok(rel0 < -0.02 * H && rel5 > 0.02 * H, 'arm counter-swing ' + rel0.toFixed(1) + ' / ' + rel5.toFixed(1));
+  // the forward swing bends the elbow: hand is closer to the shoulder than in the back swing
+  const d0 = Math.hypot(a0.armNear.hand.x - a0.armNear.shoulder.x, a0.armNear.hand.y - a0.armNear.shoulder.y);
+  const d5 = Math.hypot(a5.armNear.hand.x - a5.armNear.shoulder.x, a5.armNear.hand.y - a5.armNear.shoulder.y);
+  assert.ok(d5 < d0, 'forward arm bends, back arm straight ' + d5.toFixed(1) + ' < ' + d0.toFixed(1));
+  // toe-off: late stance raises the heel above the toe (push-off) — check near foot around c = 0.58
+  const push = at(0.58);
+  assert.ok(push.near.toe.y - push.near.heel.y > 0.5, 'heel lift at push-off ' + (push.near.toe.y - push.near.heel.y).toFixed(2));
+  // walking has no flight phase: at every sampled phase at least one foot stays on the ground plane
+  for (let c = 0; c < 1; c += 0.02) {
+    const p = at(c);
+    assert.ok(p.near.planted || p.far.planted, 'flight phase at c=' + c.toFixed(2));
+  }
+  // torso rocks a little through the step (lean changes with phase) but stays small
+  let leanMin = Infinity, leanMax = -Infinity;
+  for (let c = 0; c < 1; c += 0.05) { const p = at(c); leanMin = Math.min(leanMin, p.lean); leanMax = Math.max(leanMax, p.lean); }
+  assert.ok(leanMax - leanMin > 0.015 && leanMax - leanMin < 0.06, 'torso rock range ' + (leanMax - leanMin).toFixed(3));
 });

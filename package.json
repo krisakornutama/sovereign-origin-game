@@ -30,6 +30,7 @@
     "qa:cam": "node scripts/qa/run-cam.mjs",
     "qa:cam-multi": "node scripts/qa/run-cam-multi.mjs",
     "qa:p4f": "node scripts/qa/run-p4f.mjs",
+    "qa:p4g": "node scripts/qa/run-p4g.mjs",
     "qa:holo": "node scripts/qa/run-holo.mjs",
     "qa:dataviz": "node scripts/qa/run-dataviz.mjs",
     "qa:title": "node scripts/qa/run-title.mjs",

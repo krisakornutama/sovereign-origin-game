@@ -24,7 +24,9 @@ test('cameraById falls back to CAM-01; nextCamera walks the ring; cache scale fo
   assert.equal(nextCamera('CAM-06'), 'CAM-07');
   assert.equal(nextCamera('CAM-08'), 'CAM-01');
   assert.equal(cameraCacheScale('CAM-01'), 1);
-  assert.equal(cameraCacheScale('CAM-02'), 3);
+  assert.equal(cameraCacheScale('CAM-02'), Math.ceil(CAMERAS[1].zoom)); // P4G zooms: 1.30–2.00 → scale 2
+  assert.equal(cameraCacheScale('CAM-02'), 2);
+  assert.equal(cameraCacheScale('CAM-05'), Math.ceil(CAMERAS[4].zoom)); // 2.00 → 2
   assert.equal(cameraCacheScale('CAM-04'), 2);
 });
 
@@ -37,7 +39,8 @@ test('cameraBase: focus becomes a pan that keeps the zoomed frame covered by the
     assert.equal(b.zoom, c.zoom);
   }
   const b2 = cameraBase('CAM-02');
-  assert.ok(Math.abs(b2.panX - -(0.72 - 0.5)) < 1e-3 && Math.abs(b2.panY - -(0.66 - 0.5)) < 1e-3);
+  const c2 = CAMERAS.find((c) => c.id === 'CAM-02');
+  assert.ok(Math.abs(b2.panX - -(c2.fx - 0.5)) < 1e-3 && Math.abs(b2.panY - -(c2.fy - 0.5)) < 1e-3);
 });
 
 test('cameraWindow stays inside the full frame for every camera', () => {
@@ -50,7 +53,7 @@ test('cameraWindow stays inside the full frame for every camera', () => {
 
 test('applyCamBase composes zoom + pan, clamps to the cover limit, and leaves CAM-01 untouched', () => {
   const out = applyCamBase({ zoom: 1.05, panX: 0.02, panY: -0.01, roll: 0.002 }, cameraBase('CAM-02'));
-  assert.ok(Math.abs(out.zoom - 1.05 * 2.05) < 1e-3);
+  assert.ok(Math.abs(out.zoom - 1.05 * CAMERAS[1].zoom) < 1e-3);
   const lim = (1 - 1 / out.zoom) / 2;
   assert.ok(Math.abs(out.panX) <= lim && Math.abs(out.panY) <= lim, 'clamped');
   // PATROL sweep + drift must never expose a scene edge on a zoomed camera
@@ -167,4 +170,43 @@ test('P4F walk: torso rocks per step, arms swing opposite the legs, heel lifts a
   let leanMin = Infinity, leanMax = -Infinity;
   for (let c = 0; c < 1; c += 0.05) { const p = at(c); leanMin = Math.min(leanMin, p.lean); leanMax = Math.max(leanMax, p.lean); }
   assert.ok(leanMax - leanMin > 0.015 && leanMax - leanMin < 0.06, 'torso rock range ' + (leanMax - leanMin).toFixed(3));
+});
+
+test('P4G one 3D homestead model: every camera window contains the real place its zone names', () => {
+  // iso mapping from src/ui/camIso.js: P(x, y, 0) = [720 + (x - y) * 45, 205 + (x + y) * 22.5] on the 1440×900 master
+  const place = (wx, wy) => ({ fx: (720 + (wx - wy) * 45) / 1440, fy: (205 + (wx + wy) * 22.5) / 900 });
+  const PLACES = {
+    'CAM-01': place(7.5, 6.8), // farmhouse (drawHouse: x 5.7..9.3, y 5.5..8.1)
+    'CAM-02': place(4.2, 11.35), // animal pen / coop (x 2.65..5.7, y 9.8..12.9)
+    'CAM-03': place(12.2, 6.6), // greenhouse (x 11.2..13.2, y 5.9..7.3)
+    'CAM-04': place(4.4, 3.2), // water tower (drawTower 4.4, 3.2) + shed
+    'CAM-05': place(12.6, 9.0), // crop beds (x 11.38..13.8, y 8.05..10.05)
+    'CAM-06': place(0.45, 8.0), // loop road along the west fence
+    'CAM-07': place(7.5, 9.0), // front yard / porch deck (y 8.1..9.14)
+    'CAM-08': place(13.95, 14.4), // roadside gate (x 13.42..14.48, y 14.4)
+  };
+  for (const c of CAMERAS) {
+    const w = cameraWindow(c);
+    const p = PLACES[c.id];
+    assert.ok(p.fx >= w.x && p.fx <= w.x + w.w && p.fy >= w.y && p.fy <= w.y + w.h,
+      c.id + ' window misses its place: place ' + p.fx.toFixed(3) + ',' + p.fy.toFixed(3) + ' window ' + JSON.stringify(w));
+  }
+  assert.equal(CAMERAS[0].zoom, 1); // CAM-01 = the whole model, no crop
+  assert.ok(Math.abs(cameraBase('CAM-01').panX) < 1e-9 && Math.abs(cameraBase('CAM-01').panY) < 1e-9, 'CAM-01 pan 0');
+  for (const c of CAMERAS.slice(1)) assert.ok(c.zoom > 1.2 && c.zoom <= 2.2, c.id + ' zoom ' + c.zoom);
+});
+
+test('P4G wiring: charts.js paints the shared isometric homestead master (house) and grades it per mode/time/weather', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/ui/charts.js', import.meta.url), 'utf8');
+  const iso = readFileSync(new URL('../src/ui/camIso.js', import.meta.url), 'utf8');
+  assert.ok(/import \{ paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES \} from '\.\/camIso\.js';/.test(src), 'iso import');
+  assert.ok(!/from '\.\/camScene\.js'/.test(src), 'old perspective scene is no longer imported');
+  assert.ok(/const CAM_MASTER = new WeakMap\(\);/.test(src), 'master cached per canvas');
+  assert.ok(/paintIsoHomestead\(mc, w, h\)/.test(src), 'master painted from camIso');
+  assert.ok(/if \(eff === 'NV'\)/.test(src) && /else if \(eff === 'THERMAL'\)/.test(src) && /else if \(night\)/.test(src) && /else if \(tw > 0\.02\)/.test(src), 'mode/time grades');
+  assert.ok(/if \(lights > 0\) paintIsoLights\(c, w, h, lights\);/.test(src), 'night window/lamp glows');
+  assert.ok(/camPuddles\(w, h\)/.test(src) && /function paintIsoWet\(/.test(src), 'iso puddles + wet sheen');
+  assert.ok(/canvas\.dataset\.camScene = 'iso'/.test(src), 'dataset.camScene = iso');
+  assert.ok(/function drawHouse\(\)/.test(iso) && /export function isoCover\(cw, ch\)/.test(iso), 'camIso has the farmhouse + cover fit');
 });

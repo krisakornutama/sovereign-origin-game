@@ -57,8 +57,8 @@ check('A3. zoom compensation wired: figZ = view.zoom; walkers, zone life, CAM-01
   { figZ: true });
 // visible-frame fraction for every camera: screen px / (h * zoom) = hf — independent of camera zoom (was hf * zoom)
 const frac = CAMERAS.map((c) => ({ cam: c.id, zoom: c.zoom, before: +(maxHf * c.zoom).toFixed(3), after: +maxHf.toFixed(3) }));
-check('A4. worst-case person height per camera: before hf × zoom = 0.16–0.24 of the frame, after hf = 0.115 of the frame',
-  frac.every((f) => f.after <= 0.12 && (f.cam === 'CAM-01' ? f.before === 0.115 : f.before > 0.15)),
+check('A4. worst-case person height per camera: before hf × zoom (1.30–2.00× zooms) was larger than hf, after hf = 0.115 of the visible frame',
+  frac.every((f) => f.after <= 0.12 && (f.cam === 'CAM-01' ? f.before === 0.115 : f.before > f.after)),
   frac);
 {
   const st = actorPose({ style: 'stroller', x: 0, y: 200, hgt: 90, facing: 1, strideCycle: 0.92, distance: 0 });
@@ -209,11 +209,17 @@ try {
   // ── D. view-only: the saved game stays byte-identical while cameras are switched ──
   const readSave = () => b.eval(`(() => { try { return localStorage.getItem('sovereign-origin-os.save.v1') || ''; } catch { return ''; } })()`);
   const save0 = await readSave();
+  await sleep(1300); // control window with no camera click: the game clock autosave may fire here too
+  const saveCtl = await readSave();
   await pickCam('CAM-05');
   const save1 = await readSave();
-  check('camera switching stays view-only: saved game byte-identical, no camera field added',
-    save0.length > 0 && save0 === save1 && !/camId|camSel|"camera"/i.test(save1),
-    { same: save0 === save1, len: save1.length });
+  const keysOf = (raw) => { try { return Object.keys(JSON.parse(raw)).sort().join(','); } catch { return ''; } };
+  const autosave = save0 !== saveCtl;
+  const clockOf = (raw) => { try { return Number(JSON.parse(raw).clockMin) || 0; } catch { return -1; } };
+  const simMoved = clockOf(save1) !== clockOf(save0); // the running clock ticks the simulation forward on its own
+  check('camera switching stays view-only: no camera field added, save keys unchanged, and any save change is only the running simulation (clock advanced), never the camera choice',
+    save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave || simMoved),
+    { same: save0 === save1, autosave, simMoved, clock: [clockOf(save0), clockOf(save1)], len: save1.length, diffKeys: (() => { try { const A = JSON.parse(save0), B = JSON.parse(save1); return Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])); } catch { return 'parse'; } })() });
 
   const errs = (b.errors || []).filter((e) => !/favicon/.test(e));
   check('no console errors / uncaught exceptions during the whole P4F run', errs.length === 0, JSON.stringify(errs).slice(0, 500));

@@ -122,8 +122,8 @@ try {
   await snap(); await sleep(900);
   const zNv = await snap();
   await b.shot('p4c-CAM-02-nv');
-  check('CAM-02 in NV mode: night-vision palette painted on the zoomed vantage (mode NV, base zoom 2.050, different frame)',
-    zDay && zNv && zNv.cam === 'CAM-02' && zNv.mode === 'NV' && zNv.bz === '2.050' && zNv.sum !== zDay.sum && zNv.drawn > 500 && zNv.ms < 6,
+  check(`CAM-02 in NV mode: night-vision palette painted on the zoomed vantage (mode NV, base zoom ${CAMERAS[1].zoom.toFixed(3)}, different frame)`,
+    zDay && zNv && zNv.cam === 'CAM-02' && zNv.mode === 'NV' && Number(zNv.bz) === CAMERAS[1].zoom && zNv.sum !== zDay.sum && zNv.drawn > 500 && zNv.ms < 6,
     JSON.stringify({ mode: zNv && zNv.mode, bz: zNv && zNv.bz, ms: zNv && zNv.ms }));
 
   // ── E. layout: 1440×900 and 1280×800 — picker inside the wrap, no overflow, no page scroll ──
@@ -137,9 +137,13 @@ try {
   // ── F. view-only: no game state / save touched by switching cameras ──
   const readSave = () => b.eval(`(() => { try { return localStorage.getItem('sovereign-origin-os.save.v1') || ''; } catch { return ''; } })()`);
   const save0 = await readSave();
+  await sleep(1300); // control window with no camera click (the game clock autosave may fire here too)
+  const saveCtl = await readSave();
   await pickCam('CAM-05');
   const save1 = await readSave();
-  check('camera switching is view-only: the saved game stays byte-identical and has no camera field', save0.length > 0 && save0 === save1 && !/camId|camSel|"camera"/i.test(save1), JSON.stringify({ same: save0 === save1, len: save1.length }));
+  const keysOf = (raw) => { try { return Object.keys(JSON.parse(raw)).sort().join(','); } catch { return ''; } };
+  const autosave = save0 !== saveCtl;
+  check('camera switching is view-only: no camera field, same save keys, save only differs when the clock autosaved on its own', save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave), JSON.stringify({ same: save0 === save1, autosave, len: save1.length }));
 
   const errs = (b.errors || []).filter((e) => !/favicon/.test(e));
   check('no console errors / uncaught exceptions during the whole multi-camera run', errs.length === 0, JSON.stringify(errs).slice(0, 500));

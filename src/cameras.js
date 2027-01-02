@@ -1,19 +1,22 @@
-// src/cameras.js — P4C: CCTV camera registry (fixed perimeter cameras around the homestead).
-// Pure data + helpers (Node-safe, zero imports, no DOM). Every camera shares the one procedural
-// 3D scene (src/ui/camScene.js); its own vantage point is a focus point + zoom into that scene
-// (fx / fy = centre of the view as a fraction of the full frame, zoom = how close it looks),
-// plus a zone id used for the zone-specific foreground detail painted by paintCamZone().
+// src/cameras.js — P4C/P4G: CCTV camera registry (fixed perimeter cameras around the homestead).
+// Pure data + helpers (Node-safe, zero imports, no DOM). P4G: EVERY camera is a viewpoint onto the ONE
+// 3D isometric homestead model (src/ui/camIso.js — farmhouse, moat, tower, shed, greenhouse, crop beds,
+// animal pen, pond, gate). Its vantage point is a focus point + zoom into that model
+// (fx / fy = centre of the view as a fraction of the 1440×900 master, zoom = how close it looks).
+// fx / fy are placed on the real place that the camera's zone names (house, coop pen, greenhouse,
+// water tower + shed, crop beds, loop road, front yard, roadside gate).
 
 export const CAMERAS = Object.freeze([
-  Object.freeze({ id: 'CAM-01', zone: 'north', fx: 0.50, fy: 0.50, zoom: 1.00 }), // main yard / north gate: full scene
-  Object.freeze({ id: 'CAM-02', zone: 'coop', fx: 0.72, fy: 0.66, zoom: 2.05 }), // north-east coop corner: tank + shed
-  Object.freeze({ id: 'CAM-03', zone: 'greenhouse', fx: 0.28, fy: 0.58, zoom: 1.95 }), // west: arched greenhouse
-  Object.freeze({ id: 'CAM-04', zone: 'tank', fx: 0.70, fy: 0.54, zoom: 1.75 }), // east: water tank + guard shed roofline
-  Object.freeze({ id: 'CAM-05', zone: 'beds', fx: 0.36, fy: 0.74, zoom: 2.10 }), // south-west: crop beds
-  Object.freeze({ id: 'CAM-06', zone: 'road', fx: 0.50, fy: 0.30, zoom: 1.80 }), // south: dirt road + tree line
-  Object.freeze({ id: 'CAM-07', zone: 'yard', fx: 0.50, fy: 0.66, zoom: 1.70 }), // front yard: hens, dog, people crossing
-  Object.freeze({ id: 'CAM-08', zone: 'gate', fx: 0.44, fy: 0.48, zoom: 1.50 }), // roadside gate: fence, road passers-by, hens
+  Object.freeze({ id: 'CAM-01', zone: 'north', fx: 0.50, fy: 0.50, zoom: 1.00 }), // full model: farmhouse + moat + compound
+  Object.freeze({ id: 'CAM-02', zone: 'coop', fx: 0.30, fy: 0.62, zoom: 1.85 }), // animal pen + coop (world 2.65..5.7, 9.8..12.9)
+  Object.freeze({ id: 'CAM-03', zone: 'greenhouse', fx: 0.675, fy: 0.70, zoom: 1.90 }), // greenhouse + crop beds + lily pond
+  Object.freeze({ id: 'CAM-04', zone: 'tank', fx: 0.585, fy: 0.46, zoom: 1.80 }), // water tower, pump hut + tool shed
+  Object.freeze({ id: 'CAM-05', zone: 'beds', fx: 0.62, fy: 0.76, zoom: 2.00 }), // five vegetable beds + pond edge
+  Object.freeze({ id: 'CAM-06', zone: 'road', fx: 0.31, fy: 0.44, zoom: 1.60 }), // loop road by the west fence + solar array
+  Object.freeze({ id: 'CAM-07', zone: 'yard', fx: 0.47, fy: 0.62, zoom: 1.70 }), // front yard: porch deck, moat, bridge
+  Object.freeze({ id: 'CAM-08', zone: 'gate', fx: 0.49, fy: 0.90, zoom: 1.30 }), // roadside gate + lower compound
 ]);
+
 
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
@@ -40,7 +43,8 @@ export function cameraBase(cam) {
   const cover = zoom > 1.0001 ? (1 - 1 / zoom) / 2 : 0;
   const panX = Math.max(-cover, Math.min(cover, -(c.fx - 0.5)));
   const panY = Math.max(-cover, Math.min(cover, -(c.fy - 0.5)));
-  return { id: c.id, zone: c.zone, zoom, panX: r4(panX), panY: r4(panY), fx: c.fx, fy: c.fy };
+  const inCover = (v) => Math.max(-cover, Math.min(cover, r4(v)));
+  return { id: c.id, zone: c.zone, zoom, panX: inCover(panX), panY: inCover(panY), fx: c.fx, fy: c.fy };
 }
 
 /** Visible area of the full scene for one camera: { x, y, w, h } as 0..1 fractions. */

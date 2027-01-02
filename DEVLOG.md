@@ -2,6 +2,24 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-02 — fix(p4h): เกมที่เจ้าของเปิดเป็นแอป desktop แต่ desktop/web ยังเป็นสำเนา 20 ธ.ค. — ซิงก์ + rebuild exe ใหม่
+
+**คิวงาน:** เจ้าของ: "ที่ดินยังไม่เปลี่ยนเลย ภาพกราฟิกบ้านก็ยังเหมือนเดิม เปลี่ยนเชี่ยไร" — สาเหตุ: งาน P4C–P4H อยู่ใน `src/` (เว็บ) แต่แอป Electron (`desktop/`) ใช้สำเนาที่ซิงก์ไว้เมื่อ 20 ธ.ค. (`desktop/web`, ยังไม่มี `camIso.js`/`camWalk.js`/`camLife.js` เลย) และ exe ใน `desktop/release/` ก็เป็นตัวเก่านั้น → เจ้าของไม่เคยเห็นงาน P4 เลย
+
+**ทำอะไร:**
+- `cd desktop && npm run prep` (icon + `sync-web.mjs`): คัดลอก `src/` ปัจจุบัน 105 ไฟล์เข้า `desktop/web/` — มี `camIso.js` (ISO_LAND R=9.4, 3 ไร่), `camWalk.js`, `camLife.js`, `camActors.js` และ `charts.js` ที่มี `3rai-octagon-8dir`
+- `cd desktop && npm run package` → rebuild `Outpost-90-0.1.0-win-x64-setup.exe` (10:18) และ `Outpost-90-0.1.0-win-x64-portable.exe` (10:21), `win-unpacked/resources/web/` มี `camWalk.js` + `3rai-octagon-8dir` · `release-manifest.json`/`SHA256SUMS.txt` อัปเดตโดยสคริปต์ (`EXIT 0`)
+- ตรวจแอปแพ็กจริงด้วย CDP (`--remote-debugging-port`): เปิด `win-unpacked/OUTPOST 90.exe` → หน้า warroom → `dataset.camLand = "3rai-octagon-8dir"`, `camScene = "iso"`; ภาพ `.qa/desktop-p4h.png` — เห็นที่ดินแปดเหลี่ยม 3 ไร่ โซลาร์บนหลังคา ทางเข้า+ประตูด้านใต้ นาข้าว 2 แปลง มีคนงานเดินคันนา (เปิดดูเองแล้ว)
+
+**หลักฐาน:**
+- `desktop`: `npm run prep` → `sync-web: 105 files → desktop/web/ (game shell present)`; `npm run package` → `EXIT 0`; exe ใหม่ 2 ไฟล์ (ดู timestamp/ขนาด); `win-unpacked/resources/web/src/ui/camWalk.js` มีจริง
+- ภาพหลักฐาน `.qa/desktop-p4h.png` (หน้าต่าง Electron จริง ขนาด 1000×562 หลังย่อ)
+- `npm run smoke` (dev) และ packaged `--smoke` → `ok:false` เพราะ `saveFile.present:false` (smoke คลิก speed 1 บนหน้า title ที่ยังไม่เริ่มรุ่น — `saveNow()` ข้ามการบันทึกเมื่อ `titleVisible() && titleGateFresh() && !runStarted` ตาม S37; เป็นเทสต์เก่าที่ไม่ตรงพฤติกรรมปัจจุบัน ไม่ใช่บั๊ก P4H และไม่ได้แก้ในรอบนี้) — consoleErrors 0, booted true, setItem/getItem OK
+
+**ปัญหาที่พบ:** งานเว็บกับแอป desktop แยกกัน (`desktop/web` เป็น gitignored สำเนา) — ต้องรัน `npm run sync` + `npm run package` ทุกครั้งที่จะส่งงานให้เจ้าของที่ใช้แอป; รอบก่อน ๆ ไม่ได้ทำ
+
+**ต่อไป:** เจ้าของปิดแอปเดิมแล้วเปิด exe ใหม่ (`desktop/release/Outpost-90-0.1.0-win-x64-setup.exe` หรือ `-portable.exe`) หรือรัน `cd desktop && npm start`; ตรวจที่ดิน 3 ไร่/ทาง 8 ทิศ/นา/ทางเข้า/โซลาร์บนหลังคา; ยังไม่เริ่ม P2/P4/P5
+
 ## 2027-01-02 — feat(p4h): ที่ดิน 3 ไร่ค่ายกล 8 ทิศ + เดินตามเส้นทางจริง + กล้องบ้าน/นา/ช่องทางเข้า + โซลาร์บนหลังคาเท่านั้น
 
 **คิวงาน:** เจ้าของ: "ประเด็นคือการเดินของคนยังไม่สนใจเลย กำหนดตำแหน่งเดินให้ละเอียดหน่อย มันเดินแบบเลื่อน แต่ไม่ใช่เดินแบบธรรมชาติ ส่วนบ้านก็กว้างกว่านี้ 3 ไร่ รูปแบบ ค่ายกล 8 ทิศ นี้คือที่ดิน ส่วนกล้องอยู่แถวบ้าน นา ช่องทางเข้า โซล่าเซลล์มีแค่บนบ้าน"

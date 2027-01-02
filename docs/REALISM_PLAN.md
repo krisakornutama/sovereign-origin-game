@@ -2,7 +2,7 @@
 
 > โจทย์เจ้าของ 2026-12-28: **"พัฒนาต่อไปเรื่อย ๆ วางแผนพัฒนาต่อเร็ว ยกระดับเกมนี้ให้สมจริงกว่านี้ — เรื่องนำเข้า Steam ทีหลัง"**
 > เอกสารนี้ตอบ 2 คำถาม: (0) มาตรฐานของระบบ ณ `86847c1` ผ่านหรือยัง (1) ทำอะไรต่ออย่างไรให้ "สมจริงขึ้น" เร็วที่สุด
-> กฎเหล็กเดิมใช้ทุกเฟส: vanilla ES Modules / 0 dependency / ไม่มีภาพ raster ในเกม / `SAVE_VERSION` คง 1 / ทุกเฟส `npm test` + `check` + `sim` + `sim:s16` + QA `errors: []` + commit + push + Pages เขียว
+> กฎเหล็กเดิมใช้ทุกเฟส: vanilla ES Modules / 0 dependency / ไม่มีภาพ raster ในเกม (**ข้อยกเว้นเดียวที่เจ้าของอนุมัติ 2027-01-02: `assets/art/house.png` — บ้าน 3D ตัวจริงจากโปรเจกต์ Sovereign, งาน P4I**; `check.mjs` `RASTER_ALLOW` ยอมไฟล์เดียว) / `SAVE_VERSION` คง 1 / ทุกเฟส `npm test` + `check` + `sim` + `sim:s16` + QA `errors: []` + commit + push + Pages เขียว
 > เอกสารที่เกี่ยว: `docs/NEXT_PLAN.md` (S53–S58 — S53/S54 ทำแล้ว, S55–S57 ย้ายมาเป็น S76, S58a รวมเข้า S74, S58b รวมเข้า S70/S71), `docs/ATMOSPHERE_PLAN.md` (ทำถึง Phase 3), `docs/STEAM_LAUNCH_CHECKLIST.md` (ข้ามไว้ก่อน)
 
 ---

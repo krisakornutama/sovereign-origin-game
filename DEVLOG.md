@@ -2,6 +2,31 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-02 — feat(p4i): ใช้บ้าน 3D ตัวจริงจากโปรเจกต์ Sovereign เป็นบ้านประจำ OUTPOST 90 (คิวหลัก #4 · เจ้าของ 2027-01-02 · Issue #1)
+
+**คิวงาน:** เจ้าของสั่ง "หาบ้าน 3D จริงใน `E:\SovereignOS` ใช้เป็นบ้านในฉากกล้อง OUTPOST 90" — พบไฟล์ต้นทาง `E:\SovereignOS\p42-review\assets34\house.png` (960×800, 492,897 bytes, painted stilt-house sprite) เจ้าของอนุมัติข้อยกเว้นภาพ raster ครั้งแรก (บันทึกใน `docs/REALISM_PLAN.md`/`AGENTS.md`) → คัดลอก byte-identical (SHA256 `8FEAF8CA9428784114B237F0E2D6BC7537FCF2D8D1C41F534D6F40CAFEE10794`) ไป `assets/art/house.png` แล้วผูกเข้าเกม
+
+**ทำอะไร:**
+- `src/ui/camIso.js`: เพิ่ม `drawHouseArt()` วาด sprite `house.png` เป็น billboard ทับ footprint บ้านเดิม (x 5.7..9.3, y 5.5..8.1; 192×160 design px; คำนวณ `cxp=707`, `baseY=561.625`) + procedural fallback จนภาพโหลดเสร็จ + export `setHouseSprite`/`hasHouseSprite` · `paintIsoLights` ส่องหน้าต่างเฉพาะ sprite (design px 711..733 × 453..472) เมื่อ sprite พร้อม
+- `src/ui/charts.js`: preload `./assets/art/house.png` ด้วย `new Image()` (block วางก่อน marker S73 รักษา S73 raster-free) → bump `houseArtVer` → master cache key `hv` · `dataset.camHouse = "art" | "procedural"`
+- `scripts/check.mjs`: `RASTER_ALLOW` อนุญาต `assets/art/house.png` เท่านั้น · S16a strip P4I preload block ก่อน ban raster อื่น · P4I check block (asset + precache + sync + qa script + tests)
+- `sw.js`: PRECACHE `./assets/art/house.png` · `desktop/scripts/sync-web.mjs`: `DIRS += 'assets/art'`
+- `package.json`: เพิ่ม `qa:p4i`
+- `scripts/qa/run-p4i.mjs` (ใหม่): 11 checks (A1 asset bytes+sha, A2 wiring, B1 procedural fallback, B2 art decode+draw, B3 8 cameras art, B4 night art+grade, B5 natural night warm window glow, C1 layout, C2 errors)
+- `scripts/qa/run-p4h.mjs`: ตรวจ `camHouse="art"` ทุกกล้อง + D2 ทน autosave meta-only
+- `tests/houseArt.test.mjs` (ใหม่): 4 tests (asset bytes/w/sha256, drawHouseArt billboard geometry, setHouseSprite/hasHouseSprite, paintIsoLights window pane rect)
+
+**หลักฐาน:**
+- `npm test` 665/665 (รวม `houseArt.test.mjs` 4/4) · `npm run check` 1097/1097
+- `npm run qa:p4i` 11/11 passed (`errors: []`) — art box sum 397,794,888 vs procedural 259,960,692; 8/8 cameras `camHouse="art"`; natural night window glow lit > 5000; screenshots `.qa/p4i-CAM-01-{procedural,art,night,natural-night}.png` + crops `.qa/p4i-crop-art.png`/`.qa/p4i-crop-natural-night.png` (เปิดดูแล้ว — บ้าน 3D จริงอยู่กลางลาน homestead; crop natural-night เห็นหน้าต่างติดสว่างตรงช่องหน้าต่างของภาพ)
+- Regressions all green: `qa:p4h` 24/24 · `qa:p4g` 18/18 · `qa:p4f` 19/19 · `qa:cam-multi` 17/17 · `qa:cam` 13/13 · `qa:walk` 28/28 · `qa:s16a` 16/16 · `qa:s73` 16/16
+- `npm run sim` / `npm run sim:s16` PASS
+- Desktop: `cd desktop && npm run prep` → `sync-web: 106 files → desktop/web/` (มี `assets/art/house.png`) · `npm run package` → rebuild portable exe; CDP verify → `camHouse="art"`, `camLand="3rai-octagon-8dir"`, `camScene="iso"`; ภาพ `.qa/desktop-p4i.png`
+
+**ปัญหาที่พบ:** `run-s73.mjs` intruder search จำกัดวัน 1–12 (season early_dry คงที่) + `run-cam-multi.mjs` ยอมรับ autosave meta-only — ทำให้ QA ทนต่อ seed/เวลา ไม่ได้แก้พฤติกรรมเกม
+
+**ต่อไป:** เจ้าของตรวจภาพ `.qa/p4i-CAM-01-*.png` + `.qa/desktop-p4i.png` → ตอบรับ P3R+P4F–P4H+P4I → เริ่ม P2/P4/P5
+
 ## 2027-01-02 — fix(p4h): เจ้าของยังเปิดตัวเก่า — ตรวจ portable exe ใหม่ + สร้าง shortcut บน Desktop ให้เปิดถูกตัว
 
 **คิวงาน:** เจ้าของตอบคำถามว่ายังเห็นภาพเก่าเพราะ "เปิดผิดตัว/ไม่ได้เปิดตัวใหม่" — ในเครื่องมีหลายโปรเจกต์/หลาย shortcut (`Sovereign OS.lnk` ชี้ `E:\SovereignOS\Sovereign OS.exe` คนละแอป, `E:\sovereign-game`, `E:\sovereign-v1`, `E:\Sovereign-Web-Standalone` เป็นสำเนาเก่า ธ.ค.) จึงไม่มีทางเปิดถูกถ้าไม่รู้ path

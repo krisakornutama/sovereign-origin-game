@@ -8,7 +8,8 @@ import { easeOutCubic, reducedMotion } from './motion.js';
 import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewParams, camProject } from '../camera.js';
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
-import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js'; // P4G: one 3D homestead model (with the real house) is the base of every camera
+import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js';
+import { setHouseSprite, hasHouseSprite } from './camIso.js'; // P4G: one 3D homestead model (with the real house) is the base of every camera
 import { WALK_ROUTES, CAM01_WORKER_ROUTE, walkerAt, isoOnCanvas } from './camWalk.js'; // P4H: natural walking routes on the 3-rai eight-direction land
 import { paintCamLife } from './camLife.js'; // P4D: ambient animals per camera zone (hens, dog, goats, birds)
 import { cameraById, cameraBase, applyCamBase, cameraWindow } from '../cameras.js'; // P4C: CCTV camera registry // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
@@ -838,6 +839,16 @@ export function camSky(clockMin) {
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
+// P4I art: preload the owner-approved painted house sprite (assets/art/house.png, the one raster exception).
+// When it arrives the master cache is bumped (houseArtVer) so every canvas repaints with the picture
+// instead of the procedural fallback house in camIso.js.
+let houseArtVer = 0;
+const houseArtImg = typeof Image !== 'undefined' ? new Image() : null;
+if (houseArtImg) {
+  houseArtImg.onload = () => { setHouseSprite(houseArtImg); houseArtVer += 1; };
+  houseArtImg.src = './assets/art/house.png';
+}
+
 /**
  * S73: wind seen by the CAM-01 housing — the exact windGain the audio wind bed uses (S15f/S68),
  * computed from the same read-only state (0 on a calm day → camMotion stays untouched).
@@ -1106,7 +1117,7 @@ function paintCamStatic(c, w, h, P, sky, opt) {
   const canvas = opt.canvas;
   let master = canvas ? CAM_MASTER.get(canvas) : null;
   const pw = c.canvas.width, ph = c.canvas.height;
-  if (!master || master.pw !== pw || master.ph !== ph) {
+  if (!master || master.pw !== pw || master.ph !== ph || master.hv !== houseArtVer) {
     const mcv = document.createElement('canvas');
     mcv.width = pw;
     mcv.height = ph;
@@ -1114,7 +1125,7 @@ function paintCamStatic(c, w, h, P, sky, opt) {
     const dpr = w ? pw / w : 1;
     mc.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintIsoHomestead(mc, w, h);
-    master = { pw, ph, cv: mcv };
+    master = { pw, ph, hv: houseArtVer, cv: mcv };
     if (canvas) CAM_MASTER.set(canvas, master);
   }
   c.drawImage(master.cv, 0, 0, w, h);
@@ -2465,6 +2476,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   canvas.dataset.camReduced = rm ? '1' : '0';
   canvas.dataset.camScene = 'iso'; // P4G: every camera draws the one isometric homestead model (camIso.js)
   canvas.dataset.camLand = '3rai-octagon-8dir'; // P4H: 3-rai eight-direction land (camIso.js ISO_LAND)
+  canvas.dataset.camHouse = hasHouseSprite() ? 'art' : 'procedural'; // P4I art: painted 3D house picture loaded
   canvas.dataset.camFigureH = Math.max(...((CAM_WALKERS[cam.zone] || []).map((x) => x.hf)), cam.zone === 'north' && sky.hour >= 6 && sky.hour < 22 ? 0.115 : 0).toFixed(3);
   canvas.dataset.camEvent = camEvent ? camEvent.kind : '';
   canvas.dataset.camEventKey = camEvent ? camEvent.key : '';

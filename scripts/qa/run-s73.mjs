@@ -173,7 +173,8 @@ try {
 
   // ── A. IR night mode: NV + IR flag + hotspot pixels on a live figure ────────────────────────
   const ws = fresh.ws;
-  const intr = (() => { for (let d = 1; d <= 40; d++) { const ev = camSchedule(ws, d).find((e) => e.kind === 'intruder'); if (ev) return ev; } return null; })();
+  // stay inside early_dry (days 1–12) so the season-dependent windGain (D1) and the D01 OSD stamp (C3) are stable for every seed
+  const intr = (() => { for (let d = 1; d <= 12; d++) { const ev = camSchedule(ws, d).find((e) => e.kind === 'intruder'); if (ev) return ev; } return null; })();
   check('deterministic CAM schedule provides an intruder event to stage', !!intr, intr && intr.id);
   const intrAbs = (intr.day - 1) * 1440 + intr.startMin;
   await stage(`${baseMutator}

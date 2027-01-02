@@ -12,6 +12,7 @@ const PRECACHE = [
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
+  './assets/art/house.png',
   './assets/audio/thunder-near.ogg',
   './assets/audio/thunder-roll.ogg',
   './assets/audio/thunder-distant.ogg',

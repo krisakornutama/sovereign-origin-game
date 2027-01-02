@@ -259,8 +259,11 @@ for (const f of walk('styles').filter((x) => x.endsWith('.css'))) {
 }
 ok(cssUrl.length === 0, 'CSS url() only uses data: URIs', cssUrl.slice(0, 5).join(', '));
 const GENERATED_PREFIXES = ['.qa/', 'screenshots/', 'store-assets/', 'dist/', 'node_modules/', 'desktop/node_modules/', 'desktop/web/', 'desktop/build/', 'desktop/release/'];
-const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !GENERATED_PREFIXES.some((p) => f.startsWith(p)));
-ok(raster.length === 0, 'no raster image files shipped in the repo', raster.slice(0, 5).join(', '));
+// Owner-approved single exception (P4I, 2027-01-02): the real 3D stilt-house sprite from the original Sovereign
+// project (E:\SovereignOS\p42-review\assets34\house.png) is the only raster game graphic allowed in the repo.
+const RASTER_ALLOW = new Set(['assets/art/house.png']);
+const raster = walk('.').filter((f) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f) && !GENERATED_PREFIXES.some((p) => f.startsWith(p)) && !RASTER_ALLOW.has(f));
+ok(raster.length === 0, 'no raster image files shipped in the repo (single owner-approved exception: assets/art/house.png)', raster.slice(0, 5).join(', '));
 
 // ── 4. i18n ───────────────────────────────────────────────────────────────────
 console.log('\n[4] i18n coverage');
@@ -845,6 +848,12 @@ ok(/const z = Math\.max\(0\.5, Number\(opt && opt\.zoom\) \|\| 1\);/.test(camLif
 ok(JSON.parse(read('package.json')).scripts['qa:p4f'] === 'node scripts/qa/run-p4f.mjs' && existsSync(join(ROOT, 'scripts/qa/run-p4f.mjs')) && read('tests/cameras.test.mjs').includes("P4F people in normal time"), 'P4F QA wiring: npm run qa:p4f + scripts/qa/run-p4f.mjs + P4F tests exist');
 ok(read('sw.js').includes('./src/ui/camLife.js') && read('src/ui/warRoom.js').includes('.slice(-2)'), 'P4D sw.js precaches camLife.js and the eight camera chips stay compact');
 ok(JSON.parse(read('package.json')).scripts['qa:p4g'] === 'node scripts/qa/run-p4g.mjs' && existsSync(join(ROOT, 'scripts/qa/run-p4g.mjs')) && read('tests/cameras.test.mjs').includes('P4G one 3D homestead model'), 'P4G QA wiring: npm run qa:p4g + scripts/qa/run-p4g.mjs + P4G tests exist');
+// P4I: the real painted 3D house (owner-approved raster assets/art/house.png) is drawn over the farmhouse footprint,
+// with the procedural house kept as fallback; the file is precached and synced into the desktop app.
+const p4iHouseBytes = existsSync(join(ROOT, 'assets/art/house.png')) ? statSync(join(ROOT, 'assets/art/house.png')).size : 0;
+ok(p4iHouseBytes > 100000 && /export function setHouseSprite\(/.test(camIsoSrc) && /export function hasHouseSprite\(/.test(camIsoSrc) && /function drawHouseArt\(/.test(camIsoSrc) && /if \(houseArt\) \{ drawHouseArt\(\); return; \}/.test(camIsoSrc) && /ctx\.drawImage\(houseArt, cxp - wpx \/ 2, baseY - hpx, wpx, hpx\)/.test(camIsoSrc) && /houseArtImg\.onload = \(\) => \{ setHouseSprite\(houseArtImg\); houseArtVer \+= 1; \}/.test(camSrc) && /\.\/assets\/art\/house\.png/.test(camSrc) && /canvas\.dataset\.camHouse = hasHouseSprite\(\) \? 'art' : 'procedural'/.test(camSrc), 'P4I house art: the owner-approved painted 3D house (assets/art/house.png) is preloaded and drawn over the farmhouse footprint on every camera, procedural house stays as fallback, dataset.camHouse reports art/procedural');
+ok(read('sw.js').includes('./assets/art/house.png') && /'assets\/art'/.test(read('desktop/scripts/sync-web.mjs')), 'P4I house art: sw.js precaches ./assets/art/house.png and desktop sync copies assets/art into desktop/web');
+ok(JSON.parse(read('package.json')).scripts['qa:p4i'] === 'node scripts/qa/run-p4i.mjs' && existsSync(join(ROOT, 'scripts/qa/run-p4i.mjs')) && existsSync(join(ROOT, 'tests/houseArt.test.mjs')) && /export function setHouseSprite\(/.test(camIsoSrc) && /master\.hv !== houseArtVer/.test(camSrc) && /canvas\.dataset\.camHouse = hasHouseSprite\(\) \? 'art' : 'procedural'/.test(camSrc), 'P4I QA wiring: npm run qa:p4i + scripts/qa/run-p4i.mjs + tests/houseArt.test.mjs exist (sprite preload bumps master cache, dataset.camHouse reports art/procedural)');
 
 // ── S11: Data-viz Depth ──
 console.log('\n[18] Data-viz Depth (S11 glow charts, markers, crosshair, power flow, arc gauges)');
@@ -1200,7 +1209,10 @@ ok(/camMotion\(\{ t, mode: effMode, daylight: sky\.daylight, storm, event: camEv
 ok(/function paintEyeShine\(/.test(camSrcA) && /paintEyeShine\(ctx, x, y, hgt, (false|true)/.test(camSrcA) && /second, cooler heat signature trails behind the intruder/.test(camSrcA) && /canvas\.dataset\.camSecond = second/.test(camSrcA) && /heat left behind \(footprints fade with age\)/.test(camSrcA), 'mode reveals: NV eye-shine on every figure, THERMAL footprints + gate handprint + second heat signature behind the intruder (dataset camSecond)');
 ok(/function paintPatrolBeam\(/.test(camSrcA) && /if \(effMode === 'PATROL'\) paintPatrolBeam\(/.test(camSrcA) && /canvas\.dataset\.camPatrol = motion\.patrol/.test(camSrcA), 'PATROL mode paints a sweeping searchlight beam tied to the camera motion');
 ok(/function paintPlaybackOverlay\(/.test(camSrcA) && /opt\.clip = \{ ev: lastClip, progress:/.test(warUiA) && /data-action="cam-playback"/.test(warUiA) && /cycleCamPlayback\(\)/.test(warUiA) && /cycleCamPlayback\(\)/.test(mainUi) && /case 'cam-playback'/.test(mainUi) && /paintPlaybackOverlay\(ctx, w, h, clip, camEvent\.progress, T\)/.test(camSrcA), '▶ CLIP playback: warRoom button + main action + drawCctv opt.clip re-draws the last finished event live on canvas (no video/raster)');
-ok(!/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(camSrcA.slice(camSrcA.indexOf('S16a'), camSrcA.indexOf('drawCrisisOverlay'))) && !/new Image\(|createElement\('video'\)|<video/.test(camSrcA) && /\.(mp4|webm|png|jpe?g|gif|webp)/i.test('skip') === false, 'camera alive work stays Canvas 2D: no image/video files or elements are created');
+// P4I: strip the single owner-approved house sprite preload before the raster/Image guard; everything else stays Canvas 2D.
+const P4I_PRELOAD = /\/\/ P4I art:[\s\S]*?houseArtImg\.src = '\.\/assets\/art\/house\.png';\n/;
+const camSrcA2 = camSrcA.replace(P4I_PRELOAD, '');
+ok(camSrcA2 !== camSrcA && !/\.(mp4|webm|png|jpe?g|gif|webp)/i.test(camSrcA2.slice(camSrcA2.indexOf('S16a'), camSrcA2.indexOf('drawCrisisOverlay'))) && !/new Image\(|createElement\('video'\)|<video/.test(camSrcA2) && /\.(mp4|webm|png|jpe?g|gif|webp)/i.test('skip') === false, 'camera alive work stays Canvas 2D: no image/video files or elements are created (the approved house sprite preload is the only exception)');
 ok(JSON.parse(read('package.json')).scripts['qa:s16a'] === 'node scripts/qa/run-s16a.mjs' && existsSync(join(ROOT, 'scripts/qa/run-s16a.mjs')) && existsSync(join(ROOT, 'tests/s16a.test.mjs')), 'scripts/qa/run-s16a.mjs + tests/s16a.test.mjs exist and package.json exposes qa:s16a');
 ok(['war.cam.playback.btn','war.cam.playback.stop','war.cam.playback.empty','war.cctv.subPlayback','war.cctv.modePlayback'].every((k) => i18nUi.includes(k)), 'i18n has TH/EN strings for clip playback');
 

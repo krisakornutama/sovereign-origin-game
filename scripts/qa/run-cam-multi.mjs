@@ -143,7 +143,10 @@ try {
   const save1 = await readSave();
   const keysOf = (raw) => { try { return Object.keys(JSON.parse(raw)).sort().join(','); } catch { return ''; } };
   const autosave = save0 !== saveCtl;
-  check('camera switching is view-only: no camera field, same save keys, save only differs when the clock autosaved on its own', save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave), JSON.stringify({ same: save0 === save1, autosave, len: save1.length }));
+  const diffKeys = (() => { try { const A = JSON.parse(save0), B = JSON.parse(save1); return Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])); } catch { return ['parse']; } })();
+  // the 10 s autosave in main.js can land between the control read and the camera click: only meta.savedAt then changes
+  const metaOnlySave = diffKeys.length > 0 && diffKeys.every((k) => k === 'meta');
+  check('camera switching is view-only: no camera field, same save keys, save only differs when the clock autosaved on its own', save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave || metaOnlySave), JSON.stringify({ same: save0 === save1, autosave, metaOnlySave, len: save1.length, diffKeys }));
 
   const errs = (b.errors || []).filter((e) => !/favicon/.test(e));
   check('no console errors / uncaught exceptions during the whole multi-camera run', errs.length === 0, JSON.stringify(errs).slice(0, 500));

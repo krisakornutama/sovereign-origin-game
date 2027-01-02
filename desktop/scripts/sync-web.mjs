@@ -13,7 +13,7 @@ const ROOT = resolve(DESKTOP, '..');
 const OUT = join(DESKTOP, 'web');
 
 const FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'assets/icon.svg', 'LICENSE', 'README.md'];
-const DIRS = ['styles', 'src', 'data/seed'];
+const DIRS = ['styles', 'src', 'data/seed', 'assets/art'];
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });

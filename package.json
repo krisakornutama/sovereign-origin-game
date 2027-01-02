@@ -32,6 +32,7 @@
     "qa:p4f": "node scripts/qa/run-p4f.mjs",
     "qa:p4g": "node scripts/qa/run-p4g.mjs",
     "qa:p4h": "node scripts/qa/run-p4h.mjs",
+    "qa:p4i": "node scripts/qa/run-p4i.mjs",
     "qa:holo": "node scripts/qa/run-holo.mjs",
     "qa:dataviz": "node scripts/qa/run-dataviz.mjs",
     "qa:title": "node scripts/qa/run-title.mjs",

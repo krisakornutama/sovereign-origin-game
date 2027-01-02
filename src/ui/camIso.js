@@ -40,6 +40,14 @@ export function isoCover(cw, ch) {
   return { sc, ox: (cw - ISO_W * sc) / 2, oy: (ch - ISO_H * sc) / 2 };
 }
 
+// P4I art: the painted 3D stilt-house picture (assets/art/house.png — the house art from the original
+// Sovereign project, 960×800 ARGB: thatched roof with the two roof solar panels, timber wall, stilt stairs).
+// charts.js preloads it and calls setHouseSprite(); until it is ready drawHouse() falls back to the
+// procedural house so first paint and Node tests never depend on a decoded image.
+let houseArt = null;
+export function setHouseSprite(img) { houseArt = img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null; }
+export function hasHouseSprite() { return !!houseArt; }
+
 export function paintIsoHomestead(ctx, cw, ch) {
   const W = ISO_W, H = ISO_H;
   const U = 45, V = 22.5, HZ = 42, OX = 720, OY = 205, SQ = Math.SQRT2;
@@ -1222,7 +1230,23 @@ export function paintIsoHomestead(ctx, cw, ch) {
   // ═══════════════════════════════════════════════════════════════════════════
   // 6. FARMHOUSE — pitched roof, roof solar array, porch, deck, jars
   // ═══════════════════════════════════════════════════════════════════════════
+  // P4I art: the painted 3D house image drawn as a billboard over the farmhouse footprint (x 5.7..9.3,
+  // y 5.5..8.1). Bottom-centre sits on the front face line; width matches the iso front wall length.
+  function drawHouseArt() {
+    const x0 = 5.7, x1 = 9.3, y0 = 5.5, y1 = 8.1;
+    const cxp = (P(x0, y1, 0)[0] + P(x1, y1, 0)[0]) / 2 + 14;
+    const baseY = P((x0 + x1) / 2, y1 + 0.25, 0)[1];
+    const wpx = 192, hpx = wpx * (houseArt.naturalHeight / houseArt.naturalWidth);
+    shadow((x0 + x1) / 2 + 0.1, (y0 + y1) / 2 + 0.15, 2.55, 0.32);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(houseArt, cxp - wpx / 2, baseY - hpx, wpx, hpx);
+    ctx.restore();
+  }
+
   function drawHouse() {
+    if (houseArt) { drawHouseArt(); return; }
     const x0 = 5.7, x1 = 9.3, y0 = 5.5, y1 = 8.1, h = 1.56, mid = (y0 + y1) / 2, ridgeZ = 2.74;
     shadow((x0 + x1) / 2 + 0.1, (y0 + y1) / 2 + 0.15, 2.55, 0.32);
     // ── deck + lower steps on the +y (front-left) side ──
@@ -1552,11 +1576,19 @@ export function paintIsoLights(ctx, cw, ch, strength = 1) {
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
   }
-  // lit window panes (+y front window and +x side window)
-  const panes = [
+  // lit window panes (+y front window and +x side window) — with the painted house art the only lit
+  // pane is the sprite window (design px 711..733 × 453..472, from drawHouseArt's placement)
+  const panes = hasHouseSprite() ? [] : [
     [[7.95, 8.11, 0.72], [8.76, 8.11, 1.2]],
     [[9.31, 6.28, 0.74], [9.31, 7.08, 1.22]],
   ];
+  if (hasHouseSprite()) {
+    ctx.fillStyle = `rgba(255,214,128,${0.78 * strength})`;
+    ctx.fillRect(711, 453, 22, 19);
+    ctx.fillStyle = `rgba(120,70,24,${0.55 * strength})`;
+    ctx.fillRect(721, 453, 2.4, 19);
+    ctx.fillRect(711, 461.8, 22, 2.4);
+  }
   for (const [p0, p1] of panes) {
     const a = P(...p0), b = P(...p1);
     const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);

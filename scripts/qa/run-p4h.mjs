@@ -2,8 +2,8 @@
 // natural walking on real routes, cameras by the house / rice field / entry lane.
 //   A) pure checks: ISO_LAND octagon = 3 rai (4,800 m²), fence + road on 8 faces, 8 lanes + 2 rice paddies,
 //      ground solar removed (roof solar only), walkers follow land routes with ease-in/out + stand + turn
-//   B) live run: all eight cameras paint the octagon land (dataset.camLand), distinct frames, cache hit,
-//      avg < 6 ms, screenshot .qa/p4h-CAM-0x.png
+//   B) live run: all eight cameras paint the octagon land (dataset.camLand) with the painted 3D house sprite
+//      (P4I, dataset.camHouse "art"), distinct frames, cache hit, avg < 6 ms, screenshot .qa/p4h-CAM-0x.png
 //   C) walking evidence: the rice-field walker (CAM-05) and the day worker (CAM-01) move on their bund routes —
 //      canvas pixels in the walker band change between two frames 0.7 s apart (.qa/p4h-walk-a/b.png,
 //      .qa/p4h-CAM-01-walk-a/b.png) and the pure walker position moves
@@ -124,6 +124,8 @@ try {
   await b.waitFor(`!!document.querySelector('#stage .tab.is-active[data-tab="warroom"] [data-b="cctv"]')`, 8000, 'cctv (staged)');
   await sleep(700);
   check('clock staged at a quiet daylight minute (speed 0, no event)', staged === true && quiet >= 0, { seed, quietMin: quiet });
+  const artReady = await b.waitFor(`document.querySelector('[data-b="cctv"]')?.dataset.camHouse === 'art'`, 10000, 'house art').catch(() => false);
+  check('P4I golden house: the painted 3D house sprite (assets/art/house.png, owner-approved) is loaded and drawn on the shared isometric master (dataset.camHouse "art")', artReady === true, { artReady });
 
   const SNAP = `(() => {
     const cv = document.querySelector('[data-b="cctv"]');
@@ -134,7 +136,7 @@ try {
     for (let i = 0; i < d.length; i += 4 * 97) { sum = (sum * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000000007; if (d[i + 3] > 0) drawn++; }
     return {
       cam: cv.dataset.camId, zone: cv.dataset.camZone, bz: Number(cv.dataset.camBaseZoom || 0), mode: cv.dataset.camMode,
-      scene: cv.dataset.camScene || '', land: cv.dataset.camLand || '', event: cv.dataset.camEvent || '', cache: cv.dataset.camCache, reduced: cv.dataset.camReduced || '',
+      scene: cv.dataset.camScene || '', land: cv.dataset.camLand || '', house: cv.dataset.camHouse || '', event: cv.dataset.camEvent || '', cache: cv.dataset.camCache, reduced: cv.dataset.camReduced || '',
       ms: Number(cv.dataset.camMsAvg || 0), sum, drawn, w: Math.round(r.width), h: Math.round(r.height),
       camZoom: Number(cv.dataset.camZoom || 1), camPan: Number(cv.dataset.camPan || 0), camRoll: Number(cv.dataset.camRoll || 0),
       doc: { sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, cw: document.documentElement.clientWidth, ch: document.documentElement.clientHeight },
@@ -178,13 +180,13 @@ try {
   for (const cam of CAMERAS) {
     const s = await pickCam(cam.id);
     await b.shot(`p4h-${cam.id}`);
-    const ok = s && s.cam === cam.id && s.zone === cam.zone && s.scene === 'iso' && s.land === '3rai-octagon-8dir' && s.mode === 'DAY' && s.drawn > 500 && s.cache === 'hit' &&
+    const ok = s && s.cam === cam.id && s.zone === cam.zone && s.scene === 'iso' && s.land === '3rai-octagon-8dir' && s.house === 'art' && s.mode === 'DAY' && s.drawn > 500 && s.cache === 'hit' &&
       Math.abs(s.bz - cam.zoom) < 1e-3 && s.ms < 6 && s.event === '' && existsSync(resolve(QA_DIR, `p4h-${cam.id}.png`));
-    seen.push({ cam: cam.id, scene: s && s.scene, land: s && s.land, zoom: s && s.bz, ms: s && +s.ms.toFixed(2), sum: s && s.sum, reduced: s && s.reduced });
+    seen.push({ cam: cam.id, scene: s && s.scene, land: s && s.land, house: s && s.house, zoom: s && s.bz, ms: s && +s.ms.toFixed(2), sum: s && s.sum, reduced: s && s.reduced });
     check(`${cam.id} (${cam.zone}): octagon land (land "${s && s.land}"), base zoom ${s && s.bz}, cached, avg ${s && s.ms.toFixed(2)} ms < 6 ms, screenshot .qa/p4h-${cam.id}.png`, ok, seen[seen.length - 1]);
   }
   check('B1. all eight cameras are different crops of the same 3-rai model (eight distinct frames, all on the octagon land, normal motion on)',
-    new Set(seen.map((s) => s.sum)).size === CAMERAS.length && seen.every((s) => s.scene === 'iso' && s.land === '3rai-octagon-8dir' && s.reduced === '0'), { distinct: new Set(seen.map((s) => s.sum)).size, reduced: seen.map((s) => s.reduced) });
+    new Set(seen.map((s) => s.sum)).size === CAMERAS.length && seen.every((s) => s.scene === 'iso' && s.land === '3rai-octagon-8dir' && s.house === 'art' && s.reduced === '0'), { distinct: new Set(seen.map((s) => s.sum)).size, reduced: seen.map((s) => s.reduced), houses: seen.map((s) => s.house) });
 
   // ── C. walking evidence: rice-field walker (CAM-05) + day worker (CAM-01) ──
   const moving = async (c, route, opt) => {
@@ -249,9 +251,12 @@ try {
   const autosave = save0 !== saveCtl;
   const clockOf = (raw) => { try { return Number(JSON.parse(raw).clockMin) || 0; } catch { return -1; } };
   const simMoved = clockOf(save1) !== clockOf(save0); // the running clock ticks the simulation forward on its own
-  check('D2. camera switching stays view-only: no camera field added, save keys unchanged, and any save change is only the running simulation (clock advanced / autosave), never the camera choice',
-    save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave || simMoved),
-    { same: save0 === save1, autosave, simMoved, clock: [clockOf(save0), clockOf(save1)], len: save1.length, diffKeys: (() => { try { const A = JSON.parse(save0), B = JSON.parse(save1); return Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])); } catch { return 'parse'; } })() });
+  const diffKeys = (() => { try { const A = JSON.parse(save0), B = JSON.parse(save1); return Object.keys(A).filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])); } catch { return ['parse']; } })();
+  // the 10 s autosave in main.js can land between the control read and the camera click: with the clock paused it rewrites meta.savedAt only
+  const metaOnlySave = diffKeys.length > 0 && diffKeys.every((k) => k === 'meta');
+  check('D2. camera switching stays view-only: no camera field added, save keys unchanged, and any save change is only the running simulation (clock advanced / autosave / meta.savedAt), never the camera choice',
+    save0.length > 0 && !/camId|camSel|"camera"/i.test(save1) && keysOf(save0) === keysOf(save1) && (save0 === save1 || autosave || simMoved || metaOnlySave),
+    { same: save0 === save1, autosave, simMoved, metaOnlySave, clock: [clockOf(save0), clockOf(save1)], len: save1.length, diffKeys });
   const errs = (b.errors || []).filter((e) => !/favicon/.test(e));
   check('D3. no console errors / uncaught exceptions during the whole P4H run', errs.length === 0, JSON.stringify(errs).slice(0, 500));
 } catch (err) {

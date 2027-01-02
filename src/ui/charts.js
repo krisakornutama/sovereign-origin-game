@@ -9,6 +9,7 @@ import { camEventAt, nightEggAt, floodlit, camMotion, camEventPoint, camViewPara
 import { activeVisitor, visitorForEvent, visitorClueAt } from '../visitors.js';
 import { visionTargets } from '../cameraVision.js';
 import { paintIsoHomestead, paintIsoLights, isoCover, ISO_PUDDLES } from './camIso.js'; // P4G: one 3D homestead model (with the real house) is the base of every camera
+import { WALK_ROUTES, CAM01_WORKER_ROUTE, walkerAt, isoOnCanvas } from './camWalk.js'; // P4H: natural walking routes on the 3-rai eight-direction land
 import { paintCamLife } from './camLife.js'; // P4D: ambient animals per camera zone (hens, dog, goats, birds)
 import { cameraById, cameraBase, applyCamBase, cameraWindow } from '../cameras.js'; // P4C: CCTV camera registry // P3R: 3D perspective CAM-01 scene (restored from pre-S47 6cd9635)
 import { actorPose, paintActor } from './camActors.js'; // P3/P3R: articulated walking rig + realistic human painter
@@ -2344,32 +2345,35 @@ function P_hudText(T) {
   return T.hudText || T.nightHudText || T.dayHudText || T.cyberCyan || '#e6f6ff';
 }
 
-// P4D: residents and passers-by walking their own routes inside each camera zone (view-only,
-// deterministic in the paint clock). Every camera shows people going somewhere, not only the
-// scheduled CAM-01 events. [style, ground depth, x0, x1, speed (cycles/s), phase, height/h]
-// P4F: people in normal time — one walker per zone (the road keeps two far passers-by), every figure at most
-// 0.12 of the visible frame height, and a turn pause of at most 0.5 s so nobody stands in front of the camera.
-// Heights are measured against the visible frame: paintCamWalkers divides them by the camera zoom.
+// P4D/P4H: residents and passers-by walking their own routes inside each camera zone (view-only,
+// deterministic in the paint clock). Every camera shows people going somewhere, not only the scheduled
+// CAM-01 events. Each walker has a named route on the land (src/ui/camWalk.js — world waypoints on the
+// model: bunds, yard, garden path, entry lane, roadside), a stride / cadence and a pause at each end.
+// P4F: one walker per zone (the road keeps two far passers-by), every figure at most 0.12 of the visible
+// frame height, turn pause at most 0.5 s. Heights divide by the camera zoom (visible frame share).
 const CAM_WALKERS = {
   north: [
-    { style: 'visitor', rig: 'stroller', y: 0.40, x0: 0.26, x1: 0.58, stride: 0.92, cad: 0.90, pause: 0.35, ph: 0.0, hf: 0.105 },
+    { style: 'visitor', rig: 'stroller', route: 'north', stride: 0.92, cad: 0.90, pause: 0.45, ph: 0.0, hf: 0.105 },
   ],
-  coop: [{ style: 'worker', rig: 'stroller', y: 0.52, x0: 0.44, x1: 0.68, stride: 0.86, cad: 0.85, pause: 0.35, ph: 0.6, hf: 0.11, hat: true }],
-  greenhouse: [{ style: 'worker', rig: 'stroller', y: 0.48, x0: 0.10, x1: 0.34, stride: 0.84, cad: 0.80, pause: 0.35, ph: 1.9, hf: 0.105, hat: true }],
-  tank: [{ style: 'worker', rig: 'stroller', y: 0.48, x0: 0.52, x1: 0.80, stride: 0.86, cad: 0.86, pause: 0.35, ph: 0.8, hf: 0.11, hat: true }],
-  beds: [{ style: 'worker', rig: 'stroller', y: 0.60, x0: 0.14, x1: 0.52, stride: 0.90, cad: 0.84, pause: 0.35, ph: 2.6, hf: 0.115, hat: true }],
+  coop: [{ style: 'worker', rig: 'stroller', route: 'coop', stride: 0.86, cad: 0.85, pause: 0.45, ph: 0.6, hf: 0.11, hat: true }],
+  greenhouse: [{ style: 'worker', rig: 'stroller', route: 'greenhouse', stride: 0.84, cad: 0.80, pause: 0.45, ph: 1.9, hf: 0.105, hat: true }],
+  tank: [{ style: 'worker', rig: 'stroller', route: 'tank', stride: 0.86, cad: 0.86, pause: 0.45, ph: 0.8, hf: 0.11, hat: true }],
+  beds: [{ style: 'worker', rig: 'stroller', route: 'beds', stride: 0.90, cad: 0.84, pause: 0.45, ph: 2.6, hf: 0.115, hat: true }],
   yard: [
-    { style: 'visitor', rig: 'stroller', y: 0.48, x0: 0.28, x1: 0.70, stride: 0.92, cad: 0.92, pause: 0.35, ph: 0.2, hf: 0.11 },
+    { style: 'visitor', rig: 'stroller', route: 'yard', stride: 0.92, cad: 0.92, pause: 0.45, ph: 0.2, hf: 0.11 },
   ],
-  gate: [{ style: 'passerby', rig: 'stroller', y: 0.36, x0: 0.16, x1: 0.84, stride: 0.95, cad: 0.95, pause: 0.35, ph: 1.0, hf: 0.10 }],
+  gate: [{ style: 'passerby', rig: 'stroller', route: 'gate', stride: 0.95, cad: 0.95, pause: 0.45, ph: 1.0, hf: 0.10 }],
   road: [
-    { style: 'passerby', rig: 'stroller', y: 0.10, x0: 0.24, x1: 0.76, stride: 0.92, cad: 0.90, pause: 0.30, ph: 2.2, hf: 0.075 },
-    { style: 'visitor', rig: 'stroller', y: 0.14, x0: 0.72, x1: 0.30, stride: 0.88, cad: 0.86, pause: 0.30, ph: 5.3, hf: 0.08 },
+    { style: 'passerby', rig: 'stroller', route: 'road', ri: 0, stride: 0.92, cad: 0.90, pause: 0.40, ph: 2.2, hf: 0.095 },
+    { style: 'visitor', rig: 'stroller', route: 'road', ri: 1, stride: 0.88, cad: 0.86, pause: 0.40, ph: 5.3, hf: 0.10 },
   ],
 };
 // P4E: real walking cadence — each walker covers `stride` body-heights per gait cycle at `cad` cycles/s
-// (≈ 0.8 H/s, a human walking pace), turns around after a short pause (≤ 0.5 s), then walks back.
-// Gait phase = distance walked / stride, so the stance foot is world-locked and never skates.
+// (≈ 0.8 H/s, a human walking pace), stands at each end, turns around (pause ≤ 0.5 s), then walks back.
+// P4H: the walker follows its route in world coordinates (camWalk.js walkerAt): it speeds up after leaving
+// an end and slows down before the next one (smoothstep on the arc length — no conveyor-belt slide), the
+// facing comes from the screen direction of the route, and the gait phase = distance walked / stride,
+// so the stance foot is world-locked. While standing the gait is frozen on a double-support phase.
 function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lightsOn, rm, zone, zoom = 1) {
   const list = CAM_WALKERS[zone];
   if (!list) return;
@@ -2379,32 +2383,22 @@ function paintCamWalkers(ctx, w, h, horizon, span, P, T, t, effMode, sky, lights
   const vz = Math.max(0.5, Number(zoom) || 1);
   for (const wl of list) {
     const hh = Math.max(6, (h * wl.hf) / vz);
-    const spanX = (wl.x1 - wl.x0) * w;
-    const dist = Math.abs(spanX);
+    const raw = WALK_ROUTES[wl.route];
+    if (!raw) continue;
+    const world = wl.ri != null ? raw[wl.ri] : raw;
+    const pts = world.map(([wx, wy]) => isoOnCanvas(wx, wy, w, h));
     const stridePx = wl.stride * hh;
-    const speed = stridePx * wl.cad;
-    const walkT = dist / Math.max(1, speed);
-    const pauseT = wl.pause;
-    const period = 2 * (walkT + pauseT);
-    const tau = ((((tt + wl.ph) % period) + period) % period);
-    const stopCyc = Math.round(dist / stridePx);
-    const stopDist = stopCyc * stridePx;
-    let k, dirSign, idle = false, walked;
-    if (tau < walkT) { k = tau / walkT; dirSign = 1; walked = speed * tau; }
-    else if (tau < walkT + pauseT) { k = 1; dirSign = 1; idle = true; walked = stopDist; }
-    else if (tau < 2 * walkT + pauseT) { const u = tau - walkT - pauseT; k = 1 - u / walkT; dirSign = -1; walked = stopDist + speed * u; }
-    else { k = 0; dirSign = -1; idle = true; walked = stopDist; }
-    const px = (wl.x0 + (wl.x1 - wl.x0) * k) * w;
-    const py = horizon + span * wl.y;
-    const facing = (spanX >= 0 ? 1 : -1) * dirSign;
+    const sp = walkerAt(pts, { t: rm ? 0 : tt, ph: wl.ph, v: stridePx * wl.cad, pause: wl.pause });
+    // standing at an end: freeze the gait on a double-support phase (distance rounded to whole strides)
+    const dH = sp.idle ? Math.round((sp.dist / hh) / wl.stride) * wl.stride : sp.dist / hh;
     const look = wl.hat ? { hat: 'cap' } : null;
     const col = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
     const rim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.55) : null;
     const pose = actorPose({
-      style: wl.rig || wl.style, x: px, y: py, hgt: hh, facing, strideCycle: wl.stride,
-      distance: walked / hh, idle, t: rm ? 0.6 : tt, reduced: rm, look, armMode: 'swing',
+      style: wl.rig || wl.style, x: sp.x, y: sp.y, hgt: hh, facing: sp.facing, strideCycle: wl.stride,
+      distance: dH, idle: sp.idle, t: rm ? 0.6 : tt, reduced: rm, look, armMode: 'swing',
     });
-    paintFigure(ctx, px, py, hh, { pose, color: col, shadow: withA(P.shadow, lightsOn ? 0.4 : 0.28), rim, mode: effMode, P, T, look });
+    paintFigure(ctx, sp.x, sp.y, hh, { pose, color: col, shadow: withA(P.shadow, lightsOn ? 0.4 : 0.28), rim, mode: effMode, P, T, look });
   }
 }
 /** CCTV procedural camera scene (see drawCctv). */
@@ -2470,6 +2464,7 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
   canvas.dataset.camSun = sky.sunEl.toFixed(3);
   canvas.dataset.camReduced = rm ? '1' : '0';
   canvas.dataset.camScene = 'iso'; // P4G: every camera draws the one isometric homestead model (camIso.js)
+  canvas.dataset.camLand = '3rai-octagon-8dir'; // P4H: 3-rai eight-direction land (camIso.js ISO_LAND)
   canvas.dataset.camFigureH = Math.max(...((CAM_WALKERS[cam.zone] || []).map((x) => x.hf)), cam.zone === 'north' && sky.hour >= 6 && sky.hour < 22 ? 0.115 : 0).toFixed(3);
   canvas.dataset.camEvent = camEvent ? camEvent.kind : '';
   canvas.dataset.camEventKey = camEvent ? camEvent.key : '';
@@ -2671,26 +2666,22 @@ export function drawCctv(canvas, state, nowMs, theme, mode = 'AUTO', opt = {}) {
       conf: 0.82 + prand(i * 9.1) * 0.16,
     });
   }
-  const workerAwake = sky.hour >= 6 && sky.hour < 22;
+  const workerAwake = sky.hour >= 6 && sky.hour < 22 && cam.zone === 'north'; // P4H: the day worker belongs to the house camera only
   if (workerAwake) {
-    const wx = w * (0.3 + 0.09 * Math.sin(t * 0.80));
-    const wy = horizon + span * 0.42;
     const wh = Math.max(6, (h * 0.115) / figZ); // P4F: worker is ~11.5% of the VISIBLE frame at any camera zoom (was 18% × zoom)
-    // P3: stride phase follows the arc length actually walked along the bed row (integral of |cos|),
-    // so the worker's planted foot is world-locked in both directions and reverses only at the turn.
-    const theta = t * 0.80;
-    const dir = Math.cos(theta) >= 0 ? 1 : -1;
-    const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
-    const fr = Math.abs(theta) - halfTurns * Math.PI;
-    const arc = halfTurns * 2 + (fr <= Math.PI / 2 ? Math.sin(fr) : 2 - Math.sin(fr));
+    // P4H: the worker walks the paddy-left inner bund (world route CAM01_WORKER_ROUTE in camWalk.js) with the
+    // same natural walker as the zone people: ease in/out, stand at each end, turn, foot locked to the distance.
+    const wPts = CAM01_WORKER_ROUTE.map(([wx2, wy2]) => isoOnCanvas(wx2, wy2, w, h));
+    const wSp = walkerAt(wPts, { t: rm ? 0 : t, ph: 0.4, v: (0.86 * wh) * 0.86, pause: 0.45 });
+    const wDistH = wSp.idle ? Math.round((wSp.dist / wh) / 0.86) * 0.86 : wSp.dist / wh;
     const wLook = { hat: 'cap' };
     const wCol = effMode === 'THERMAL' ? withA(P.hot, 0.95) : effMode === 'NV' ? withA(P.hot, 0.85) : withA(P.dark, 0.85);
     const wRim = lightsOn || effMode === 'NV' ? withA(effMode === 'THERMAL' ? P.hot : P.glow, 0.55) : null;
     const wPose = actorPose({
-      style: 'worker', x: wx, y: wy, hgt: wh, facing: dir, distance: (0.09 * w * arc) / wh,
-      t: rm ? 0.6 : t, reduced: rm, look: wLook, armMode: 'swing',
+      style: 'worker', x: wSp.x, y: wSp.y, hgt: wh, facing: wSp.facing, strideCycle: 0.86,
+      distance: wDistH, idle: wSp.idle, t: rm ? 0.6 : t, reduced: rm, look: wLook, armMode: 'swing',
     });
-    paintFigure(ctx, wx, wy, wh, { pose: wPose, color: wCol, shadow: withA(P.shadow, lightsOn ? 0.42 : 0.3), rim: wRim, mode: effMode, P, T, look: wLook });
+    paintFigure(ctx, wSp.x, wSp.y, wh, { pose: wPose, color: wCol, shadow: withA(P.shadow, lightsOn ? 0.42 : 0.3), rim: wRim, mode: effMode, P, T, look: wLook });
     const wCore = wPose.anchors.core;
     if (effMode === 'NV') {
       // S73: the worker's retro-reflective vest catches the IR illuminator too

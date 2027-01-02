@@ -44,9 +44,9 @@ const checks = {
 check('A1. charts.js paints the shared isometric homestead master (camIso.js, has drawHouse) and grades it per mode/time/weather; camScene.js is no longer imported', Object.values(checks).every(Boolean), checks);
 
 const place = (wx, wy) => ({ fx: (720 + (wx - wy) * 45) / 1440, fy: (205 + (wx + wy) * 22.5) / 900 });
-const PLACES = {
-  'CAM-01': place(7.5, 6.8), 'CAM-02': place(4.2, 11.35), 'CAM-03': place(12.2, 6.6), 'CAM-04': place(4.4, 3.2),
-  'CAM-05': place(12.6, 9.0), 'CAM-06': place(0.45, 8.0), 'CAM-07': place(7.5, 9.0), 'CAM-08': place(13.95, 14.4),
+const PLACES = { // P4H: places on the 3-rai eight-direction land (house · coop · greenhouse · tank + roof solar · rice field · entry lane · yard · gate)
+  'CAM-01': place(7.5, 6.8), 'CAM-02': place(4.2, 11.35), 'CAM-03': place(12.2, 6.6), 'CAM-04': place(6.9, 4.9),
+  'CAM-05': place(11.3, 12.6), 'CAM-06': place(11.6, 11.5), 'CAM-07': place(7.9, 9.4), 'CAM-08': place(13.64, 13.54),
 };
 const hit = CAMERAS.map((c) => {
   const w = cameraWindow(c);

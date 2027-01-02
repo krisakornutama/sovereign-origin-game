@@ -252,7 +252,9 @@ test('p3: charts.js wires the rig into every CAM-01 figure, keeps the S73 invari
   for (const style of ['passerby', 'visitor', 'observer', 'intruder', 'thermalSecond', 'worker', 'nightFigure']) {
     assert.match(charts, new RegExp(`style: '${style}'`), `charts.js paints ${style} with the rig`);
   }
-  assert.match(charts, /style: 'worker'[\s\S]{0,220}distance: \(0\.09 \* w \* arc\) \/ wh/);
+  // P4H: the day worker walks the paddy-left bund (CAM01_WORKER_ROUTE + walkerAt), gait from the distance walked
+  assert.match(charts, /style: 'worker'[\s\S]{0,260}distance: wDistH, idle: wSp\.idle/);
+  assert.match(charts, /CAM01_WORKER_ROUTE\.map\(\(\[wx2, wy2\]\) => isoOnCanvas\(wx2, wy2, w, h\)\)/);
   assert.match(charts, /paintVisitorClue\(ctx, clueNow, p, x, y, hgt, P, T, effMode, rim, body, rm, mo, pose\);/);
   assert.match(charts, /paintEyeShine\(ctx, x, y, hgt, (false|true), P, T, effMode, rim, rm, mo, pose\.anchors\.head\)/);
   // no raster / video assets, no ctx.filter in the actor pipeline; zero-dependency pure module

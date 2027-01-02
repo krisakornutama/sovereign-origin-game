@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMERAS, cameraById, nextCamera, cameraBase, cameraWindow, cameraCacheScale, applyCamBase } from '../src/cameras.js';
 import { paintCamLife, LIFE_ZONES } from '../src/ui/camLife.js';
+import { WALK_ROUTES, CAM01_WORKER_ROUTE, walkerAt, polyLen, isoDesign, isoOnCanvas } from '../src/ui/camWalk.js';
+import { ISO_LAND, ISO_PUDDLES } from '../src/ui/camIso.js';
 
 test('P4C/P4D registry: eight unique perimeter cameras around the homestead', () => {
   assert.equal(CAMERAS.length, 8);
@@ -91,7 +93,8 @@ test('P4E walkers: stroller gait keeps the stance foot world-locked and steps wi
   assert.ok(entries.length >= 9, 'walker entries ' + entries.length);
   assert.ok((block.match(/rig: 'stroller'/g) || []).length === entries.length, 'every walker uses the stroller rig');
   assert.ok(/stride: 0\.(8|9)\d, cad: 0\.\d\d, pause: \d/.test(block), 'cadence + pause fields present');
-  assert.ok(/distance: walked \/ hh, idle, t: rm \? 0\.6 : tt/.test(src), 'gait phase comes from walked distance');
+  assert.ok(/walkerAt\(pts, \{ t: rm \? 0 : tt, ph: wl\.ph, v: stridePx \* wl\.cad, pause: wl\.pause \}\)/.test(src), 'walkers follow their land route (camWalk.walkerAt)');
+  assert.ok(/const dH = sp\.idle \? Math\.round\(\(sp\.dist \/ hh\) \/ wl\.stride\) \* wl\.stride : sp\.dist \/ hh;/.test(src) && /distance: dH, idle: sp\.idle, t: rm \? 0\.6 : tt/.test(src), 'gait phase comes from walked distance; standing freezes on a double-support stride');
   // walk the stroller rig forward at its own stride length: the stance foot must not move on the ground
   const H = 90, stride = 0.9, x0 = 100, y = 200;
   const heelX = [];
@@ -118,13 +121,14 @@ test('P4F people in normal time: visible height <= 12% of frame in every camera,
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/ui/charts.js', import.meta.url), 'utf8');
   const block = src.slice(src.indexOf('const CAM_WALKERS = {'), src.indexOf('// P4E: real walking cadence'));
-  const rows = [...block.matchAll(/\{ style: '(\w+)', rig: 'stroller', y: ([\d.]+), x0: [\d.]+, x1: [\d.]+, stride: ([\d.]+), cad: ([\d.]+), pause: ([\d.]+), ph: [\d.]+, hf: ([\d.]+)/g)]
-    .map((m) => ({ style: m[1], y: +m[2], stride: +m[3], cad: +m[4], pause: +m[5], hf: +m[6] }));
+  const rows = [...block.matchAll(/\{ style: '(\w+)', rig: 'stroller', route: '(\w+)'(?:, ri: \d)?, stride: ([\d.]+), cad: ([\d.]+), pause: ([\d.]+), ph: [\d.]+, hf: ([\d.]+)/g)]
+    .map((m) => ({ style: m[1], route: m[2], stride: +m[3], cad: +m[4], pause: +m[5], hf: +m[6] }));
   assert.ok(rows.length >= 9, 'parsed walkers ' + rows.length);
   for (const r of rows) {
     assert.ok(r.hf <= 0.12, 'walker height ' + r.hf + ' > 0.12 of visible frame');
     assert.ok(r.pause <= 0.5, 'walker pause ' + r.pause + ' s > 0.5 s');
     assert.ok(r.stride >= 0.8 && r.stride <= 1.0 && r.cad >= 0.75 && r.cad <= 1.0, 'real stride / cadence');
+    assert.ok(Array.isArray(WALK_ROUTES[r.route]) && WALK_ROUTES[r.route].length >= 1, 'walker route exists: ' + r.route);
   }
   // every zone has at most one normal-time walker; only the far road keeps two passers-by
   const zones = block.split(/\n  (\w+): /).slice(1);
@@ -176,14 +180,14 @@ test('P4G one 3D homestead model: every camera window contains the real place it
   // iso mapping from src/ui/camIso.js: P(x, y, 0) = [720 + (x - y) * 45, 205 + (x + y) * 22.5] on the 1440×900 master
   const place = (wx, wy) => ({ fx: (720 + (wx - wy) * 45) / 1440, fy: (205 + (wx + wy) * 22.5) / 900 });
   const PLACES = {
-    'CAM-01': place(7.5, 6.8), // farmhouse (drawHouse: x 5.7..9.3, y 5.5..8.1)
-    'CAM-02': place(4.2, 11.35), // animal pen / coop (x 2.65..5.7, y 9.8..12.9)
-    'CAM-03': place(12.2, 6.6), // greenhouse (x 11.2..13.2, y 5.9..7.3)
-    'CAM-04': place(4.4, 3.2), // water tower (drawTower 4.4, 3.2) + shed
-    'CAM-05': place(12.6, 9.0), // crop beds (x 11.38..13.8, y 8.05..10.05)
-    'CAM-06': place(0.45, 8.0), // loop road along the west fence
-    'CAM-07': place(7.5, 9.0), // front yard / porch deck (y 8.1..9.14)
-    'CAM-08': place(13.95, 14.4), // roadside gate (x 13.42..14.48, y 14.4)
+    'CAM-01': place(7.5, 6.8), // farmhouse (drawHouse: x 5.7..9.3, y 5.5..8.1), roof solar on top
+    'CAM-02': place(4.2, 11.35), // animal pen / coop left of the house (x 2.65..5.7, y 9.8..12.9)
+    'CAM-03': place(12.2, 6.6), // greenhouse + crop beds right of the house (x 11.2..13.8, y 5.9..10.05)
+    'CAM-04': place(6.9, 4.9), // water tower + tool shed + farmhouse roof solar (the only solar)
+    'CAM-05': place(11.3, 12.6), // rice field: the two paddies flanking the entry lane
+    'CAM-06': place(11.6, 11.5), // entry lane from the gate up to the porch bridge
+    'CAM-07': place(7.9, 9.4), // front yard / porch deck (y 8.1..9.14) + bridge
+    'CAM-08': place(13.64, 13.54), // gate on the south face of the octagon + loop road
   };
   for (const c of CAMERAS) {
     const w = cameraWindow(c);
@@ -194,6 +198,94 @@ test('P4G one 3D homestead model: every camera window contains the real place it
   assert.equal(CAMERAS[0].zoom, 1); // CAM-01 = the whole model, no crop
   assert.ok(Math.abs(cameraBase('CAM-01').panX) < 1e-9 && Math.abs(cameraBase('CAM-01').panY) < 1e-9, 'CAM-01 pan 0');
   for (const c of CAMERAS.slice(1)) assert.ok(c.zoom > 1.2 && c.zoom <= 2.2, c.id + ' zoom ' + c.zoom);
+  // P4H: the house camera sees the whole farmhouse roof solar; the rice-field camera sees both paddies;
+  // the gate camera sees the gate on the south face; the tank camera sees the tower.
+  const inWin = (id, wx, wy) => { const w = cameraWindow(CAMERAS.find((c) => c.id === id)); const p = place(wx, wy); return p.fx >= w.x && p.fx <= w.x + w.w && p.fy >= w.y && p.fy <= w.y + w.h; };
+  assert.ok(inWin('CAM-01', 6.8, 5.9) && inWin('CAM-01', 5.9, 9.1) && inWin('CAM-01', 13.64, 13.54), 'CAM-01: roof, porch and gate');
+  assert.ok(inWin('CAM-04', 4.4, 3.2) && inWin('CAM-04', 7.5, 6.8), 'CAM-04: water tower + farmhouse roof solar');
+  assert.ok(inWin('CAM-05', 12.17, 10.65) && inWin('CAM-05', 14.01, 12.49) && inWin('CAM-05', 11.32, 15.18) && inWin('CAM-05', 10.75, 12.07), 'CAM-05: both paddies');
+  assert.ok(inWin('CAM-06', 13.64, 13.54) && inWin('CAM-06', 9.45, 9.6), 'CAM-06: the entry lane from gate to yard');
+  assert.ok(inWin('CAM-08', 13.64, 13.54) && inWin('CAM-08', 15.6, 11.6), 'CAM-08: gate + roadside');
+});
+
+test('P4H land: 3-rai eight-direction octagon; two rice paddies flank the entry lane; solar only on the farmhouse roof', async () => {
+  const { readFileSync } = await import('node:fs');
+  const iso = readFileSync(new URL('../src/ui/camIso.js', import.meta.url), 'utf8');
+  assert.equal(ISO_LAND.sides, 8);
+  assert.equal(ISO_LAND.rai, 3);
+  assert.ok(Math.abs(ISO_LAND.apothem / ISO_LAND.R - Math.cos(Math.PI / 8)) < 1e-9, 'regular octagon');
+  const areaM2 = 2 * Math.SQRT2 * ISO_LAND.R * ISO_LAND.R * ISO_LAND.mPerUnit * ISO_LAND.mPerUnit;
+  assert.ok(Math.abs(areaM2 - 4800) < 1 && Math.abs(areaM2 / 1600 - 3) < 0.01, 'land area ' + areaM2.toFixed(1) + ' m² = 3 rai');
+  assert.ok(Math.abs(ISO_LAND.mPerUnit - 4.382) < 0.01, '1 world unit ≈ 4.38 m');
+  assert.ok(/const octVerts = \(r\) =>/.test(iso) && /const A = octScreen\(LAND\.R\); \/\/ P4H: the fenced land is the 8-sided 3-rai octagon/.test(iso), 'lawn = octagon');
+  assert.ok(/const pts = octScreen\(LAND\.roadR\);/.test(iso), 'loop road = octagon');
+  assert.ok(/function addFenceRun\(/.test(iso) && (iso.match(/addFenceRun\(a\[0\]/g) || []).length === 1 && /for \(let k = 0; k < 8; k\+\+\) \{[\s\S]{0,200}addFenceRun\(a\[0\]/.test(iso), 'perimeter fence = the 8 sides of the octagon');
+  assert.ok(/const LANE_DIRS = \[0, 90, 135, 180, 225, 270, 315\]/.test(iso) && /const ENTRY_LANE = \[/.test(iso), '8 lanes from the house ring to the 8 faces + the entry lane');
+  assert.ok(/const PADDIES = \[/.test(iso) && (iso.match(/\{ s0: 5\.6, s1: 8\.2, d0: /g) || []).length === 2 && /function drawPaddy\(p\)/.test(iso), 'two rice paddies flank the entry lane');
+  assert.ok(/const POND = \{ x: 7\.6, y: 13\.35, r: 1\.0 \}/.test(iso), 'pond moved off the entry lane and paddies');
+  assert.ok(!/drawSolarArray|solarPanel\(|add\(11\.95/.test(iso), 'ground solar array removed');
+  assert.ok(/roof-top solar array: 3 cols × 2 rows/.test(iso) && /roof solar array/.test(iso), 'solar panels stay on the farmhouse roof only');
+  assert.ok(/const \[gx, gy\] = gateWorld\(\);/.test(iso) && /add\(gx \+ gy \+ 4\.0/.test(iso), 'gate on the south face, drawn after the bottom fence');
+  assert.ok(ISO_PUDDLES.length >= 8 && ISO_PUDDLES.every((p) => p[0] > 0 && p[0] < 1440 && p[1] > 0 && p[1] < 900), 'puddles follow the octagon road');
+});
+
+test('P4H natural walk: walkers follow real routes on the land, ease in/out, stand at the end, turn, foot locked to distance', () => {
+  for (const z of CAMERAS.map((c) => c.zone)) assert.ok(WALK_ROUTES[z] && WALK_ROUTES[z].length >= 1, 'route for zone ' + z);
+  assert.equal(WALK_ROUTES.road.length, 2, 'two road routes (bunds across the entry lane)');
+  assert.equal(CAM01_WORKER_ROUTE.length, 2, 'worker route');
+  const outOf = (x, y, limit) => {
+    const dx = x - ISO_LAND.cx, dy = y - ISO_LAND.cy;
+    let d = 0;
+    for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; d = Math.max(d, Math.abs(dx * Math.cos(a) + dy * Math.sin(a))); }
+    return d > limit ? d : 0;
+  };
+  // fenced land routes: inside the 3-rai octagon fence; the roadside passer-by: on the loop road ring just outside it
+  for (const [z, r] of Object.entries(WALK_ROUTES)) {
+    for (const rt of (z === 'road' ? r : [r])) {
+      for (const [x, y] of rt) {
+        const limit = z === 'gate' ? ISO_LAND.roadR * Math.cos(Math.PI / 8) + 0.3 : ISO_LAND.apothem + 1e-6;
+        const d = outOf(x, y, limit);
+        assert.ok(d === 0, z + ' route point ' + x + ',' + y + ' outside the site (' + d.toFixed(2) + ')');
+      }
+    }
+  }
+  for (const [x, y] of CAM01_WORKER_ROUTE) assert.ok(outOf(x, y, ISO_LAND.apothem + 1e-6) === 0, 'worker on the paddy bund');
+  // routes on screen: walkers move mostly across the screen (side-on rig, horizontal foot lock)
+  for (const [z, r] of Object.entries(WALK_ROUTES)) {
+    for (const rt of (z === 'road' ? r : [r])) {
+      const a = isoDesign(rt[0][0], rt[0][1]), b = isoDesign(rt[rt.length - 1][0], rt[rt.length - 1][1]);
+      assert.ok(Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]), z + ' route is too vertical on screen');
+    }
+  }
+  // walkerAt: ease in/out, stand at the far end, walk back, face the other way
+  const pts = [[100, 200], [300, 200]];
+  const v = 40, pause = 0.45, L = polyLen(pts), T = L / v;
+  const at = (t) => walkerAt(pts, { t, v, pause });
+  const s0 = at(0), s1 = at(0.25), mid = at(T / 2), end = at(T + pause / 2), still = at(T + pause - 0.02), back = at(T + pause + T / 2);
+  assert.ok(Math.abs(s0.x - 100) < 1e-6 && s0.idle === false && s0.facing === 1, 'starts at the route start, facing forward');
+  assert.ok(s1.x - s0.x < 0.25 * v * 0.45, 'eases in: moved ' + (s1.x - s0.x).toFixed(2) + ' px in 0.25 s');
+  assert.ok(Math.abs(mid.x - 200) < 1e-6 && Math.abs(mid.y - 200) < 1e-6, 'mid-trip at the middle of the route');
+  const spMid = (at(T / 2 + 0.05).x - at(T / 2 - 0.05).x) / 0.1;
+  const spEnd = (at(0.05).x - at(0).x) / 0.05;
+  assert.ok(spMid > v * 1.3 && spEnd < v * 0.5, 'speed eases: mid ' + spMid.toFixed(1) + ' vs end ' + spEnd.toFixed(1) + ' px/s');
+  assert.ok(end.idle === true && Math.abs(end.x - 300) < 1e-6, 'stands at the far end');
+  assert.ok(Math.abs(still.x - end.x) < 1e-9 && still.idle === true, 'does not move while standing');
+  assert.equal(end.facing, 1);
+  assert.ok(back.idle === false && Math.abs(back.x - 200) < 1e-6, 'walks back through the middle');
+  assert.equal(at(T + pause + T * 0.75).facing, -1, 'faces the other way on the way back');
+  // distance walked grows monotonically within each trip → gait phase never runs backwards → planted foot stays locked
+  let prev = -1, mono = true, wrap = 0;
+  for (let t = 0; t < 2 * (T + pause); t += 0.02) {
+    const w = at(t);
+    if (w.idle) { prev = -1; continue; }
+    if (prev >= 0 && w.dist < prev - 1e-9) { mono = false; wrap++; }
+    prev = w.dist;
+  }
+  assert.ok(mono, 'distance walked increases monotonically within a trip');
+  assert.ok(Math.abs(end.dist - L) < 1e-9 && Math.abs(at(2 * T + pause - 1e-6).dist - 2 * L) < 1e-3, 'covers the whole route twice per cycle');
+  // canvas mapping matches the iso model (design pixel → canvas pixel with cover fit)
+  const [cx, cy] = isoOnCanvas(7.5, 7.4, 1440, 900);
+  assert.ok(Math.abs(cx - 724.5) < 1 && Math.abs(cy - 540.25) < 1, 'isoOnCanvas maps the land centre');
 });
 
 test('P4G wiring: charts.js paints the shared isometric homestead master (house) and grades it per mode/time/weather', async () => {

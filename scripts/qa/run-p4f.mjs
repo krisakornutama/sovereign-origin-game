@@ -32,11 +32,11 @@ if (!existsSync(QA_DIR)) mkdirSync(QA_DIR, { recursive: true });
 // ── A. pure checks ──────────────────────────────────────────────────────────────────────────────
 const src = readFileSync(resolve(ROOT, 'src/ui/charts.js'), 'utf8');
 const block = src.slice(src.indexOf('const CAM_WALKERS = {'), src.indexOf('// P4E: real walking cadence'));
-const rows = [...block.matchAll(/\{ style: '(\w+)', rig: 'stroller', y: ([\d.]+), x0: [\d.]+, x1: [\d.]+, stride: ([\d.]+), cad: ([\d.]+), pause: ([\d.]+), ph: [\d.]+, hf: ([\d.]+)/g)]
-  .map((m) => ({ style: m[1], y: +m[2], stride: +m[3], cad: +m[4], pause: +m[5], hf: +m[6] }));
+const rows = [...block.matchAll(/\{ style: '(\w+)', rig: 'stroller', route: '(\w+)'(?:, ri: \d)?, stride: ([\d.]+), cad: ([\d.]+), pause: ([\d.]+), ph: [\d.]+, hf: ([\d.]+)/g)]
+  .map((m) => ({ style: m[1], route: m[2], stride: +m[3], cad: +m[4], pause: +m[5], hf: +m[6] }));
 const maxHf = Math.max(...rows.map((r) => r.hf));
 const maxPause = Math.max(...rows.map((r) => r.pause));
-check('A1. walker table: parsed entries, every person <= 12% of the visible frame height, every turn pause <= 0.5 s',
+check('A1. walker table (P4H: route-based: route + stride + cadence + pause): parsed entries, every person <= 12% of the visible frame height, every turn pause <= 0.5 s',
   rows.length >= 9 && rows.every((r) => r.hf > 0.05 && r.hf <= 0.12) && rows.every((r) => r.pause <= 0.5),
   { entries: rows.length, maxHf, maxPause, zones: block.split(/\n  (\w+): /).slice(1).filter((_, i) => i % 2 === 0) });
 const perZone = {};

@@ -1,16 +1,38 @@
-// src/ui/camIso.js — procedural isometric homestead scene for CAM-01 (Canvas 2D, zero deps, no raster).
-// Adapted from experiments/cam-iso-preview.js; charts.js grades this master paint per camera mode,
-// time of day and weather (day / dusk / dawn / night / NV / THERMAL / wet).
+// src/ui/camIso.js — procedural isometric homestead scene (Canvas 2D, zero deps, no raster).
+// charts.js grades this master paint per camera mode, time of day and weather (day / dusk / dawn / night /
+// NV / THERMAL / wet).
+// P4H (owner 2027-01-02): the land is a 3-rai octagon laid out as an eight-direction camp (eight lanes):
+// the farmhouse sits at the centre, one lane leaves it along each of the 8 compass directions of the model,
+// the fence + loop road follow the 8 sides, two flooded rice paddies flank the entry lane on the south face,
+// and the solar panels are only on the farmhouse roof (the ground array was removed).
 export const ISO_W = 1440;
 export const ISO_H = 900;
 
-// Deterministic wet-road puddles (design-space x, y on the loop road + rx, ry) shared by the
-// static wet paint and the live rain ripples in charts.js.
+// P4H land metrics: octagon with circumradius R = 9.4 world units. Area = 2·√2·R² world units² = 4,800 m²
+// (3 rai, 1 rai = 1,600 m²) → 1 world unit = 4.38 m; the land is 76 m wide across the flats.
+export const ISO_LAND = Object.freeze({
+  cx: 7.5, cy: 7.4, R: 9.4, sides: 8, rai: 3, areaM2: 4800,
+  apothem: 9.4 * Math.cos(Math.PI / 8), roadR: 10.45,
+  mPerUnit: Math.sqrt(4800 / (2 * Math.SQRT2 * 9.4 * 9.4)),
+});
+
+// Deterministic wet-road puddles (design-space x, y on the octagon loop road + rx, ry) shared by the
+// static wet paint and the live rain ripples in charts.js. One puddle row per octagon face.
+const _puddle = (ang, along, rx, ry) => {
+  const a = (ang * Math.PI) / 180, r = ISO_LAND.roadR * Math.cos(Math.PI / 8);
+  const wx = ISO_LAND.cx + Math.cos(a) * r - Math.sin(a) * along;
+  const wy = ISO_LAND.cy + Math.sin(a) * r + Math.cos(a) * along;
+  return [Math.round(720 + (wx - wy) * 45), Math.round(205 + (wx + wy) * 22.5), rx, ry];
+};
 export const ISO_PUDDLES = [
-  [8.55, 15.5, 66, 17], [9.85, 15.56, 80, 20], [11.15, 15.48, 64, 16], [12.45, 15.54, 86, 21],
-  [13.75, 15.48, 68, 17], [14.75, 15.44, 58, 15], [6.75, 15.52, 60, 16],
-  [2.55, 15.5, 62, 17], [4.35, 15.54, 72, 18], [15.5, 11.8, 56, 16], [15.52, 9.2, 64, 17],
-  [15.46, 6.6, 58, 15], [15.5, 13.6, 60, 16], [0.5, 8.4, 54, 15], [0.48, 11.2, 62, 16],
+  _puddle(45, -2.2, 84, 20), _puddle(45, 0.4, 88, 21), _puddle(45, 2.6, 70, 17),
+  _puddle(0, -1.6, 66, 17), _puddle(0, 1.4, 74, 18),
+  _puddle(90, -1.8, 70, 17), _puddle(90, 1.2, 64, 16),
+  _puddle(135, -1.2, 60, 16), _puddle(135, 1.8, 66, 17),
+  _puddle(180, -1.4, 62, 16), _puddle(180, 1.6, 70, 17),
+  _puddle(225, -1.8, 64, 16), _puddle(225, 1.2, 60, 15),
+  _puddle(270, -1.2, 66, 17), _puddle(270, 1.8, 62, 16),
+  _puddle(315, -1.6, 60, 15), _puddle(315, 1.4, 68, 17),
 ];
 
 export function isoCover(cw, ch) {
@@ -34,6 +56,15 @@ export function paintIsoHomestead(ctx, cw, ch) {
   // Screen-space ellipse radii for a world-plane circle of radius r (iso maps circles to 2:1 ellipses).
   const RX = (r) => r * U * SQ;
   const RY = (r) => r * V * SQ;
+
+  // P4H: 8-direction octagon land helpers. Vertices sit at 22.5° + k·45° so the 8 flat faces point at
+  // 45° + k·45°: the 45° face is the bottom face of the screen → it carries the gate and the entry lane.
+  const LAND = ISO_LAND;
+  const SQ2 = Math.SQRT1_2;
+  const octVerts = (r) => { const out = []; for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; out.push([LAND.cx + Math.cos(a) * r, LAND.cy + Math.sin(a) * r]); } return out; };
+  const octScreen = (r) => octVerts(r).map(([x, y]) => P(x, y));
+  const gateWorld = () => [LAND.cx + LAND.apothem * SQ2, LAND.cy + LAND.apothem * SQ2];
+  const laneWorld = (s, d) => [LAND.cx + (s + d) * SQ2, LAND.cy + (s - d) * SQ2];
 
   // ── low-level paint helpers ───────────────────────────────────────────────
   function path(pts) {
@@ -160,15 +191,13 @@ export function paintIsoHomestead(ctx, cw, ch) {
       ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     // top forest mass (behind the compound's back edges)
-    const [ax, ay] = P(1.6, 1.6, 0), [bx, by] = P(14.4, 1.6, 0), [dx, dy] = P(1.6, 14.4, 0);
-    const topY = Math.min(ay, by, dy);
+    const topY = Math.min(...octScreen(LAND.R).map((q) => q[1]));
     const fg = ctx.createLinearGradient(0, topY - 270, 0, topY + 160);
     fg.addColorStop(0, '#2c4d24'); fg.addColorStop(0.55, '#3a642b'); fg.addColorStop(1, 'rgba(58,100,43,0)');
     ctx.fillStyle = fg;
     ctx.beginPath();
-    ctx.moveTo(-40, 0); ctx.lineTo(W + 40, 0); ctx.lineTo(W + 40, topY + 120);
-    ctx.lineTo(bx + 60, topY + 150); ctx.lineTo(ax, topY - 20); ctx.lineTo(dx - 60, topY + 150);
-    ctx.lineTo(-40, topY + 110); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-40, 0); ctx.lineTo(W + 40, 0); ctx.lineTo(W + 40, topY + 140);
+    ctx.lineTo(-40, topY + 120); ctx.closePath(); ctx.fill();
     // scattered under-story bushes/mottles in that band
     for (let i = 0; i < 90; i++) {
       const x = r() * W, y = 30 + r() * (topY - 20);
@@ -200,8 +229,8 @@ export function paintIsoHomestead(ctx, cw, ch) {
   // 2. GROUND — road loop, compound lawn, water, paths, beds, sand
   // ═══════════════════════════════════════════════════════════════════════════
   function paintRoadLoop() {
-    // diamond road around the fenced compound, sitting just outside the perimeter
-    const pts = [P(0.45, 0.45), P(15.55, 0.45), P(15.55, 15.55), P(0.45, 15.55)];
+    // P4H: the loop road follows the 8 sides of the 3-rai octagon, sitting just outside the fence
+    const pts = octScreen(LAND.roadR);
     // soft edge (worn grass → dirt)
     roundPath(pts, 90); ctx.strokeStyle = 'rgba(92,108,52,0.75)'; ctx.lineWidth = 84; ctx.lineJoin = 'round'; ctx.stroke();
     roundPath(pts, 86); ctx.strokeStyle = '#8a6f4a'; ctx.lineWidth = 70; ctx.stroke();
@@ -213,15 +242,16 @@ export function paintIsoHomestead(ctx, cw, ch) {
       ctx.setLineDash([26, 20]); roundPath(pts.map((p) => [p[0] + off * 0.72, p[1] + off * 0.5]), 84);
       ctx.strokeStyle = 'rgba(116,90,56,0.42)'; ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
     }
-    // sandy patch toward the gate
-    line([P(14.5, 14.5), P(14.05, 14.4)], '#c2a173', 30);
+    // sandy patch toward the gate (bottom face)
+    const [gwx, gwy] = gateWorld();
+    line([P(gwx + 1.0, gwy + 1.0), P(gwx + 0.22, gwy + 0.22)], '#c2a173', 30);
     for (let i = 0; i < 90; i++) {
       const t = r(); const x = r() * 200 - 20; const y = r() * H;
       // sparse speckles only where the road band roughly is: cheap rejection using diamond distance
       const sx = x, sy = y;
       const wx = (sx - OX) / (2 * U) + (sy - OY) / (2 * V), wy = (sy - OY) / (2 * V) - (sx - OX) / (2 * U);
-      const dd = Math.max(Math.abs(wx - 8) - 6.9, Math.abs(wy - 8) - 6.9, -9);
-      if (Math.abs(Math.max(wx - 0.45, 0.45 - wx, wy - 0.45, 0.45 - wy)) < 0.42 || (Math.abs(wx - 15.55) < 0.42 || Math.abs(wy - 15.55) < 0.42) || dd > -0.45) {
+      const dRing = Math.abs(Math.hypot(wx - LAND.cx, wy - LAND.cy) - LAND.roadR * Math.cos(Math.PI / 8));
+      if (dRing < 0.42 || Math.hypot(wx - gwx - 0.55, wy - gwy - 0.55) < 0.9) {
         ctx.fillStyle = r() > 0.5 ? 'rgba(226,205,164,0.5)' : 'rgba(104,82,52,0.45)';
         ctx.beginPath(); ctx.ellipse(sx, sy, 1.5 + r() * 2.5, 1 + r() * 1.2, 0, 0, Math.PI * 2); ctx.fill();
       }
@@ -229,10 +259,10 @@ export function paintIsoHomestead(ctx, cw, ch) {
   }
 
   function paintLawn() {
-    const A = P(1.6, 1.6), B = P(14.4, 1.6), C = P(14.4, 14.4), D = P(1.6, 14.4);
-    quad([A, B, C, D], grad2(0, 250, 0, 860, [[0, '#8cb14c'], [0.5, '#7da444'], [1, '#6a923a']]));
+    const A = octScreen(LAND.R); // P4H: the fenced land is the 8-sided 3-rai octagon
+    quad(A, grad2(0, 250, 0, 860, [[0, '#8cb14c'], [0.5, '#7da444'], [1, '#6a923a']]));
     // mowed arcs / tonal patches
-    ctx.save(); path([A, B, C, D]); ctx.clip();
+    ctx.save(); path(A); ctx.clip();
     const r = rng(23);
     for (let i = 0; i < 90; i++) {
       const x = 80 + r() * 1280, y = 250 + r() * 640, rad = 30 + r() * 90;
@@ -249,7 +279,7 @@ export function paintIsoHomestead(ctx, cw, ch) {
   }
 
   // Water: moat ring around the house, small stream, lily pond.
-  const POND = { x: 12.5, y: 11.9, r: 1.38 };
+  const POND = { x: 7.6, y: 13.35, r: 1.0 }; // P4H: pond moved to the left-front garden corner, clear of the entry lane + rice paddies
   const MOAT = { x: 7.6, y: 6.85, rx: 2.93, ry: 2.64, w: 0.32 };
   function paintWater() {
     const r = rng(31);
@@ -273,7 +303,7 @@ export function paintIsoHomestead(ctx, cw, ch) {
     }
     ctx.restore();
     // ── stream moat → pond ──
-    const spts = [[9.95, 8.95], [10.45, 9.45], [10.8, 10.05], [11.2, 10.55], [11.6, 11.0]];
+    const spts = [[5.7, 8.85], [6.1, 10.1], [6.6, 11.4], [7.1, 12.4]];
     const sp = spts.map(([x, y]) => P(x, y, 0));
     for (const [lw, col] of [[24, 'rgba(104,124,58,0.55)'], [19, '#b49a6f'], [13, '#3f8b8a'], [5, '#63b3a8']]) {
       ctx.beginPath(); sp.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
@@ -335,19 +365,30 @@ export function paintIsoHomestead(ctx, cw, ch) {
     ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.stroke();
     ctx.restore();
   }
-  const MAIN_PATH = [[13.98, 14.42], [13.3, 13.52], [12.3, 12.2], [11.35, 10.95], [10.55, 10.15], [9.85, 9.6], [8.85, 9.6], [8.15, 9.38], [7.55, 9.05], [7.2, 8.92]];
-  const LEFT_PATH = [[10.55, 10.15], [9.9, 10.35], [8.7, 10.5], [7.3, 10.5], [6.3, 10.4], [5.85, 10.15]];
-  const SOLAR_PATH = [[7.3, 10.5], [6.4, 10.0], [5.4, 9.65], [4.75, 9.2], [4.45, 9.05]];
-  const GH_PATH = [[10.55, 10.15], [10.5, 9.3], [10.4, 8.3], [10.75, 7.7], [11.0, 7.55]];
+  // P4H: 8-direction lanes — one lane from the house ring to the middle of each of the 8 octagon faces,
+  // plus the wide entry lane from the gate on the south face to the porch bridge (the bottom spoke).
+  const RING_R = 3.7;
+  const LANE_DIRS = [0, 90, 135, 180, 225, 270, 315].map((deg) => (deg * Math.PI) / 180);
+  const SPOKE_T = [0.42, 0.68, 0.86, 1.0];
+  const spokePts = (a) => SPOKE_T.map((t) => { const r = lerp(RING_R, LAND.apothem - 0.25, t); return [LAND.cx + Math.cos(a) * r, LAND.cy + Math.sin(a) * r]; });
+  const ENTRY_LANE = [[14.33, 14.23], [13.64, 13.54], [12.6, 12.5], [11.65, 11.55], [10.8, 10.5], [10.05, 9.85], [9.45, 9.6], [8.5, 9.49], [7.65, 9.15], [7.2, 8.95]];
 
   function paintPaths() {
-    for (const [pts, w] of [[MAIN_PATH, 17], [LEFT_PATH, 11], [SOLAR_PATH, 9], [GH_PATH, 9]]) {
+    for (const a of LANE_DIRS) {
+      const pts = spokePts(a);
+      strokeWorldPath(pts, 14, 'rgba(104,84,54,0.55)');
+      strokeWorldPath(pts, 9, '#cfc5b2');
+      strokeWorldPath(pts, 6, 'rgba(236,229,214,0.65)');
+      strokeWorldPath(pts, 3, 'rgba(150,138,114,0.4)', [5, 9]);
+    }
+    const MAIN_PATH = ENTRY_LANE;
+    for (const [pts, w] of [[ENTRY_LANE, 17]]) {
       strokeWorldPath(pts, w + 5, 'rgba(104,84,54,0.55)');
       strokeWorldPath(pts, w, '#cfc5b2');
       strokeWorldPath(pts, w - 3, 'rgba(236,229,214,0.65)');
       strokeWorldPath(pts, Math.max(2, w * 0.35), 'rgba(150,138,114,0.4)', [5, 9]);
     }
-    // gravel speckles on the main path
+    // gravel speckles on the entry lane
     const r = rng(41);
     for (let i = 0; i < 130; i++) {
       const seg = Math.floor(r() * (MAIN_PATH.length - 1));
@@ -357,9 +398,7 @@ export function paintIsoHomestead(ctx, cw, ch) {
       ctx.fillStyle = r() > 0.5 ? 'rgba(250,246,235,0.7)' : 'rgba(130,118,96,0.6)';
       ctx.beginPath(); ctx.ellipse(sx, sy, 1 + r() * 1.8, 0.8 + r() * 1, 0, 0, Math.PI * 2); ctx.fill();
     }
-    // stepping planks where the main path crosses the moat
-    const c = [9.0, 9.5];
-    // simple wooden bridge perpendicular to the path around (8.5,9.5)
+    // wooden bridge where the entry lane crosses the moat
     drawBridge(8.5, 9.49, 0.34, 0.3);
   }
   function drawBridge(cx, cy, halfLen, halfW) {
@@ -405,32 +444,37 @@ export function paintIsoHomestead(ctx, cw, ch) {
     }
   }
   function addGate() {
-    add(14.42 + 14.42, () => {
+    // P4H: gate rebuilt on the bottom (south) face of the octagon. G(u, v, z) maps the old roadside-gate
+    // coordinates: u along the face (screen horizontal), v outward from the fence, z up.
+    const [gx, gy] = gateWorld();
+    // u = offset along the south face from the gate centre, v = offset outward (all callers pass px - 13.95 / py - 14.4)
+    const G = (u, v, z = 0) => P(gx + u * SQ2 + v * SQ2, gy - u * SQ2 + v * SQ2, z);
+    add(gx + gy + 4.0, () => { // depth: after the bottom-face fence (x+y = 27.18)
       // two open gate leaves swung inward from the posts
       for (const [px, py, qx, qy] of [[13.5, 14.4, 13.55, 13.75], [14.4, 14.4, 14.4, 13.55]]) {
         for (const z of [0.28, 0.66, 0.98]) {
-          line([P(px, py, z), P(qx, qy, z - 0.06)], '#7a5a36', 4);
+          line([G(px - 13.95, py - 14.4, z), G(qx - 13.95, qy - 14.4, z - 0.06)], '#7a5a36', 4);
         }
-        line([P(px, py, 0), P(px, py, 1.14)], '#4e341c', 7.4);
-        const tp = P(px, py, 1.14);
-        line([[tp[0] - 1.4, tp[1]], [P(px, py, 0)[0] - 1.4, P(px, py, 0)[1]]], '#c99f65', 2);
+        line([G(px - 13.95, py - 14.4, 0), G(px - 13.95, py - 14.4, 1.14)], '#4e341c', 7.4);
+        const tp = G(px - 13.95, py - 14.4, 1.14);
+        line([[tp[0] - 1.4, tp[1]], [G(px - 13.95, py - 14.4, 0)[0] - 1.4, G(px - 13.95, py - 14.4, 0)[1]]], '#c99f65', 2);
         ellP(tp[0], tp[1] - 2, 5, 4, '#2f2a20', '#d9c9a0', 1.2); // lantern cap
         ellP(tp[0], tp[1] - 2, 2.6, 2.2, '#ffe6a6');
       }
       // small sign over the gate
-      line([P(13.56, 14.4, 1.3), P(14.34, 14.4, 1.3)], '#5c3f24', 5);
-      const s0 = P(13.62, 14.4, 1.44), s1 = P(14.18, 14.4, 1.12);
+      line([G(13.56 - 13.95, 14.4 - 14.4, 1.3), G(14.34 - 13.95, 14.4 - 14.4, 1.3)], '#5c3f24', 5);
+      const s0 = G(13.62 - 13.95, 14.4 - 14.4, 1.44), s1 = G(14.18 - 13.95, 14.4 - 14.4, 1.12);
       quad([s0, [s1[0], s1[1] - 2], s1, [s0[0], s0[1] + 12]], '#d8b97c', '#6d4d2a', 1.4);
       line([[s0[0] + 8, s0[1] + 3], [s0[0] + 24, s0[1] + 9]], 'rgba(90,64,34,0.7)', 2);
       line([[s0[0] + 14, s0[1] - 5], [s0[0] + 30, s0[1] + 1]], 'rgba(90,64,34,0.7)', 2);
       // gate posts + thatched little gable roof
       for (const px of [13.42, 14.48]) {
-        line([P(px, 14.4, 0), P(px, 14.4, 1.9)], '#5a3d21', 7);
-        line([P(px - 0.03, 14.4, 0), P(px - 0.03, 14.4, 1.9)], '#bd9259', 1.8);
+        line([G(px - 13.95, 14.4 - 14.4, 0), G(px - 13.95, 14.4 - 14.4, 1.9)], '#5a3d21', 7);
+        line([G(px - 0.03 - 13.95, 14.4 - 14.4, 0), G(px - 0.03 - 13.95, 14.4 - 14.4, 1.9)], '#bd9259', 1.8);
       }
-      const gR0 = P(13.24, 14.4, 2.12), gR1 = P(14.66, 14.4, 2.12);
-      const gB0 = P(13.24, 14.08, 1.72), gB1 = P(14.66, 14.08, 1.72);
-      const gF0 = P(13.24, 14.74, 1.7), gF1 = P(14.66, 14.74, 1.7);
+      const gR0 = G(13.24 - 13.95, 14.4 - 14.4, 2.12), gR1 = G(14.66 - 13.95, 14.4 - 14.4, 2.12);
+      const gB0 = G(13.24 - 13.95, 14.08 - 14.4, 1.72), gB1 = G(14.66 - 13.95, 14.08 - 14.4, 1.72);
+      const gF0 = G(13.24 - 13.95, 14.74 - 14.4, 1.7), gF1 = G(14.66 - 13.95, 14.74 - 14.4, 1.7);
       quad([gB0, gB1, gR1, gR0], '#b48d47', '#5e4620', 2);
       quad([gR0, gR1, gF1, gF0], grad2(gR0[0], gR0[1], gF0[0], gF0[1], [[0, '#e6c87e'], [0.55, '#cba558'], [1, '#a07b3c']]), '#5e4620', 2.2);
       const gt = rng(71);
@@ -661,7 +705,7 @@ export function paintIsoHomestead(ctx, cw, ch) {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5. PROPS — water tower, tool shed, drying terrace, solar array, greenhouse,
+  // 5. PROPS — water tower, tool shed, drying terrace, greenhouse,
   //    garden beds, animal pen, stall, utility pole, reeds
   // ═══════════════════════════════════════════════════════════════════════════
   function drawTower(x, y) {
@@ -789,37 +833,53 @@ export function paintIsoHomestead(ctx, cw, ch) {
     }
   }
 
-  function solarPanel(ax, ay, w, d) {
-    const zT = 1.16, zB = 0.46;
-    // legs
-    for (const [lx, ly, z] of [[ax, ay, zT - 0.14], [ax + w, ay, zT - 0.14], [ax + w, ay + d, zB - 0.06], [ax, ay + d, zB - 0.06]]) {
-      line([P(lx, ly, 0), P(lx, ly, z)], '#7c8588', 3.6);
-      line([P(lx - 0.02, ly, 0), P(lx - 0.02, ly, z)], '#d6dcdd', 1.1);
+  // P4H: the ground-mounted solar array was removed — the only solar panels are on the farmhouse roof
+  // (see drawHouse: "roof-top solar array: 3 cols × 2 rows").
+  // P4H: flooded rice paddies on the south face, flanking the entry lane. Corners use the entry-lane
+  // coordinates: s along the lane from the land centre, d across the lane (+ = right of the lane on screen).
+  const PADDIES = [
+    { s0: 5.6, s1: 8.2, d0: 1.0, d1: 2.8, seed: 811 },   // right of the lane
+    { s0: 5.6, s1: 8.2, d0: -2.8, d1: -1.0, seed: 823 }, // left of the lane
+  ];
+  function drawPaddy(p) {
+    const { s0, s1, d0, d1 } = p;
+    const cor = [[s0, d0], [s1, d0], [s1, d1], [s0, d1]].map(([s, d]) => P(...laneWorld(s, d), 0.02));
+    // earthen bund around the paddy (wide ridge → sunlit top)
+    quad(cor, null, 'rgba(104,84,54,0.6)', 26);
+    quad(cor, null, '#a8854f', 18);
+    quad(cor, null, '#d2b27c', 11);
+    // flooded field (muddy water with a pale sky reflection)
+    const [ax, ay] = cor[0], [cx2, cy2] = cor[2];
+    quad(cor, grad2(ax, ay, cx2, cy2, [[0, '#a7c4c4'], [0.4, '#7ea6a0'], [1, '#5f8a86']]), 'rgba(70,60,40,0.65)', 2);
+    // mud at the inner edge
+    quad([[s0 + 0.08, d0], [s1 - 0.08, d0], [s1 - 0.08, d1], [s0 + 0.08, d1]].map(([s, d]) => P(...laneWorld(s, d), 0.03)), null, 'rgba(84,70,46,0.4)', 7);
+    const r = rng(p.seed);
+    const dLo = Math.min(d0, d1), dHi = Math.max(d0, d1);
+    // rice hills in transplanted rows (rows run across the lane → horizontal on screen), water shows between hills
+    for (let ss = s0 + 0.3; ss <= s1 - 0.22; ss += 0.34) {
+      for (let dd = dLo + 0.2; dd <= dHi - 0.16; dd += 0.24) {
+        const [wx, wy] = laneWorld(ss + (r() - 0.5) * 0.08, dd + (r() - 0.5) * 0.05);
+        const [sx, sy] = P(wx, wy, 0.1);
+        // reflection of the hill on the water
+        ellP(sx + 1.2, sy + 2.0, 6.2, 2.6, 'rgba(34,58,52,0.32)');
+        ellP(sx + 1.2, sy + 1.2, 4.0, 1.4, 'rgba(150,190,110,0.35)');
+        // thin blades, taller in the middle of each hill
+        for (let b = 0; b < 5; b++) {
+          const off = (b - 2) * 2.1;
+          const lean = off * 0.42 + (r() - 0.5) * 0.9;
+          const hgt2 = 12 + r() * 6 - Math.abs(b - 2) * 1.6;
+          line([[sx + off, sy], [sx + off + lean * 2.4, sy - hgt2]], b % 2 ? '#4c8f36' : '#76b447', 2);
+          if (b === 2) ellP(sx + off + lean * 2.6, sy - hgt2 - 1.5, 1.9, 3.4, '#c8dc6a');
+        }
+      }
     }
-    const A = P(ax, ay, zT), B = P(ax + w, ay, zT), C = P(ax + w, ay + d, zB), D = P(ax, ay + d, zB);
-    // thickness under the lower edge
-    quad([D, C, [C[0], C[1] + 5], [D[0], D[1] + 5]], '#cdd5d8', '#6f787c', 1.4);
-    // body
-    quad([A, B, C, D], grad2(A[0], A[1], C[0], C[1], [[0, '#3a63ad'], [0.45, '#22417f'], [1, '#162f63']]), '#e8eef4', 2.2);
-    // cells 4×3
-    for (let i = 1; i < 4; i++) {
-      const t = i / 4;
-      line([[lerp(A[0], B[0], t), lerp(A[1], B[1], t)], [lerp(D[0], C[0], t), lerp(D[1], C[1], t)]], 'rgba(205,224,248,0.55)', 1.2);
+    // water glints
+    for (let i = 0; i < 34; i++) {
+      const ss = lerp(s0 + 0.12, s1 - 0.12, r()), dd = lerp(dLo + 0.08, dHi - 0.08, r());
+      const [sx, sy] = P(...laneWorld(ss, dd), 0.03);
+      ctx.strokeStyle = r() > 0.4 ? 'rgba(232,248,246,0.62)' : 'rgba(40,72,70,0.4)';
+      ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(sx, sy, 6 + r() * 10, 1.8 + r() * 1.6, 0, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
     }
-    for (let j = 1; j < 3; j++) {
-      const t = j / 3;
-      line([[lerp(A[0], D[0], t), lerp(A[1], D[1], t)], [lerp(B[0], C[0], t), lerp(B[1], C[1], t)]], 'rgba(205,224,248,0.55)', 1.2);
-    }
-    // sky glint
-    quad([A, [lerp(A[0], B[0], 0.42), lerp(A[1], B[1], 0.42)], [lerp(D[0], C[0], 0.3), lerp(D[1], C[1], 0.3)], D], 'rgba(180,214,255,0.16)');
-  }
-  function drawSolarArray() {
-    shadow(3.4, 8.1, 1.25, 0.2);
-    // small combiner box + cable to the house
-    box(4.35, 8.6, 4.62, 8.86, 0.38, { y: '#c9c6b8', x: '#989587', top: '#e0ddd0', line: '#66645a' }, 0);
-    for (const [ax, ay] of [[2.5, 7.24], [3.38, 7.24], [2.5, 8.1], [3.38, 8.1]]) solarPanel(ax, ay, 0.84, 0.76);
-    // cable
-    line([P(4.48, 8.6, 0.3), P(5.2, 8.3, 0.1), P(6.0, 8.05, 0.55)], 'rgba(40,40,36,0.65)', 2.2);
   }
 
   function drawGreenhouse(x0, y0, x1, y1) {
@@ -1396,34 +1456,35 @@ export function paintIsoHomestead(ctx, cw, ch) {
     paintLawn();
     paintYard();
     paintWater();
+    for (const p of PADDIES) drawPaddy(p);
     paintPaths();
 
-    // ── perimeter fence (gate gap near the bottom vertex on the C–D edge) ──
-    addFenceRun(1.6, 1.6, 14.4, 1.6);
-    addFenceRun(14.4, 1.6, 14.4, 14.4);
-    addFenceRun(14.4, 14.4, 1.6, 14.4, (mx) => mx > 13.45);
-    addFenceRun(1.6, 14.4, 1.6, 1.6);
+    // ── P4H perimeter fence: the 8 sides of the octagon; gate gap on the bottom (south) face ──
+    const fenceV = octVerts(LAND.R);
+    const [gmx, gmy] = gateWorld();
+    for (let k = 0; k < 8; k++) {
+      const a = fenceV[k], b = fenceV[(k + 1) % 8];
+      addFenceRun(a[0], a[1], b[0], b[1], (mx, my) => Math.hypot(mx - gmx, my - gmy) < 0.62);
+    }
     addGate();
 
-    // ── forest backdrop: trees along the two far edges outside the fence ──
+    // ── P4H forest backdrop: trees outside the far faces of the octagon (left, top, right-back) ──
     {
       const r = rng(1201);
-      for (let x = 0.2; x <= 1.45; x += 0.42) {
-        for (let y = 0.15 + r() * 0.35; y <= 14.3; y += 0.55 + r() * 0.35) {
-          const v = [0, 3, 0, 3, 1][Math.floor(r() * 5)], s = 1.35 + r() * 0.6, roll = r();
-          const jx = x + (r() - 0.5) * 0.24, jy = y + (r() - 0.5) * 0.22;
-          if (roll > 0.9) add(jx + jy - 0.5, () => drawPalm(jx, jy, 1.05 + r() * 0.3));
-          else if (roll > 0.56) add(jx + jy - 0.5, () => drawBamboo(jx, jy, 0.82 + r() * 0.36));
-          else add(jx + jy - 0.5, () => drawTree(jx, jy, s, v));
-        }
-      }
-      for (let y = 0.2; y <= 1.45; y += 0.42) {
-        for (let x = 1.9 + r() * 0.3; x <= 14.4; x += 0.52 + r() * 0.34) {
-          const v = [0, 3, 0, 3, 1][Math.floor(r() * 5)], s = 1.35 + r() * 0.62, roll = r();
-          const jx = x + (r() - 0.5) * 0.22, jy = y + (r() - 0.5) * 0.24;
-          if (roll > 0.92) add(jx + jy - 0.5, () => drawPalm(jx, jy, 1.0 + r() * 0.35));
-          else if (roll > 0.56) add(jx + jy - 0.5, () => drawBamboo(jx, jy, 0.82 + r() * 0.38));
-          else add(jx + jy - 0.5, () => drawTree(jx, jy, s, v));
+      for (const deg of [135, 180, 225, 270, 315]) {
+        const a = (deg * Math.PI) / 180;
+        const nx = Math.cos(a), ny = Math.sin(a), tx = -ny, ty = nx;
+        for (let along = -3.7; along <= 3.7; along += 0.55 + r() * 0.3) {
+          for (let out = LAND.apothem + 0.55 + r() * 0.5; out <= LAND.apothem + 2.9; out += 0.62 + r() * 0.4) {
+            const wx = LAND.cx + nx * out + tx * along + (r() - 0.5) * 0.22;
+            const wy = LAND.cy + ny * out + ty * along + (r() - 0.5) * 0.22;
+            const [dsx, dsy] = P(wx, wy, 0);
+            if (dsx < -30 || dsx > W + 30 || dsy < -20 || dsy > H + 20) continue;
+            const v = [0, 3, 0, 3, 1][Math.floor(r() * 5)], sc2 = 1.35 + r() * 0.6, roll = r();
+            if (roll > 0.9) { const px2 = wx, py2 = wy; add(wx + wy - 0.5, () => drawPalm(px2, py2, 1.05 + r() * 0.3)); }
+            else if (roll > 0.56) { const px2 = wx, py2 = wy; add(wx + wy - 0.5, () => drawBamboo(px2, py2, 0.82 + r() * 0.36)); }
+            else { const px2 = wx, py2 = wy; add(wx + wy - 0.5, () => drawTree(px2, py2, sc2, v)); }
+          }
         }
       }
     }
@@ -1431,7 +1492,7 @@ export function paintIsoHomestead(ctx, cw, ch) {
     // ── interior trees & palms ──
     const palms = [[2.25, 2.35, 1.15], [6.05, 2.2, 1.0], [13.65, 2.4, 1.15], [13.6, 9.85, 1.02], [2.2, 13.0, 0.95], [10.95, 13.72, 0.92]];
     for (const [x, y, s] of palms) add(x + y + 0.02, () => drawPalm(x, y, s));
-    const trees = [[2.2, 5.95, 1.12, 0, 1], [2.0, 9.55, 0.76, 1, 1], [6.15, 3.95, 1.16, 2, 0], [9.75, 4.1, 1.22, 0, 0], [12.55, 4.55, 0.98, 3, 1], [13.55, 5.3, 1.16, 1, 0], [7.15, 11.95, 0.95, 2, 1], [4.15, 9.35, 0.9, 3, 0], [13.72, 13.55, 0.86, 2, 1], [9.45, 11.85, 0.86, 0, 1], [5.55, 6.25, 0.82, 2, 0]];
+    const trees = [[2.2, 5.95, 1.12, 0, 1], [2.0, 9.55, 0.76, 1, 1], [6.15, 3.95, 1.16, 2, 0], [9.75, 4.1, 1.22, 0, 0], [12.55, 4.55, 0.98, 3, 1], [13.55, 5.3, 1.16, 1, 0], [7.15, 11.95, 0.95, 2, 1], [4.15, 9.35, 0.9, 3, 0], [9.45, 11.85, 0.86, 0, 1], [5.55, 6.25, 0.82, 2, 0]];
     for (const [x, y, s, v, fruit] of trees) add(x + y + 0.03, () => drawTree(x, y, s, v, { fruit }));
     const bushes = [[1.95, 6.65, 0.95, 6], [1.95, 11.55, 0.98, 7], [5.25, 2.05, 0.9, 5], [10.25, 2.02, 0.88, 6], [12.9, 2.02, 0.9, 5], [13.95, 8.92, 0.82, 4], [12.9, 14.05, 0.95, 6], [6.35, 14.05, 0.92, 5], [4.95, 14.06, 0.88, 4], [2.0, 13.95, 0.9, 5], [7.95, 11.35, 0.74, 3], [5.9, 7.9, 0.7, 4], [9.9, 6.1, 0.62, 3]];
     for (const [x, y, s, fl] of bushes) add(x + y + 0.25, () => drawBush(x, y, s, fl));
@@ -1442,7 +1503,6 @@ export function paintIsoHomestead(ctx, cw, ch) {
     add(5.15 + 4.15 + 0.35, () => drawBasin(5.15, 4.15));
     add(10.7, () => drawShed(6.8, 2.35, 8.7, 3.55));
     add(10.2 + 3.0 + 0.2, () => drawTerrace(10.2, 3.0));
-    add(11.95, () => drawSolarArray());
     add(12.2 + 6.6 + 0.1, () => drawGreenhouse(11.2, 5.9, 13.2, 7.3));
     const beds = [[11.38, 'cabbage', 2], [12.0, 'lettuce', 3], [12.62, 'carrot', 4], [13.24, 'lettuce', 5], [13.8, 'pepper', 6]];
     for (const [cx, kind, seed] of beds) add(cx + 9.05 + 0.15, () => drawBed(cx, cx - 0.21, cx + 0.21, 8.05, 10.05, kind, seed * 131));

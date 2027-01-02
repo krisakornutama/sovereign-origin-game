@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './cdp.mjs';
 import { camSchedule, camEventPoint, camProject } from '../../src/camera.js';
 import { actorPose, ACTOR_STYLES } from '../../src/ui/camActors.js';
+import { CAM01_WORKER_ROUTE, walkerAt, isoOnCanvas } from '../../src/ui/camWalk.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const QA_DIR = resolve(ROOT, '.qa');
@@ -185,6 +186,13 @@ try {
       return { w, h, dpr: c.width / w, d };
     })()`);
   const viewOf = (c) => ({ w: c.w, h: c.h, zoom: Number(c.d.camZoom) || 1, roll: Number(c.d.camRoll) || 0, panX: Number(c.d.camPan) || 0, panY: 0, shx: 0, shy: 0 });
+  // P4H: the CAM-01 day worker walks the left paddy inner bund (camWalk.js) — mirrors charts.js drawCctv
+  const workerAt = (c, tSec) => {
+    const wh = figH(c, 'worker');
+    const pts = CAM01_WORKER_ROUTE.map(([x, y]) => isoOnCanvas(x, y, c.w, c.h));
+    const sp = walkerAt(pts, { t: tSec, ph: 0.4, v: (0.86 * wh) * 0.86, pause: 0.45 });
+    return { ...sp, wh };
+  };
   const eventWorld = (c, kind, p) => {
     const pt = camEventPoint(kind, p);
     const horizon = c.h * 0.52;
@@ -521,14 +529,16 @@ try {
     passCrops
   );
 
-  // passerby presence on the real canvas (reduce motion → fixed 1.04 framing): figure box vs same spot 20 game-min earlier
+  // passerby presence on the real canvas (reduce motion → fixed 1.04 framing): figure box vs same spot 2 game-min earlier
+  // (P4H: the 3-rai scene has more high-contrast dabs on the control spot, so a 20-min gap let the daylight drift alone
+  //  exceed the control budget; 2 game-min earlier is still before the passerby window and keeps the light drift tiny)
   {
     const rmStage = async (clock) => {
       await stage(`${base} s.settings.reduceMotion = true; ${prefsRm(true)} s.clockMin = ${clock}; s.settings.speed = 0;`);
       await openOps();
       await sleep(350);
     };
-    await rmStage(dayOf(3) + Math.max(0, pass.startMin - 20));
+    await rmStage(dayOf(3) + Math.max(0, pass.startMin - 2));
     const c0 = await canvasInfo();
     const basePt = camProject(eventWorld(c0, 'passerby', 0.5), viewOf(c0));
     const ctrlWorld = { x: eventWorld(c0, 'passerby', 0.5).x + c0.w * 0.24, y: eventWorld(c0, 'passerby', 0.5).y };
@@ -660,11 +670,9 @@ try {
   {
     const c = await canvasInfo();
     const tNow = Number(await b.eval(`performance.now() / 1000`));
-    const horizon = c.h * 0.52;
-    const wx = c.w * (0.3 + 0.09 * Math.sin(tNow * 0.14));
-    const wy = horizon + (c.h - horizon) * 0.42;
-    const Hw = figH(c, 'worker');
-    const pj = camProject({ x: wx, y: wy }, viewOf(c));
+    const wst = workerAt(c, tNow);
+    const Hw = wst.wh;
+    const pj = camProject({ x: wst.x, y: wst.y }, viewOf(c));
     await grabCrop('walk-worker', pj.x, pj.y - 0.44 * Hw, 0.95 * Hw, 0.74 * Hw, 2);
     const msA = [];
     for (let i = 0; i < 8; i++) {
@@ -835,15 +843,12 @@ try {
       const horizon = c0.h * 0.52;
       const span = c0.h - horizon;
       const phaseOf = (tSec) => {
-        const theta = tSec * 0.80;
-        const halfTurns = Math.floor(Math.abs(theta) / Math.PI);
-        const fr = Math.abs(theta) - halfTurns * Math.PI;
-        const arc = halfTurns * 2 + (fr <= Math.PI / 2 ? Math.sin(fr) : 2 - Math.sin(fr));
+        const w = workerAt(c0, tSec);
         return {
-          phase: mod1((0.09 * c0.w * arc) / (H * 0.82)),
-          dir: Math.cos(theta) >= 0 ? 1 : -1,
-          wx: c0.w * (0.3 + 0.09 * Math.sin(theta)),
-          wy: horizon + span * 0.42,
+          phase: mod1((w.dist / w.wh) / 0.86),
+          dir: w.facing,
+          wx: w.x,
+          wy: w.y,
         };
       };
       const waitPhase = async (target, tol = 0.035, timeoutMs = 32000) => {

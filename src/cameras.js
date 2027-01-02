@@ -1,20 +1,22 @@
-// src/cameras.js — P4C/P4G: CCTV camera registry (fixed perimeter cameras around the homestead).
-// Pure data + helpers (Node-safe, zero imports, no DOM). P4G: EVERY camera is a viewpoint onto the ONE
-// 3D isometric homestead model (src/ui/camIso.js — farmhouse, moat, tower, shed, greenhouse, crop beds,
-// animal pen, pond, gate). Its vantage point is a focus point + zoom into that model
+// src/cameras.js — P4C/P4G/P4H: CCTV camera registry (fixed cameras around the homestead).
+// Pure data + helpers (Node-safe, zero imports, no DOM). EVERY camera is a viewpoint onto the ONE
+// 3D isometric homestead model (src/ui/camIso.js — 3-rai eight-direction octagon land, farmhouse with roof
+// solar in the middle, coop pen, greenhouse + beds, water tower + shed, two rice paddies flanking the entry
+// lane, gate on the south face). Its vantage point is a focus point + zoom into that model
 // (fx / fy = centre of the view as a fraction of the 1440×900 master, zoom = how close it looks).
-// fx / fy are placed on the real place that the camera's zone names (house, coop pen, greenhouse,
-// water tower + shed, crop beds, loop road, front yard, roadside gate).
+// P4H (owner 2027-01-02): the cameras stand by the house (CAM-01 whole farmhouse · CAM-02 coop · CAM-03
+// greenhouse · CAM-04 water tank + roof solar · CAM-07 front yard), by the rice field (CAM-05) and by the
+// entry lane / gate (CAM-06 entry lane · CAM-08 gate + road).
 
 export const CAMERAS = Object.freeze([
-  Object.freeze({ id: 'CAM-01', zone: 'north', fx: 0.50, fy: 0.50, zoom: 1.00 }), // full model: farmhouse + moat + compound
-  Object.freeze({ id: 'CAM-02', zone: 'coop', fx: 0.30, fy: 0.62, zoom: 1.85 }), // animal pen + coop (world 2.65..5.7, 9.8..12.9)
-  Object.freeze({ id: 'CAM-03', zone: 'greenhouse', fx: 0.675, fy: 0.70, zoom: 1.90 }), // greenhouse + crop beds + lily pond
-  Object.freeze({ id: 'CAM-04', zone: 'tank', fx: 0.585, fy: 0.46, zoom: 1.80 }), // water tower, pump hut + tool shed
-  Object.freeze({ id: 'CAM-05', zone: 'beds', fx: 0.62, fy: 0.76, zoom: 2.00 }), // five vegetable beds + pond edge
-  Object.freeze({ id: 'CAM-06', zone: 'road', fx: 0.31, fy: 0.44, zoom: 1.60 }), // loop road by the west fence + solar array
-  Object.freeze({ id: 'CAM-07', zone: 'yard', fx: 0.47, fy: 0.62, zoom: 1.70 }), // front yard: porch deck, moat, bridge
-  Object.freeze({ id: 'CAM-08', zone: 'gate', fx: 0.49, fy: 0.90, zoom: 1.30 }), // roadside gate + lower compound
+  Object.freeze({ id: 'CAM-01', zone: 'north', fx: 0.50, fy: 0.50, zoom: 1.00 }), // whole 3-rai land: farmhouse (roof solar) at the centre, 8 lanes
+  Object.freeze({ id: 'CAM-02', zone: 'coop', fx: 0.2766, fy: 0.6165, zoom: 1.85 }), // animal pen + coop, left of the house (world 2.65..5.7, 9.8..12.9)
+  Object.freeze({ id: 'CAM-03', zone: 'greenhouse', fx: 0.675, fy: 0.6978, zoom: 1.90 }), // greenhouse + vegetable beds, right of the house (11.2..13.8, 5.9..10.05)
+  Object.freeze({ id: 'CAM-04', zone: 'tank', fx: 0.5625, fy: 0.5228, zoom: 1.75 }), // water tower + tool shed + the farmhouse roof solar (the only solar)
+  Object.freeze({ id: 'CAM-05', zone: 'beds', fx: 0.4594, fy: 0.8253, zoom: 2.00 }), // rice field: both paddies + the bunds by the entry lane
+  Object.freeze({ id: 'CAM-06', zone: 'road', fx: 0.5031, fy: 0.8053, zoom: 1.80 }), // entry lane from the gate up to the porch bridge
+  Object.freeze({ id: 'CAM-07', zone: 'yard', fx: 0.4531, fy: 0.6603, zoom: 1.70 }), // front yard: porch deck, moat, bridge, steps
+  Object.freeze({ id: 'CAM-08', zone: 'gate', fx: 0.5031, fy: 0.9073, zoom: 1.35 }), // gate on the south face + loop road
 ]);
 
 

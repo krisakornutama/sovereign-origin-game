@@ -2,6 +2,21 @@
 
 > บันทึกการพัฒนาแบบ append-only: เพิ่มรายการใหม่บนสุดเสมอ (ตาม `AGENTS.md`)
 
+## 2027-01-02 — fix(p4h): เจ้าของยังเปิดตัวเก่า — ตรวจ portable exe ใหม่ + สร้าง shortcut บน Desktop ให้เปิดถูกตัว
+
+**คิวงาน:** เจ้าของตอบคำถามว่ายังเห็นภาพเก่าเพราะ "เปิดผิดตัว/ไม่ได้เปิดตัวใหม่" — ในเครื่องมีหลายโปรเจกต์/หลาย shortcut (`Sovereign OS.lnk` ชี้ `E:\SovereignOS\Sovereign OS.exe` คนละแอป, `E:\sovereign-game`, `E:\sovereign-v1`, `E:\Sovereign-Web-Standalone` เป็นสำเนาเก่า ธ.ค.) จึงไม่มีทางเปิดถูกถ้าไม่รู้ path
+
+**ทำอะไร:**
+- ทดสอบ `desktop/release/Outpost-90-0.1.0-win-x64-portable.exe` (ตัวที่แพ็กใหม่) ด้วย CDP `--remote-debugging-port`: เข้า warroom → `camLand="3rai-octagon-8dir"`, `camScene="iso"`, `camZone="north"` — ตัวนี้เป็น build ใหม่จริง; ภาพ `.qa/portable-p4h.png`
+- สร้าง shortcut บน Desktop: `OUTPOST 90 - build ใหม่ 2027-01-02.lnk` → `E:\News\Game Soverign Origin\sovereign-origin-game\desktop\release\Outpost-90-0.1.0-win-x64-portable.exe` (ไอคอน `desktop/build/icon.ico`) — ไม่เขียนทับ shortcut เดิมของเจ้าของ
+- ไม่มี process Outpost/Sovereign ค้างตอนตรวจ (`Get-Process`)
+
+**หลักฐาน:** `node .qa/portable-shot.mjs` → `PORTABLE {"land":"3rai-octagon-8dir","scene":"iso","zone":"north","zoom":"1.040"}` · `.qa/portable-p4h.png` · `.qa/make-shortcut.ps1` → `TARGET=…\desktop\release\Outpost-90-0.1.0-win-x64-portable.exe` · `ls Desktop` เห็น `OUTPOST 90 - build ใหม่ 2027-01-02.lnk`
+
+**ปัญหาที่พบ:** ค้นหาไฟล์ทั้ง C:/E: ด้วย PowerShell timeout 120 วิ (ไม่สำเร็จ) — จึงค้นแบบจำกัดโฟลเดอร์; ไม่พบ exe Outpost เก่าติดตั้งใน Programs/Desktop แต่พบสำเนาเกมเก่าหลายชุดใน E:\ (คนละโปรเจกต์)
+
+**ต่อไป:** เจ้าของปิดหน้าต่างเก่าให้หมด แล้วดับเบิลคลิก shortcut `OUTPOST 90 - build ใหม่ 2027-01-02` บน Desktop (หรือรัน exe path ข้างบน) — ตรวจที่ดิน 3 ไร่ + กล้อง; ยังไม่เริ่ม P2/P4/P5
+
 ## 2027-01-02 — fix(p4h): เกมที่เจ้าของเปิดเป็นแอป desktop แต่ desktop/web ยังเป็นสำเนา 20 ธ.ค. — ซิงก์ + rebuild exe ใหม่
 
 **คิวงาน:** เจ้าของ: "ที่ดินยังไม่เปลี่ยนเลย ภาพกราฟิกบ้านก็ยังเหมือนเดิม เปลี่ยนเชี่ยไร" — สาเหตุ: งาน P4C–P4H อยู่ใน `src/` (เว็บ) แต่แอป Electron (`desktop/`) ใช้สำเนาที่ซิงก์ไว้เมื่อ 20 ธ.ค. (`desktop/web`, ยังไม่มี `camIso.js`/`camWalk.js`/`camLife.js` เลย) และ exe ใน `desktop/release/` ก็เป็นตัวเก่านั้น → เจ้าของไม่เคยเห็นงาน P4 เลย
